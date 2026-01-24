@@ -120,26 +120,30 @@ export default function AdminUsersPage() {
 
   const fetchUsers = async () => {
     try {
-      const { data, error } = await supabase
+      // Query 1: Fetch all app_users
+      const { data: appUsersData, error: usersError } = await supabase
         .from("app_users")
-        .select(`
-          id,
-          auth_user_id,
-          name,
-          email,
-          created_at,
-          user_access!inner (status)
-        `)
+        .select("id, auth_user_id, name, email, created_at")
         .order("created_at", { ascending: false });
 
-      if (error) throw error;
+      if (usersError) throw usersError;
 
-      const formattedUsers: UserWithAccess[] = (data || []).map((u: any) => ({
+      // Query 2: Fetch all user_access
+      const { data: accessData, error: accessError } = await supabase
+        .from("user_access")
+        .select("auth_user_id, status");
+
+      if (accessError) throw accessError;
+
+      // Combine the data
+      const accessMap = new Map(accessData?.map((a) => [a.auth_user_id, a.status]));
+
+      const formattedUsers: UserWithAccess[] = (appUsersData || []).map((u) => ({
         id: u.id,
         authUserId: u.auth_user_id,
         name: u.name,
         email: u.email,
-        status: u.user_access?.status || "pending",
+        status: accessMap.get(u.auth_user_id) || "pending",
         createdAt: u.created_at,
       }));
 

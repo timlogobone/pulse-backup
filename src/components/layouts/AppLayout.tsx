@@ -65,6 +65,8 @@ const accountNavItems = [
 const orgNavItems = [
   { path: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { path: "accounts", label: "Contas", icon: Building2 },
+  { path: "invites", label: "Convites", icon: Users },
+  { path: "settings", label: "Configurações", icon: Settings },
 ];
 
 export function AppLayout({ children }: AppLayoutProps) {
