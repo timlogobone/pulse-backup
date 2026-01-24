@@ -1,14 +1,15 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { usePlanningData } from "@/hooks/usePlanningData";
+import { usePlanningData, useMonthlyExecuted } from "@/hooks/usePlanningData";
 import { useMonthDrivers, MonthDriver, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
 import { PlanningInsightsCard } from "@/components/planning/PlanningInsightsCard";
 import { PlanningFilters } from "@/components/planning/PlanningFilters";
 import { MetricDriversRow } from "@/components/planning/MetricDriversRow";
 import { RevenueProjectionChart } from "@/components/planning/RevenueProjectionChart";
 import { PlanningDataTable } from "@/components/planning/PlanningDataTable";
+import { ExecutedDataTable } from "@/components/planning/ExecutedDataTable";
 import { HistoricalPlanningSection } from "@/components/planning/HistoricalPlanningSection";
 import { Loader2 } from "lucide-react";
 
@@ -37,13 +38,53 @@ export default function PlanningPage() {
     isLoading: isDriversLoading,
   } = useMonthDrivers(selectedYear);
 
-  const isLoading = isPlanningLoading || isDriversLoading;
+  // Fetch executed data for the selected year
+  const { data: executedData, isLoading: isExecutedLoading } = useMonthlyExecuted(selectedYear);
+
+  const isLoading = isPlanningLoading || isDriversLoading || isExecutedLoading;
 
   // Get selected month driver data
   const selectedMonthDriver = monthDrivers?.find((d) => d.month === selectedMonth) || null;
   const selectedMonthMetrics = selectedMonthDriver 
     ? calculateMetricsFromDrivers(selectedMonthDriver)
     : null;
+
+  // Transform executed data into the format expected by ExecutedDataTable
+  const executedDataByMonth = useMemo(() => {
+    if (!executedData) return {};
+    
+    const result: Record<number, {
+      revenue?: number;
+      orders_approved?: number;
+      orders_paid?: number;
+      spend?: number;
+      sessions?: number;
+      conv_rate?: number;
+      approval_rate?: number;
+      avg_ticket?: number;
+      roas?: number;
+      cps?: number;
+    }> = {};
+
+    executedData.forEach((item) => {
+      if (item.month) {
+        result[item.month] = {
+          revenue: item.revenue || undefined,
+          orders_approved: item.orders_approved || undefined,
+          orders_paid: item.orders_paid || undefined,
+          spend: item.spend || undefined,
+          sessions: item.sessions || undefined,
+          conv_rate: item.conv_rate || undefined,
+          approval_rate: item.approval_rate || undefined,
+          avg_ticket: item.avg_ticket || undefined,
+          roas: item.roas || undefined,
+          cps: item.cps || undefined,
+        };
+      }
+    });
+
+    return result;
+  }, [executedData]);
 
   if (isLoading) {
     return (
@@ -99,7 +140,14 @@ export default function PlanningPage() {
           selectedMonth={selectedMonth}
         />
 
-        {/* Main Data Table - Current Year Planning */}
+        {/* Section 1: ATINGIMENTO (Executed Data) */}
+        <ExecutedDataTable
+          executedData={executedDataByMonth}
+          title="Atingimento"
+          year={selectedYear}
+        />
+
+        {/* Section 2: PLANEJAMENTO (Planning Data) */}
         <PlanningDataTable
           monthDrivers={monthDrivers || []}
           onUpdateDriver={updateDriver}
@@ -108,7 +156,7 @@ export default function PlanningPage() {
           isEditable={true}
         />
 
-        {/* Historical Section */}
+        {/* Section 3: Historical Data */}
         <HistoricalPlanningSection 
           historical={historical} 
           currentYear={selectedYear} 
