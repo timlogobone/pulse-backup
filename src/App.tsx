@@ -21,6 +21,7 @@ import PrivacyPage from "./pages/legal/PrivacyPage";
 import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
 import AdminUsersPage from "./pages/admin/AdminUsersPage";
 import AdminOrgsPage from "./pages/admin/AdminOrgsPage";
+import AdminAccountsPage from "./pages/admin/AdminAccountsPage";
 import AdminInvitesPage from "./pages/admin/AdminInvitesPage";
 import AdminPlansPage from "./pages/admin/AdminPlansPage";
 
@@ -66,6 +67,7 @@ const App = () => (
               <Route path="/admin" element={<ProtectedRoute requireSuperadmin><AdminDashboardPage /></ProtectedRoute>} />
               <Route path="/admin/users" element={<ProtectedRoute requireSuperadmin><AdminUsersPage /></ProtectedRoute>} />
               <Route path="/admin/orgs" element={<ProtectedRoute requireSuperadmin><AdminOrgsPage /></ProtectedRoute>} />
+              <Route path="/admin/accounts" element={<ProtectedRoute requireSuperadmin><AdminAccountsPage /></ProtectedRoute>} />
               <Route path="/admin/invites" element={<ProtectedRoute requireSuperadmin><AdminInvitesPage /></ProtectedRoute>} />
               <Route path="/admin/plans" element={<ProtectedRoute requireSuperadmin><AdminPlansPage /></ProtectedRoute>} />
 

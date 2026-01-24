@@ -21,6 +21,7 @@ import {
   Mail,
   Menu,
   ShieldCheck,
+  Store,
   Users,
   X,
 } from "lucide-react";
@@ -34,6 +35,7 @@ const adminNavItems = [
   { path: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { path: "/admin/users", label: "Usuários", icon: Users },
   { path: "/admin/orgs", label: "Organizações", icon: Building2 },
+  { path: "/admin/accounts", label: "Contas", icon: Store },
   { path: "/admin/invites", label: "Convites", icon: Mail },
   { path: "/admin/plans", label: "Planos", icon: CreditCard },
 ];

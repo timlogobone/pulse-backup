@@ -1,6 +1,6 @@
 import React from "react";
 import { cn } from "@/lib/utils";
-import { ACCESS_STATUSES, USER_ROLES } from "@/lib/constants";
+import { ACCESS_STATUSES, ORG_ROLES, ACCOUNT_ROLES } from "@/lib/constants";
 import { Badge } from "@/components/ui/badge";
 
 interface StatusBadgeProps {
@@ -23,13 +23,13 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
   );
 }
 
-interface RoleBadgeProps {
-  role: keyof typeof USER_ROLES;
+interface OrgRoleBadgeProps {
+  role: keyof typeof ORG_ROLES;
   className?: string;
 }
 
-export function RoleBadge({ role, className }: RoleBadgeProps) {
-  const config = USER_ROLES[role];
+export function OrgRoleBadge({ role, className }: OrgRoleBadgeProps) {
+  const config = ORG_ROLES[role];
   return (
     <Badge
       variant="outline"
@@ -42,3 +42,26 @@ export function RoleBadge({ role, className }: RoleBadgeProps) {
     </Badge>
   );
 }
+
+interface AccountRoleBadgeProps {
+  role: keyof typeof ACCOUNT_ROLES;
+  className?: string;
+}
+
+export function AccountRoleBadge({ role, className }: AccountRoleBadgeProps) {
+  const config = ACCOUNT_ROLES[role];
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        `badge-${config.color}`,
+        className
+      )}
+    >
+      {config.label}
+    </Badge>
+  );
+}
+
+// Legacy alias - now uses OrgRoleBadge
+export const RoleBadge = OrgRoleBadge;

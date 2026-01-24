@@ -143,20 +143,33 @@ export default function AdminUsersPage() {
         .insert({
           org_id: org.id,
           user_id: selectedUser.id,
-          role: "owner",
+          role: "org_owner",
         });
 
       if (memberError) throw memberError;
 
       // 3. Create first ecommerce account
-      const { error: accountError } = await supabase
+      const { data: account, error: accountError } = await supabase
         .from("ecommerce_accounts")
         .insert({
           org_id: org.id,
           name: "Minha Loja",
-        });
+        })
+        .select()
+        .single();
 
       if (accountError) throw accountError;
+
+      // 4. Create account membership as admin
+      const { error: accountMemberError } = await supabase
+        .from("account_members")
+        .insert({
+          account_id: account.id,
+          user_id: selectedUser.id,
+          role: "account_admin",
+        });
+
+      if (accountMemberError) throw accountMemberError;
 
       // 4. Update user access to approved
       const { error: accessError } = await supabase
