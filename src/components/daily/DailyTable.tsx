@@ -105,7 +105,7 @@ export function DailyTable({ days, onSave, isSaving, isLoading }: DailyTableProp
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-20 sticky left-0 bg-background z-10 text-foreground/80">Dia</TableHead>
+                <TableHead className="w-20 sticky left-0 bg-background z-10 text-foreground">Dia</TableHead>
                 {editableFields.map((f) => (
                   <TableHead key={f.key} className="text-right min-w-[80px] text-foreground/80">
                     {f.label}
@@ -113,7 +113,7 @@ export function DailyTable({ days, onSave, isSaving, isLoading }: DailyTableProp
                 ))}
                 <TableHead className="w-px bg-border" />
                 {calculatedFields.map((f) => (
-                  <TableHead key={f.key} className="text-right min-w-[70px] text-foreground/60">
+                  <TableHead key={f.key} className="text-right min-w-[70px] text-foreground/70">
                     {f.label}
                   </TableHead>
                 ))}
@@ -138,7 +138,7 @@ export function DailyTable({ days, onSave, isSaving, isLoading }: DailyTableProp
                     <TableCell className="font-medium sticky left-0 bg-background z-10 text-foreground">
                       <div className="flex flex-col">
                         <span>{dayNum}</span>
-                        <span className="text-xs text-foreground/60 capitalize">{dayName}</span>
+                        <span className="text-xs text-foreground/70 capitalize">{dayName}</span>
                       </div>
                     </TableCell>
                     
@@ -178,7 +178,7 @@ export function DailyTable({ days, onSave, isSaving, isLoading }: DailyTableProp
                       return (
                         <TableCell
                           key={field.key}
-                          className="text-right text-foreground/60 font-mono text-sm"
+                          className="text-right text-foreground/70 font-mono text-sm"
                         >
                           {value !== null && value !== undefined ? (
                             <>

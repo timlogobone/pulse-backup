@@ -12,11 +12,11 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const { signIn } = useAuth();
+  const { signIn, isSuperadmin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const from = (location.state as { from?: Location })?.from?.pathname || "/app/orgs";
+  const from = (location.state as { from?: Location })?.from?.pathname;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,7 +28,8 @@ export default function LoginPage() {
         toast.error(error.message);
       } else {
         toast.success("Login realizado com sucesso!");
-        navigate(from, { replace: true });
+        // Redireciona para a página anterior ou /app/orgs (superadmin vai para /admin via useEffect)
+        navigate(from || "/app/orgs", { replace: true });
       }
     } catch (err) {
       toast.error("Erro ao fazer login. Tente novamente.");
@@ -36,6 +37,13 @@ export default function LoginPage() {
       setIsLoading(false);
     }
   };
+
+  // Redireciona superadmin para /admin após login detectado
+  React.useEffect(() => {
+    if (isSuperadmin && !from) {
+      navigate("/admin", { replace: true });
+    }
+  }, [isSuperadmin, from, navigate]);
 
   return (
     <AuthLayout

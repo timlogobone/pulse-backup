@@ -25,7 +25,7 @@ export function MetricCard({
     <div className={cn("metric-card", className)}>
       <div className="flex items-start justify-between">
         <p className="metric-label">{title}</p>
-        {icon && <div className="text-foreground/60">{icon}</div>}
+        {icon && <div className="text-foreground/70">{icon}</div>}
       </div>
       <div className="flex items-end gap-2">
         <p className="metric-value">{value}</p>
@@ -35,7 +35,7 @@ export function MetricCard({
               "text-sm font-medium mb-1",
               delta.type === "positive" && "text-success",
               delta.type === "negative" && "text-destructive",
-              delta.type === "neutral" && "text-foreground/60"
+              delta.type === "neutral" && "text-foreground/70"
             )}
           >
             {delta.type === "positive" ? "+" : delta.type === "negative" ? "" : ""}
