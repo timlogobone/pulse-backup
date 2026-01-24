@@ -113,11 +113,11 @@ export function WeeklyComparisonChart({ data, isLoading, title = "Real vs Projet
         <div className="flex justify-center gap-6 mt-4">
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded-sm bg-[hsl(var(--chart-1))]" />
-            <span className="text-sm text-muted-foreground">Real</span>
+            <span className="text-sm text-foreground/70">Real</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-sm bg-muted-foreground opacity-50" />
-            <span className="text-sm text-muted-foreground">Projetado</span>
+            <div className="w-3 h-3 rounded-sm bg-foreground/40" />
+            <span className="text-sm text-foreground/70">Projetado</span>
           </div>
         </div>
       </CardContent>

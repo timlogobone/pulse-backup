@@ -35,11 +35,11 @@ export function EmptyState({
         className
       )}
     >
-      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted/50 mb-4">
-        <Icon className="h-8 w-8 text-muted-foreground" />
+      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted mb-4">
+        <Icon className="h-8 w-8 text-foreground/60" />
       </div>
-      <h3 className="text-lg font-semibold mb-2">{title}</h3>
-      <p className="text-muted-foreground max-w-sm mb-6">{description}</p>
+      <h3 className="text-lg font-semibold text-foreground mb-2">{title}</h3>
+      <p className="text-foreground/70 max-w-sm mb-6">{description}</p>
       {action && (
         <Button onClick={action.onClick}>
           <PlusCircle className="h-4 w-4 mr-2" />
@@ -59,7 +59,7 @@ export function LoadingState({ message = "Carregando...", className }: LoadingSt
   return (
     <div className={cn("flex flex-col items-center justify-center py-16", className)}>
       <Loader2 className="h-8 w-8 animate-spin text-primary mb-4" />
-      <p className="text-muted-foreground">{message}</p>
+      <p className="text-foreground/70">{message}</p>
     </div>
   );
 }

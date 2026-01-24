@@ -32,7 +32,7 @@ export default function ForecastPage() {
     return (
       <AppLayout>
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
       </AppLayout>
     );
@@ -61,11 +61,11 @@ export default function ForecastPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Card className="glass-card">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Meses Fechados</CardTitle>
+                <CardTitle className="text-sm font-medium text-foreground/70">Meses Fechados</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{data.closedMonths.length}</div>
-                <p className="text-xs text-muted-foreground">de 12 meses</p>
+                <div className="text-2xl font-bold text-foreground">{data.closedMonths.length}</div>
+                <p className="text-xs text-foreground/60">de 12 meses</p>
               </CardContent>
             </Card>
 
@@ -74,11 +74,11 @@ export default function ForecastPage() {
               return (
                 <Card key={week} className="glass-card">
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-sm font-medium text-muted-foreground">Média {week}</CardTitle>
+                    <CardTitle className="text-sm font-medium text-foreground/70">Média {week}</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-bold">{formatPercent(data.avgShares[shareKey])}</div>
-                    <p className="text-xs text-muted-foreground">do faturamento mensal</p>
+                    <div className="text-2xl font-bold text-foreground">{formatPercent(data.avgShares[shareKey])}</div>
+                    <p className="text-xs text-foreground/60">do faturamento mensal</p>
                   </CardContent>
                 </Card>
               );
@@ -121,9 +121,9 @@ export default function ForecastPage() {
 
                   return (
                     <div key={week} className="p-4 rounded-lg border border-border/50 bg-muted/20">
-                      <div className="text-sm text-muted-foreground mb-1">{week}</div>
+                      <div className="text-sm text-foreground/70 mb-1">{week}</div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xl font-bold">{formatPercent(newValue)}</span>
+                        <span className="text-xl font-bold text-foreground">{formatPercent(newValue)}</span>
                         {currentValue !== null && (
                           <Badge variant={hasChange ? "secondary" : "outline"} className="text-xs">
                             {hasChange ? `era ${formatPercent(currentValue)}` : "atual"}
@@ -150,10 +150,10 @@ export default function ForecastPage() {
             </CardHeader>
             <CardContent>
               {data.monthlyData.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  <RefreshCw className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                <div className="text-center py-8 text-foreground/60">
+                  <RefreshCw className="h-8 w-8 mx-auto mb-2 text-foreground/40" />
                   <p>Nenhum mês fechado ainda em {selectedYear}</p>
-                  <p className="text-sm">Os dados aparecerão conforme os meses forem fechando</p>
+                  <p className="text-sm text-foreground/50">Os dados aparecerão conforme os meses forem fechando</p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -173,22 +173,22 @@ export default function ForecastPage() {
                         <TableRow key={month.month}>
                           <TableCell className="font-medium">{month.monthName}</TableCell>
                           <TableCell className="text-right">
-                            <div>{formatCurrency(month.w1Revenue)}</div>
-                            <div className="text-xs text-muted-foreground">{formatPercent(month.w1Share)}</div>
+                            <div className="text-foreground">{formatCurrency(month.w1Revenue)}</div>
+                            <div className="text-xs text-foreground/60">{formatPercent(month.w1Share)}</div>
                           </TableCell>
                           <TableCell className="text-right">
-                            <div>{formatCurrency(month.w2Revenue)}</div>
-                            <div className="text-xs text-muted-foreground">{formatPercent(month.w2Share)}</div>
+                            <div className="text-foreground">{formatCurrency(month.w2Revenue)}</div>
+                            <div className="text-xs text-foreground/60">{formatPercent(month.w2Share)}</div>
                           </TableCell>
                           <TableCell className="text-right">
-                            <div>{formatCurrency(month.w3Revenue)}</div>
-                            <div className="text-xs text-muted-foreground">{formatPercent(month.w3Share)}</div>
+                            <div className="text-foreground">{formatCurrency(month.w3Revenue)}</div>
+                            <div className="text-xs text-foreground/60">{formatPercent(month.w3Share)}</div>
                           </TableCell>
                           <TableCell className="text-right">
-                            <div>{formatCurrency(month.w4Revenue)}</div>
-                            <div className="text-xs text-muted-foreground">{formatPercent(month.w4Share)}</div>
+                            <div className="text-foreground">{formatCurrency(month.w4Revenue)}</div>
+                            <div className="text-xs text-foreground/60">{formatPercent(month.w4Share)}</div>
                           </TableCell>
-                          <TableCell className="text-right font-semibold">
+                          <TableCell className="text-right font-semibold text-foreground">
                             {formatCurrency(month.totalRevenue)}
                           </TableCell>
                         </TableRow>

@@ -100,7 +100,7 @@ export default function ProjectionsPage() {
                   <Loader2 className="h-6 w-6 animate-spin" />
                 </div>
               ) : scenarios.length === 0 ? (
-                <p className="text-center py-8 text-muted-foreground">Nenhum cenário salvo</p>
+                <p className="text-center py-8 text-foreground/60">Nenhum cenário salvo</p>
               ) : (
                 <div className="space-y-2 max-h-[300px] overflow-y-auto">
                   {scenarios.map((scenario) => (
@@ -110,8 +110,8 @@ export default function ProjectionsPage() {
                       onClick={() => handleLoad(scenario)}
                     >
                       <div>
-                        <div className="font-medium">{scenario.name}</div>
-                        <div className="text-xs text-muted-foreground">
+                        <div className="font-medium text-foreground">{scenario.name}</div>
+                        <div className="text-xs text-foreground/60">
                           Invest: {formatCurrency(scenario.inputs.investimento)} → Fat: {formatCurrency(scenario.outputs.faturamento)}
                         </div>
                       </div>
@@ -152,7 +152,7 @@ export default function ProjectionsPage() {
                     placeholder="Ex: Cenário otimista Q1"
                   />
                 </div>
-                <div className="text-sm text-muted-foreground">
+                <div className="text-sm text-foreground/60">
                   Invest: {formatCurrency(inputs.investimento)} → Fat: {formatCurrency(outputs.faturamento)} (ROAS {outputs.roas}x)
                 </div>
               </div>
@@ -182,11 +182,11 @@ export default function ProjectionsPage() {
             {inputConfigs.map(({ key, label, icon: Icon, prefix, suffix, step }) => (
               <div key={key} className="space-y-2">
                 <Label className="flex items-center gap-2">
-                  <Icon className="h-4 w-4 text-muted-foreground" />
+                  <Icon className="h-4 w-4 text-foreground/60" />
                   {label}
                 </Label>
                 <div className="flex items-center gap-2">
-                  {prefix && <span className="text-muted-foreground">{prefix}</span>}
+                  {prefix && <span className="text-foreground/60">{prefix}</span>}
                   <Input
                     type="number"
                     value={inputs[key]}
@@ -194,7 +194,7 @@ export default function ProjectionsPage() {
                     step={step}
                     className="flex-1"
                   />
-                  {suffix && <span className="text-muted-foreground">{suffix}</span>}
+                  {suffix && <span className="text-foreground/60">{suffix}</span>}
                 </div>
               </div>
             ))}
@@ -213,27 +213,27 @@ export default function ProjectionsPage() {
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="p-4 rounded-lg bg-muted/30 border border-border/50">
-                <div className="text-sm text-muted-foreground mb-1">Sessões</div>
-                <div className="text-2xl font-bold">{outputs.sessoes.toLocaleString("pt-BR")}</div>
-                <div className="text-xs text-muted-foreground">Investimento ÷ CPS</div>
+                <div className="text-sm text-foreground/70 mb-1">Sessões</div>
+                <div className="text-2xl font-bold text-foreground">{outputs.sessoes.toLocaleString("pt-BR")}</div>
+                <div className="text-xs text-foreground/60">Investimento ÷ CPS</div>
               </div>
 
               <div className="p-4 rounded-lg bg-muted/30 border border-border/50">
-                <div className="text-sm text-muted-foreground mb-1">Pedidos Pagos</div>
-                <div className="text-2xl font-bold">{outputs.pedidosPagos.toLocaleString("pt-BR")}</div>
-                <div className="text-xs text-muted-foreground">Sessões × Conversão</div>
+                <div className="text-sm text-foreground/70 mb-1">Pedidos Pagos</div>
+                <div className="text-2xl font-bold text-foreground">{outputs.pedidosPagos.toLocaleString("pt-BR")}</div>
+                <div className="text-xs text-foreground/60">Sessões × Conversão</div>
               </div>
 
               <div className="p-4 rounded-lg bg-muted/30 border border-border/50">
-                <div className="text-sm text-muted-foreground mb-1">Pedidos Aprovados</div>
-                <div className="text-2xl font-bold">{outputs.pedidosAprovados.toLocaleString("pt-BR")}</div>
-                <div className="text-xs text-muted-foreground">Pagos × Aprovação</div>
+                <div className="text-sm text-foreground/70 mb-1">Pedidos Aprovados</div>
+                <div className="text-2xl font-bold text-foreground">{outputs.pedidosAprovados.toLocaleString("pt-BR")}</div>
+                <div className="text-xs text-foreground/60">Pagos × Aprovação</div>
               </div>
 
               <div className="p-4 rounded-lg bg-muted/30 border border-border/50">
-                <div className="text-sm text-muted-foreground mb-1">CAC</div>
-                <div className="text-2xl font-bold">{formatCurrency(outputs.cac)}</div>
-                <div className="text-xs text-muted-foreground">Custo por aquisição</div>
+                <div className="text-sm text-foreground/70 mb-1">CAC</div>
+                <div className="text-2xl font-bold text-foreground">{formatCurrency(outputs.cac)}</div>
+                <div className="text-xs text-foreground/60">Custo por aquisição</div>
               </div>
             </div>
 
@@ -243,13 +243,13 @@ export default function ProjectionsPage() {
               <div className="p-6 rounded-lg bg-primary/10 border border-primary/20">
                 <div className="text-sm text-primary mb-1">Faturamento Projetado</div>
                 <div className="text-3xl font-bold text-primary">{formatCurrency(outputs.faturamento)}</div>
-                <div className="text-xs text-muted-foreground">Aprovados × Ticket</div>
+                <div className="text-xs text-foreground/60">Aprovados × Ticket</div>
               </div>
 
               <div className="p-6 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
                 <div className="text-sm text-emerald-600 dark:text-emerald-400 mb-1">ROAS</div>
                 <div className="text-3xl font-bold text-emerald-600 dark:text-emerald-400">{outputs.roas}x</div>
-                <div className="text-xs text-muted-foreground">Faturamento ÷ Investimento</div>
+                <div className="text-xs text-foreground/60">Faturamento ÷ Investimento</div>
               </div>
             </div>
           </CardContent>
