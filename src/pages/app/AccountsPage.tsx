@@ -70,13 +70,13 @@ export default function AccountsPage() {
               onClick={() => handleSelect(account)}
               className="glass-card-hover p-6 text-left"
             >
-              <div className="flex items-center gap-4">
-                <div className="h-12 w-12 rounded-lg bg-accent/10 flex items-center justify-center">
-                  <Store className="h-6 w-6 text-accent" />
-                </div>
-                <div>
-                  <p className="font-semibold">{account.name}</p>
-                  <p className="text-sm text-muted-foreground">{account.platform || "Sem plataforma"}</p>
+                <div className="flex items-center gap-4">
+                  <div className="h-12 w-12 rounded-lg bg-accent/10 flex items-center justify-center">
+                    <Store className="h-6 w-6 text-accent" />
+                  </div>
+                  <div>
+                    <p className="font-semibold text-foreground">{account.name}</p>
+                    <p className="text-sm text-foreground/70">{account.platform || "Sem plataforma"}</p>
                 </div>
               </div>
             </button>

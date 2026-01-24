@@ -27,10 +27,10 @@ export function PublicLayout({ children, showNav = true }: PublicLayoutProps) {
             <div className="flex items-center gap-4">
               {isLandingPage && (
                 <>
-                  <a href="#funcionalidades" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+                  <a href="#funcionalidades" className="text-sm text-foreground/70 hover:text-foreground transition-colors">
                     Funcionalidades
                   </a>
-                  <a href="#como-funciona" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+                  <a href="#como-funciona" className="text-sm text-foreground/70 hover:text-foreground transition-colors">
                     Como funciona
                   </a>
                 </>
