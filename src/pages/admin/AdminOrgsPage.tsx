@@ -22,6 +22,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import {
@@ -31,6 +37,9 @@ import {
   Users,
   Store,
   Loader2,
+  MoreHorizontal,
+  Pencil,
+  Power,
 } from "lucide-react";
 import { formatDate } from "@/lib/constants";
 
@@ -51,6 +60,11 @@ export default function AdminOrgsPage() {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [newOrgName, setNewOrgName] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Edit state
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [editingOrg, setEditingOrg] = useState<Organization | null>(null);
+  const [editName, setEditName] = useState("");
 
   useEffect(() => {
     fetchOrgs();
@@ -119,6 +133,35 @@ export default function AdminOrgsPage() {
       fetchOrgs();
     } catch (error) {
       toast.error("Erro ao criar organização");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleEditClick = (org: Organization) => {
+    setEditingOrg(org);
+    setEditName(org.name);
+    setEditDialogOpen(true);
+  };
+
+  const handleEditOrg = async () => {
+    if (!editingOrg || !editName.trim()) return;
+    setIsSubmitting(true);
+
+    try {
+      const { error } = await supabase
+        .from("organizations")
+        .update({ name: editName })
+        .eq("id", editingOrg.id);
+
+      if (error) throw error;
+
+      toast.success("Organização atualizada!");
+      setEditDialogOpen(false);
+      setEditingOrg(null);
+      fetchOrgs();
+    } catch (error) {
+      toast.error("Erro ao atualizar organização");
     } finally {
       setIsSubmitting(false);
     }
@@ -241,7 +284,7 @@ export default function AdminOrgsPage() {
                   <TableHead>Membros</TableHead>
                   <TableHead>Contas</TableHead>
                   <TableHead>Criada em</TableHead>
-                  <TableHead className="w-[100px]"></TableHead>
+                  <TableHead className="w-[70px]"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -288,13 +331,23 @@ export default function AdminOrgsPage() {
                       {formatDate(org.createdAt)}
                     </TableCell>
                     <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => toggleOrgStatus(org)}
-                      >
-                        {org.isActive ? "Desativar" : "Ativar"}
-                      </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-8 w-8">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => handleEditClick(org)}>
+                            <Pencil className="mr-2 h-4 w-4" />
+                            Editar nome
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => toggleOrgStatus(org)}>
+                            <Power className="mr-2 h-4 w-4" />
+                            {org.isActive ? "Desativar" : "Ativar"}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -303,6 +356,50 @@ export default function AdminOrgsPage() {
           </div>
         )}
       </div>
+
+      {/* Edit Dialog */}
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Editar Organização</DialogTitle>
+            <DialogDescription>
+              Altere o nome da organização
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Nome</label>
+              <Input
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                placeholder="Nome da organização"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setEditDialogOpen(false)}
+              disabled={isSubmitting}
+            >
+              Cancelar
+            </Button>
+            <Button
+              onClick={handleEditOrg}
+              disabled={isSubmitting || !editName.trim()}
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Salvando...
+                </>
+              ) : (
+                "Salvar"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AdminLayout>
   );
 }

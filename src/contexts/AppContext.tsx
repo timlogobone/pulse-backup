@@ -58,6 +58,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
+      // Superadmins see ALL organizations
+      if (isSuperadmin) {
+        const { data: allOrgs, error } = await supabase
+          .from("organizations")
+          .select("*")
+          .order("name");
+
+        if (error) throw error;
+
+        // Create virtual memberships with org_owner role for superadmins
+        const virtualMemberships: OrgMembership[] = (allOrgs || []).map((org) => ({
+          orgId: org.id,
+          role: "org_owner" as OrgRole,
+          organization: org,
+        }));
+
+        setOrganizations(virtualMemberships);
+
+        if (!currentOrg && virtualMemberships.length > 0) {
+          setCurrentOrg(virtualMemberships[0].organization);
+        }
+        return;
+      }
+
+      // Regular users: fetch only orgs they're members of
       const { data, error } = await supabase
         .from("org_members")
         .select(`

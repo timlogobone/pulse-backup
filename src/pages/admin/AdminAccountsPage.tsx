@@ -3,7 +3,7 @@ import { AdminLayout } from "@/components/layouts/AdminLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { formatDate } from "@/lib/constants";
+import { formatDate, ECOMMERCE_PLATFORMS } from "@/lib/constants";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -28,7 +28,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Store, Search, MoreHorizontal, Loader2, Users, Building2, Package } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Store, Search, MoreHorizontal, Loader2, Users, Building2, Package, Pencil, Power } from "lucide-react";
 
 interface Account {
   id: string;
@@ -52,6 +60,13 @@ export default function AdminAccountsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [orgFilter, setOrgFilter] = useState<string>("all");
+
+  // Edit state
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPlatform, setEditPlatform] = useState<string>("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fetchOrganizations = async () => {
     const { data, error } = await supabase
@@ -107,6 +122,40 @@ export default function AdminAccountsPage() {
       toast.error("Erro ao carregar contas");
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleEditClick = (account: Account) => {
+    setEditingAccount(account);
+    setEditName(account.name);
+    setEditPlatform(account.platform || "");
+    setEditDialogOpen(true);
+  };
+
+  const handleEditAccount = async () => {
+    if (!editingAccount || !editName.trim()) return;
+    setIsSubmitting(true);
+
+    try {
+      const { error } = await supabase
+        .from("ecommerce_accounts")
+        .update({
+          name: editName,
+          platform: editPlatform || null,
+        })
+        .eq("id", editingAccount.id);
+
+      if (error) throw error;
+
+      toast.success("Conta atualizada!");
+      setEditDialogOpen(false);
+      setEditingAccount(null);
+      fetchAccounts();
+    } catch (error: any) {
+      console.error("Error updating account:", error);
+      toast.error(error.message || "Erro ao atualizar conta");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -206,7 +255,7 @@ export default function AdminAccountsPage() {
                 <TableHead>Membros</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Criada em</TableHead>
-                <TableHead className="w-[50px]"></TableHead>
+                <TableHead className="w-[70px]"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -249,9 +298,12 @@ export default function AdminAccountsPage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          onClick={() => toggleAccountStatus(account)}
-                        >
+                        <DropdownMenuItem onClick={() => handleEditClick(account)}>
+                          <Pencil className="mr-2 h-4 w-4" />
+                          Editar
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => toggleAccountStatus(account)}>
+                          <Power className="mr-2 h-4 w-4" />
                           {account.isActive ? "Desativar" : "Ativar"}
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -263,6 +315,66 @@ export default function AdminAccountsPage() {
           </Table>
         )}
       </div>
+
+      {/* Edit Dialog */}
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Editar Conta</DialogTitle>
+            <DialogDescription>
+              Altere as informações da conta e-commerce
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Nome</label>
+              <Input
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                placeholder="Nome da conta"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Plataforma</label>
+              <Select value={editPlatform} onValueChange={setEditPlatform}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione a plataforma" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">Nenhuma</SelectItem>
+                  {ECOMMERCE_PLATFORMS.map((platform) => (
+                    <SelectItem key={platform.value} value={platform.value}>
+                      {platform.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setEditDialogOpen(false)}
+              disabled={isSubmitting}
+            >
+              Cancelar
+            </Button>
+            <Button
+              onClick={handleEditAccount}
+              disabled={isSubmitting || !editName.trim()}
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Salvando...
+                </>
+              ) : (
+                "Salvar"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AdminLayout>
   );
 }

@@ -1,30 +1,326 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { useApp } from "@/contexts/AppContext";
+import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { ECOMMERCE_PLATFORMS, ACCOUNT_ROLES } from "@/lib/constants";
+import { Loader2, Pencil, Save, X, Users } from "lucide-react";
+import type { Database } from "@/integrations/supabase/types";
+
+type AccountRole = Database["public"]["Enums"]["account_role"];
+
+interface AccountMember {
+  id: string;
+  userId: string;
+  userName: string | null;
+  userEmail: string | null;
+  role: AccountRole;
+}
 
 export default function SettingsPage() {
-  const { currentAccount } = useApp();
+  const { currentAccount, refreshAccounts, getCurrentAccountRole } = useApp();
+  const { isSuperadmin } = useAuth();
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [members, setMembers] = useState<AccountMember[]>([]);
+  const [loadingMembers, setLoadingMembers] = useState(true);
+
+  const [formData, setFormData] = useState({
+    name: "",
+    platform: "",
+    timezone: "",
+    currency: "",
+  });
+
+  const currentRole = getCurrentAccountRole();
+  const canEdit = isSuperadmin || currentRole === "account_admin";
+
+  useEffect(() => {
+    if (currentAccount) {
+      setFormData({
+        name: currentAccount.name || "",
+        platform: currentAccount.platform || "",
+        timezone: currentAccount.timezone || "",
+        currency: currentAccount.currency || "",
+      });
+      fetchMembers();
+    }
+  }, [currentAccount]);
+
+  const fetchMembers = async () => {
+    if (!currentAccount) return;
+    setLoadingMembers(true);
+
+    try {
+      const { data, error } = await supabase
+        .from("account_members")
+        .select("id, user_id, role")
+        .eq("account_id", currentAccount.id)
+        .eq("is_active", true);
+
+      if (error) throw error;
+
+      // Fetch user details separately
+      const userIds = (data || []).map((m) => m.user_id);
+      const { data: usersData } = await supabase
+        .from("app_users")
+        .select("id, name, email")
+        .in("id", userIds);
+
+      const usersMap = new Map(usersData?.map((u) => [u.id, u]));
+
+      const formattedMembers: AccountMember[] = (data || []).map((m) => {
+        const user = usersMap.get(m.user_id);
+        return {
+          id: m.id,
+          userId: m.user_id,
+          userName: user?.name || null,
+          userEmail: user?.email || null,
+          role: m.role,
+        };
+      });
+
+      setMembers(formattedMembers);
+    } catch (error) {
+      console.error("Error fetching members:", error);
+    } finally {
+      setLoadingMembers(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!currentAccount) return;
+    setIsSaving(true);
+
+    try {
+      const { error } = await supabase
+        .from("ecommerce_accounts")
+        .update({
+          name: formData.name,
+          platform: formData.platform || null,
+          timezone: formData.timezone,
+          currency: formData.currency,
+        })
+        .eq("id", currentAccount.id);
+
+      if (error) throw error;
+
+      toast.success("Conta atualizada com sucesso!");
+      setIsEditing(false);
+      refreshAccounts();
+    } catch (error: any) {
+      console.error("Error saving account:", error);
+      toast.error(error.message || "Erro ao salvar");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleCancel = () => {
+    if (currentAccount) {
+      setFormData({
+        name: currentAccount.name || "",
+        platform: currentAccount.platform || "",
+        timezone: currentAccount.timezone || "",
+        currency: currentAccount.currency || "",
+      });
+    }
+    setIsEditing(false);
+  };
+
+  if (!currentAccount) {
+    return (
+      <AppLayout>
+        <div className="flex items-center justify-center min-h-[400px]">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      </AppLayout>
+    );
+  }
 
   return (
     <AppLayout>
-      <PageHeader title="Configurações" description="Configure sua conta e-commerce" />
-      <div className="glass-card p-6 space-y-4">
-        <div>
-          <p className="text-sm text-muted-foreground">Nome da conta</p>
-          <p className="font-medium">{currentAccount?.name}</p>
+      <PageHeader
+        title="Configurações"
+        description="Configure sua conta e-commerce"
+        actions={
+          canEdit && !isEditing ? (
+            <Button onClick={() => setIsEditing(true)}>
+              <Pencil className="h-4 w-4 mr-2" />
+              Editar
+            </Button>
+          ) : null
+        }
+      />
+
+      <div className="space-y-6">
+        {/* Account Settings */}
+        <div className="glass-card p-6">
+          <h3 className="text-lg font-semibold mb-4">Informações da Conta</h3>
+          
+          {isEditing ? (
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>Nome da conta</Label>
+                  <Input
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    placeholder="Nome da conta"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Plataforma</Label>
+                  <Select
+                    value={formData.platform}
+                    onValueChange={(v) => setFormData({ ...formData, platform: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione a plataforma" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">Nenhuma</SelectItem>
+                      {ECOMMERCE_PLATFORMS.map((p) => (
+                        <SelectItem key={p.value} value={p.value}>
+                          {p.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Timezone</Label>
+                  <Select
+                    value={formData.timezone}
+                    onValueChange={(v) => setFormData({ ...formData, timezone: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="America/Sao_Paulo">America/Sao_Paulo</SelectItem>
+                      <SelectItem value="America/New_York">America/New_York</SelectItem>
+                      <SelectItem value="Europe/London">Europe/London</SelectItem>
+                      <SelectItem value="UTC">UTC</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Moeda</Label>
+                  <Select
+                    value={formData.currency}
+                    onValueChange={(v) => setFormData({ ...formData, currency: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="BRL">BRL - Real</SelectItem>
+                      <SelectItem value="USD">USD - Dólar</SelectItem>
+                      <SelectItem value="EUR">EUR - Euro</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="flex gap-2 pt-4">
+                <Button onClick={handleSave} disabled={isSaving}>
+                  {isSaving ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4 mr-2" />
+                  )}
+                  Salvar
+                </Button>
+                <Button variant="outline" onClick={handleCancel} disabled={isSaving}>
+                  <X className="h-4 w-4 mr-2" />
+                  Cancelar
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <p className="text-sm text-muted-foreground">Nome da conta</p>
+                <p className="font-medium">{currentAccount.name}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Plataforma</p>
+                <p className="font-medium">{currentAccount.platform || "Não configurada"}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Timezone</p>
+                <p className="font-medium">{currentAccount.timezone}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Moeda</p>
+                <p className="font-medium">{currentAccount.currency}</p>
+              </div>
+            </div>
+          )}
         </div>
-        <div>
-          <p className="text-sm text-muted-foreground">Plataforma</p>
-          <p className="font-medium">{currentAccount?.platform || "Não configurada"}</p>
-        </div>
-        <div>
-          <p className="text-sm text-muted-foreground">Timezone</p>
-          <p className="font-medium">{currentAccount?.timezone}</p>
-        </div>
-        <div>
-          <p className="text-sm text-muted-foreground">Moeda</p>
-          <p className="font-medium">{currentAccount?.currency}</p>
+
+        {/* Members Section */}
+        <div className="glass-card p-6">
+          <div className="flex items-center gap-2 mb-4">
+            <Users className="h-5 w-5 text-primary" />
+            <h3 className="text-lg font-semibold">Membros da Conta</h3>
+          </div>
+
+          {loadingMembers ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : members.length === 0 ? (
+            <p className="text-muted-foreground text-center py-8">Nenhum membro encontrado</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Usuário</TableHead>
+                  <TableHead>Role</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {members.map((member) => (
+                  <TableRow key={member.id}>
+                    <TableCell>
+                      <div>
+                        <p className="font-medium">{member.userName || "Sem nome"}</p>
+                        <p className="text-sm text-muted-foreground">{member.userEmail}</p>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">
+                        {ACCOUNT_ROLES[member.role]?.label || member.role}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </div>
       </div>
     </AppLayout>

@@ -29,6 +29,8 @@ import AdminPlansPage from "./pages/admin/AdminPlansPage";
 import OrgsPage from "./pages/app/OrgsPage";
 import OrgDashboardPage from "./pages/app/OrgDashboardPage";
 import AccountsPage from "./pages/app/AccountsPage";
+import OrgSettingsPage from "./pages/app/OrgSettingsPage";
+import OrgInvitesPage from "./pages/app/OrgInvitesPage";
 import OverviewPage from "./pages/app/OverviewPage";
 import PlanningPage from "./pages/app/PlanningPage";
 import DailyPage from "./pages/app/DailyPage";
@@ -76,6 +78,8 @@ const App = () => (
               <Route path="/app/orgs" element={<ProtectedRoute><OrgsPage /></ProtectedRoute>} />
               <Route path="/app/org/:orgId/dashboard" element={<ProtectedRoute><OrgDashboardPage /></ProtectedRoute>} />
               <Route path="/app/org/:orgId/accounts" element={<ProtectedRoute><AccountsPage /></ProtectedRoute>} />
+              <Route path="/app/org/:orgId/invites" element={<ProtectedRoute><OrgInvitesPage /></ProtectedRoute>} />
+              <Route path="/app/org/:orgId/settings" element={<ProtectedRoute><OrgSettingsPage /></ProtectedRoute>} />
               <Route path="/app/org/:orgId/account/:accountId/overview" element={<ProtectedRoute><OverviewPage /></ProtectedRoute>} />
               <Route path="/app/org/:orgId/account/:accountId/planning/:year" element={<ProtectedRoute><PlanningPage /></ProtectedRoute>} />
               <Route path="/app/org/:orgId/account/:accountId/daily" element={<ProtectedRoute><DailyPage /></ProtectedRoute>} />
