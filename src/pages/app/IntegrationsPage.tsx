@@ -1,26 +1,159 @@
-import React from "react";
+import React, { useState } from "react";
 import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { Plug } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { IntegrationCard } from "@/components/integrations/IntegrationCard";
+import { SyncHistoryTable } from "@/components/integrations/SyncHistoryTable";
+import { GA4ConfigDialog } from "@/components/integrations/GA4ConfigDialog";
+import { GoogleAdsConfigDialog } from "@/components/integrations/GoogleAdsConfigDialog";
+import { MetaAdsConfigDialog } from "@/components/integrations/MetaAdsConfigDialog";
+import { ConnectOAuthDialog } from "@/components/integrations/ConnectOAuthDialog";
+import { useIntegrations, IntegrationProvider } from "@/hooks/useIntegrations";
+import { BarChart3, Target, Facebook, History } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 export default function IntegrationsPage() {
+  const { 
+    integrations, 
+    syncLogs, 
+    isLoading, 
+    getIntegration, 
+    deleteIntegration,
+    triggerSync 
+  } = useIntegrations();
+
+  const [connectDialog, setConnectDialog] = useState<IntegrationProvider | null>(null);
+  const [configDialog, setConfigDialog] = useState<IntegrationProvider | null>(null);
+  const [disconnectDialog, setDisconnectDialog] = useState<IntegrationProvider | null>(null);
+
+  const ga4 = getIntegration("ga4");
+  const googleAds = getIntegration("google_ads");
+  const metaAds = getIntegration("meta_ads");
+
+  const handleDisconnect = async () => {
+    if (disconnectDialog) {
+      await deleteIntegration.mutateAsync(disconnectDialog);
+      setDisconnectDialog(null);
+    }
+  };
+
   return (
     <AppLayout>
-      <PageHeader title="Integrações" description="Conecte suas plataformas" />
-      <div className="glass-card p-12 text-center">
-        <div className="flex justify-center mb-4">
-          <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center">
-            <Plug className="h-8 w-8 text-primary" />
-          </div>
+      <PageHeader 
+        title="Integrações" 
+        description="Conecte suas plataformas para importar dados automaticamente" 
+      />
+
+      <div className="space-y-6">
+        {/* Integration Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <IntegrationCard
+            name="Google Analytics 4"
+            description="Sessões, funil e receita por canal"
+            icon={<BarChart3 className="h-5 w-5" />}
+            status={ga4?.status || "pending"}
+            lastSyncAt={ga4?.last_sync_at}
+            lastError={ga4?.last_error}
+            onConnect={() => setConnectDialog("ga4")}
+            onConfigure={() => setConfigDialog("ga4")}
+            onSync={() => triggerSync.mutate({ provider: "ga4" })}
+            onDisconnect={() => setDisconnectDialog("ga4")}
+            isSyncing={triggerSync.isPending}
+          />
+
+          <IntegrationCard
+            name="Google Ads"
+            description="Investimento em campanhas"
+            icon={<Target className="h-5 w-5" />}
+            status={googleAds?.status || "pending"}
+            lastSyncAt={googleAds?.last_sync_at}
+            lastError={googleAds?.last_error}
+            onConnect={() => setConnectDialog("google_ads")}
+            onConfigure={() => setConfigDialog("google_ads")}
+            onSync={() => triggerSync.mutate({ provider: "google_ads" })}
+            onDisconnect={() => setDisconnectDialog("google_ads")}
+            isSyncing={triggerSync.isPending}
+          />
+
+          <IntegrationCard
+            name="Meta Ads"
+            description="Facebook & Instagram Ads"
+            icon={<Facebook className="h-5 w-5" />}
+            status={metaAds?.status || "pending"}
+            lastSyncAt={metaAds?.last_sync_at}
+            lastError={metaAds?.last_error}
+            onConnect={() => setConnectDialog("meta_ads")}
+            onConfigure={() => setConfigDialog("meta_ads")}
+            onSync={() => triggerSync.mutate({ provider: "meta_ads" })}
+            onDisconnect={() => setDisconnectDialog("meta_ads")}
+            isSyncing={triggerSync.isPending}
+          />
         </div>
-        <h3 className="text-lg font-semibold mb-2">Integrações em breve</h3>
-        <p className="text-muted-foreground max-w-md mx-auto">
-          Conecte Shopify, VTEX, Meta Ads, Google Ads e mais para importar dados automaticamente.
-        </p>
-        <div className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-warning/10 text-warning text-sm font-medium">
-          MVP: Entrada manual de dados
-        </div>
+
+        {/* Sync History */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <History className="h-4 w-4" />
+              Histórico de Sincronização
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <SyncHistoryTable logs={syncLogs} />
+          </CardContent>
+        </Card>
       </div>
+
+      {/* Connect OAuth Dialog */}
+      {connectDialog && (
+        <ConnectOAuthDialog
+          open={!!connectDialog}
+          onOpenChange={(open) => !open && setConnectDialog(null)}
+          provider={connectDialog}
+        />
+      )}
+
+      {/* Config Dialogs */}
+      <GA4ConfigDialog
+        open={configDialog === "ga4"}
+        onOpenChange={(open) => !open && setConfigDialog(null)}
+        integration={ga4}
+      />
+      <GoogleAdsConfigDialog
+        open={configDialog === "google_ads"}
+        onOpenChange={(open) => !open && setConfigDialog(null)}
+        integration={googleAds}
+      />
+      <MetaAdsConfigDialog
+        open={configDialog === "meta_ads"}
+        onOpenChange={(open) => !open && setConfigDialog(null)}
+        integration={metaAds}
+      />
+
+      {/* Disconnect Confirmation */}
+      <AlertDialog open={!!disconnectDialog} onOpenChange={(open) => !open && setDisconnectDialog(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Desconectar integração?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Os dados já importados serão mantidos, mas novas sincronizações não ocorrerão.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDisconnect}>Desconectar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AppLayout>
   );
 }
