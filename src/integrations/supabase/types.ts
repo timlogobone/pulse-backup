@@ -429,7 +429,9 @@ export type Database = {
           created_at: string | null
           id: string
           month: number
+          target_orders: number | null
           target_revenue: number
+          target_sessions: number | null
           target_spend: number
           year: number
         }
@@ -438,7 +440,9 @@ export type Database = {
           created_at?: string | null
           id?: string
           month: number
+          target_orders?: number | null
           target_revenue?: number
+          target_sessions?: number | null
           target_spend?: number
           year: number
         }
@@ -447,7 +451,9 @@ export type Database = {
           created_at?: string | null
           id?: string
           month?: number
+          target_orders?: number | null
           target_revenue?: number
+          target_sessions?: number | null
           target_spend?: number
           year?: number
         }
@@ -738,7 +744,32 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      monthly_kpi_summary: {
+        Row: {
+          account_id: string | null
+          approval_rate: number | null
+          avg_ticket: number | null
+          conv_rate: number | null
+          cps: number | null
+          month: number | null
+          orders_approved: number | null
+          orders_paid: number | null
+          revenue: number | null
+          roas: number | null
+          sessions: number | null
+          spend: number | null
+          year: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kpi_daily_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       can_access_account: { Args: { _account_id: string }; Returns: boolean }
