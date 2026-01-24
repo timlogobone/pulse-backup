@@ -4,6 +4,8 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { DailyTableGrouped } from "@/components/daily/DailyTableGrouped";
 import { DailyStats } from "@/components/daily/DailyStats";
 import { DailyScenarioDashboard } from "@/components/daily/DailyScenarioDashboard";
+import { DailyTrendChart } from "@/components/daily/DailyTrendChart";
+import { DailySalesChannels } from "@/components/daily/DailySalesChannels";
 import { useDailyData } from "@/hooks/useDailyData";
 import { useMonthDrivers, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -82,6 +84,17 @@ export default function DailyPage() {
     currentDay,
   };
 
+  // Prepare channel breakdown data
+  const channelData = {
+    revenue: mtdTotals.revenue,
+    spend: mtdTotals.spend,
+    orders_approved: mtdTotals.orders_approved,
+    spend_facebook: mtdTotals.spend_facebook,
+    spend_google: mtdTotals.spend_google,
+    sessions_facebook: mtdTotals.sessions_facebook,
+    sessions_google: mtdTotals.sessions_google,
+  };
+
   return (
     <AppLayout>
       <PageHeader title="Controle Diário" description="Registre os dados de performance diária">
@@ -121,6 +134,16 @@ export default function DailyPage() {
 
         {/* Quick Stats */}
         <DailyStats mtdTotals={scenarioData.mtd} />
+
+        {/* Charts Row */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <DailyTrendChart 
+            days={allDays} 
+            plannedRevenue={plannedData?.revenue} 
+            daysInMonth={daysInMonth} 
+          />
+          <DailySalesChannels mtdTotals={channelData} />
+        </div>
 
         {/* Grouped Daily Table */}
         <DailyTableGrouped 
