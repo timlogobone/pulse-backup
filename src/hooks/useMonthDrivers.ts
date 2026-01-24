@@ -1,0 +1,205 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useApp } from "@/contexts/AppContext";
+import { toast } from "sonner";
+
+export interface MonthDriver {
+  id?: string;
+  account_id: string;
+  year: number;
+  month: number;
+  retention_rate: number | null;
+  approval_rate: number | null;
+  conv_rate: number | null;
+  ticket: number | null;
+  cps_media: number | null;
+  spend_media: number | null;
+  sessions_organic: number | null;
+}
+
+export interface CalculatedMetrics {
+  // Traffic
+  sessions_media: number;
+  sessions_total: number;
+  // Orders
+  orders_captured: number;
+  orders_acquisition: number;
+  orders_retention: number;
+  orders_billed: number;
+  // Revenue
+  revenue_captured: number;
+  revenue_acquisition: number;
+  revenue_retention: number;
+  revenue_billed: number;
+  // Efficiency
+  roas_captured: number;
+  roas_billed: number;
+  cpa: number;
+  cac: number;
+  pct_media: number;
+  // Rates
+  pct_acquisition: number;
+  pct_retention: number;
+}
+
+// Calculate all derived metrics from editable drivers
+export function calculateMetricsFromDrivers(driver: Partial<MonthDriver>): CalculatedMetrics {
+  const retentionRate = (driver.retention_rate || 0) / 100;
+  const approvalRate = (driver.approval_rate || 0) / 100;
+  const convRate = (driver.conv_rate || 0) / 100;
+  const ticket = driver.ticket || 0;
+  const cpsMedia = driver.cps_media || 1;
+  const spendMedia = driver.spend_media || 0;
+  const sessionsOrganic = driver.sessions_organic || 0;
+
+  // Traffic calculations
+  const sessions_media = cpsMedia > 0 ? spendMedia / cpsMedia : 0;
+  const sessions_total = sessions_media + sessionsOrganic;
+
+  // Orders calculations
+  const orders_captured = sessions_total * convRate;
+  const orders_retention = orders_captured * retentionRate;
+  const orders_acquisition = orders_captured * (1 - retentionRate);
+  const orders_billed = orders_captured * approvalRate;
+
+  // Revenue calculations
+  const revenue_captured = orders_captured * ticket;
+  const revenue_retention = revenue_captured * retentionRate;
+  const revenue_acquisition = revenue_captured * (1 - retentionRate);
+  const revenue_billed = revenue_captured * approvalRate;
+
+  // Efficiency calculations
+  const roas_captured = spendMedia > 0 ? revenue_captured / spendMedia : 0;
+  const roas_billed = spendMedia > 0 ? revenue_billed / spendMedia : 0;
+  const cpa = orders_captured > 0 ? spendMedia / orders_captured : 0;
+  const cac = orders_acquisition > 0 ? spendMedia / orders_acquisition : 0;
+  const pct_media = revenue_captured > 0 ? (spendMedia / revenue_captured) * 100 : 0;
+
+  // Percentage breakdown
+  const pct_acquisition = (1 - retentionRate) * 100;
+  const pct_retention = retentionRate * 100;
+
+  return {
+    sessions_media,
+    sessions_total,
+    orders_captured,
+    orders_acquisition,
+    orders_retention,
+    orders_billed,
+    revenue_captured,
+    revenue_acquisition,
+    revenue_retention,
+    revenue_billed,
+    roas_captured,
+    roas_billed,
+    cpa,
+    cac,
+    pct_media,
+    pct_acquisition,
+    pct_retention,
+  };
+}
+
+export function useMonthDrivers(year: number) {
+  const { currentAccount } = useApp();
+  const queryClient = useQueryClient();
+
+  const query = useQuery({
+    queryKey: ["month-drivers", currentAccount?.id, year],
+    queryFn: async () => {
+      if (!currentAccount?.id) return [];
+
+      const { data, error } = await supabase
+        .from("plan_month_drivers")
+        .select("*")
+        .eq("account_id", currentAccount.id)
+        .eq("year", year)
+        .order("month");
+
+      if (error) throw error;
+      return (data || []) as MonthDriver[];
+    },
+    enabled: !!currentAccount?.id,
+  });
+
+  const mutation = useMutation({
+    mutationFn: async ({
+      month,
+      field,
+      value,
+    }: {
+      month: number;
+      field: keyof MonthDriver;
+      value: number;
+    }) => {
+      if (!currentAccount?.id) throw new Error("Conta não selecionada");
+
+      const payload = {
+        account_id: currentAccount.id,
+        year,
+        month,
+        [field]: value,
+      };
+
+      const { error } = await supabase
+        .from("plan_month_drivers")
+        .upsert(payload, { onConflict: "account_id,year,month" });
+
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["month-drivers", currentAccount?.id, year],
+      });
+    },
+    onError: (error) => {
+      toast.error("Erro ao salvar: " + error.message);
+    },
+  });
+
+  // Bulk save for importing/resetting
+  const bulkMutation = useMutation({
+    mutationFn: async (drivers: Partial<MonthDriver>[]) => {
+      if (!currentAccount?.id) throw new Error("Conta não selecionada");
+
+      const payload = drivers.map((d) => ({
+        account_id: currentAccount.id,
+        year,
+        month: d.month,
+        retention_rate: d.retention_rate,
+        approval_rate: d.approval_rate,
+        conv_rate: d.conv_rate,
+        ticket: d.ticket,
+        cps_media: d.cps_media,
+        spend_media: d.spend_media,
+        sessions_organic: d.sessions_organic,
+      }));
+
+      const { error } = await supabase
+        .from("plan_month_drivers")
+        .upsert(payload, { onConflict: "account_id,year,month" });
+
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["month-drivers", currentAccount?.id, year],
+      });
+      toast.success("Drivers salvos com sucesso!");
+    },
+    onError: (error) => {
+      toast.error("Erro ao salvar drivers: " + error.message);
+    },
+  });
+
+  const updateDriver = (month: number, field: keyof MonthDriver, value: number) => {
+    mutation.mutate({ month, field, value });
+  };
+
+  return {
+    ...query,
+    updateDriver,
+    bulkSave: bulkMutation.mutate,
+    isSaving: mutation.isPending || bulkMutation.isPending,
+  };
+}
