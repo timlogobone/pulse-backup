@@ -96,12 +96,12 @@ export default function LandingPage() {
               <span>Controle total do seu e-commerce</span>
             </div>
 
-            <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight">
+            <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-white">
               Escale suas vendas com{" "}
               <span className="text-gradient">previsibilidade</span>
             </h1>
 
-            <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto">
+            <p className="text-xl md:text-2xl text-foreground/70 max-w-2xl mx-auto">
               Planejamento, pacing mensal, forecast e insights inteligentes 
               em uma única plataforma para gestores de e-commerce.
             </p>
@@ -119,7 +119,7 @@ export default function LandingPage() {
               </button>
             </div>
 
-            <div className="flex items-center justify-center gap-8 pt-8 text-sm text-muted-foreground">
+            <div className="flex items-center justify-center gap-8 pt-8 text-sm text-foreground/70">
               <div className="flex items-center gap-2">
                 <CheckCircle className="h-4 w-4 text-success" />
                 <span>Sem cartão de crédito</span>

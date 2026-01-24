@@ -255,11 +255,14 @@ export function AppLayout({ children }: AppLayoutProps) {
             <div className="p-4 border-t border-sidebar-border">
               <Link
                 to="/admin"
-                className="nav-link text-sidebar-foreground"
+                className="nav-link bg-warning/10 text-warning hover:bg-warning/20 border border-warning/30"
                 onClick={() => setSidebarOpen(false)}
               >
                 <ShieldCheck className="h-5 w-5" />
-                <span>Admin Console</span>
+                <span className="font-medium">Admin Console</span>
+                <span className="ml-auto text-[10px] bg-warning/20 px-1.5 py-0.5 rounded font-bold uppercase tracking-wide">
+                  Admin
+                </span>
               </Link>
             </div>
           )}

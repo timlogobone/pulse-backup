@@ -43,10 +43,10 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
                 <div className="absolute -inset-2 rounded-2xl bg-gradient-to-br from-primary to-accent opacity-20 blur-xl" />
               </div>
             </div>
-            <h2 className="text-2xl font-bold mb-4">
+            <h2 className="text-2xl font-bold mb-4 text-white">
               Controle total do seu e-commerce
             </h2>
-            <p className="text-muted-foreground">
+            <p className="text-foreground/70">
               Planejamento, pacing, forecast e insights inteligentes para 
               escalar suas vendas com previsibilidade.
             </p>
@@ -55,15 +55,15 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
           <div className="mt-12 grid grid-cols-3 gap-4 text-center">
             <div className="glass-card p-4">
               <div className="text-2xl font-bold text-primary">+40%</div>
-              <div className="text-xs text-muted-foreground">Previsibilidade</div>
+              <div className="text-xs text-foreground/70">Previsibilidade</div>
             </div>
             <div className="glass-card p-4">
               <div className="text-2xl font-bold text-success">-25%</div>
-              <div className="text-xs text-muted-foreground">Desperdício</div>
+              <div className="text-xs text-foreground/70">Desperdício</div>
             </div>
             <div className="glass-card p-4">
               <div className="text-2xl font-bold text-accent">3x</div>
-              <div className="text-xs text-muted-foreground">Mais insights</div>
+              <div className="text-xs text-foreground/70">Mais insights</div>
             </div>
           </div>
         </div>
