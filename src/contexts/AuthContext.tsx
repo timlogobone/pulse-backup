@@ -43,7 +43,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isSuperadmin, setIsSuperadmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchAppUser = async (authUserId: string) => {
+  const fetchAppUser = async (authUserId: string): Promise<void> => {
     try {
       const { data: appUserData } = await supabase
         .from("app_users")
@@ -75,11 +75,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const checkSuperadmin = async (userId: string | undefined) => {
-    if (!userId) {
-      setIsSuperadmin(false);
-      return;
-    }
+  const checkSuperadmin = async (userId: string): Promise<void> => {
     try {
       // Consulta segura via tabela user_roles (não depende de JWT claims)
       const { data, error } = await supabase
@@ -102,9 +98,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
+    let isMounted = true;
+
+    const loadUserData = async (userId: string) => {
+      await Promise.all([
+        fetchAppUser(userId),
+        checkSuperadmin(userId)
+      ]);
+      if (isMounted) {
+        setIsLoading(false);
+      }
+    };
+
     // Set up auth state listener FIRST
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
+        if (!isMounted) return;
+        
         setSession(session);
 
         if (session?.user) {
@@ -114,23 +124,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             name: session.user.user_metadata?.name,
             avatarUrl: session.user.user_metadata?.avatar_url,
           });
-          // Use setTimeout to avoid potential deadlock with Supabase auth
-          setTimeout(() => {
-            fetchAppUser(session.user.id);
-            checkSuperadmin(session.user.id);
-          }, 0);
+          // Aguardar carregamento completo antes de liberar
+          await loadUserData(session.user.id);
         } else {
           setUser(null);
           setAppUser(null);
           setAccessStatus(null);
           setIsSuperadmin(false);
+          setIsLoading(false);
         }
-        setIsLoading(false);
       }
     );
 
     // THEN check for existing session
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!isMounted) return;
+      
       setSession(session);
 
       if (session?.user) {
@@ -140,13 +149,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           name: session.user.user_metadata?.name,
           avatarUrl: session.user.user_metadata?.avatar_url,
         });
-        fetchAppUser(session.user.id);
-        checkSuperadmin(session.user.id);
+        await loadUserData(session.user.id);
+      } else {
+        setIsLoading(false);
       }
-      setIsLoading(false);
     });
 
     return () => {
+      isMounted = false;
       subscription.unsubscribe();
     };
   }, []);
