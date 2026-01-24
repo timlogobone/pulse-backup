@@ -1,0 +1,197 @@
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { User, Session } from "@supabase/supabase-js";
+import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
+
+type AccessStatus = Database["public"]["Enums"]["access_status"];
+
+interface AuthUser {
+  id: string;
+  email: string;
+  name?: string;
+  avatarUrl?: string;
+}
+
+interface AppUser {
+  id: string;
+  authUserId: string;
+  name: string | null;
+  email: string | null;
+  avatarUrl: string | null;
+}
+
+interface AuthContextType {
+  user: AuthUser | null;
+  appUser: AppUser | null;
+  session: Session | null;
+  accessStatus: AccessStatus | null;
+  isSuperadmin: boolean;
+  isLoading: boolean;
+  signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
+  signUp: (email: string, password: string, name?: string) => Promise<{ error: Error | null }>;
+  signOut: () => Promise<void>;
+  refreshUser: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [appUser, setAppUser] = useState<AppUser | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [accessStatus, setAccessStatus] = useState<AccessStatus | null>(null);
+  const [isSuperadmin, setIsSuperadmin] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const fetchAppUser = async (authUserId: string) => {
+    try {
+      const { data: appUserData } = await supabase
+        .from("app_users")
+        .select("*")
+        .eq("auth_user_id", authUserId)
+        .maybeSingle();
+
+      if (appUserData) {
+        setAppUser({
+          id: appUserData.id,
+          authUserId: appUserData.auth_user_id,
+          name: appUserData.name,
+          email: appUserData.email,
+          avatarUrl: appUserData.avatar_url,
+        });
+      }
+
+      const { data: accessData } = await supabase
+        .from("user_access")
+        .select("status")
+        .eq("auth_user_id", authUserId)
+        .maybeSingle();
+
+      if (accessData) {
+        setAccessStatus(accessData.status as AccessStatus);
+      }
+    } catch (error) {
+      console.error("Error fetching app user:", error);
+    }
+  };
+
+  const checkSuperadmin = (session: Session | null) => {
+    if (!session?.access_token) {
+      setIsSuperadmin(false);
+      return;
+    }
+    try {
+      const payload = JSON.parse(atob(session.access_token.split(".")[1]));
+      const role = payload?.app_metadata?.app_role;
+      setIsSuperadmin(role === "superadmin");
+    } catch {
+      setIsSuperadmin(false);
+    }
+  };
+
+  useEffect(() => {
+    // Set up auth state listener FIRST
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (event, session) => {
+        setSession(session);
+        checkSuperadmin(session);
+
+        if (session?.user) {
+          setUser({
+            id: session.user.id,
+            email: session.user.email || "",
+            name: session.user.user_metadata?.name,
+            avatarUrl: session.user.user_metadata?.avatar_url,
+          });
+          // Use setTimeout to avoid potential deadlock with Supabase auth
+          setTimeout(() => fetchAppUser(session.user.id), 0);
+        } else {
+          setUser(null);
+          setAppUser(null);
+          setAccessStatus(null);
+        }
+        setIsLoading(false);
+      }
+    );
+
+    // THEN check for existing session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+      checkSuperadmin(session);
+
+      if (session?.user) {
+        setUser({
+          id: session.user.id,
+          email: session.user.email || "",
+          name: session.user.user_metadata?.name,
+          avatarUrl: session.user.user_metadata?.avatar_url,
+        });
+        fetchAppUser(session.user.id);
+      }
+      setIsLoading(false);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const signIn = async (email: string, password: string) => {
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    return { error: error ? new Error(error.message) : null };
+  };
+
+  const signUp = async (email: string, password: string, name?: string) => {
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        emailRedirectTo: window.location.origin,
+        data: { name },
+      },
+    });
+    return { error: error ? new Error(error.message) : null };
+  };
+
+  const signOut = async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    setAppUser(null);
+    setSession(null);
+    setAccessStatus(null);
+    setIsSuperadmin(false);
+  };
+
+  const refreshUser = async () => {
+    if (user) {
+      await fetchAppUser(user.id);
+    }
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        appUser,
+        session,
+        accessStatus,
+        isSuperadmin,
+        isLoading,
+        signIn,
+        signUp,
+        signOut,
+        refreshUser,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (context === undefined) {
+    throw new Error("useAuth must be used within an AuthProvider");
+  }
+  return context;
+}

@@ -1,0 +1,829 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.1"
+  }
+  public: {
+    Tables: {
+      ai_insights: {
+        Row: {
+          account_id: string
+          created_at: string | null
+          data: Json | null
+          date: string
+          id: string
+          is_read: boolean | null
+          message: string
+          scope: string
+          severity: number | null
+          title: string
+          type: string
+        }
+        Insert: {
+          account_id: string
+          created_at?: string | null
+          data?: Json | null
+          date: string
+          id?: string
+          is_read?: boolean | null
+          message: string
+          scope: string
+          severity?: number | null
+          title: string
+          type: string
+        }
+        Update: {
+          account_id?: string
+          created_at?: string | null
+          data?: Json | null
+          date?: string
+          id?: string
+          is_read?: boolean | null
+          message?: string
+          scope?: string
+          severity?: number | null
+          title?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_insights_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      app_users: {
+        Row: {
+          auth_user_id: string
+          avatar_url: string | null
+          created_at: string | null
+          email: string | null
+          id: string
+          name: string | null
+        }
+        Insert: {
+          auth_user_id: string
+          avatar_url?: string | null
+          created_at?: string | null
+          email?: string | null
+          id?: string
+          name?: string | null
+        }
+        Update: {
+          auth_user_id?: string
+          avatar_url?: string | null
+          created_at?: string | null
+          email?: string | null
+          id?: string
+          name?: string | null
+        }
+        Relationships: []
+      }
+      ecommerce_accounts: {
+        Row: {
+          created_at: string | null
+          currency: string | null
+          id: string
+          is_active: boolean | null
+          name: string
+          org_id: string
+          platform: string | null
+          timezone: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          currency?: string | null
+          id?: string
+          is_active?: boolean | null
+          name: string
+          org_id: string
+          platform?: string | null
+          timezone?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          currency?: string | null
+          id?: string
+          is_active?: boolean | null
+          name?: string
+          org_id?: string
+          platform?: string | null
+          timezone?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ecommerce_accounts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invitations: {
+        Row: {
+          created_at: string | null
+          email: string
+          expires_at: string | null
+          id: string
+          org_id: string
+          role: Database["public"]["Enums"]["user_role"]
+          token: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          email: string
+          expires_at?: string | null
+          id?: string
+          org_id: string
+          role?: Database["public"]["Enums"]["user_role"]
+          token?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          email?: string
+          expires_at?: string | null
+          id?: string
+          org_id?: string
+          role?: Database["public"]["Enums"]["user_role"]
+          token?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitations_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kpi_daily: {
+        Row: {
+          account_id: string
+          approval_rate: number | null
+          conv_rate: number | null
+          cps: number | null
+          created_at: string | null
+          date: string
+          id: string
+          orders_approved: number | null
+          orders_paid: number | null
+          revenue: number | null
+          roas: number | null
+          sessions: number | null
+          spend: number | null
+          ticket: number | null
+        }
+        Insert: {
+          account_id: string
+          approval_rate?: number | null
+          conv_rate?: number | null
+          cps?: number | null
+          created_at?: string | null
+          date: string
+          id?: string
+          orders_approved?: number | null
+          orders_paid?: number | null
+          revenue?: number | null
+          roas?: number | null
+          sessions?: number | null
+          spend?: number | null
+          ticket?: number | null
+        }
+        Update: {
+          account_id?: string
+          approval_rate?: number | null
+          conv_rate?: number | null
+          cps?: number | null
+          created_at?: string | null
+          date?: string
+          id?: string
+          orders_approved?: number | null
+          orders_paid?: number | null
+          revenue?: number | null
+          roas?: number | null
+          sessions?: number | null
+          spend?: number | null
+          ticket?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kpi_daily_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      org_members: {
+        Row: {
+          created_at: string | null
+          id: string
+          is_active: boolean | null
+          org_id: string
+          role: Database["public"]["Enums"]["user_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          org_id: string
+          role?: Database["public"]["Enums"]["user_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          org_id?: string
+          role?: Database["public"]["Enums"]["user_role"]
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "org_members_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "app_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      org_requests: {
+        Row: {
+          created_at: string | null
+          id: string
+          message: string | null
+          org_name: string | null
+          requester_auth_user_id: string
+          segment: string | null
+          status: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          message?: string | null
+          org_name?: string | null
+          requester_auth_user_id: string
+          segment?: string | null
+          status?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          message?: string | null
+          org_name?: string | null
+          requester_auth_user_id?: string
+          segment?: string | null
+          status?: string | null
+        }
+        Relationships: []
+      }
+      organizations: {
+        Row: {
+          created_at: string | null
+          id: string
+          is_active: boolean | null
+          name: string
+          owner_auth_user_id: string | null
+          plan_id: string | null
+          slug: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          name: string
+          owner_auth_user_id?: string | null
+          plan_id?: string | null
+          slug?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          name?: string
+          owner_auth_user_id?: string | null
+          plan_id?: string | null
+          slug?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organizations_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plan_drivers: {
+        Row: {
+          account_id: string
+          approval_rate: number | null
+          avg_ticket: number | null
+          conversion_rate: number | null
+          cps_media: number | null
+          created_at: string | null
+          id: string
+          retention_rate: number | null
+          year: number
+        }
+        Insert: {
+          account_id: string
+          approval_rate?: number | null
+          avg_ticket?: number | null
+          conversion_rate?: number | null
+          cps_media?: number | null
+          created_at?: string | null
+          id?: string
+          retention_rate?: number | null
+          year: number
+        }
+        Update: {
+          account_id?: string
+          approval_rate?: number | null
+          avg_ticket?: number | null
+          conversion_rate?: number | null
+          cps_media?: number | null
+          created_at?: string | null
+          id?: string
+          retention_rate?: number | null
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_drivers_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plan_month_targets: {
+        Row: {
+          account_id: string
+          created_at: string | null
+          id: string
+          month: number
+          target_revenue: number
+          target_spend: number
+          year: number
+        }
+        Insert: {
+          account_id: string
+          created_at?: string | null
+          id?: string
+          month: number
+          target_revenue?: number
+          target_spend?: number
+          year: number
+        }
+        Update: {
+          account_id?: string
+          created_at?: string | null
+          id?: string
+          month?: number
+          target_revenue?: number
+          target_spend?: number
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_month_targets_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plans: {
+        Row: {
+          created_at: string | null
+          features: Json | null
+          id: string
+          is_active: boolean | null
+          limits: Json | null
+          name: string
+          price_monthly: number | null
+        }
+        Insert: {
+          created_at?: string | null
+          features?: Json | null
+          id?: string
+          is_active?: boolean | null
+          limits?: Json | null
+          name: string
+          price_monthly?: number | null
+        }
+        Update: {
+          created_at?: string | null
+          features?: Json | null
+          id?: string
+          is_active?: boolean | null
+          limits?: Json | null
+          name?: string
+          price_monthly?: number | null
+        }
+        Relationships: []
+      }
+      projection_scenarios: {
+        Row: {
+          account_id: string
+          created_at: string | null
+          created_by: string | null
+          id: string
+          inputs: Json
+          name: string
+          outputs: Json
+        }
+        Insert: {
+          account_id: string
+          created_at?: string | null
+          created_by?: string | null
+          id?: string
+          inputs?: Json
+          name: string
+          outputs?: Json
+        }
+        Update: {
+          account_id?: string
+          created_at?: string | null
+          created_by?: string | null
+          id?: string
+          inputs?: Json
+          name?: string
+          outputs?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "projection_scenarios_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "projection_scenarios_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "app_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      subscriptions: {
+        Row: {
+          canceled_at: string | null
+          id: string
+          org_id: string
+          plan_id: string | null
+          renew_at: string | null
+          started_at: string | null
+          status: Database["public"]["Enums"]["subscription_status"] | null
+        }
+        Insert: {
+          canceled_at?: string | null
+          id?: string
+          org_id: string
+          plan_id?: string | null
+          renew_at?: string | null
+          started_at?: string | null
+          status?: Database["public"]["Enums"]["subscription_status"] | null
+        }
+        Update: {
+          canceled_at?: string | null
+          id?: string
+          org_id?: string
+          plan_id?: string | null
+          renew_at?: string | null
+          started_at?: string | null
+          status?: Database["public"]["Enums"]["subscription_status"] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscriptions_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tasks: {
+        Row: {
+          account_id: string
+          created_at: string | null
+          created_by: string | null
+          description: string | null
+          due_date: string | null
+          ice_score: number | null
+          id: string
+          status: string | null
+          title: string
+        }
+        Insert: {
+          account_id: string
+          created_at?: string | null
+          created_by?: string | null
+          description?: string | null
+          due_date?: string | null
+          ice_score?: number | null
+          id?: string
+          status?: string | null
+          title: string
+        }
+        Update: {
+          account_id?: string
+          created_at?: string | null
+          created_by?: string | null
+          description?: string | null
+          due_date?: string | null
+          ice_score?: number | null
+          id?: string
+          status?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tasks_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "app_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_access: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          auth_user_id: string
+          created_at: string | null
+          id: string
+          notes: string | null
+          signup_source: string | null
+          status: Database["public"]["Enums"]["access_status"]
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          auth_user_id: string
+          created_at?: string | null
+          id?: string
+          notes?: string | null
+          signup_source?: string | null
+          status?: Database["public"]["Enums"]["access_status"]
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          auth_user_id?: string
+          created_at?: string | null
+          id?: string
+          notes?: string | null
+          signup_source?: string | null
+          status?: Database["public"]["Enums"]["access_status"]
+        }
+        Relationships: []
+      }
+      weekly_share_model: {
+        Row: {
+          account_id: string
+          created_at: string | null
+          id: string
+          method: string | null
+          months_included: number | null
+          w1_share: number | null
+          w2_share: number | null
+          w3_share: number | null
+          w4_share: number | null
+          window_months: number
+          year: number
+        }
+        Insert: {
+          account_id: string
+          created_at?: string | null
+          id?: string
+          method?: string | null
+          months_included?: number | null
+          w1_share?: number | null
+          w2_share?: number | null
+          w3_share?: number | null
+          w4_share?: number | null
+          window_months?: number
+          year: number
+        }
+        Update: {
+          account_id?: string
+          created_at?: string | null
+          id?: string
+          method?: string | null
+          months_included?: number | null
+          w1_share?: number | null
+          w2_share?: number | null
+          w3_share?: number | null
+          w4_share?: number | null
+          window_months?: number
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weekly_share_model_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      can_access_account: { Args: { _account_id: string }; Returns: boolean }
+      get_app_user_id: { Args: never; Returns: string }
+      get_org_role: {
+        Args: { _org_id: string }
+        Returns: Database["public"]["Enums"]["user_role"]
+      }
+      is_approved: { Args: never; Returns: boolean }
+      is_org_member: { Args: { _org_id: string }; Returns: boolean }
+      is_superadmin: { Args: never; Returns: boolean }
+    }
+    Enums: {
+      access_status: "pending" | "approved" | "blocked"
+      subscription_status: "trial" | "active" | "past_due" | "canceled"
+      user_role: "owner" | "admin" | "member" | "viewer"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {
+      access_status: ["pending", "approved", "blocked"],
+      subscription_status: ["trial", "active", "past_due", "canceled"],
+      user_role: ["owner", "admin", "member", "viewer"],
+    },
+  },
+} as const
