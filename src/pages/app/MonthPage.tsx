@@ -12,6 +12,7 @@ import { RevenueSpendChart } from "@/components/charts/RevenueSpendChart";
 import { WeeklyComparisonChart } from "@/components/charts/WeeklyComparisonChart";
 import { useMonthPacing } from "@/hooks/useMonthPacing";
 import { useMonthlyChart, useWeeklyComparisonChart } from "@/hooks/useChartData";
+import { useTasks } from "@/hooks/useTasks";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
@@ -25,6 +26,11 @@ export default function MonthPage() {
   const { data, isLoading } = useMonthPacing(selectedYear, selectedMonth);
   const { data: chartData, isLoading: chartLoading } = useMonthlyChart(selectedYear, selectedMonth);
   const { data: weeklyChartData, isLoading: weeklyLoading } = useWeeklyComparisonChart(selectedYear, selectedMonth);
+  const { createTask } = useTasks();
+
+  const handleCreateTask = (title: string, description: string, iceScore: number) => {
+    createTask({ title, description, iceScore });
+  };
 
   const handlePrevMonth = () => {
     if (selectedMonth === 1) {
@@ -106,7 +112,7 @@ export default function MonthPage() {
 
           <div className="grid gap-6 lg:grid-cols-2">
             <InsightCard data={data} />
-            <SuggestedActions data={data} />
+            <SuggestedActions data={data} onCreateTask={handleCreateTask} />
           </div>
         </div>
       )}
