@@ -1,1 +1,13 @@
 project_id = "jfrzmigmjskrhvlnzxxp"
+
+[functions.google-oauth-start]
+verify_jwt = false
+
+[functions.google-oauth-callback]
+verify_jwt = false
+
+[functions.sync-ga4]
+verify_jwt = false
+
+[functions.sync-google_ads]
+verify_jwt = false
