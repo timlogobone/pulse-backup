@@ -1,0 +1,333 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useApp } from "@/contexts/AppContext";
+import { toast } from "sonner";
+
+export type IntegrationProvider = "ga4" | "google_ads" | "meta_ads";
+export type IntegrationStatus = "pending" | "connected" | "error" | "syncing";
+
+export interface AccountIntegration {
+  id: string;
+  account_id: string;
+  provider: IntegrationProvider;
+  status: IntegrationStatus;
+  credentials: Record<string, unknown>;
+  settings: {
+    property_id?: string;
+    customer_id?: string;
+    ad_account_id?: string;
+    ad_account_name?: string;
+    property_name?: string;
+  };
+  sync_from_date: string | null;
+  last_sync_at: string | null;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UtmChannelMapping {
+  id: string;
+  account_id: string;
+  channel: string;
+  match_type: "equals" | "contains" | "regex";
+  utm_source: string | null;
+  utm_medium: string | null;
+  utm_campaign: string | null;
+  priority: number;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface SyncLog {
+  id: string;
+  account_id: string;
+  provider: IntegrationProvider;
+  status: "success" | "error" | "partial";
+  records_synced: number;
+  date_range: { from: string; to: string } | null;
+  error_message: string | null;
+  duration_ms: number | null;
+  triggered_by: "manual" | "cron" | "initial";
+  created_at: string;
+}
+
+const DEFAULT_UTM_MAPPINGS: Omit<UtmChannelMapping, "id" | "account_id" | "created_at">[] = [
+  { channel: "facebook", match_type: "contains", utm_source: "fb,facebook,ig,instagram,meta", utm_medium: "cpc,paid,pago", utm_campaign: null, priority: 10, is_active: true },
+  { channel: "google", match_type: "contains", utm_source: "google", utm_medium: "cpc,pmax,search,display", utm_campaign: null, priority: 10, is_active: true },
+  { channel: "vip_group", match_type: "contains", utm_source: "whatsapp,telegram,wpp", utm_medium: null, utm_campaign: null, priority: 20, is_active: true },
+  { channel: "email", match_type: "contains", utm_source: "mailchimp,klaviyo,brevo,email", utm_medium: "email", utm_campaign: null, priority: 5, is_active: true },
+  { channel: "organic", match_type: "equals", utm_source: null, utm_medium: null, utm_campaign: null, priority: 0, is_active: true },
+];
+
+export function useIntegrations() {
+  const { currentAccount } = useApp();
+  const queryClient = useQueryClient();
+  const accountId = currentAccount?.id;
+
+  // Fetch all integrations for current account
+  const integrationsQuery = useQuery({
+    queryKey: ["integrations", accountId],
+    queryFn: async () => {
+      if (!accountId) return [];
+      const { data, error } = await supabase
+        .from("account_integrations")
+        .select("*")
+        .eq("account_id", accountId);
+      if (error) throw error;
+      return data as AccountIntegration[];
+    },
+    enabled: !!accountId,
+  });
+
+  // Fetch UTM mappings
+  const utmMappingsQuery = useQuery({
+    queryKey: ["utm_mappings", accountId],
+    queryFn: async () => {
+      if (!accountId) return [];
+      const { data, error } = await supabase
+        .from("utm_channel_mappings")
+        .select("*")
+        .eq("account_id", accountId)
+        .order("priority", { ascending: false });
+      if (error) throw error;
+      return data as UtmChannelMapping[];
+    },
+    enabled: !!accountId,
+  });
+
+  // Fetch sync logs
+  const syncLogsQuery = useQuery({
+    queryKey: ["sync_logs", accountId],
+    queryFn: async () => {
+      if (!accountId) return [];
+      const { data, error } = await supabase
+        .from("sync_logs")
+        .select("*")
+        .eq("account_id", accountId)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      return data as SyncLog[];
+    },
+    enabled: !!accountId,
+  });
+
+  // Get integration by provider
+  const getIntegration = (provider: IntegrationProvider): AccountIntegration | undefined => {
+    return integrationsQuery.data?.find((i) => i.provider === provider);
+  };
+
+  // Upsert integration
+  const upsertIntegration = useMutation({
+    mutationFn: async (data: Partial<AccountIntegration> & { provider: IntegrationProvider }) => {
+      if (!accountId) throw new Error("No account selected");
+      
+      // Check if integration exists
+      const { data: existing } = await supabase
+        .from("account_integrations")
+        .select("id")
+        .eq("account_id", accountId)
+        .eq("provider", data.provider)
+        .maybeSingle();
+      
+      if (existing) {
+        // Update existing
+        const { data: result, error } = await supabase
+          .from("account_integrations")
+          .update({
+            status: data.status,
+            credentials: data.credentials as unknown as undefined,
+            settings: data.settings as unknown as undefined,
+            sync_from_date: data.sync_from_date,
+            last_sync_at: data.last_sync_at,
+            last_error: data.last_error,
+          })
+          .eq("id", existing.id)
+          .select()
+          .single();
+        
+        if (error) throw error;
+        return result as unknown as AccountIntegration;
+      } else {
+        // Insert new
+        const { data: result, error } = await supabase
+          .from("account_integrations")
+          .insert([{
+            account_id: accountId,
+            provider: data.provider,
+            status: data.status || "pending",
+            credentials: (data.credentials || {}) as unknown as undefined,
+            settings: (data.settings || {}) as unknown as undefined,
+            sync_from_date: data.sync_from_date,
+          }])
+          .select()
+          .single();
+        
+        if (error) throw error;
+        return result as unknown as AccountIntegration;
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["integrations", accountId] });
+    },
+    onError: (error) => {
+      toast.error("Erro ao salvar integração: " + error.message);
+    },
+  });
+
+  // Delete integration
+  const deleteIntegration = useMutation({
+    mutationFn: async (provider: IntegrationProvider) => {
+      if (!accountId) throw new Error("No account selected");
+      
+      const { error } = await supabase
+        .from("account_integrations")
+        .delete()
+        .eq("account_id", accountId)
+        .eq("provider", provider);
+      
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["integrations", accountId] });
+      toast.success("Integração desconectada");
+    },
+    onError: (error) => {
+      toast.error("Erro ao desconectar: " + error.message);
+    },
+  });
+
+  // Initialize default UTM mappings
+  const initializeDefaultMappings = useMutation({
+    mutationFn: async () => {
+      if (!accountId) throw new Error("No account selected");
+      
+      const mappings = DEFAULT_UTM_MAPPINGS.map((m) => ({
+        ...m,
+        account_id: accountId,
+      }));
+      
+      const { error } = await supabase
+        .from("utm_channel_mappings")
+        .insert(mappings);
+      
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["utm_mappings", accountId] });
+    },
+  });
+
+  // Save UTM mapping
+  const saveUtmMapping = useMutation({
+    mutationFn: async (data: Partial<UtmChannelMapping> & { channel: string }) => {
+      if (!accountId) throw new Error("No account selected");
+      
+      if (data.id) {
+        const { error } = await supabase
+          .from("utm_channel_mappings")
+          .update(data)
+          .eq("id", data.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from("utm_channel_mappings")
+          .insert({ account_id: accountId, ...data });
+        if (error) throw error;
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["utm_mappings", accountId] });
+      toast.success("Mapeamento salvo");
+    },
+    onError: (error) => {
+      toast.error("Erro ao salvar mapeamento: " + error.message);
+    },
+  });
+
+  // Delete UTM mapping
+  const deleteUtmMapping = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from("utm_channel_mappings")
+        .delete()
+        .eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["utm_mappings", accountId] });
+      toast.success("Mapeamento removido");
+    },
+  });
+
+  // Trigger sync
+  const triggerSync = useMutation({
+    mutationFn: async ({ 
+      provider, 
+      dateFrom, 
+      dateTo 
+    }: { 
+      provider: IntegrationProvider; 
+      dateFrom?: string; 
+      dateTo?: string;
+    }) => {
+      if (!accountId) throw new Error("No account selected");
+      
+      // Update status to syncing
+      await supabase
+        .from("account_integrations")
+        .update({ status: "syncing" })
+        .eq("account_id", accountId)
+        .eq("provider", provider);
+
+      // Call the sync edge function
+      const { data, error } = await supabase.functions.invoke(`sync-${provider}`, {
+        body: { 
+          account_id: accountId,
+          date_from: dateFrom,
+          date_to: dateTo
+        },
+      });
+
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["integrations", accountId] });
+      queryClient.invalidateQueries({ queryKey: ["sync_logs", accountId] });
+      queryClient.invalidateQueries({ queryKey: ["dailyData"] });
+      toast.success(`Sincronização ${variables.provider.toUpperCase()} iniciada`);
+    },
+    onError: (error, variables) => {
+      // Reset status on error
+      if (accountId) {
+        supabase
+          .from("account_integrations")
+          .update({ status: "error", last_error: error.message })
+          .eq("account_id", accountId)
+          .eq("provider", variables.provider);
+      }
+      toast.error("Erro na sincronização: " + error.message);
+    },
+  });
+
+  return {
+    integrations: integrationsQuery.data ?? [],
+    utmMappings: utmMappingsQuery.data ?? [],
+    syncLogs: syncLogsQuery.data ?? [],
+    isLoading: integrationsQuery.isLoading,
+    getIntegration,
+    upsertIntegration,
+    deleteIntegration,
+    initializeDefaultMappings,
+    saveUtmMapping,
+    deleteUtmMapping,
+    triggerSync,
+    refetch: () => {
+      integrationsQuery.refetch();
+      utmMappingsQuery.refetch();
+      syncLogsQuery.refetch();
+    },
+  };
+}

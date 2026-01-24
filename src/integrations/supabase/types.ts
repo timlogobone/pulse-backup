@@ -14,6 +14,48 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_integrations: {
+        Row: {
+          account_id: string
+          created_at: string | null
+          credentials: Json | null
+          id: string
+          last_error: string | null
+          last_sync_at: string | null
+          provider: string
+          settings: Json | null
+          status: string | null
+          sync_from_date: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          account_id: string
+          created_at?: string | null
+          credentials?: Json | null
+          id?: string
+          last_error?: string | null
+          last_sync_at?: string | null
+          provider: string
+          settings?: Json | null
+          status?: string | null
+          sync_from_date?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          account_id?: string
+          created_at?: string | null
+          credentials?: Json | null
+          id?: string
+          last_error?: string | null
+          last_sync_at?: string | null
+          provider?: string
+          settings?: Json | null
+          status?: string | null
+          sync_from_date?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       account_members: {
         Row: {
           account_id: string
@@ -685,6 +727,45 @@ export type Database = {
           },
         ]
       }
+      sync_logs: {
+        Row: {
+          account_id: string
+          created_at: string | null
+          date_range: Json | null
+          duration_ms: number | null
+          error_message: string | null
+          id: string
+          provider: string
+          records_synced: number | null
+          status: string
+          triggered_by: string | null
+        }
+        Insert: {
+          account_id: string
+          created_at?: string | null
+          date_range?: Json | null
+          duration_ms?: number | null
+          error_message?: string | null
+          id?: string
+          provider: string
+          records_synced?: number | null
+          status: string
+          triggered_by?: string | null
+        }
+        Update: {
+          account_id?: string
+          created_at?: string | null
+          date_range?: Json | null
+          duration_ms?: number | null
+          error_message?: string | null
+          id?: string
+          provider?: string
+          records_synced?: number | null
+          status?: string
+          triggered_by?: string | null
+        }
+        Relationships: []
+      }
       tasks: {
         Row: {
           account_id: string
@@ -787,6 +868,45 @@ export type Database = {
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
           user_id?: string
+        }
+        Relationships: []
+      }
+      utm_channel_mappings: {
+        Row: {
+          account_id: string
+          channel: string
+          created_at: string | null
+          id: string
+          is_active: boolean | null
+          match_type: string | null
+          priority: number | null
+          utm_campaign: string | null
+          utm_medium: string | null
+          utm_source: string | null
+        }
+        Insert: {
+          account_id: string
+          channel: string
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          match_type?: string | null
+          priority?: number | null
+          utm_campaign?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+        }
+        Update: {
+          account_id?: string
+          channel?: string
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          match_type?: string | null
+          priority?: number | null
+          utm_campaign?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
         }
         Relationships: []
       }
