@@ -17,6 +17,8 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { IntegrationProvider, useIntegrations } from "@/hooks/useIntegrations";
+import { useApp } from "@/contexts/AppContext";
+import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
 interface ConnectOAuthDialogProps {
@@ -73,6 +75,7 @@ export function ConnectOAuthDialog({
   provider 
 }: ConnectOAuthDialogProps) {
   const { upsertIntegration } = useIntegrations();
+  const { currentAccount } = useApp();
   const config = providerConfig[provider];
   const [syncFromDate, setSyncFromDate] = useState<Date | undefined>(
     new Date(new Date().setMonth(new Date().getMonth() - 3)) // Default: 3 months ago
@@ -80,32 +83,47 @@ export function ConnectOAuthDialog({
   const [isConnecting, setIsConnecting] = useState(false);
 
   const handleConnect = async () => {
+    if (!currentAccount?.id) {
+      toast.error("Nenhuma conta selecionada");
+      return;
+    }
+
     setIsConnecting(true);
     
     try {
-      // Save initial integration record with pending status
+      // Save initial integration record with pending status and sync_from_date
       await upsertIntegration.mutateAsync({
         provider,
         status: "pending",
         sync_from_date: syncFromDate?.toISOString().split("T")[0] || null,
       });
 
-      // TODO: In production, redirect to OAuth flow
-      // For now, simulate a successful connection
-      toast.info("OAuth ainda não implementado. Configurando conexão manual...");
-      
-      // Simulate connected status for development
-      await upsertIntegration.mutateAsync({
-        provider,
-        status: "connected",
-        sync_from_date: syncFromDate?.toISOString().split("T")[0] || null,
-      });
-      
-      toast.success(`${config.name} conectado com sucesso!`);
-      onOpenChange(false);
+      // For Google providers, start OAuth flow
+      if (provider === "ga4" || provider === "google_ads") {
+        const { data, error } = await supabase.functions.invoke("google-oauth-start", {
+          body: {
+            account_id: currentAccount.id,
+            provider,
+          },
+        });
+
+        if (error) {
+          throw new Error(error.message || "Erro ao iniciar OAuth");
+        }
+
+        if (data?.url) {
+          // Redirect to Google OAuth
+          window.location.href = data.url;
+          return;
+        }
+      } else {
+        // For Meta, show message (to be implemented)
+        toast.info("Integração com Meta Ads será implementada em breve");
+        onOpenChange(false);
+      }
     } catch (error) {
+      console.error("Connect error:", error);
       toast.error("Erro ao conectar. Tente novamente.");
-    } finally {
       setIsConnecting(false);
     }
   };

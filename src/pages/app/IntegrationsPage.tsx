@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +11,7 @@ import { MetaAdsConfigDialog } from "@/components/integrations/MetaAdsConfigDial
 import { ConnectOAuthDialog } from "@/components/integrations/ConnectOAuthDialog";
 import { useIntegrations, IntegrationProvider } from "@/hooks/useIntegrations";
 import { BarChart3, Target, Facebook, History } from "lucide-react";
+import { toast } from "sonner";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,18 +24,49 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export default function IntegrationsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { 
     integrations, 
     syncLogs, 
     isLoading, 
     getIntegration, 
     deleteIntegration,
-    triggerSync 
+    triggerSync,
+    refetch
   } = useIntegrations();
 
   const [connectDialog, setConnectDialog] = useState<IntegrationProvider | null>(null);
   const [configDialog, setConfigDialog] = useState<IntegrationProvider | null>(null);
   const [disconnectDialog, setDisconnectDialog] = useState<IntegrationProvider | null>(null);
+
+  // Handle OAuth callback
+  useEffect(() => {
+    const connected = searchParams.get("connected");
+    const error = searchParams.get("error");
+
+    if (connected) {
+      toast.success(`${connected.toUpperCase()} conectado com sucesso!`);
+      refetch();
+      // Clear the URL param
+      searchParams.delete("connected");
+      setSearchParams(searchParams);
+      // Open config dialog for the newly connected provider
+      setConfigDialog(connected as IntegrationProvider);
+    }
+
+    if (error) {
+      const errorMessages: Record<string, string> = {
+        oauth_denied: "Acesso negado. Por favor, autorize o acesso.",
+        missing_params: "Parâmetros inválidos no callback.",
+        invalid_state: "Estado inválido. Tente novamente.",
+        token_exchange_failed: "Falha ao obter tokens. Tente novamente.",
+        callback_failed: "Erro no callback. Tente novamente.",
+      };
+      toast.error(errorMessages[error] || "Erro ao conectar. Tente novamente.");
+      searchParams.delete("error");
+      setSearchParams(searchParams);
+    }
+  }, [searchParams, setSearchParams, refetch]);
 
   const ga4 = getIntegration("ga4");
   const googleAds = getIntegration("google_ads");
