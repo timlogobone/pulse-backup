@@ -3,22 +3,22 @@ import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePlanningData } from "@/hooks/usePlanningData";
-import { useMonthDrivers, MonthDriver } from "@/hooks/useMonthDrivers";
+import { useMonthDrivers, MonthDriver, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
 import { PlanningInsightsCard } from "@/components/planning/PlanningInsightsCard";
 import { PlanningFilters } from "@/components/planning/PlanningFilters";
 import { MetricDriversRow } from "@/components/planning/MetricDriversRow";
 import { RevenueProjectionChart } from "@/components/planning/RevenueProjectionChart";
 import { PlanningDataTable } from "@/components/planning/PlanningDataTable";
 import { HistoricalPlanningSection } from "@/components/planning/HistoricalPlanningSection";
-import { DriversEditDialog } from "@/components/planning/DriversEditDialog";
 import { Loader2 } from "lucide-react";
 
 export default function PlanningPage() {
   const currentYear = new Date().getFullYear();
+  const currentMonth = new Date().getMonth() + 1;
+  
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [viewMode, setViewMode] = useState<"planned" | "executed" | "compare">("planned");
-  const [groupBy, setGroupBy] = useState<"quarter" | "month">("quarter");
-  const [driversDialogOpen, setDriversDialogOpen] = useState(false);
+  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
 
   const years = [currentYear - 1, currentYear, currentYear + 1];
 
@@ -29,8 +29,6 @@ export default function PlanningPage() {
     totals,
     historical,
     isLoading: isPlanningLoading,
-    saveDrivers,
-    isSaving,
   } = usePlanningData(selectedYear);
 
   const {
@@ -40,7 +38,12 @@ export default function PlanningPage() {
   } = useMonthDrivers(selectedYear);
 
   const isLoading = isPlanningLoading || isDriversLoading;
-  const avgSessions = totals.planned.sessions / 12;
+
+  // Get selected month driver data
+  const selectedMonthDriver = monthDrivers?.find((d) => d.month === selectedMonth) || null;
+  const selectedMonthMetrics = selectedMonthDriver 
+    ? calculateMetricsFromDrivers(selectedMonthDriver)
+    : null;
 
   if (isLoading) {
     return (
@@ -78,24 +81,22 @@ export default function PlanningPage() {
           year={selectedYear} 
         />
 
-        {/* Filters */}
+        {/* Filters with Month Selector */}
         <PlanningFilters
           viewMode={viewMode}
           onViewModeChange={setViewMode}
-          groupBy={groupBy}
-          onGroupByChange={setGroupBy}
-          onEditDrivers={() => setDriversDialogOpen(true)}
+          selectedMonth={selectedMonth}
+          onMonthChange={setSelectedMonth}
         />
 
         {/* Revenue Chart */}
         <RevenueProjectionChart data={planningRows} viewMode={viewMode} />
 
-        {/* Metric Drivers Row */}
+        {/* Metric Drivers Row - Shows selected month data */}
         <MetricDriversRow
-          drivers={drivers}
-          totalRevenue={totals.planned.revenue}
-          totalSpend={totals.planned.spend}
-          avgSessions={avgSessions}
+          monthDriver={selectedMonthDriver}
+          calculatedMetrics={selectedMonthMetrics}
+          selectedMonth={selectedMonth}
         />
 
         {/* Main Data Table - Current Year Planning */}
@@ -113,15 +114,6 @@ export default function PlanningPage() {
           currentYear={selectedYear} 
         />
       </div>
-
-      {/* Drivers Edit Dialog */}
-      <DriversEditDialog
-        open={driversDialogOpen}
-        onOpenChange={setDriversDialogOpen}
-        drivers={drivers}
-        onSave={saveDrivers}
-        isSaving={isSaving}
-      />
     </AppLayout>
   );
 }
