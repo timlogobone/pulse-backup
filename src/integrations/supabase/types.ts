@@ -434,6 +434,8 @@ export type Database = {
           month: number
           retention_rate: number | null
           sessions_organic: number | null
+          spend_grupos: number | null
+          spend_impulso: number | null
           spend_media: number | null
           ticket: number | null
           year: number
@@ -448,6 +450,8 @@ export type Database = {
           month: number
           retention_rate?: number | null
           sessions_organic?: number | null
+          spend_grupos?: number | null
+          spend_impulso?: number | null
           spend_media?: number | null
           ticket?: number | null
           year: number
@@ -462,6 +466,8 @@ export type Database = {
           month?: number
           retention_rate?: number | null
           sessions_organic?: number | null
+          spend_grupos?: number | null
+          spend_impulso?: number | null
           spend_media?: number | null
           ticket?: number | null
           year?: number

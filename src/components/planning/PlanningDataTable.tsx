@@ -26,6 +26,7 @@ interface MetricConfig {
   isDriver?: boolean;
   driverField?: keyof MonthDriver;
   calculatedField?: keyof CalculatedMetrics;
+  indent?: number;
 }
 
 interface MetricGroup {
@@ -34,18 +35,19 @@ interface MetricGroup {
   metrics: MetricConfig[];
 }
 
+// Updated metric groups matching the spreadsheet structure
 const METRIC_GROUPS: MetricGroup[] = [
   {
     key: "receita",
     label: "RECEITA",
     metrics: [
       { key: "revenue_captured", label: "Receita Captada", type: "currency", isKey: true, calculatedField: "revenue_captured" },
-      { key: "revenue_acquisition", label: "↳ Aquisição", type: "currency", isKey: true, calculatedField: "revenue_acquisition" },
-      { key: "pct_acquisition", label: "--- % Aquisição", type: "percent", isKey: true, calculatedField: "pct_acquisition" },
-      { key: "retention_rate", label: "% Retenção", type: "percent", isDriver: true, driverField: "retention_rate" },
-      { key: "revenue_retention", label: "↳ Receita Retenção", type: "currency", isKey: true, calculatedField: "revenue_retention" },
+      { key: "revenue_acquisition", label: "Aquisição", type: "currency", isKey: true, calculatedField: "revenue_acquisition", indent: 1 },
+      { key: "pct_acquisition", label: "% Aquisição", type: "percent", isKey: true, calculatedField: "pct_acquisition", indent: 2 },
+      { key: "retention_rate", label: "% Retenção", type: "percent", isDriver: true, driverField: "retention_rate", indent: 2 },
+      { key: "revenue_retention", label: "Receita Retenção", type: "currency", isKey: true, calculatedField: "revenue_retention", indent: 1 },
       { key: "revenue_billed", label: "Receita Faturada", type: "currency", isKey: true, calculatedField: "revenue_billed" },
-      { key: "approval_rate", label: "% Aprovação", type: "percent", isDriver: true, driverField: "approval_rate" },
+      { key: "approval_rate", label: "% Aprovação", type: "percent", isDriver: true, driverField: "approval_rate", indent: 1 },
     ],
   },
   {
@@ -53,8 +55,8 @@ const METRIC_GROUPS: MetricGroup[] = [
     label: "PEDIDOS",
     metrics: [
       { key: "orders_captured", label: "Pedidos Captados", type: "number", isKey: true, calculatedField: "orders_captured" },
-      { key: "orders_acquisition", label: "↳ Aquisição", type: "number", isKey: true, calculatedField: "orders_acquisition" },
-      { key: "orders_retention", label: "↳ Retenção", type: "number", isKey: true, calculatedField: "orders_retention" },
+      { key: "orders_acquisition", label: "Aquisição", type: "number", isKey: true, calculatedField: "orders_acquisition", indent: 1 },
+      { key: "orders_retention", label: "Retenção", type: "number", isKey: true, calculatedField: "orders_retention", indent: 1 },
       { key: "orders_billed", label: "Pedidos Faturados", type: "number", isKey: true, calculatedField: "orders_billed" },
       { key: "ticket", label: "Ticket Médio", type: "currency", isDriver: true, driverField: "ticket" },
       { key: "conv_rate", label: "Taxa Conversão", type: "percent", isDriver: true, driverField: "conv_rate" },
@@ -66,7 +68,10 @@ const METRIC_GROUPS: MetricGroup[] = [
     key: "investimentos",
     label: "INVESTIMENTOS",
     metrics: [
-      { key: "spend_media", label: "Investimento Mídia", type: "currency", isDriver: true, driverField: "spend_media" },
+      { key: "spend_total", label: "Investimento Total", type: "currency", isKey: true, calculatedField: "spend_total" },
+      { key: "spend_media", label: "Mídia Paga", type: "currency", isDriver: true, driverField: "spend_media", indent: 1 },
+      { key: "spend_grupos", label: "Grupos VIP", type: "currency", isDriver: true, driverField: "spend_grupos", indent: 1 },
+      { key: "spend_impulso", label: "Impulsionamentos", type: "currency", isDriver: true, driverField: "spend_impulso", indent: 1 },
     ],
   },
   {
@@ -74,8 +79,8 @@ const METRIC_GROUPS: MetricGroup[] = [
     label: "TRÁFEGO",
     metrics: [
       { key: "sessions_total", label: "Sessões Totais", type: "number", isKey: true, calculatedField: "sessions_total" },
-      { key: "sessions_media", label: "↳ Mídia Paga", type: "number", isKey: true, calculatedField: "sessions_media" },
-      { key: "sessions_organic", label: "↳ Orgânico", type: "number", isDriver: true, driverField: "sessions_organic" },
+      { key: "sessions_media", label: "Mídia Paga", type: "number", isKey: true, calculatedField: "sessions_media", indent: 1 },
+      { key: "sessions_organic", label: "Orgânicas", type: "number", isDriver: true, driverField: "sessions_organic", indent: 1 },
       { key: "cps_media", label: "CPS Mídia", type: "currency", isDriver: true, driverField: "cps_media" },
     ],
   },
@@ -128,6 +133,8 @@ function getMonthData(monthDrivers: MonthDriver[], month: number): MonthDriver {
     ticket: null,
     cps_media: null,
     spend_media: null,
+    spend_grupos: null,
+    spend_impulso: null,
     sessions_organic: null,
   };
 }
@@ -140,7 +147,7 @@ export function PlanningDataTable({
   title = "Planejamento",
   isEditable = true,
 }: PlanningDataTableProps) {
-  const [expandedQuarters, setExpandedQuarters] = useState<number[]>([]);
+  const [expandedQuarters, setExpandedQuarters] = useState<number[]>([1]); // Start with Q1 expanded
 
   const toggleQuarter = (q: number) => {
     setExpandedQuarters((prev) =>
@@ -165,19 +172,23 @@ export function PlanningDataTable({
       ticket: 0,
       cps_media: 0,
       spend_media: 0,
+      spend_grupos: 0,
+      spend_impulso: 0,
       sessions_organic: 0,
     };
     
     let count = 0;
     q.months.forEach((m) => {
       const d = getMonthData(monthDrivers, m);
-      if (d.spend_media || d.sessions_organic) {
+      if (d.spend_media || d.sessions_organic || d.spend_grupos || d.spend_impulso) {
         qDrivers.retention_rate! += d.retention_rate || 0;
         qDrivers.approval_rate! += d.approval_rate || 0;
         qDrivers.conv_rate! += d.conv_rate || 0;
         qDrivers.ticket! += d.ticket || 0;
         qDrivers.cps_media! += d.cps_media || 0;
         qDrivers.spend_media! += d.spend_media || 0;
+        qDrivers.spend_grupos! += d.spend_grupos || 0;
+        qDrivers.spend_impulso! += d.spend_impulso || 0;
         qDrivers.sessions_organic! += d.sessions_organic || 0;
         count++;
       }
@@ -206,19 +217,23 @@ export function PlanningDataTable({
     ticket: 0,
     cps_media: 0,
     spend_media: 0,
+    spend_grupos: 0,
+    spend_impulso: 0,
     sessions_organic: 0,
   };
   
   let monthCount = 0;
   for (let m = 1; m <= 12; m++) {
     const d = getMonthData(monthDrivers, m);
-    if (d.spend_media || d.sessions_organic) {
+    if (d.spend_media || d.sessions_organic || d.spend_grupos || d.spend_impulso) {
       annualDrivers.retention_rate! += d.retention_rate || 0;
       annualDrivers.approval_rate! += d.approval_rate || 0;
       annualDrivers.conv_rate! += d.conv_rate || 0;
       annualDrivers.ticket! += d.ticket || 0;
       annualDrivers.cps_media! += d.cps_media || 0;
       annualDrivers.spend_media! += d.spend_media || 0;
+      annualDrivers.spend_grupos! += d.spend_grupos || 0;
+      annualDrivers.spend_impulso! += d.spend_impulso || 0;
       annualDrivers.sessions_organic! += d.sessions_organic || 0;
       monthCount++;
     }
@@ -264,27 +279,35 @@ export function PlanningDataTable({
 
   const showPlanned = viewMode === "planned" || viewMode === "compare";
 
+  // Calculate indentation based on metric indent level
+  const getIndentClass = (indent?: number) => {
+    if (!indent) return "";
+    if (indent === 1) return "pl-4";
+    if (indent === 2) return "pl-8";
+    return "";
+  };
+
   return (
-    <Card className="glass-card overflow-hidden">
-      <CardHeader className="py-3 border-b border-border/50">
+    <Card className="glass-card overflow-hidden border-border/50">
+      <CardHeader className="py-3 px-4 border-b border-border/50 bg-[hsl(var(--card))]">
         <CardTitle className="text-base font-semibold">{title}</CardTitle>
       </CardHeader>
       <CardContent className="p-0">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
-              <TableRow className="bg-muted/30 hover:bg-muted/30">
-                <TableHead className="sticky left-0 bg-muted/30 z-10 min-w-[180px] text-xs font-semibold">
+              <TableRow className="bg-[hsl(215_50%_18%)] hover:bg-[hsl(215_50%_18%)] border-b-0">
+                <TableHead className="sticky left-0 bg-[hsl(215_50%_18%)] z-10 min-w-[200px] text-xs font-semibold text-white/90 py-3">
                   Métrica
                 </TableHead>
                 {QUARTERS.map((q) => (
                   <React.Fragment key={q.quarter}>
-                    <TableHead className="text-center min-w-[100px]">
+                    <TableHead className="text-center min-w-[100px] text-white/90">
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => toggleQuarter(q.quarter)}
-                        className="font-semibold hover:bg-transparent text-xs h-8"
+                        className="font-semibold hover:bg-white/10 text-xs h-8 text-white/90"
                       >
                         {expandedQuarters.includes(q.quarter) ? (
                           <ChevronDown className="h-3.5 w-3.5 mr-1" />
@@ -296,16 +319,16 @@ export function PlanningDataTable({
                     </TableHead>
                     {expandedQuarters.includes(q.quarter) &&
                       q.months.map((m) => (
-                        <TableHead key={m} className="text-center min-w-[100px] text-xs font-medium">
+                        <TableHead key={m} className="text-center min-w-[110px] text-xs font-medium text-white/80 py-2">
                           {MONTH_NAMES_SHORT[m - 1]}
                         </TableHead>
                       ))}
                   </React.Fragment>
                 ))}
-                <TableHead className="text-center min-w-[110px] bg-primary/10 font-semibold text-xs">
+                <TableHead className="text-center min-w-[120px] bg-primary/20 font-semibold text-xs text-white py-2">
                   Total
                 </TableHead>
-                <TableHead className="text-center min-w-[100px] bg-primary/10 font-medium text-xs">
+                <TableHead className="text-center min-w-[110px] bg-primary/20 font-medium text-xs text-white/90 py-2">
                   Média
                 </TableHead>
               </TableRow>
@@ -313,11 +336,11 @@ export function PlanningDataTable({
             <TableBody>
               {METRIC_GROUPS.map((group) => (
                 <React.Fragment key={group.key}>
-                  {/* Group header */}
-                  <TableRow className="bg-secondary/50 hover:bg-secondary/50">
+                  {/* Group header - dark blue like PDF */}
+                  <TableRow className="bg-[hsl(215_50%_23%)] hover:bg-[hsl(215_50%_23%)] border-b-0">
                     <TableCell
                       colSpan={100}
-                      className="font-bold text-[11px] uppercase tracking-wider text-foreground/70 py-2"
+                      className="font-bold text-[11px] uppercase tracking-wider text-white py-2 px-4"
                     >
                       {group.label}
                     </TableCell>
@@ -328,26 +351,29 @@ export function PlanningDataTable({
                     <TableRow
                       key={metric.key}
                       className={cn(
-                        "hover:bg-muted/20",
-                        metric.isDriver && "bg-amber-500/5"
+                        "hover:bg-muted/30 border-b border-border/30",
+                        metric.isDriver && "bg-amber-500/8 hover:bg-amber-500/15"
                       )}
                     >
+                      {/* Metric label cell */}
                       <TableCell className={cn(
-                        "sticky left-0 z-10 py-1.5",
-                        metric.isDriver ? "bg-amber-500/5" : "bg-card"
+                        "sticky left-0 z-10 py-2 px-4",
+                        metric.isDriver ? "bg-amber-500/10" : "bg-card"
                       )}>
-                        <div className="flex items-center gap-2">
+                        <div className={cn("flex items-center gap-2", getIndentClass(metric.indent))}>
+                          {metric.indent && metric.indent > 0 && (
+                            <span className="text-muted-foreground/50">↳</span>
+                          )}
                           <span className={cn(
                             "text-sm",
-                            metric.label.startsWith("↳") && "pl-3 text-foreground/70",
-                            metric.label.startsWith("---") && "pl-5 text-foreground/60"
+                            metric.indent && metric.indent > 0 && "text-foreground/80"
                           )}>
-                            {metric.label.replace(/^(↳|---)\s*/, (match) => match === "↳ " ? "↳ " : "")}
+                            {metric.label}
                           </span>
                           {metric.isKey && (
                             <Badge
                               variant="outline"
-                              className="text-[9px] px-1.5 py-0 h-4 bg-primary/10 border-primary/30 font-medium"
+                              className="text-[9px] px-1.5 py-0 h-4 bg-primary/15 border-primary/40 text-primary font-semibold"
                             >
                               KEY
                             </Badge>
@@ -355,7 +381,7 @@ export function PlanningDataTable({
                           {metric.isDriver && (
                             <Badge
                               variant="outline"
-                              className="text-[9px] px-1.5 py-0 h-4 bg-amber-500/20 border-amber-500/40 text-amber-600 font-medium"
+                              className="text-[9px] px-1.5 py-0 h-4 bg-amber-500/25 border-amber-500/50 text-amber-500 font-semibold"
                             >
                               DRIVER
                             </Badge>
@@ -367,8 +393,8 @@ export function PlanningDataTable({
                       {QUARTERS.map((q) => (
                         <React.Fragment key={q.quarter}>
                           {/* Quarter summary cell */}
-                          <TableCell className="text-center p-1">
-                            <span className="text-sm tabular-nums">
+                          <TableCell className="text-center p-2 bg-muted/10">
+                            <span className="text-sm tabular-nums font-medium">
                               {formatValue(getQuarterValue(q.quarter, metric), metric.type)}
                             </span>
                           </TableCell>
@@ -397,7 +423,7 @@ export function PlanningDataTable({
                               }
 
                               return (
-                                <TableCell key={m} className="text-center p-1">
+                                <TableCell key={m} className="text-center p-2">
                                   <span className="text-sm tabular-nums">
                                     {formatValue(value, metric.type)}
                                   </span>
@@ -408,7 +434,7 @@ export function PlanningDataTable({
                       ))}
 
                       {/* Total column */}
-                      <TableCell className="text-center bg-primary/5 font-semibold p-1">
+                      <TableCell className="text-center bg-primary/10 font-semibold p-2">
                         <span className="text-sm tabular-nums">
                           {metric.type === "percent" || metric.type === "multiplier"
                             ? formatValue(
@@ -431,14 +457,23 @@ export function PlanningDataTable({
                       </TableCell>
 
                       {/* Average column */}
-                      <TableCell className="text-center bg-primary/5 p-1">
-                        <span className="text-sm tabular-nums text-foreground/70">
+                      <TableCell className="text-center bg-primary/5 p-2">
+                        <span className="text-sm tabular-nums text-muted-foreground">
                           {formatValue(
-                            (metric.calculatedField
-                              ? annualMetrics[metric.calculatedField]
-                              : metric.driverField
-                              ? annualDrivers[metric.driverField] as number
-                              : 0) / (monthCount || 12),
+                            (() => {
+                              if (metric.driverField) {
+                                return annualDrivers[metric.driverField] as number ?? null;
+                              }
+                              if (metric.calculatedField) {
+                                const total = annualMetrics[metric.calculatedField];
+                                // For sums (revenue, orders, spend, sessions), divide by month count
+                                if (["currency", "number"].includes(metric.type) && monthCount > 0) {
+                                  return total / monthCount;
+                                }
+                                return total;
+                              }
+                              return null;
+                            })(),
                             metric.type
                           )}
                         </span>

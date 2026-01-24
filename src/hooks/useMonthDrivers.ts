@@ -14,10 +14,14 @@ export interface MonthDriver {
   ticket: number | null;
   cps_media: number | null;
   spend_media: number | null;
+  spend_grupos: number | null;
+  spend_impulso: number | null;
   sessions_organic: number | null;
 }
 
 export interface CalculatedMetrics {
+  // Investment
+  spend_total: number;
   // Traffic
   sessions_media: number;
   sessions_total: number;
@@ -48,9 +52,14 @@ export function calculateMetricsFromDrivers(driver: Partial<MonthDriver>): Calcu
   const approvalRate = (driver.approval_rate || 0) / 100;
   const convRate = (driver.conv_rate || 0) / 100;
   const ticket = driver.ticket || 0;
-  const cpsMedia = driver.cps_media || 1;
+  const cpsMedia = driver.cps_media || 0;
   const spendMedia = driver.spend_media || 0;
+  const spendGrupos = driver.spend_grupos || 0;
+  const spendImpulso = driver.spend_impulso || 0;
   const sessionsOrganic = driver.sessions_organic || 0;
+
+  // Investment total
+  const spend_total = spendMedia + spendGrupos + spendImpulso;
 
   // Traffic calculations
   const sessions_media = cpsMedia > 0 ? spendMedia / cpsMedia : 0;
@@ -68,18 +77,19 @@ export function calculateMetricsFromDrivers(driver: Partial<MonthDriver>): Calcu
   const revenue_acquisition = revenue_captured * (1 - retentionRate);
   const revenue_billed = revenue_captured * approvalRate;
 
-  // Efficiency calculations
-  const roas_captured = spendMedia > 0 ? revenue_captured / spendMedia : 0;
-  const roas_billed = spendMedia > 0 ? revenue_billed / spendMedia : 0;
-  const cpa = orders_captured > 0 ? spendMedia / orders_captured : 0;
-  const cac = orders_acquisition > 0 ? spendMedia / orders_acquisition : 0;
-  const pct_media = revenue_captured > 0 ? (spendMedia / revenue_captured) * 100 : 0;
+  // Efficiency calculations - use spend_total for all efficiency metrics
+  const roas_captured = spend_total > 0 ? revenue_captured / spend_total : 0;
+  const roas_billed = spend_total > 0 ? revenue_billed / spend_total : 0;
+  const cpa = orders_captured > 0 ? spend_total / orders_captured : 0;
+  const cac = orders_acquisition > 0 ? spend_total / orders_acquisition : 0;
+  const pct_media = revenue_captured > 0 ? (spend_total / revenue_captured) * 100 : 0;
 
   // Percentage breakdown
   const pct_acquisition = (1 - retentionRate) * 100;
   const pct_retention = retentionRate * 100;
 
   return {
+    spend_total,
     sessions_media,
     sessions_total,
     orders_captured,
@@ -172,6 +182,8 @@ export function useMonthDrivers(year: number) {
         ticket: d.ticket,
         cps_media: d.cps_media,
         spend_media: d.spend_media,
+        spend_grupos: d.spend_grupos,
+        spend_impulso: d.spend_impulso,
         sessions_organic: d.sessions_organic,
       }));
 
