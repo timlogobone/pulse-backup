@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
+import { Badge } from "@/components/ui/badge";
 import {
   BarChart3,
   Building2,
@@ -41,7 +42,7 @@ import {
   Zap,
   X,
 } from "lucide-react";
-import { PERIOD_OPTIONS } from "@/lib/constants";
+import { PERIOD_OPTIONS, ORG_ROLES, ACCOUNT_ROLES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 interface AppLayoutProps {
@@ -77,6 +78,8 @@ export function AppLayout({ children }: AppLayoutProps) {
     setCurrentOrg,
     setCurrentAccount,
     setPeriod,
+    getCurrentOrgRole,
+    getCurrentAccountRole,
   } = useApp();
   const location = useLocation();
   const navigate = useNavigate();
@@ -85,6 +88,8 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   const isInAccount = !!params.accountId;
   const currentPath = location.pathname;
+  const currentOrgRole = getCurrentOrgRole();
+  const currentAccountRole = getCurrentAccountRole();
 
   const handleOrgChange = (orgId: string) => {
     const org = organizations.find((m) => m.organization.id === orgId)?.organization;
@@ -188,29 +193,45 @@ export function AppLayout({ children }: AppLayoutProps) {
               <SelectContent>
                 {organizations.map((m) => (
                   <SelectItem key={m.organization.id} value={m.organization.id}>
-                    {m.organization.name}
+                    <div className="flex items-center justify-between w-full gap-2">
+                      <span>{m.organization.name}</span>
+                      <Badge variant="outline" className="text-[10px] ml-2">
+                        {ORG_ROLES[m.role]?.label || m.role}
+                      </Badge>
+                    </div>
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
 
             {isInAccount && accounts.length > 0 && (
-              <Select
-                value={currentAccount?.id || ""}
-                onValueChange={handleAccountChange}
-              >
-                <SelectTrigger className="w-full mt-2 bg-sidebar-accent border-sidebar-border text-sidebar-foreground">
-                  <Home className="h-4 w-4 mr-2" />
-                  <SelectValue placeholder="Selecionar conta" />
-                </SelectTrigger>
-                <SelectContent>
-                  {accounts.map((account) => (
-                    <SelectItem key={account.id} value={account.id}>
-                      {account.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <>
+                <Select
+                  value={currentAccount?.id || ""}
+                  onValueChange={handleAccountChange}
+                >
+                  <SelectTrigger className="w-full mt-2 bg-sidebar-accent border-sidebar-border text-sidebar-foreground">
+                    <Home className="h-4 w-4 mr-2" />
+                    <SelectValue placeholder="Selecionar conta" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {accounts.map((account) => (
+                      <SelectItem key={account.id} value={account.id}>
+                        {account.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                
+                {/* Show current account role */}
+                {currentAccountRole && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <Badge variant="secondary" className="text-[10px]">
+                      {ACCOUNT_ROLES[currentAccountRole]?.label || currentAccountRole}
+                    </Badge>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
@@ -288,6 +309,11 @@ export function AppLayout({ children }: AppLayoutProps) {
               {currentOrg && (
                 <>
                   <span>{currentOrg.name}</span>
+                  {currentOrgRole && (
+                    <Badge variant="outline" className="text-[10px]">
+                      {ORG_ROLES[currentOrgRole]?.label}
+                    </Badge>
+                  )}
                   {currentAccount && (
                     <>
                       <ChevronDown className="h-4 w-4 rotate-[-90deg]" />
