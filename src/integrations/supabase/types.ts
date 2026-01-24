@@ -213,51 +213,90 @@ export type Database = {
       kpi_daily: {
         Row: {
           account_id: string
+          add_to_cart: number | null
+          alcance: number | null
           approval_rate: number | null
           conv_rate: number | null
+          conversoes_google: number | null
+          conversoes_meta: number | null
           cps: number | null
           created_at: string | null
+          ctr: number | null
           date: string
           id: string
+          initiate_checkout: number | null
           orders_approved: number | null
           orders_paid: number | null
+          purchase: number | null
           revenue: number | null
           roas: number | null
           sessions: number | null
+          sessions_facebook: number | null
+          sessions_google: number | null
+          sessions_organic: number | null
           spend: number | null
+          spend_facebook: number | null
+          spend_google: number | null
           ticket: number | null
+          view_page: number | null
         }
         Insert: {
           account_id: string
+          add_to_cart?: number | null
+          alcance?: number | null
           approval_rate?: number | null
           conv_rate?: number | null
+          conversoes_google?: number | null
+          conversoes_meta?: number | null
           cps?: number | null
           created_at?: string | null
+          ctr?: number | null
           date: string
           id?: string
+          initiate_checkout?: number | null
           orders_approved?: number | null
           orders_paid?: number | null
+          purchase?: number | null
           revenue?: number | null
           roas?: number | null
           sessions?: number | null
+          sessions_facebook?: number | null
+          sessions_google?: number | null
+          sessions_organic?: number | null
           spend?: number | null
+          spend_facebook?: number | null
+          spend_google?: number | null
           ticket?: number | null
+          view_page?: number | null
         }
         Update: {
           account_id?: string
+          add_to_cart?: number | null
+          alcance?: number | null
           approval_rate?: number | null
           conv_rate?: number | null
+          conversoes_google?: number | null
+          conversoes_meta?: number | null
           cps?: number | null
           created_at?: string | null
+          ctr?: number | null
           date?: string
           id?: string
+          initiate_checkout?: number | null
           orders_approved?: number | null
           orders_paid?: number | null
+          purchase?: number | null
           revenue?: number | null
           roas?: number | null
           sessions?: number | null
+          sessions_facebook?: number | null
+          sessions_google?: number | null
+          sessions_organic?: number | null
           spend?: number | null
+          spend_facebook?: number | null
+          spend_google?: number | null
           ticket?: number | null
+          view_page?: number | null
         }
         Relationships: [
           {
