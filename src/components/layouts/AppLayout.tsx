@@ -182,7 +182,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           <div className="p-4 border-b border-sidebar-border">
             <Select value={currentOrg?.id || ""} onValueChange={handleOrgChange}>
               <SelectTrigger className="w-full bg-sidebar-accent border-sidebar-border text-sidebar-foreground">
-                <Building2 className="h-4 w-4 mr-2 opacity-60" />
+                <Building2 className="h-4 w-4 mr-2" />
                 <SelectValue placeholder="Selecionar organização" />
               </SelectTrigger>
               <SelectContent>
@@ -200,7 +200,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                 onValueChange={handleAccountChange}
               >
                 <SelectTrigger className="w-full mt-2 bg-sidebar-accent border-sidebar-border text-sidebar-foreground">
-                  <Home className="h-4 w-4 mr-2 opacity-60" />
+                  <Home className="h-4 w-4 mr-2" />
                   <SelectValue placeholder="Selecionar conta" />
                 </SelectTrigger>
                 <SelectContent>

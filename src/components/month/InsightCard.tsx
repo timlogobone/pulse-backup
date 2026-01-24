@@ -140,7 +140,7 @@ export function InsightCard({ data }: InsightCardProps) {
                 </div>
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-1">
-                    <h4 className="font-medium">{insight.title}</h4>
+                    <h4 className="font-medium text-foreground">{insight.title}</h4>
                     <Badge
                       variant="outline"
                       className={cn("text-xs", config.border, config.text)}
@@ -150,7 +150,7 @@ export function InsightCard({ data }: InsightCardProps) {
                       {insight.type === "priority" && "Prioridade"}
                     </Badge>
                   </div>
-                  <p className="text-sm text-muted-foreground">{insight.message}</p>
+                  <p className="text-sm text-foreground/70">{insight.message}</p>
                 </div>
               </div>
             </div>

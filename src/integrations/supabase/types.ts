@@ -625,6 +625,27 @@ export type Database = {
         }
         Relationships: []
       }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
       weekly_share_model: {
         Row: {
           account_id: string
@@ -686,12 +707,20 @@ export type Database = {
         Args: { _org_id: string }
         Returns: Database["public"]["Enums"]["user_role"]
       }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
       is_approved: { Args: never; Returns: boolean }
       is_org_member: { Args: { _org_id: string }; Returns: boolean }
       is_superadmin: { Args: never; Returns: boolean }
     }
     Enums: {
       access_status: "pending" | "approved" | "blocked"
+      app_role: "superadmin" | "admin" | "moderator" | "user"
       subscription_status: "trial" | "active" | "past_due" | "canceled"
       user_role: "owner" | "admin" | "member" | "viewer"
     }
@@ -822,6 +851,7 @@ export const Constants = {
   public: {
     Enums: {
       access_status: ["pending", "approved", "blocked"],
+      app_role: ["superadmin", "admin", "moderator", "user"],
       subscription_status: ["trial", "active", "past_due", "canceled"],
       user_role: ["owner", "admin", "member", "viewer"],
     },

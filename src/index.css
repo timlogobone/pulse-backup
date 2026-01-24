@@ -93,7 +93,7 @@
     --secondary-foreground: 210 40% 98%;
 
     --muted: 215 28% 17%;
-    --muted-foreground: 215 20% 75%;
+    --muted-foreground: 215 20% 80%;
 
     --accent: 187 100% 42%;
     --accent-foreground: 222 47% 11%;
@@ -196,7 +196,7 @@
   }
 
   .metric-label {
-    @apply text-sm text-muted-foreground font-medium;
+    @apply text-sm text-foreground/70 font-medium;
   }
 
   .metric-delta-positive {
