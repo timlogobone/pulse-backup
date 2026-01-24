@@ -32,14 +32,16 @@ interface MetricConfig {
 interface MetricGroup {
   key: string;
   label: string;
+  bgColor: string;
   metrics: MetricConfig[];
 }
 
-// Updated metric groups matching the spreadsheet structure
+// Updated metric groups matching the spreadsheet structure with Axioly colors
 const METRIC_GROUPS: MetricGroup[] = [
   {
     key: "receita",
     label: "RECEITA",
+    bgColor: "bg-blue-600",
     metrics: [
       { key: "revenue_captured", label: "Receita Captada", type: "currency", isKey: true, calculatedField: "revenue_captured" },
       { key: "revenue_acquisition", label: "Aquisição", type: "currency", isKey: true, calculatedField: "revenue_acquisition", indent: 1 },
@@ -53,6 +55,7 @@ const METRIC_GROUPS: MetricGroup[] = [
   {
     key: "pedidos",
     label: "PEDIDOS",
+    bgColor: "bg-violet-600",
     metrics: [
       { key: "orders_captured", label: "Pedidos Captados", type: "number", isKey: true, calculatedField: "orders_captured" },
       { key: "orders_acquisition", label: "Aquisição", type: "number", isKey: true, calculatedField: "orders_acquisition", indent: 1 },
@@ -67,16 +70,18 @@ const METRIC_GROUPS: MetricGroup[] = [
   {
     key: "investimentos",
     label: "INVESTIMENTOS",
+    bgColor: "bg-amber-600",
     metrics: [
       { key: "spend_total", label: "Investimento Total", type: "currency", isKey: true, calculatedField: "spend_total" },
-      { key: "spend_media", label: "Mídia Paga", type: "currency", isDriver: true, driverField: "spend_media", indent: 1 },
-      { key: "spend_grupos", label: "Grupos VIP", type: "currency", isDriver: true, driverField: "spend_grupos", indent: 1 },
+      { key: "spend_media", label: "Mídia Paga (Google/Meta)", type: "currency", isDriver: true, driverField: "spend_media", indent: 1 },
+      { key: "spend_grupos", label: "Grupos VIP / Email", type: "currency", isDriver: true, driverField: "spend_grupos", indent: 1 },
       { key: "spend_impulso", label: "Impulsionamentos", type: "currency", isDriver: true, driverField: "spend_impulso", indent: 1 },
     ],
   },
   {
     key: "trafego",
     label: "TRÁFEGO",
+    bgColor: "bg-cyan-600",
     metrics: [
       { key: "sessions_total", label: "Sessões Totais", type: "number", isKey: true, calculatedField: "sessions_total" },
       { key: "sessions_media", label: "Mídia Paga", type: "number", isKey: true, calculatedField: "sessions_media", indent: 1 },
@@ -87,6 +92,7 @@ const METRIC_GROUPS: MetricGroup[] = [
   {
     key: "eficiencia",
     label: "EFICIÊNCIA",
+    bgColor: "bg-emerald-600",
     metrics: [
       { key: "roas_captured", label: "ROAS Captado", type: "multiplier", isKey: true, calculatedField: "roas_captured" },
       { key: "roas_billed", label: "ROAS Faturado", type: "multiplier", isKey: true, calculatedField: "roas_billed" },
@@ -288,9 +294,14 @@ export function PlanningDataTable({
   };
 
   return (
-    <Card className="glass-card overflow-hidden border-border/50">
-      <CardHeader className="py-3 px-4 border-b border-border/50 bg-[hsl(var(--card))]">
-        <CardTitle className="text-base font-semibold">{title}</CardTitle>
+    <Card className="glass-card overflow-hidden border-primary/30 bg-primary/5">
+      <CardHeader className="py-3 px-4 border-b border-primary/20 bg-primary/10">
+        <CardTitle className="text-base font-semibold flex items-center gap-2">
+          {title}
+          <Badge variant="outline" className="bg-primary/20 border-primary/40 text-primary text-[10px]">
+            META
+          </Badge>
+        </CardTitle>
       </CardHeader>
       <CardContent className="p-0">
         <div className="overflow-x-auto">
@@ -325,7 +336,7 @@ export function PlanningDataTable({
                       ))}
                   </React.Fragment>
                 ))}
-                <TableHead className="text-center min-w-[120px] bg-primary/20 font-semibold text-xs text-white py-2">
+                <TableHead className="text-center min-w-[120px] bg-primary/30 font-semibold text-xs text-white py-2">
                   Total
                 </TableHead>
                 <TableHead className="text-center min-w-[110px] bg-primary/20 font-medium text-xs text-white/90 py-2">
@@ -336,8 +347,8 @@ export function PlanningDataTable({
             <TableBody>
               {METRIC_GROUPS.map((group) => (
                 <React.Fragment key={group.key}>
-                  {/* Group header - dark blue like PDF */}
-                  <TableRow className="bg-[hsl(215_50%_23%)] hover:bg-[hsl(215_50%_23%)] border-b-0">
+                  {/* Group header with Axioly colors */}
+                  <TableRow className={cn("hover:opacity-90 border-b-0", group.bgColor)}>
                     <TableCell
                       colSpan={100}
                       className="font-bold text-[11px] uppercase tracking-wider text-white py-2 px-4"
@@ -408,7 +419,7 @@ export function PlanningDataTable({
                                 return (
                                   <TableCell
                                     key={m}
-                                    className="text-center p-0 bg-amber-500/10"
+                                    className="text-center p-1 bg-amber-500/10"
                                   >
                                     <EditableDriverCell
                                       value={value}

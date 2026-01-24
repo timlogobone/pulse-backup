@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, TrendingUp, TrendingDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatPercentRaw } from "@/lib/constants";
 
@@ -20,8 +20,15 @@ interface ExecutedDataTableProps {
     roas?: number;
     cps?: number;
   }>;
+  plannedData?: Record<number, {
+    revenue?: number;
+    orders?: number;
+    spend?: number;
+    sessions?: number;
+  }>;
   title?: string;
   year: number;
+  showVariance?: boolean;
 }
 
 interface MetricConfig {
@@ -29,30 +36,34 @@ interface MetricConfig {
   label: string;
   type: "currency" | "percent" | "number" | "multiplier";
   field: string;
+  plannedField?: string;
   indent?: number;
 }
 
 interface MetricGroup {
   key: string;
   label: string;
+  bgColor: string;
   metrics: MetricConfig[];
 }
 
-// Metrics matching the ATINGIMENTO section of the spreadsheet
+// Metrics matching the ATINGIMENTO section of the spreadsheet with Axioly colors
 const METRIC_GROUPS: MetricGroup[] = [
   {
     key: "receita",
     label: "RECEITA",
+    bgColor: "bg-blue-600",
     metrics: [
-      { key: "revenue", label: "Receita Captada", type: "currency", field: "revenue" },
+      { key: "revenue", label: "Receita Captada", type: "currency", field: "revenue", plannedField: "revenue" },
       { key: "approval_rate", label: "% Aprovação", type: "percent", field: "approval_rate", indent: 1 },
     ],
   },
   {
     key: "pedidos",
     label: "PEDIDOS",
+    bgColor: "bg-violet-600",
     metrics: [
-      { key: "orders_approved", label: "Pedidos Captados", type: "number", field: "orders_approved" },
+      { key: "orders_approved", label: "Pedidos Captados", type: "number", field: "orders_approved", plannedField: "orders" },
       { key: "orders_paid", label: "Pedidos Faturados", type: "number", field: "orders_paid" },
       { key: "avg_ticket", label: "Ticket Médio", type: "currency", field: "avg_ticket" },
       { key: "conv_rate", label: "Taxa Conversão", type: "percent", field: "conv_rate" },
@@ -61,21 +72,24 @@ const METRIC_GROUPS: MetricGroup[] = [
   {
     key: "investimentos",
     label: "INVESTIMENTOS",
+    bgColor: "bg-amber-600",
     metrics: [
-      { key: "spend", label: "Investimento Total", type: "currency", field: "spend" },
+      { key: "spend", label: "Investimento Total", type: "currency", field: "spend", plannedField: "spend" },
     ],
   },
   {
     key: "trafego",
     label: "TRÁFEGO",
+    bgColor: "bg-cyan-600",
     metrics: [
-      { key: "sessions", label: "Sessões", type: "number", field: "sessions" },
+      { key: "sessions", label: "Sessões", type: "number", field: "sessions", plannedField: "sessions" },
       { key: "cps", label: "CPS", type: "currency", field: "cps" },
     ],
   },
   {
     key: "eficiencia",
     label: "EFICIÊNCIA",
+    bgColor: "bg-emerald-600",
     metrics: [
       { key: "roas", label: "ROAS", type: "multiplier", field: "roas" },
     ],
@@ -109,10 +123,38 @@ function formatValue(value: number | undefined | null, type: string): string {
   }
 }
 
+// Calculate variance percentage
+function calculateVariance(executed: number | undefined, planned: number | undefined): number | null {
+  if (!executed || !planned || planned === 0) return null;
+  return ((executed - planned) / planned) * 100;
+}
+
+// Variance badge component
+function VarianceBadge({ variance }: { variance: number | null }) {
+  if (variance === null) return null;
+  
+  const isPositive = variance >= 0;
+  const absVariance = Math.abs(variance);
+  
+  return (
+    <span className={cn(
+      "inline-flex items-center gap-0.5 text-[10px] font-medium px-1 py-0.5 rounded",
+      isPositive 
+        ? "text-emerald-400 bg-emerald-500/20" 
+        : "text-red-400 bg-red-500/20"
+    )}>
+      {isPositive ? <TrendingUp className="h-2.5 w-2.5" /> : <TrendingDown className="h-2.5 w-2.5" />}
+      {absVariance.toFixed(1)}%
+    </span>
+  );
+}
+
 export function ExecutedDataTable({
   executedData,
+  plannedData,
   title = "Atingimento",
   year,
+  showVariance = true,
 }: ExecutedDataTableProps) {
   const [expandedQuarters, setExpandedQuarters] = useState<number[]>([1]);
 
@@ -151,6 +193,33 @@ export function ExecutedDataTable({
     return sum;
   };
 
+  // Calculate planned quarter totals
+  const getPlannedQuarterValue = (quarter: number, field: string, type: string): number | null => {
+    if (!plannedData) return null;
+    const q = QUARTERS.find((q) => q.quarter === quarter);
+    if (!q) return null;
+
+    let sum = 0;
+    let count = 0;
+
+    q.months.forEach((m) => {
+      const data = plannedData[m];
+      if (data && data[field as keyof typeof data] !== undefined) {
+        const val = data[field as keyof typeof data] as number;
+        if (!isNaN(val)) {
+          sum += val;
+          count++;
+        }
+      }
+    });
+
+    if (count === 0) return null;
+    if (type === "percent" || type === "multiplier") {
+      return sum / count;
+    }
+    return sum;
+  };
+
   // Calculate annual totals
   const getAnnualValue = (field: string, type: string): number | null => {
     let sum = 0;
@@ -174,6 +243,30 @@ export function ExecutedDataTable({
       return sum / count;
     }
 
+    return sum;
+  };
+
+  // Calculate annual planned totals
+  const getAnnualPlannedValue = (field: string, type: string): number | null => {
+    if (!plannedData) return null;
+    let sum = 0;
+    let count = 0;
+
+    for (let m = 1; m <= 12; m++) {
+      const data = plannedData[m];
+      if (data && data[field as keyof typeof data] !== undefined) {
+        const val = data[field as keyof typeof data] as number;
+        if (!isNaN(val)) {
+          sum += val;
+          count++;
+        }
+      }
+    }
+
+    if (count === 0) return null;
+    if (type === "percent" || type === "multiplier") {
+      return sum / count;
+    }
     return sum;
   };
 
@@ -209,9 +302,14 @@ export function ExecutedDataTable({
 
   if (!hasData) {
     return (
-      <Card className="glass-card overflow-hidden border-border/50">
-        <CardHeader className="py-3 px-4 border-b border-border/50 bg-[hsl(var(--card))]">
-          <CardTitle className="text-base font-semibold">{title} {year}</CardTitle>
+      <Card className="glass-card overflow-hidden border-emerald-500/30 bg-emerald-500/5">
+        <CardHeader className="py-3 px-4 border-b border-emerald-500/20 bg-emerald-500/10">
+          <CardTitle className="text-base font-semibold flex items-center gap-2">
+            {title} {year}
+            <Badge variant="outline" className="bg-emerald-500/20 border-emerald-500/40 text-emerald-400 text-[10px]">
+              REAL
+            </Badge>
+          </CardTitle>
         </CardHeader>
         <CardContent className="p-8 text-center">
           <p className="text-muted-foreground text-sm">
@@ -226,11 +324,11 @@ export function ExecutedDataTable({
   }
 
   return (
-    <Card className="glass-card overflow-hidden border-green-500/30 bg-green-500/5">
-      <CardHeader className="py-3 px-4 border-b border-green-500/20 bg-green-500/10">
+    <Card className="glass-card overflow-hidden border-emerald-500/30 bg-emerald-500/5">
+      <CardHeader className="py-3 px-4 border-b border-emerald-500/20 bg-emerald-500/10">
         <CardTitle className="text-base font-semibold flex items-center gap-2">
           {title} {year}
-          <Badge variant="outline" className="bg-green-500/20 border-green-500/40 text-green-500 text-[10px]">
+          <Badge variant="outline" className="bg-emerald-500/20 border-emerald-500/40 text-emerald-400 text-[10px]">
             REAL
           </Badge>
         </CardTitle>
@@ -239,8 +337,8 @@ export function ExecutedDataTable({
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
-              <TableRow className="bg-[hsl(150_50%_18%)] hover:bg-[hsl(150_50%_18%)] border-b-0">
-                <TableHead className="sticky left-0 bg-[hsl(150_50%_18%)] z-10 min-w-[200px] text-xs font-semibold text-white/90 py-3">
+              <TableRow className="bg-[hsl(160_40%_15%)] hover:bg-[hsl(160_40%_15%)] border-b-0">
+                <TableHead className="sticky left-0 bg-[hsl(160_40%_15%)] z-10 min-w-[200px] text-xs font-semibold text-white/90 py-3">
                   Métrica
                 </TableHead>
                 {QUARTERS.map((q) => (
@@ -268,10 +366,10 @@ export function ExecutedDataTable({
                       ))}
                   </React.Fragment>
                 ))}
-                <TableHead className="text-center min-w-[120px] bg-green-500/20 font-semibold text-xs text-white py-2">
+                <TableHead className="text-center min-w-[120px] bg-emerald-600/30 font-semibold text-xs text-white py-2">
                   Total
                 </TableHead>
-                <TableHead className="text-center min-w-[110px] bg-green-500/20 font-medium text-xs text-white/90 py-2">
+                <TableHead className="text-center min-w-[110px] bg-emerald-600/20 font-medium text-xs text-white/90 py-2">
                   Média
                 </TableHead>
               </TableRow>
@@ -279,8 +377,8 @@ export function ExecutedDataTable({
             <TableBody>
               {METRIC_GROUPS.map((group) => (
                 <React.Fragment key={group.key}>
-                  {/* Group header */}
-                  <TableRow className="bg-[hsl(150_50%_23%)] hover:bg-[hsl(150_50%_23%)] border-b-0">
+                  {/* Group header with Axioly colors */}
+                  <TableRow className={cn("hover:opacity-90 border-b-0", group.bgColor)}>
                     <TableCell
                       colSpan={100}
                       className="font-bold text-[11px] uppercase tracking-wider text-white py-2 px-4"
@@ -305,39 +403,71 @@ export function ExecutedDataTable({
                       </TableCell>
 
                       {/* Quarter columns */}
-                      {QUARTERS.map((q) => (
-                        <React.Fragment key={q.quarter}>
-                          <TableCell className="text-center p-2 bg-muted/10">
-                            <span className="text-sm tabular-nums font-medium">
-                              {formatValue(getQuarterValue(q.quarter, metric.field, metric.type), metric.type)}
-                            </span>
-                          </TableCell>
+                      {QUARTERS.map((q) => {
+                        const quarterValue = getQuarterValue(q.quarter, metric.field, metric.type);
+                        const plannedQuarterValue = metric.plannedField 
+                          ? getPlannedQuarterValue(q.quarter, metric.plannedField, metric.type) 
+                          : null;
+                        const variance = showVariance && metric.plannedField 
+                          ? calculateVariance(quarterValue ?? undefined, plannedQuarterValue ?? undefined)
+                          : null;
 
-                          {expandedQuarters.includes(q.quarter) &&
-                            q.months.map((m) => {
-                              const data = executedData[m];
-                              const value = data?.[metric.field as keyof typeof data] as number ?? null;
+                        return (
+                          <React.Fragment key={q.quarter}>
+                            <TableCell className="text-center p-2 bg-muted/10">
+                              <div className="flex flex-col items-center gap-0.5">
+                                <span className="text-sm tabular-nums font-medium">
+                                  {formatValue(quarterValue, metric.type)}
+                                </span>
+                                {variance !== null && <VarianceBadge variance={variance} />}
+                              </div>
+                            </TableCell>
 
-                              return (
-                                <TableCell key={m} className="text-center p-2">
-                                  <span className="text-sm tabular-nums">
-                                    {formatValue(value, metric.type)}
-                                  </span>
-                                </TableCell>
-                              );
-                            })}
-                        </React.Fragment>
-                      ))}
+                            {expandedQuarters.includes(q.quarter) &&
+                              q.months.map((m) => {
+                                const data = executedData[m];
+                                const value = data?.[metric.field as keyof typeof data] as number ?? null;
+                                const plannedValue = metric.plannedField && plannedData?.[m]
+                                  ? plannedData[m][metric.plannedField as keyof typeof plannedData[typeof m]] as number
+                                  : null;
+                                const monthVariance = showVariance && metric.plannedField
+                                  ? calculateVariance(value ?? undefined, plannedValue ?? undefined)
+                                  : null;
+
+                                return (
+                                  <TableCell key={m} className="text-center p-2">
+                                    <div className="flex flex-col items-center gap-0.5">
+                                      <span className="text-sm tabular-nums">
+                                        {formatValue(value, metric.type)}
+                                      </span>
+                                      {monthVariance !== null && <VarianceBadge variance={monthVariance} />}
+                                    </div>
+                                  </TableCell>
+                                );
+                              })}
+                          </React.Fragment>
+                        );
+                      })}
 
                       {/* Total column */}
-                      <TableCell className="text-center bg-green-500/10 font-semibold p-2">
-                        <span className="text-sm tabular-nums">
-                          {formatValue(getAnnualValue(metric.field, metric.type), metric.type)}
-                        </span>
+                      <TableCell className="text-center bg-emerald-500/10 font-semibold p-2">
+                        <div className="flex flex-col items-center gap-0.5">
+                          <span className="text-sm tabular-nums">
+                            {formatValue(getAnnualValue(metric.field, metric.type), metric.type)}
+                          </span>
+                          {showVariance && metric.plannedField && (
+                            <VarianceBadge 
+                              variance={calculateVariance(
+                                getAnnualValue(metric.field, metric.type) ?? undefined,
+                                getAnnualPlannedValue(metric.plannedField, metric.type) ?? undefined
+                              )} 
+                            />
+                          )}
+                        </div>
                       </TableCell>
 
                       {/* Average column */}
-                      <TableCell className="text-center bg-green-500/5 p-2">
+                      <TableCell className="text-center bg-emerald-500/5 p-2">
                         <span className="text-sm tabular-nums text-muted-foreground">
                           {formatValue(getAverageValue(metric.field, metric.type), metric.type)}
                         </span>

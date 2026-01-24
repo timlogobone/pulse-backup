@@ -12,6 +12,7 @@ import { PlanningDataTable } from "@/components/planning/PlanningDataTable";
 import { ExecutedDataTable } from "@/components/planning/ExecutedDataTable";
 import { HistoricalPlanningSection } from "@/components/planning/HistoricalPlanningSection";
 import { Loader2 } from "lucide-react";
+import { Separator } from "@/components/ui/separator";
 
 export default function PlanningPage() {
   const currentYear = new Date().getFullYear();
@@ -86,6 +87,30 @@ export default function PlanningPage() {
     return result;
   }, [executedData]);
 
+  // Transform planned data for variance comparison
+  const plannedDataByMonth = useMemo(() => {
+    if (!monthDrivers) return {};
+    
+    const result: Record<number, {
+      revenue?: number;
+      orders?: number;
+      spend?: number;
+      sessions?: number;
+    }> = {};
+
+    monthDrivers.forEach((driver) => {
+      const metrics = calculateMetricsFromDrivers(driver);
+      result[driver.month] = {
+        revenue: metrics.revenue_captured || undefined,
+        orders: metrics.orders_captured || undefined,
+        spend: metrics.spend_total || undefined,
+        sessions: metrics.sessions_total || undefined,
+      };
+    });
+
+    return result;
+  }, [monthDrivers]);
+
   if (isLoading) {
     return (
       <AppLayout>
@@ -140,11 +165,22 @@ export default function PlanningPage() {
           selectedMonth={selectedMonth}
         />
 
-        {/* Section 1: ATINGIMENTO (Executed Data) */}
+        {/* Section Divider */}
+        <div className="flex items-center gap-4">
+          <Separator className="flex-1" />
+          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
+            Dados do Ano
+          </span>
+          <Separator className="flex-1" />
+        </div>
+
+        {/* Section 1: ATINGIMENTO (Executed Data) - with variance comparison */}
         <ExecutedDataTable
           executedData={executedDataByMonth}
+          plannedData={plannedDataByMonth}
           title="Atingimento"
           year={selectedYear}
+          showVariance={true}
         />
 
         {/* Section 2: PLANEJAMENTO (Planning Data) */}
