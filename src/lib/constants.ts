@@ -6,6 +6,14 @@ export const WEEK_BOUNDARIES = {
   W4: { start: 24, end: 31 }, // ends on last day of month
 } as const;
 
+// Fixed weeks array format for iterations
+export const FIXED_WEEKS = [
+  { week: "W1", startDay: 1, endDay: 7 },
+  { week: "W2", startDay: 8, endDay: 15 },
+  { week: "W3", startDay: 16, endDay: 23 },
+  { week: "W4", startDay: 24, endDay: 31 },
+] as const;
+
 // Default weekly share model (fallback when no data available)
 export const DEFAULT_WEEKLY_SHARES = {
   w1_share: 0.20,
@@ -102,6 +110,9 @@ export const MONTH_NAMES = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
   "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
 ] as const;
+
+// Alias for MONTH_NAMES (used in some components)
+export const MONTHS_PT = MONTH_NAMES;
 
 // Get days in month
 export const getDaysInMonth = (year: number, month: number): number => {
