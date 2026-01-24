@@ -5,11 +5,12 @@ import type { Database } from "@/integrations/supabase/types";
 
 type Organization = Database["public"]["Tables"]["organizations"]["Row"];
 type EcommerceAccount = Database["public"]["Tables"]["ecommerce_accounts"]["Row"];
-type UserRole = Database["public"]["Enums"]["user_role"];
+type OrgRole = Database["public"]["Enums"]["org_role"];
+type AccountRole = Database["public"]["Enums"]["account_role"];
 
 interface OrgMembership {
   orgId: string;
-  role: UserRole;
+  role: OrgRole;
   organization: Organization;
 }
 
@@ -24,7 +25,7 @@ interface AppContextType {
   setPeriod: (period: string) => void;
   refreshOrganizations: () => Promise<void>;
   refreshAccounts: () => Promise<void>;
-  getCurrentOrgRole: () => UserRole | null;
+  getCurrentOrgRole: () => OrgRole | null;
   isLoading: boolean;
 }
 
@@ -109,7 +110,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const getCurrentOrgRole = (): UserRole | null => {
+  const getCurrentOrgRole = (): OrgRole | null => {
     if (!currentOrg) return null;
     const membership = organizations.find((m) => m.orgId === currentOrg.id);
     return membership?.role || null;

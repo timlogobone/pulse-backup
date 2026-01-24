@@ -31,13 +31,23 @@ export const PERIOD_OPTIONS = [
   { value: "year", label: "Ano" },
 ] as const;
 
-// User roles with labels
-export const USER_ROLES = {
-  owner: { label: "Proprietário", color: "primary" },
-  admin: { label: "Administrador", color: "warning" },
-  member: { label: "Membro", color: "secondary" },
-  viewer: { label: "Visualizador", color: "muted" },
+// Org roles with labels
+export const ORG_ROLES = {
+  org_owner: { label: "Proprietário", color: "primary" },
+  org_admin: { label: "Administrador", color: "warning" },
+  org_member: { label: "Membro", color: "secondary" },
+  org_viewer: { label: "Visualizador", color: "muted" },
 } as const;
+
+// Account roles with labels
+export const ACCOUNT_ROLES = {
+  account_admin: { label: "Admin da Conta", color: "primary" },
+  account_member: { label: "Membro", color: "secondary" },
+  account_viewer: { label: "Visualizador", color: "muted" },
+} as const;
+
+// Legacy alias for backwards compatibility
+export const USER_ROLES = ORG_ROLES;
 
 // Access statuses with labels
 export const ACCESS_STATUSES = {

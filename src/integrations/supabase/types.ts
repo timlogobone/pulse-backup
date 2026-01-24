@@ -14,6 +14,33 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_members: {
+        Row: {
+          account_id: string
+          created_at: string | null
+          id: string
+          is_active: boolean | null
+          role: Database["public"]["Enums"]["account_role"]
+          user_id: string
+        }
+        Insert: {
+          account_id: string
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          role?: Database["public"]["Enums"]["account_role"]
+          user_id: string
+        }
+        Update: {
+          account_id?: string
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          role?: Database["public"]["Enums"]["account_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
       ai_insights: {
         Row: {
           account_id: string
@@ -134,30 +161,43 @@ export type Database = {
       }
       invitations: {
         Row: {
+          account_roles: Json | null
           created_at: string | null
           email: string
           expires_at: string | null
           id: string
+          invite_status: Database["public"]["Enums"]["invitation_status"] | null
+          invited_by: string | null
           org_id: string
-          role: Database["public"]["Enums"]["user_role"]
+          role: Database["public"]["Enums"]["org_role"]
           token: string | null
         }
         Insert: {
+          account_roles?: Json | null
           created_at?: string | null
           email: string
           expires_at?: string | null
           id?: string
+          invite_status?:
+            | Database["public"]["Enums"]["invitation_status"]
+            | null
+          invited_by?: string | null
           org_id: string
-          role?: Database["public"]["Enums"]["user_role"]
+          role?: Database["public"]["Enums"]["org_role"]
           token?: string | null
         }
         Update: {
+          account_roles?: Json | null
           created_at?: string | null
           email?: string
           expires_at?: string | null
           id?: string
+          invite_status?:
+            | Database["public"]["Enums"]["invitation_status"]
+            | null
+          invited_by?: string | null
           org_id?: string
-          role?: Database["public"]["Enums"]["user_role"]
+          role?: Database["public"]["Enums"]["org_role"]
           token?: string | null
         }
         Relationships: [
@@ -235,7 +275,7 @@ export type Database = {
           id: string
           is_active: boolean | null
           org_id: string
-          role: Database["public"]["Enums"]["user_role"]
+          role: Database["public"]["Enums"]["org_role"]
           user_id: string
         }
         Insert: {
@@ -243,7 +283,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           org_id: string
-          role?: Database["public"]["Enums"]["user_role"]
+          role?: Database["public"]["Enums"]["org_role"]
           user_id: string
         }
         Update: {
@@ -251,7 +291,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           org_id?: string
-          role?: Database["public"]["Enums"]["user_role"]
+          role?: Database["public"]["Enums"]["org_role"]
           user_id?: string
         }
         Relationships: [
@@ -702,10 +742,14 @@ export type Database = {
     }
     Functions: {
       can_access_account: { Args: { _account_id: string }; Returns: boolean }
+      get_account_role: {
+        Args: { _account_id: string }
+        Returns: Database["public"]["Enums"]["account_role"]
+      }
       get_app_user_id: { Args: never; Returns: string }
       get_org_role: {
         Args: { _org_id: string }
-        Returns: Database["public"]["Enums"]["user_role"]
+        Returns: Database["public"]["Enums"]["org_role"]
       }
       has_role: {
         Args: {
@@ -714,13 +758,17 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_account_member: { Args: { _account_id: string }; Returns: boolean }
       is_approved: { Args: never; Returns: boolean }
       is_org_member: { Args: { _org_id: string }; Returns: boolean }
       is_superadmin: { Args: never; Returns: boolean }
     }
     Enums: {
       access_status: "pending" | "approved" | "blocked"
+      account_role: "account_admin" | "account_member" | "account_viewer"
       app_role: "superadmin" | "admin" | "moderator" | "user"
+      invitation_status: "pending" | "accepted" | "revoked" | "expired"
+      org_role: "org_owner" | "org_admin" | "org_member" | "org_viewer"
       subscription_status: "trial" | "active" | "past_due" | "canceled"
       user_role: "owner" | "admin" | "member" | "viewer"
     }
@@ -851,7 +899,10 @@ export const Constants = {
   public: {
     Enums: {
       access_status: ["pending", "approved", "blocked"],
+      account_role: ["account_admin", "account_member", "account_viewer"],
       app_role: ["superadmin", "admin", "moderator", "user"],
+      invitation_status: ["pending", "accepted", "revoked", "expired"],
+      org_role: ["org_owner", "org_admin", "org_member", "org_viewer"],
       subscription_status: ["trial", "active", "past_due", "canceled"],
       user_role: ["owner", "admin", "member", "viewer"],
     },
