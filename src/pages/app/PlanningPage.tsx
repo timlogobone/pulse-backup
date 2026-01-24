@@ -3,6 +3,7 @@ import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePlanningData } from "@/hooks/usePlanningData";
+import { useMonthDrivers, MonthDriver } from "@/hooks/useMonthDrivers";
 import { PlanningInsightsCard } from "@/components/planning/PlanningInsightsCard";
 import { PlanningFilters } from "@/components/planning/PlanningFilters";
 import { MetricDriversRow } from "@/components/planning/MetricDriversRow";
@@ -25,14 +26,20 @@ export default function PlanningPage() {
     drivers,
     targets,
     planningRows,
-    quarterlyData,
     totals,
     historical,
-    isLoading,
+    isLoading: isPlanningLoading,
     saveDrivers,
     isSaving,
   } = usePlanningData(selectedYear);
 
+  const {
+    data: monthDrivers,
+    updateDriver,
+    isLoading: isDriversLoading,
+  } = useMonthDrivers(selectedYear);
+
+  const isLoading = isPlanningLoading || isDriversLoading;
   const avgSessions = totals.planned.sessions / 12;
 
   if (isLoading) {
@@ -91,14 +98,13 @@ export default function PlanningPage() {
           avgSessions={avgSessions}
         />
 
-        {/* Main Data Table */}
+        {/* Main Data Table - Current Year Planning */}
         <PlanningDataTable
-          planningRows={planningRows}
-          quarterlyData={quarterlyData}
-          drivers={drivers}
-          totals={totals}
+          monthDrivers={monthDrivers || []}
+          onUpdateDriver={updateDriver}
           viewMode={viewMode}
-          groupBy={groupBy}
+          title={`Planejamento ${selectedYear}`}
+          isEditable={true}
         />
 
         {/* Historical Section */}

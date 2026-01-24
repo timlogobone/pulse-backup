@@ -423,6 +423,59 @@ export type Database = {
           },
         ]
       }
+      plan_month_drivers: {
+        Row: {
+          account_id: string
+          approval_rate: number | null
+          conv_rate: number | null
+          cps_media: number | null
+          created_at: string | null
+          id: string
+          month: number
+          retention_rate: number | null
+          sessions_organic: number | null
+          spend_media: number | null
+          ticket: number | null
+          year: number
+        }
+        Insert: {
+          account_id: string
+          approval_rate?: number | null
+          conv_rate?: number | null
+          cps_media?: number | null
+          created_at?: string | null
+          id?: string
+          month: number
+          retention_rate?: number | null
+          sessions_organic?: number | null
+          spend_media?: number | null
+          ticket?: number | null
+          year: number
+        }
+        Update: {
+          account_id?: string
+          approval_rate?: number | null
+          conv_rate?: number | null
+          cps_media?: number | null
+          created_at?: string | null
+          id?: string
+          month?: number
+          retention_rate?: number | null
+          sessions_organic?: number | null
+          spend_media?: number | null
+          ticket?: number | null
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_month_drivers_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       plan_month_targets: {
         Row: {
           account_id: string
