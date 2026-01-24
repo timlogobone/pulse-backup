@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { toast } from "sonner";
-import { getDaysInMonth, format, parseISO } from "date-fns";
+import { getDaysInMonth } from "date-fns";
 
 export interface DailyKPI {
   id?: string;
@@ -13,11 +13,40 @@ export interface DailyKPI {
   sessions: number;
   orders_paid: number;
   orders_approved: number;
+  // Derived metrics
   roas: number | null;
   cps: number | null;
   conv_rate: number | null;
   approval_rate: number | null;
   ticket: number | null;
+  // Channel-specific metrics
+  spend_facebook: number;
+  spend_google: number;
+  sessions_facebook: number;
+  sessions_google: number;
+  sessions_organic: number;
+  // Funnel metrics
+  alcance: number;
+  ctr: number | null;
+  view_page: number;
+  add_to_cart: number;
+  initiate_checkout: number;
+  purchase: number;
+  conversoes_meta: number;
+  conversoes_google: number;
+  // Calculated channel metrics
+  sessions_media: number;
+  cps_facebook: number | null;
+  cps_google: number | null;
+  cps_media: number | null;
+  pct_sessions_media: number | null;
+}
+
+export interface DailyStats {
+  avg: number;
+  max: number;
+  min: number;
+  stdDev: number;
 }
 
 export function calculateDerivedMetrics(data: Partial<DailyKPI>): Partial<DailyKPI> {
@@ -26,14 +55,93 @@ export function calculateDerivedMetrics(data: Partial<DailyKPI>): Partial<DailyK
   const sessions = data.sessions || 0;
   const orders_paid = data.orders_paid || 0;
   const orders_approved = data.orders_approved || 0;
+  
+  // Channel metrics
+  const spend_facebook = data.spend_facebook || 0;
+  const spend_google = data.spend_google || 0;
+  const sessions_facebook = data.sessions_facebook || 0;
+  const sessions_google = data.sessions_google || 0;
+  
+  // Calculate media totals
+  const sessions_media = sessions_facebook + sessions_google;
+  const spend_media = spend_facebook + spend_google;
+  
+  // Calculate CPS by channel
+  const cps_facebook = sessions_facebook > 0 ? spend_facebook / sessions_facebook : null;
+  const cps_google = sessions_google > 0 ? spend_google / sessions_google : null;
+  const cps_media = sessions_media > 0 ? spend_media / sessions_media : null;
+  
+  // Calculate % sessions from media
+  const pct_sessions_media = sessions > 0 ? (sessions_media / sessions) * 100 : null;
 
   return {
     ...data,
     roas: spend > 0 ? revenue / spend : null,
-    cps: orders_paid > 0 ? spend / orders_paid : null,
+    cps: sessions > 0 ? spend / sessions : null,
     conv_rate: sessions > 0 ? (orders_paid / sessions) * 100 : null,
     approval_rate: orders_paid > 0 ? (orders_approved / orders_paid) * 100 : null,
     ticket: orders_approved > 0 ? revenue / orders_approved : null,
+    sessions_media,
+    cps_facebook,
+    cps_google,
+    cps_media,
+    pct_sessions_media,
+  };
+}
+
+export function calculateFieldStats(days: DailyKPI[], field: keyof DailyKPI): DailyStats {
+  const values = days
+    .map((d) => d[field])
+    .filter((v): v is number => typeof v === "number" && v > 0);
+  
+  if (values.length === 0) {
+    return { avg: 0, max: 0, min: 0, stdDev: 0 };
+  }
+  
+  const sum = values.reduce((a, b) => a + b, 0);
+  const avg = sum / values.length;
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  
+  const squareDiffs = values.map((v) => Math.pow(v - avg, 2));
+  const avgSquareDiff = squareDiffs.reduce((a, b) => a + b, 0) / values.length;
+  const stdDev = Math.sqrt(avgSquareDiff);
+  
+  return { avg, max, min, stdDev };
+}
+
+function getEmptyDailyKPI(accountId: string, dateStr: string): DailyKPI {
+  return {
+    account_id: accountId,
+    date: dateStr,
+    revenue: 0,
+    spend: 0,
+    sessions: 0,
+    orders_paid: 0,
+    orders_approved: 0,
+    roas: null,
+    cps: null,
+    conv_rate: null,
+    approval_rate: null,
+    ticket: null,
+    spend_facebook: 0,
+    spend_google: 0,
+    sessions_facebook: 0,
+    sessions_google: 0,
+    sessions_organic: 0,
+    alcance: 0,
+    ctr: null,
+    view_page: 0,
+    add_to_cart: 0,
+    initiate_checkout: 0,
+    purchase: 0,
+    conversoes_meta: 0,
+    conversoes_google: 0,
+    sessions_media: 0,
+    cps_facebook: null,
+    cps_google: null,
+    cps_media: null,
+    pct_sessions_media: null,
   };
 }
 
@@ -83,6 +191,21 @@ export function useDailyData(year: number, month: number) {
         conv_rate: calculated.conv_rate,
         approval_rate: calculated.approval_rate,
         ticket: calculated.ticket,
+        // Channel fields
+        spend_facebook: kpi.spend_facebook || 0,
+        spend_google: kpi.spend_google || 0,
+        sessions_facebook: kpi.sessions_facebook || 0,
+        sessions_google: kpi.sessions_google || 0,
+        sessions_organic: kpi.sessions_organic || 0,
+        // Funnel fields
+        alcance: kpi.alcance || 0,
+        ctr: kpi.ctr || 0,
+        view_page: kpi.view_page || 0,
+        add_to_cart: kpi.add_to_cart || 0,
+        initiate_checkout: kpi.initiate_checkout || 0,
+        purchase: kpi.purchase || 0,
+        conversoes_meta: kpi.conversoes_meta || 0,
+        conversoes_google: kpi.conversoes_google || 0,
       };
 
       const { data, error } = await supabase
@@ -109,22 +232,26 @@ export function useDailyData(year: number, month: number) {
     const existing = query.data?.find((d) => d.date === dateStr);
     
     if (existing) {
-      allDays.push(existing as DailyKPI);
-    } else {
-      allDays.push({
-        account_id: currentAccount?.id || "",
-        date: dateStr,
-        revenue: 0,
-        spend: 0,
-        sessions: 0,
-        orders_paid: 0,
-        orders_approved: 0,
-        roas: null,
-        cps: null,
-        conv_rate: null,
-        approval_rate: null,
-        ticket: null,
+      // Apply calculated fields to existing data
+      const withCalculated = calculateDerivedMetrics({
+        ...existing,
+        spend_facebook: Number(existing.spend_facebook) || 0,
+        spend_google: Number(existing.spend_google) || 0,
+        sessions_facebook: Number(existing.sessions_facebook) || 0,
+        sessions_google: Number(existing.sessions_google) || 0,
+        sessions_organic: Number(existing.sessions_organic) || 0,
+        alcance: Number(existing.alcance) || 0,
+        ctr: Number(existing.ctr) || 0,
+        view_page: Number(existing.view_page) || 0,
+        add_to_cart: Number(existing.add_to_cart) || 0,
+        initiate_checkout: Number(existing.initiate_checkout) || 0,
+        purchase: Number(existing.purchase) || 0,
+        conversoes_meta: Number(existing.conversoes_meta) || 0,
+        conversoes_google: Number(existing.conversoes_google) || 0,
       });
+      allDays.push(withCalculated as DailyKPI);
+    } else {
+      allDays.push(getEmptyDailyKPI(currentAccount?.id || "", dateStr));
     }
   }
 
@@ -135,14 +262,32 @@ export function useDailyData(year: number, month: number) {
     sessions: allDays.reduce((sum, d) => sum + (d.sessions || 0), 0),
     orders_paid: allDays.reduce((sum, d) => sum + (d.orders_paid || 0), 0),
     orders_approved: allDays.reduce((sum, d) => sum + (d.orders_approved || 0), 0),
+    spend_facebook: allDays.reduce((sum, d) => sum + (d.spend_facebook || 0), 0),
+    spend_google: allDays.reduce((sum, d) => sum + (d.spend_google || 0), 0),
+    sessions_facebook: allDays.reduce((sum, d) => sum + (d.sessions_facebook || 0), 0),
+    sessions_google: allDays.reduce((sum, d) => sum + (d.sessions_google || 0), 0),
+    sessions_organic: allDays.reduce((sum, d) => sum + (d.sessions_organic || 0), 0),
   };
 
   const mtdDerived = calculateDerivedMetrics(mtdTotals);
+
+  // Calculate statistics for key metrics
+  const stats = {
+    revenue: calculateFieldStats(allDays, "revenue"),
+    spend: calculateFieldStats(allDays, "spend"),
+    sessions: calculateFieldStats(allDays, "sessions"),
+    orders_paid: calculateFieldStats(allDays, "orders_paid"),
+    roas: calculateFieldStats(allDays, "roas"),
+    conv_rate: calculateFieldStats(allDays, "conv_rate"),
+    ticket: calculateFieldStats(allDays, "ticket"),
+    cps: calculateFieldStats(allDays, "cps"),
+  };
 
   return {
     ...query,
     allDays,
     mtdTotals: { ...mtdTotals, ...mtdDerived },
+    stats,
     saveDay: mutation.mutate,
     isSaving: mutation.isPending,
   };

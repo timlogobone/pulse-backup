@@ -1,20 +1,51 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { DailyTable } from "@/components/daily/DailyTable";
+import { DailyTableGrouped } from "@/components/daily/DailyTableGrouped";
 import { DailyStats } from "@/components/daily/DailyStats";
+import { DailyScenarioDashboard } from "@/components/daily/DailyScenarioDashboard";
 import { useDailyData } from "@/hooks/useDailyData";
+import { useMonthDrivers, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { MONTHS_PT } from "@/lib/constants";
+import { getDaysInMonth } from "date-fns";
 
 export default function DailyPage() {
   const today = new Date();
   const [selectedYear, setSelectedYear] = useState(today.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1);
 
-  const { allDays, mtdTotals, saveDay, isSaving, isLoading } = useDailyData(selectedYear, selectedMonth);
+  const { allDays, mtdTotals, stats, saveDay, isSaving, isLoading } = useDailyData(selectedYear, selectedMonth);
+  const { data: monthDrivers } = useMonthDrivers(selectedYear);
+
+  // Get planned data for current month
+  const plannedData = useMemo(() => {
+    if (!monthDrivers || monthDrivers.length === 0) return null;
+    
+    const monthDriver = monthDrivers.find((d) => d.month === selectedMonth);
+    if (!monthDriver) return null;
+    
+    const metrics = calculateMetricsFromDrivers(monthDriver);
+    
+    return {
+      revenue: metrics.revenue_captured,
+      spend: metrics.spend_total,
+      orders: Math.round(metrics.orders_captured),
+      sessions: Math.round(metrics.sessions_total),
+      ticket: monthDriver.ticket || 0,
+      conv_rate: monthDriver.conv_rate || 0,
+      cps: monthDriver.cps_media || 0,
+    };
+  }, [monthDrivers, selectedMonth]);
+
+  // Calculate current day of month
+  const currentDay = today.getFullYear() === selectedYear && today.getMonth() + 1 === selectedMonth
+    ? today.getDate()
+    : getDaysInMonth(new Date(selectedYear, selectedMonth - 1));
+
+  const daysInMonth = getDaysInMonth(new Date(selectedYear, selectedMonth - 1));
 
   const handlePrevMonth = () => {
     if (selectedMonth === 1) {
@@ -32,6 +63,23 @@ export default function DailyPage() {
     } else {
       setSelectedMonth(selectedMonth + 1);
     }
+  };
+
+  // Prepare scenario dashboard data
+  const scenarioData = {
+    mtd: {
+      revenue: mtdTotals.revenue,
+      spend: mtdTotals.spend,
+      orders_approved: mtdTotals.orders_approved,
+      sessions: mtdTotals.sessions,
+      roas: mtdTotals.roas ?? null,
+      cps: mtdTotals.cps ?? null,
+      conv_rate: mtdTotals.conv_rate ?? null,
+      ticket: mtdTotals.ticket ?? null,
+    },
+    planned: plannedData,
+    daysInMonth,
+    currentDay,
   };
 
   return (
@@ -68,13 +116,20 @@ export default function DailyPage() {
       </PageHeader>
 
       <div className="space-y-6">
-        <DailyStats mtdTotals={{
-          revenue: mtdTotals.revenue,
-          spend: mtdTotals.spend,
-          orders_approved: mtdTotals.orders_approved,
-          roas: mtdTotals.roas ?? null,
-        }} />
-        <DailyTable days={allDays} onSave={saveDay} isSaving={isSaving} isLoading={isLoading} />
+        {/* Scenario Dashboard */}
+        <DailyScenarioDashboard data={scenarioData} />
+
+        {/* Quick Stats */}
+        <DailyStats mtdTotals={scenarioData.mtd} />
+
+        {/* Grouped Daily Table */}
+        <DailyTableGrouped 
+          days={allDays} 
+          stats={stats}
+          onSave={saveDay} 
+          isSaving={isSaving} 
+          isLoading={isLoading} 
+        />
       </div>
     </AppLayout>
   );
