@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { formatCurrency, formatPercent } from "@/lib/constants";
+import { formatCurrency, formatPercentRaw } from "@/lib/constants";
 import { EditableDriverCell } from "./EditableDriverCell";
 import { MonthDriver, CalculatedMetrics, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
 
@@ -42,8 +42,8 @@ const METRIC_GROUPS: MetricGroup[] = [
       { key: "revenue_captured", label: "Receita Captada", type: "currency", isKey: true, calculatedField: "revenue_captured" },
       { key: "revenue_acquisition", label: "↳ Aquisição", type: "currency", isKey: true, calculatedField: "revenue_acquisition" },
       { key: "pct_acquisition", label: "--- % Aquisição", type: "percent", isKey: true, calculatedField: "pct_acquisition" },
-      { key: "retention_rate", label: "↳ Retenção", type: "percent", isDriver: true, driverField: "retention_rate" },
-      { key: "revenue_retention", label: "Receita Retenção", type: "currency", isKey: true, calculatedField: "revenue_retention" },
+      { key: "retention_rate", label: "% Retenção", type: "percent", isDriver: true, driverField: "retention_rate" },
+      { key: "revenue_retention", label: "↳ Receita Retenção", type: "currency", isKey: true, calculatedField: "revenue_retention" },
       { key: "revenue_billed", label: "Receita Faturada", type: "currency", isKey: true, calculatedField: "revenue_billed" },
       { key: "approval_rate", label: "% Aprovação", type: "percent", isDriver: true, driverField: "approval_rate" },
     ],
@@ -101,12 +101,13 @@ const QUARTERS = [
 
 function formatValue(value: number | undefined | null, type: string): string {
   if (value === undefined || value === null || isNaN(value)) return "-";
+  if (!isFinite(value)) return "-";
 
   switch (type) {
     case "currency":
       return formatCurrency(value);
     case "percent":
-      return formatPercent(value, 1);
+      return formatPercentRaw(value, 1);
     case "multiplier":
       return `${value.toFixed(2)}x`;
     case "number":
@@ -266,14 +267,14 @@ export function PlanningDataTable({
   return (
     <Card className="glass-card overflow-hidden">
       <CardHeader className="py-3 border-b border-border/50">
-        <CardTitle className="text-lg">{title}</CardTitle>
+        <CardTitle className="text-base font-semibold">{title}</CardTitle>
       </CardHeader>
       <CardContent className="p-0">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
-              <TableRow className="bg-muted/30">
-                <TableHead className="sticky left-0 bg-muted/30 z-10 min-w-[180px]">
+              <TableRow className="bg-muted/30 hover:bg-muted/30">
+                <TableHead className="sticky left-0 bg-muted/30 z-10 min-w-[180px] text-xs font-semibold">
                   Métrica
                 </TableHead>
                 {QUARTERS.map((q) => (
@@ -283,28 +284,28 @@ export function PlanningDataTable({
                         variant="ghost"
                         size="sm"
                         onClick={() => toggleQuarter(q.quarter)}
-                        className="font-semibold hover:bg-transparent"
+                        className="font-semibold hover:bg-transparent text-xs h-8"
                       >
                         {expandedQuarters.includes(q.quarter) ? (
-                          <ChevronDown className="h-4 w-4 mr-1" />
+                          <ChevronDown className="h-3.5 w-3.5 mr-1" />
                         ) : (
-                          <ChevronRight className="h-4 w-4 mr-1" />
+                          <ChevronRight className="h-3.5 w-3.5 mr-1" />
                         )}
                         {q.label}
                       </Button>
                     </TableHead>
                     {expandedQuarters.includes(q.quarter) &&
                       q.months.map((m) => (
-                        <TableHead key={m} className="text-center min-w-[90px] text-xs">
+                        <TableHead key={m} className="text-center min-w-[100px] text-xs font-medium">
                           {MONTH_NAMES_SHORT[m - 1]}
                         </TableHead>
                       ))}
                   </React.Fragment>
                 ))}
-                <TableHead className="text-center min-w-[110px] bg-primary/10 font-bold">
+                <TableHead className="text-center min-w-[110px] bg-primary/10 font-semibold text-xs">
                   Total
                 </TableHead>
-                <TableHead className="text-center min-w-[100px] bg-primary/10">
+                <TableHead className="text-center min-w-[100px] bg-primary/10 font-medium text-xs">
                   Média
                 </TableHead>
               </TableRow>
@@ -313,10 +314,10 @@ export function PlanningDataTable({
               {METRIC_GROUPS.map((group) => (
                 <React.Fragment key={group.key}>
                   {/* Group header */}
-                  <TableRow className="bg-secondary/50">
+                  <TableRow className="bg-secondary/50 hover:bg-secondary/50">
                     <TableCell
                       colSpan={100}
-                      className="font-bold text-xs uppercase tracking-wider text-muted-foreground py-2"
+                      className="font-bold text-[11px] uppercase tracking-wider text-foreground/70 py-2"
                     >
                       {group.label}
                     </TableCell>
@@ -331,15 +332,22 @@ export function PlanningDataTable({
                         metric.isDriver && "bg-amber-500/5"
                       )}
                     >
-                      <TableCell className="sticky left-0 bg-card z-10">
+                      <TableCell className={cn(
+                        "sticky left-0 z-10 py-1.5",
+                        metric.isDriver ? "bg-amber-500/5" : "bg-card"
+                      )}>
                         <div className="flex items-center gap-2">
-                          <span className={cn("text-sm", metric.label.startsWith("↳") && "pl-3")}>
-                            {metric.label}
+                          <span className={cn(
+                            "text-sm",
+                            metric.label.startsWith("↳") && "pl-3 text-foreground/70",
+                            metric.label.startsWith("---") && "pl-5 text-foreground/60"
+                          )}>
+                            {metric.label.replace(/^(↳|---)\s*/, (match) => match === "↳ " ? "↳ " : "")}
                           </span>
                           {metric.isKey && (
                             <Badge
                               variant="outline"
-                              className="text-[10px] px-1 py-0 bg-primary/10 border-primary/30"
+                              className="text-[9px] px-1.5 py-0 h-4 bg-primary/10 border-primary/30 font-medium"
                             >
                               KEY
                             </Badge>
@@ -347,7 +355,7 @@ export function PlanningDataTable({
                           {metric.isDriver && (
                             <Badge
                               variant="outline"
-                              className="text-[10px] px-1 py-0 bg-amber-500/20 border-amber-500/40 text-amber-600"
+                              className="text-[9px] px-1.5 py-0 h-4 bg-amber-500/20 border-amber-500/40 text-amber-600 font-medium"
                             >
                               DRIVER
                             </Badge>
@@ -360,7 +368,7 @@ export function PlanningDataTable({
                         <React.Fragment key={q.quarter}>
                           {/* Quarter summary cell */}
                           <TableCell className="text-center p-1">
-                            <span className="font-mono text-sm">
+                            <span className="text-sm tabular-nums">
                               {formatValue(getQuarterValue(q.quarter, metric), metric.type)}
                             </span>
                           </TableCell>
@@ -390,7 +398,7 @@ export function PlanningDataTable({
 
                               return (
                                 <TableCell key={m} className="text-center p-1">
-                                  <span className="font-mono text-sm">
+                                  <span className="text-sm tabular-nums">
                                     {formatValue(value, metric.type)}
                                   </span>
                                 </TableCell>
@@ -401,7 +409,7 @@ export function PlanningDataTable({
 
                       {/* Total column */}
                       <TableCell className="text-center bg-primary/5 font-semibold p-1">
-                        <span className="font-mono text-sm">
+                        <span className="text-sm tabular-nums">
                           {metric.type === "percent" || metric.type === "multiplier"
                             ? formatValue(
                                 metric.driverField
@@ -424,13 +432,13 @@ export function PlanningDataTable({
 
                       {/* Average column */}
                       <TableCell className="text-center bg-primary/5 p-1">
-                        <span className="font-mono text-sm text-muted-foreground">
+                        <span className="text-sm tabular-nums text-foreground/70">
                           {formatValue(
                             (metric.calculatedField
                               ? annualMetrics[metric.calculatedField]
                               : metric.driverField
                               ? annualDrivers[metric.driverField] as number
-                              : 0) / 12,
+                              : 0) / (monthCount || 12),
                             metric.type
                           )}
                         </span>

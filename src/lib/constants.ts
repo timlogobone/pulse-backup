@@ -92,9 +92,14 @@ export const formatCurrency = (value: number, currency = "BRL"): string => {
   }).format(value);
 };
 
-// Percentage format
+// Percentage format (value expected as decimal, e.g., 0.44 for 44%)
 export const formatPercent = (value: number, decimals = 1): string => {
   return `${(value * 100).toFixed(decimals)}%`;
+};
+
+// Percentage format for values already in percent (e.g., 44 for 44%)
+export const formatPercentRaw = (value: number, decimals = 1): string => {
+  return `${value.toFixed(decimals)}%`;
 };
 
 // Number format
