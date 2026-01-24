@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { AuthLayout } from "@/components/layouts/AuthLayout";
@@ -12,38 +12,84 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const { signIn, isSuperadmin } = useAuth();
+  const { signIn, user, isSuperadmin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const from = (location.state as { from?: Location })?.from?.pathname;
+
+  // Check localStorage availability (iframe issue detection)
+  useEffect(() => {
+    try {
+      localStorage.setItem("__storage_test__", "1");
+      localStorage.removeItem("__storage_test__");
+    } catch {
+      toast.error(
+        "Seu navegador está bloqueando armazenamento. Abra o app em uma nova aba para fazer login.",
+        { duration: 10000 }
+      );
+    }
+  }, []);
+
+  // Redirect when user is already logged in
+  useEffect(() => {
+    if (user) {
+      // Wait for isSuperadmin to be determined
+      if (isSuperadmin === true) {
+        navigate(from || "/admin", { replace: true });
+      } else if (isSuperadmin === false) {
+        navigate(from || "/app/orgs", { replace: true });
+      }
+      // If isSuperadmin is null, we're still checking - don't navigate yet
+    }
+  }, [user, isSuperadmin, from, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
+    // UX timeout - don't leave user hanging forever
+    timeoutRef.current = setTimeout(() => {
+      setIsLoading(false);
+      toast.error("Login está demorando mais que o esperado. Tente novamente ou abra em uma nova aba.");
+    }, 8000);
+
     try {
       const { error } = await signIn(email, password);
+      
+      // Clear timeout since signIn completed
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
+
       if (error) {
         toast.error(error.message);
+        setIsLoading(false);
       } else {
         toast.success("Login realizado com sucesso!");
         // Redireciona para a página anterior ou /app/orgs (superadmin vai para /admin via useEffect)
         navigate(from || "/app/orgs", { replace: true });
       }
     } catch (err) {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
       toast.error("Erro ao fazer login. Tente novamente.");
-    } finally {
       setIsLoading(false);
     }
   };
 
-  // Redireciona superadmin para /admin após login detectado
-  React.useEffect(() => {
-    if (isSuperadmin && !from) {
-      navigate("/admin", { replace: true });
-    }
-  }, [isSuperadmin, from, navigate]);
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+    };
+  }, []);
 
   return (
     <AuthLayout

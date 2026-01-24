@@ -25,8 +25,10 @@ interface AuthContextType {
   appUser: AppUser | null;
   session: Session | null;
   accessStatus: AccessStatus | null;
-  isSuperadmin: boolean;
-  isLoading: boolean;
+  isSuperadmin: boolean | null; // null = still checking
+  isLoading: boolean; // auth session loading
+  profileLoading: boolean; // app_users + user_access loading
+  roleLoading: boolean; // user_roles loading
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signUp: (email: string, password: string, name?: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
@@ -40,10 +42,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [appUser, setAppUser] = useState<AppUser | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [accessStatus, setAccessStatus] = useState<AccessStatus | null>(null);
-  const [isSuperadmin, setIsSuperadmin] = useState(false);
+  const [isSuperadmin, setIsSuperadmin] = useState<boolean | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [roleLoading, setRoleLoading] = useState(false);
 
   const fetchAppUser = async (authUserId: string): Promise<void> => {
+    setProfileLoading(true);
     try {
       const { data: appUserData } = await supabase
         .from("app_users")
@@ -72,12 +77,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (error) {
       console.error("Error fetching app user:", error);
+    } finally {
+      setProfileLoading(false);
     }
   };
 
   const checkSuperadmin = async (userId: string): Promise<void> => {
+    setRoleLoading(true);
     try {
-      // Consulta segura via tabela user_roles (não depende de JWT claims)
       const { data, error } = await supabase
         .from("user_roles")
         .select("role")
@@ -94,65 +101,67 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsSuperadmin(!!data);
     } catch {
       setIsSuperadmin(false);
+    } finally {
+      setRoleLoading(false);
     }
   };
 
   useEffect(() => {
     let isMounted = true;
 
-    const loadUserData = async (userId: string) => {
-      await Promise.all([
-        fetchAppUser(userId),
-        checkSuperadmin(userId)
-      ]);
-      if (isMounted) {
-        setIsLoading(false);
-      }
+    // NON-BLOCKING: Load user data in background
+    const loadUserDataInBackground = (userId: string) => {
+      // Fire and forget - don't await
+      fetchAppUser(userId);
+      checkSuperadmin(userId);
     };
 
     // Set up auth state listener FIRST
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      (event, currentSession) => {
         if (!isMounted) return;
         
-        setSession(session);
+        // Update session/user immediately (sync, no await)
+        setSession(currentSession);
 
-        if (session?.user) {
+        if (currentSession?.user) {
           setUser({
-            id: session.user.id,
-            email: session.user.email || "",
-            name: session.user.user_metadata?.name,
-            avatarUrl: session.user.user_metadata?.avatar_url,
+            id: currentSession.user.id,
+            email: currentSession.user.email || "",
+            name: currentSession.user.user_metadata?.name,
+            avatarUrl: currentSession.user.user_metadata?.avatar_url,
           });
-          // Aguardar carregamento completo antes de liberar
-          await loadUserData(session.user.id);
+          // Load profile/roles in background - DO NOT AWAIT
+          loadUserDataInBackground(currentSession.user.id);
         } else {
           setUser(null);
           setAppUser(null);
           setAccessStatus(null);
-          setIsSuperadmin(false);
-          setIsLoading(false);
+          setIsSuperadmin(null);
         }
+        
+        // Auth loading is done as soon as we know session state
+        setIsLoading(false);
       }
     );
 
     // THEN check for existing session
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
+    supabase.auth.getSession().then(({ data: { session: existingSession } }) => {
       if (!isMounted) return;
       
-      setSession(session);
+      setSession(existingSession);
 
-      if (session?.user) {
+      if (existingSession?.user) {
         setUser({
-          id: session.user.id,
-          email: session.user.email || "",
-          name: session.user.user_metadata?.name,
-          avatarUrl: session.user.user_metadata?.avatar_url,
+          id: existingSession.user.id,
+          email: existingSession.user.email || "",
+          name: existingSession.user.user_metadata?.name,
+          avatarUrl: existingSession.user.user_metadata?.avatar_url,
         });
-        await loadUserData(session.user.id);
-      } else {
-        setIsLoading(false);
+        loadUserDataInBackground(existingSession.user.id);
       }
+      
+      setIsLoading(false);
     });
 
     return () => {
@@ -162,6 +171,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signIn = async (email: string, password: string) => {
+    // Reset states before sign in
+    setIsSuperadmin(null);
+    setAccessStatus(null);
+    
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     return { error: error ? new Error(error.message) : null };
   };
@@ -184,7 +197,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAppUser(null);
     setSession(null);
     setAccessStatus(null);
-    setIsSuperadmin(false);
+    setIsSuperadmin(null);
   };
 
   const refreshUser = async () => {
@@ -202,6 +215,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         accessStatus,
         isSuperadmin,
         isLoading,
+        profileLoading,
+        roleLoading,
         signIn,
         signUp,
         signOut,
