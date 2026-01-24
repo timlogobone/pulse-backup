@@ -26,6 +26,8 @@ export function MonthlyTargetsTable({ year }: MonthlyTargetsTableProps) {
         month: index + 1,
         target_revenue: existing?.target_revenue || 0,
         target_spend: existing?.target_spend || 0,
+        target_orders: existing?.target_orders || 0,
+        target_sessions: existing?.target_sessions || 0,
       };
     });
     setFormData(initialData);
