@@ -68,8 +68,23 @@ export interface SyncLog {
   date_range: { from: string; to: string } | null;
   error_message: string | null;
   duration_ms: number | null;
-  triggered_by: "manual" | "cron" | "initial";
+  triggered_by: "manual" | "cron" | "initial" | "queue";
   created_at: string;
+}
+
+export interface SyncQueueJob {
+  id: string;
+  account_id: string;
+  provider: string;
+  date_from: string;
+  date_to: string;
+  status: "pending" | "processing" | "completed" | "failed";
+  error_message: string | null;
+  attempts: number;
+  priority: number;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
 }
 
 const DEFAULT_UTM_MAPPINGS: Omit<UtmChannelMapping, "id" | "account_id" | "created_at">[] = [
@@ -79,6 +94,9 @@ const DEFAULT_UTM_MAPPINGS: Omit<UtmChannelMapping, "id" | "account_id" | "creat
   { channel: "email", match_type: "contains", utm_source: "mailchimp,klaviyo,brevo,email", utm_medium: "email", utm_campaign: null, priority: 5, is_active: true },
   { channel: "organic", match_type: "equals", utm_source: null, utm_medium: null, utm_campaign: null, priority: 0, is_active: true },
 ];
+
+const MAX_SYNC_DAYS = 30;
+const CHUNK_SIZE_DAYS = 14;
 
 export function useIntegrations() {
   const { currentAccount } = useApp();
@@ -132,6 +150,23 @@ export function useIntegrations() {
         .limit(50);
       if (error) throw error;
       return data as SyncLog[];
+    },
+    enabled: !!accountId,
+  });
+
+  // Fetch sync queue jobs
+  const syncQueueQuery = useQuery({
+    queryKey: ["sync_queue", accountId],
+    queryFn: async () => {
+      if (!accountId) return [];
+      const { data, error } = await supabase
+        .from("sync_queue")
+        .select("*")
+        .eq("account_id", accountId)
+        .in("status", ["pending", "processing"])
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return data as SyncQueueJob[];
     },
     enabled: !!accountId,
   });
@@ -340,14 +375,104 @@ export function useIntegrations() {
     },
   });
 
-  // Calculate safe sync period (max 30 days for manual sync)
-  const MAX_SYNC_DAYS = 30;
-  
+  // Calculate sync days helper
   const calculateSyncDays = (fromDate: string, toDate: string): number => {
     const from = new Date(fromDate);
     const to = new Date(toDate);
     return Math.ceil((to.getTime() - from.getTime()) / (1000 * 60 * 60 * 24));
   };
+
+  // Create chunks for long sync periods
+  const createSyncChunks = (fromDate: string, toDate: string): { date_from: string; date_to: string }[] => {
+    const chunks: { date_from: string; date_to: string }[] = [];
+    let currentStart = new Date(fromDate);
+    const endDate = new Date(toDate);
+
+    while (currentStart <= endDate) {
+      const chunkEnd = new Date(currentStart);
+      chunkEnd.setDate(chunkEnd.getDate() + CHUNK_SIZE_DAYS - 1);
+      
+      if (chunkEnd > endDate) {
+        chunkEnd.setTime(endDate.getTime());
+      }
+
+      chunks.push({
+        date_from: currentStart.toISOString().split("T")[0],
+        date_to: chunkEnd.toISOString().split("T")[0],
+      });
+
+      currentStart = new Date(chunkEnd);
+      currentStart.setDate(currentStart.getDate() + 1);
+    }
+
+    return chunks;
+  };
+
+  // Queue long sync as multiple jobs
+  const queueLongSync = useMutation({
+    mutationFn: async ({ 
+      provider, 
+      dateFrom, 
+      dateTo 
+    }: { 
+      provider: IntegrationProvider; 
+      dateFrom: string; 
+      dateTo: string;
+    }) => {
+      if (!accountId) throw new Error("No account selected");
+
+      const chunks = createSyncChunks(dateFrom, dateTo);
+      
+      // Insert all chunks into the queue
+      const { error } = await supabase
+        .from("sync_queue")
+        .insert(
+          chunks.map((chunk, index) => ({
+            account_id: accountId,
+            provider,
+            date_from: chunk.date_from,
+            date_to: chunk.date_to,
+            status: "pending",
+            priority: chunks.length - index, // Higher priority for earlier chunks
+          }))
+        );
+
+      if (error) throw error;
+      
+      return chunks.length;
+    },
+    onSuccess: (count) => {
+      queryClient.invalidateQueries({ queryKey: ["sync_queue", accountId] });
+      toast.success(
+        `Sincronização dividida em ${count} etapas e adicionada à fila. ` +
+        `O processamento acontecerá automaticamente em segundo plano.`,
+        { duration: 6000 }
+      );
+    },
+    onError: (error) => {
+      toast.error("Erro ao agendar sincronização: " + error.message);
+    },
+  });
+
+  // Cancel queued jobs
+  const cancelQueuedJobs = useMutation({
+    mutationFn: async (provider: IntegrationProvider) => {
+      if (!accountId) throw new Error("No account selected");
+
+      const { error } = await supabase
+        .from("sync_queue")
+        .delete()
+        .eq("account_id", accountId)
+        .eq("provider", provider)
+        .in("status", ["pending", "processing"]);
+
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["sync_queue", accountId] });
+      toast.success("Sincronizações agendadas canceladas");
+    },
+  });
 
   // Trigger sync with improved error handling and safety limits
   const triggerSync = useMutation({
@@ -355,12 +480,14 @@ export function useIntegrations() {
       provider, 
       dateFrom, 
       dateTo,
-      force = false
+      force = false,
+      useQueue = false // Option to queue long syncs instead of rejecting
     }: { 
       provider: IntegrationProvider; 
       dateFrom?: string; 
       dateTo?: string;
-      force?: boolean; // Allow bypassing the limit with explicit confirmation
+      force?: boolean;
+      useQueue?: boolean;
     }) => {
       if (!accountId) throw new Error("No account selected");
       
@@ -374,6 +501,26 @@ export function useIntegrations() {
       if (provider === "wbuy" && !force) {
         const days = calculateSyncDays(effectiveFromDate, effectiveToDate);
         if (days > MAX_SYNC_DAYS) {
+          if (useQueue) {
+            // Queue the sync instead of rejecting
+            const chunks = createSyncChunks(effectiveFromDate, effectiveToDate);
+            
+            await supabase
+              .from("sync_queue")
+              .insert(
+                chunks.map((chunk, index) => ({
+                  account_id: accountId,
+                  provider,
+                  date_from: chunk.date_from,
+                  date_to: chunk.date_to,
+                  status: "pending",
+                  priority: chunks.length - index,
+                }))
+              );
+            
+            return { queued: true, chunks: chunks.length };
+          }
+          
           throw new Error(
             `PERIOD_TOO_LONG:${days}:${MAX_SYNC_DAYS}:` +
             `Período de ${days} dias excede o limite seguro de ${MAX_SYNC_DAYS} dias. ` +
@@ -426,11 +573,20 @@ export function useIntegrations() {
         throw error;
       }
     },
-    onSuccess: (_, variables) => {
+    onSuccess: (result, variables) => {
       queryClient.invalidateQueries({ queryKey: ["integrations", accountId] });
       queryClient.invalidateQueries({ queryKey: ["sync_logs", accountId] });
+      queryClient.invalidateQueries({ queryKey: ["sync_queue", accountId] });
       queryClient.invalidateQueries({ queryKey: ["dailyData"] });
-      toast.success(`Sincronização ${variables.provider.toUpperCase()} concluída`);
+      
+      if (result?.queued) {
+        toast.success(
+          `Sincronização dividida em ${result.chunks} etapas e adicionada à fila.`,
+          { duration: 6000 }
+        );
+      } else {
+        toast.success(`Sincronização ${variables.provider.toUpperCase()} concluída`);
+      }
     },
     onError: (error) => {
       queryClient.invalidateQueries({ queryKey: ["integrations", accountId] });
@@ -454,6 +610,7 @@ export function useIntegrations() {
     integrations: integrationsQuery.data ?? [],
     utmMappings: utmMappingsQuery.data ?? [],
     syncLogs: syncLogsQuery.data ?? [],
+    syncQueue: syncQueueQuery.data ?? [],
     isLoading: integrationsQuery.isLoading,
     getIntegration,
     upsertIntegration,
@@ -464,10 +621,17 @@ export function useIntegrations() {
     triggerSync,
     cancelSync,
     recoverStuckSyncs,
+    queueLongSync,
+    cancelQueuedJobs,
+    calculateSyncDays,
+    createSyncChunks,
+    MAX_SYNC_DAYS,
+    CHUNK_SIZE_DAYS,
     refetch: () => {
       integrationsQuery.refetch();
       utmMappingsQuery.refetch();
       syncLogsQuery.refetch();
+      syncQueueQuery.refetch();
     },
   };
 }
