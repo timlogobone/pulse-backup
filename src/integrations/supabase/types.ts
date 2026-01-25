@@ -279,6 +279,69 @@ export type Database = {
           },
         ]
       }
+      ecommerce_orders: {
+        Row: {
+          account_id: string
+          created_at: string | null
+          customer_email: string | null
+          customer_name: string | null
+          discount: number | null
+          external_id: string
+          id: string
+          is_paid: boolean | null
+          order_date: string
+          order_number: string | null
+          provider: string | null
+          raw_data: Json | null
+          shipping: number | null
+          status: string
+          status_raw: string | null
+          subtotal: number | null
+          total: number | null
+          updated_at: string | null
+        }
+        Insert: {
+          account_id: string
+          created_at?: string | null
+          customer_email?: string | null
+          customer_name?: string | null
+          discount?: number | null
+          external_id: string
+          id?: string
+          is_paid?: boolean | null
+          order_date: string
+          order_number?: string | null
+          provider?: string | null
+          raw_data?: Json | null
+          shipping?: number | null
+          status?: string
+          status_raw?: string | null
+          subtotal?: number | null
+          total?: number | null
+          updated_at?: string | null
+        }
+        Update: {
+          account_id?: string
+          created_at?: string | null
+          customer_email?: string | null
+          customer_name?: string | null
+          discount?: number | null
+          external_id?: string
+          id?: string
+          is_paid?: boolean | null
+          order_date?: string
+          order_number?: string | null
+          provider?: string | null
+          raw_data?: Json | null
+          shipping?: number | null
+          status?: string
+          status_raw?: string | null
+          subtotal?: number | null
+          total?: number | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       invitations: {
         Row: {
           account_roles: Json | null

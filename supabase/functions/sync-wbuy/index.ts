@@ -769,6 +769,89 @@ Deno.serve(async (req) => {
       }
     }
 
+    // ===== SAVE INDIVIDUAL ORDERS FOR AUDITING =====
+    const orderRecords: Record<string, unknown>[] = [];
+    for (const order of orders) {
+      const dateRaw = getStringField(order, 
+        "data_pedido", "dataPedido", "data", "created_at", "createdAt", 
+        "data_criacao", "dataCriacao", "date", "data_compra", "dataCompra"
+      );
+      if (!dateRaw) continue;
+
+      const orderValues = extractWbuyOrderValues(order);
+      const rawStatus = getOrderStatus(order);
+      const status = normalizeStatus(rawStatus);
+      const paidStatusKeywords = [
+        "concluido", "concluído", "pedido concluido", "pedido concluído",
+        "completo", "complete", "completed", "finalizado",
+        "pago", "paid", "aprovado", "confirmado", 
+        "pagamento efetuado", "pagamento aprovado", "pedido pago", "aprovado pelo gateway",
+        "processing",
+        "aprovado pelo antifraude", "aprovado antifraude", "antifraude aprovado",
+        "aguardando faturamento", "aguardando producao", "aguardando produção",
+        "aguardando envio", "aguardando separacao", "aguardando separação",
+        "faturado", "enviado", "entregue", "shipped", "delivered",
+        "nota fiscal emitida", "nf emitida",
+        "em_separacao", "em separação", "separação", "em separacao",
+        "em produção", "em producao", "producao", "produção",
+        "em transporte", "saiu para entrega",
+        "aguardando retirada", "pronto para envio", "pronto envio",
+        "reembolso parcial", "reembolsado parcial"
+      ];
+      const isPaid = paidStatusKeywords.some(keyword => status.includes(normalizeStatus(keyword)));
+
+      const orderId = getStringField(order, "id", "pedido_id", "order_id", "codigo", "code");
+      const orderNumber = getStringField(order, "numero", "number", "order_number", "numero_pedido");
+      const customerName = getStringField(order, "cliente_nome", "customer_name", "nome_cliente", "nome");
+      const customerEmail = getStringField(order, "cliente_email", "customer_email", "email_cliente", "email");
+
+      if (!orderId) continue;
+
+      // Parse date to ISO format
+      let orderDate = dateRaw;
+      if (/^\d{2}\/\d{2}\/\d{4}/.test(dateRaw)) {
+        const [day, month, yearTime] = dateRaw.split("/");
+        const [year, time] = yearTime.split(" ");
+        orderDate = `${year}-${month}-${day}${time ? `T${time}` : "T00:00:00"}`;
+      }
+
+      orderRecords.push({
+        account_id,
+        external_id: orderId,
+        order_number: orderNumber || null,
+        order_date: orderDate,
+        status,
+        status_raw: rawStatus || null,
+        is_paid: isPaid,
+        total: orderValues.total,
+        subtotal: orderValues.subtotal,
+        shipping: orderValues.frete,
+        discount: orderValues.desconto,
+        customer_name: customerName || null,
+        customer_email: customerEmail || null,
+        provider: "wbuy",
+        raw_data: order,
+      });
+    }
+
+    // Upsert individual orders
+    if (orderRecords.length > 0) {
+      console.log(`Saving ${orderRecords.length} individual orders...`);
+      // Process in batches of 500 to avoid payload limits
+      const batchSize = 500;
+      for (let i = 0; i < orderRecords.length; i += batchSize) {
+        const batch = orderRecords.slice(i, i + batchSize);
+        const { error: orderUpsertError } = await supabaseAdmin
+          .from("ecommerce_orders")
+          .upsert(batch, { onConflict: "account_id,provider,external_id" });
+
+        if (orderUpsertError) {
+          console.error(`Failed to upsert orders batch ${i / batchSize + 1}:`, orderUpsertError.message);
+        }
+      }
+      console.log(`✓ Individual orders saved successfully`);
+    }
+
     const duration = Date.now() - startTime;
 
     // Update integration status and clear progress
