@@ -60,13 +60,32 @@ function getNumericField(order: WbuyOrderRaw, ...fieldNames: string[]): number {
 }
 
 // Helper para converter strings/números Wbuy para número
+// Suporta formato BR: "R$ 1.234,50" -> 1234.50 e "520" -> 520
 function parseWbuyNumber(value: unknown): number {
   if (value === null || value === undefined) return 0;
   
-  // String formatada "R$ 1.234,50" ou "520"
+  // Se já for número, retorna diretamente
+  if (typeof value === "number") {
+    return isNaN(value) ? 0 : value;
+  }
+  
+  // String formatada "R$ 1.234,50" ou "520" ou "22.75"
   if (typeof value === "string") {
-    const cleaned = value.replace(/[R$\s.]/g, "").replace(",", ".");
-    const num = parseFloat(cleaned);
+    let str = value.trim();
+    
+    // Remove R$ e espaços
+    str = str.replace(/[R$\s]/g, "");
+    
+    // Detecta formato brasileiro: usa vírgula como decimal
+    // Ex: "1.234,50" -> pontos são milhares, vírgula é decimal
+    if (str.includes(",")) {
+      // Remove pontos de milhar e troca vírgula por ponto
+      str = str.replace(/\./g, "").replace(",", ".");
+    }
+    // Se não tem vírgula mas tem ponto, assume formato US/internacional
+    // Ex: "22.75" -> ponto é decimal (já correto)
+    
+    const num = parseFloat(str);
     return isNaN(num) ? 0 : num;
   }
   
@@ -356,18 +375,26 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
     const valorDesconto = orderValues.desconto;
 
     // Count orders by status - include all Portuguese Wbuy-specific status names that indicate payment
+    // Expanded list to capture all possible paid order statuses in Wbuy
     const isPaid = [
       // Payment confirmed statuses
       "pago", "paid", "aprovado", "confirmado", 
       "pagamento efetuado", "pagamento aprovado", "pedido pago", "aprovado pelo gateway",
       "completed", "processing",
+      // Anti-fraud approval
+      "aprovado pelo antifraude", "aprovado antifraude", "antifraude aprovado",
+      // Awaiting/production statuses (payment already confirmed)
+      "aguardando faturamento", "aguardando producao", "aguardando produção",
+      "aguardando envio", "aguardando separacao", "aguardando separação",
       // Post-payment statuses (still count as paid)
       "faturado", "enviado", "entregue", "shipped", "delivered",
       "nota fiscal emitida", "nf emitida",
-      "em_separacao", "em separação", "separação",
-      "em produção", "em producao",
+      "em_separacao", "em separação", "separação", "em separacao",
+      "em produção", "em producao", "producao", "produção",
       "em transporte", "saiu para entrega",
-      "aguardando retirada", "pronto para envio"
+      "aguardando retirada", "pronto para envio", "pronto envio",
+      // Partial refunds still count as sale
+      "reembolso parcial", "reembolsado parcial"
     ].some(s => status.includes(s));
 
     // Debug log for first 5 paid orders to verify value extraction
