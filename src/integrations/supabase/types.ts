@@ -449,6 +449,53 @@ export type Database = {
           },
         ]
       }
+      kpi_monthly_manual: {
+        Row: {
+          account_id: string
+          created_at: string | null
+          id: string
+          month: number
+          notes: string | null
+          orders_pending: number | null
+          retention_rate: number | null
+          revenue_pending: number | null
+          updated_at: string | null
+          year: number
+        }
+        Insert: {
+          account_id: string
+          created_at?: string | null
+          id?: string
+          month: number
+          notes?: string | null
+          orders_pending?: number | null
+          retention_rate?: number | null
+          revenue_pending?: number | null
+          updated_at?: string | null
+          year: number
+        }
+        Update: {
+          account_id?: string
+          created_at?: string | null
+          id?: string
+          month?: number
+          notes?: string | null
+          orders_pending?: number | null
+          retention_rate?: number | null
+          revenue_pending?: number | null
+          updated_at?: string | null
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kpi_monthly_manual_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       org_members: {
         Row: {
           created_at: string | null
