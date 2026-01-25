@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useApp } from "@/contexts/AppContext";
@@ -21,11 +21,14 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   BarChart3,
   Building2,
   Calendar,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Home,
   LayoutDashboard,
@@ -33,6 +36,8 @@ import {
   ListTodo,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeft,
   Plug,
   Settings,
   ShieldCheck,
@@ -45,6 +50,9 @@ import {
 } from "lucide-react";
 import { PERIOD_OPTIONS, ORG_ROLES, ACCOUNT_ROLES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+
+// Routes that have their own date selector - hide global period selector
+const ROUTES_WITH_LOCAL_DATE_SELECTOR = ["/daily", "/month", "/planning"];
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -89,11 +97,25 @@ export function AppLayout({ children }: AppLayoutProps) {
   const navigate = useNavigate();
   const params = useParams();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('sidebar-collapsed') === 'true';
+    }
+    return false;
+  });
 
   const isInAccount = !!params.accountId;
   const currentPath = location.pathname;
   const currentOrgRole = getCurrentOrgRole();
   const currentAccountRole = getCurrentAccountRole();
+
+  // Check if current route has its own date selector
+  const hideGlobalPeriodSelector = ROUTES_WITH_LOCAL_DATE_SELECTOR.some(route => currentPath.includes(route));
+
+  // Persist collapsed state
+  useEffect(() => {
+    localStorage.setItem('sidebar-collapsed', isCollapsed.toString());
+  }, [isCollapsed]);
 
   const handleOrgChange = (orgId: string) => {
     const org = organizations.find((m) => m.organization.id === orgId)?.organization;
@@ -152,147 +174,249 @@ export function AppLayout({ children }: AppLayoutProps) {
   };
 
   return (
-    <div className="min-h-screen bg-background dark flex">
-      {/* Mobile sidebar overlay */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      {/* Sidebar */}
-      <aside
-        className={cn(
-          "fixed inset-y-0 left-0 z-50 w-64 bg-sidebar border-r border-sidebar-border transform transition-transform duration-200 lg:relative lg:translate-x-0",
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+    <TooltipProvider delayDuration={100}>
+      <div className="min-h-screen bg-background dark flex w-full">
+        {/* Mobile sidebar overlay */}
+        {sidebarOpen && (
+          <div
+            className="fixed inset-0 z-40 bg-black/60 lg:hidden"
+            onClick={() => setSidebarOpen(false)}
+          />
         )}
-      >
-        <div className="flex h-full flex-col">
-          {/* Logo */}
-          <div className="flex h-16 items-center justify-between px-4 border-b border-sidebar-border">
-            <Link to="/app/orgs" className="flex items-center gap-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
-                <BarChart3 className="h-5 w-5 text-primary-foreground" />
-              </div>
-              <span className="font-bold text-sidebar-foreground">GCOS</span>
-            </Link>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="lg:hidden text-sidebar-foreground"
-              onClick={() => setSidebarOpen(false)}
-            >
-              <X className="h-5 w-5" />
-            </Button>
-          </div>
 
-          {/* Org selector */}
-          <div className="p-4 border-b border-sidebar-border">
-            <Select value={currentOrg?.id || ""} onValueChange={handleOrgChange}>
-              <SelectTrigger className="w-full bg-sidebar-accent border-sidebar-border text-sidebar-foreground">
-                <Building2 className="h-4 w-4 mr-2" />
-                <SelectValue placeholder="Selecionar organização" />
-              </SelectTrigger>
-              <SelectContent>
-                {organizations.map((m) => (
-                  <SelectItem key={m.organization.id} value={m.organization.id}>
-                    <div className="flex items-center justify-between w-full gap-2">
-                      <span>{m.organization.name}</span>
-                      <Badge variant="outline" className="text-[10px] ml-2">
-                        {ORG_ROLES[m.role]?.label || m.role}
-                      </Badge>
-                    </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        {/* Sidebar */}
+        <aside
+          className={cn(
+            "fixed inset-y-0 left-0 z-50 bg-sidebar border-r border-sidebar-border",
+            "transform transition-all duration-300 ease-in-out",
+            "lg:sticky lg:top-0 lg:h-screen lg:translate-x-0",
+            isCollapsed ? "w-16" : "w-64",
+            sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          )}
+        >
+          <div className="flex h-full flex-col">
+            {/* Logo */}
+            <div className={cn(
+              "flex h-16 items-center border-b border-sidebar-border",
+              isCollapsed ? "justify-center px-2" : "justify-between px-4"
+            )}>
+              <Link to="/app/orgs" className="flex items-center gap-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary flex-shrink-0">
+                  <BarChart3 className="h-5 w-5 text-primary-foreground" />
+                </div>
+                {!isCollapsed && <span className="font-bold text-sidebar-foreground">GCOS</span>}
+              </Link>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="lg:hidden text-sidebar-foreground"
+                onClick={() => setSidebarOpen(false)}
+              >
+                <X className="h-5 w-5" />
+              </Button>
+            </div>
 
-            {isInAccount && accounts.length > 0 && (
-              <>
-                <Select
-                  value={currentAccount?.id || ""}
-                  onValueChange={handleAccountChange}
-                >
-                  <SelectTrigger className="w-full mt-2 bg-sidebar-accent border-sidebar-border text-sidebar-foreground">
-                    <Home className="h-4 w-4 mr-2" />
-                    <SelectValue placeholder="Selecionar conta" />
+            {/* Org selector */}
+            {!isCollapsed && (
+              <div className="p-3 border-b border-sidebar-border">
+                <Select value={currentOrg?.id || ""} onValueChange={handleOrgChange}>
+                  <SelectTrigger className="w-full bg-sidebar-accent border-sidebar-border text-sidebar-foreground h-9 text-sm">
+                    <Building2 className="h-4 w-4 mr-2 flex-shrink-0" />
+                    <span className="truncate flex-1 text-left">{currentOrg?.name || "Selecionar"}</span>
                   </SelectTrigger>
                   <SelectContent>
-                    {accounts.map((account) => (
-                      <SelectItem key={account.id} value={account.id}>
-                        {account.name}
+                    {organizations.map((m) => (
+                      <SelectItem key={m.organization.id} value={m.organization.id}>
+                        <div className="flex items-center justify-between w-full gap-2">
+                          <span className="truncate max-w-[140px]">{m.organization.name}</span>
+                          <Badge variant="outline" className="text-[10px] ml-2 flex-shrink-0">
+                            {ORG_ROLES[m.role]?.label || m.role}
+                          </Badge>
+                        </div>
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                
-                {/* Show current account role */}
-                {currentAccountRole && (
-                  <div className="mt-2 flex items-center gap-2">
-                    <Badge variant="secondary" className="text-[10px]">
-                      {ACCOUNT_ROLES[currentAccountRole]?.label || currentAccountRole}
-                    </Badge>
-                  </div>
+
+                {isInAccount && accounts.length > 0 && (
+                  <>
+                    <Select
+                      value={currentAccount?.id || ""}
+                      onValueChange={handleAccountChange}
+                    >
+                      <SelectTrigger className="w-full mt-2 bg-sidebar-accent border-sidebar-border text-sidebar-foreground h-9 text-sm">
+                        <Home className="h-4 w-4 mr-2 flex-shrink-0" />
+                        <span className="truncate flex-1 text-left">{currentAccount?.name || "Selecionar"}</span>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {accounts.map((account) => (
+                          <SelectItem key={account.id} value={account.id}>
+                            <span className="truncate max-w-[160px]">{account.name}</span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    
+                    {/* Show current account role */}
+                    {currentAccountRole && (
+                      <div className="mt-2 flex items-center gap-2">
+                        <Badge variant="secondary" className="text-[10px]">
+                          {ACCOUNT_ROLES[currentAccountRole]?.label || currentAccountRole}
+                        </Badge>
+                      </div>
+                    )}
+                  </>
                 )}
-              </>
+              </div>
+            )}
+
+            {/* Collapsed org indicator */}
+            {isCollapsed && currentOrg && (
+              <div className="p-2 border-b border-sidebar-border flex justify-center">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sidebar-accent cursor-default">
+                      <Building2 className="h-4 w-4 text-sidebar-foreground" />
+                    </div>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">
+                    <div className="text-sm font-medium">{currentOrg.name}</div>
+                    {currentAccount && (
+                      <div className="text-xs text-muted-foreground">{currentAccount.name}</div>
+                    )}
+                  </TooltipContent>
+                </Tooltip>
+              </div>
+            )}
+
+            {/* Navigation */}
+            <nav className={cn(
+              "flex-1 overflow-y-auto space-y-1",
+              isCollapsed ? "p-2" : "p-3"
+            )}>
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = isActive(item.path);
+                
+                if (isCollapsed) {
+                  return (
+                    <Tooltip key={item.path}>
+                      <TooltipTrigger asChild>
+                        <Link
+                          to={getNavPath(item.path)}
+                          className={cn(
+                            "flex items-center justify-center h-10 w-full rounded-lg transition-colors",
+                            "text-sidebar-foreground hover:bg-muted/50",
+                            active && "bg-primary/10 text-primary"
+                          )}
+                          onClick={() => setSidebarOpen(false)}
+                        >
+                          <Icon className="h-5 w-5" />
+                        </Link>
+                      </TooltipTrigger>
+                      <TooltipContent side="right">{item.label}</TooltipContent>
+                    </Tooltip>
+                  );
+                }
+
+                return (
+                  <Link
+                    key={item.path}
+                    to={getNavPath(item.path)}
+                    className={cn(
+                      "nav-link text-sidebar-foreground",
+                      active && "nav-link-active"
+                    )}
+                    onClick={() => setSidebarOpen(false)}
+                  >
+                    <Icon className="h-5 w-5 flex-shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
+
+              {isInAccount && (
+                <>
+                  <Separator className="my-3 bg-sidebar-border" />
+                  {isCollapsed ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Link
+                          to={currentOrg ? `/app/org/${currentOrg.id}/accounts` : "/app/orgs"}
+                          className="flex items-center justify-center h-10 w-full rounded-lg text-sidebar-foreground hover:bg-muted/50 transition-colors"
+                          onClick={() => setSidebarOpen(false)}
+                        >
+                          <ChevronLeft className="h-5 w-5" />
+                        </Link>
+                      </TooltipTrigger>
+                      <TooltipContent side="right">Voltar para Contas</TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    <Link
+                      to={currentOrg ? `/app/org/${currentOrg.id}/accounts` : "/app/orgs"}
+                      className="nav-link text-sidebar-foreground"
+                      onClick={() => setSidebarOpen(false)}
+                    >
+                      <ChevronLeft className="h-5 w-5 flex-shrink-0" />
+                      <span className="truncate">Voltar para Contas</span>
+                    </Link>
+                  )}
+                </>
+              )}
+            </nav>
+
+            {/* Collapse toggle button - desktop only */}
+            <div className="hidden lg:flex p-2 border-t border-sidebar-border justify-center">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 text-sidebar-foreground hover:bg-sidebar-accent"
+                onClick={() => setIsCollapsed(!isCollapsed)}
+              >
+                {isCollapsed ? (
+                  <PanelLeft className="h-5 w-5" />
+                ) : (
+                  <PanelLeftClose className="h-5 w-5" />
+                )}
+              </Button>
+            </div>
+
+            {/* Admin link */}
+            {isSuperadmin && (
+              <div className={cn(
+                "border-t border-sidebar-border",
+                isCollapsed ? "p-2" : "p-3"
+              )}>
+                {isCollapsed ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Link
+                        to="/admin"
+                        className="flex items-center justify-center h-10 w-full rounded-lg bg-warning/10 text-warning hover:bg-warning/20 border border-warning/30 transition-colors"
+                        onClick={() => setSidebarOpen(false)}
+                      >
+                        <ShieldCheck className="h-5 w-5" />
+                      </Link>
+                    </TooltipTrigger>
+                    <TooltipContent side="right">Admin Console</TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <Link
+                    to="/admin"
+                    className="nav-link bg-warning/10 text-warning hover:bg-warning/20 border border-warning/30"
+                    onClick={() => setSidebarOpen(false)}
+                  >
+                    <ShieldCheck className="h-5 w-5 flex-shrink-0" />
+                    <span className="font-medium truncate">Admin Console</span>
+                    <span className="ml-auto text-[10px] bg-warning/20 px-1.5 py-0.5 rounded font-bold uppercase tracking-wide flex-shrink-0">
+                      Admin
+                    </span>
+                  </Link>
+                )}
+              </div>
             )}
           </div>
-
-          {/* Navigation */}
-          <nav className="flex-1 overflow-y-auto p-4 space-y-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = isActive(item.path);
-              return (
-                <Link
-                  key={item.path}
-                  to={getNavPath(item.path)}
-                  className={cn(
-                    "nav-link text-sidebar-foreground",
-                    active && "nav-link-active"
-                  )}
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  <Icon className="h-5 w-5" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-
-            {isInAccount && (
-              <>
-                <Separator className="my-4 bg-sidebar-border" />
-                <Link
-                  to={currentOrg ? `/app/org/${currentOrg.id}/accounts` : "/app/orgs"}
-                  className="nav-link text-sidebar-foreground"
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  <Building2 className="h-5 w-5" />
-                  <span>Voltar para Contas</span>
-                </Link>
-              </>
-            )}
-          </nav>
-
-          {/* Admin link */}
-          {isSuperadmin && (
-            <div className="p-4 border-t border-sidebar-border">
-              <Link
-                to="/admin"
-                className="nav-link bg-warning/10 text-warning hover:bg-warning/20 border border-warning/30"
-                onClick={() => setSidebarOpen(false)}
-              >
-                <ShieldCheck className="h-5 w-5" />
-                <span className="font-medium">Admin Console</span>
-                <span className="ml-auto text-[10px] bg-warning/20 px-1.5 py-0.5 rounded font-bold uppercase tracking-wide">
-                  Admin
-                </span>
-              </Link>
-            </div>
-          )}
-        </div>
-      </aside>
+        </aside>
 
       {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0">
@@ -312,16 +436,16 @@ export function AppLayout({ children }: AppLayoutProps) {
             <div className="hidden sm:flex items-center gap-2 text-sm text-muted-foreground">
               {currentOrg && (
                 <>
-                  <span>{currentOrg.name}</span>
+                  <span className="truncate max-w-[200px]">{currentOrg.name}</span>
                   {currentOrgRole && (
-                    <Badge variant="outline" className="text-[10px]">
+                    <Badge variant="outline" className="text-[10px] flex-shrink-0">
                       {ORG_ROLES[currentOrgRole]?.label}
                     </Badge>
                   )}
                   {currentAccount && (
                     <>
-                      <ChevronDown className="h-4 w-4 rotate-[-90deg]" />
-                      <span className="text-foreground font-medium">
+                      <ChevronRight className="h-4 w-4 flex-shrink-0" />
+                      <span className="text-foreground font-medium truncate max-w-[150px]">
                         {currentAccount.name}
                       </span>
                     </>
@@ -331,19 +455,21 @@ export function AppLayout({ children }: AppLayoutProps) {
             </div>
           </div>
 
-          {/* Period selector */}
-          <Select value={period} onValueChange={setPeriod}>
-            <SelectTrigger className="w-[140px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PERIOD_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {/* Period selector - only show when route doesn't have its own */}
+          {!hideGlobalPeriodSelector && (
+            <Select value={period} onValueChange={setPeriod}>
+              <SelectTrigger className="w-[140px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PERIOD_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
 
           {/* Export button */}
           <Button variant="outline" size="sm" className="hidden sm:flex">
@@ -384,6 +510,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           {children}
         </main>
       </div>
-    </div>
+      </div>
+    </TooltipProvider>
   );
 }
