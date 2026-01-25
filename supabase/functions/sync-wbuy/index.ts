@@ -11,11 +11,19 @@ interface WbuyOrderRaw {
 }
 
 interface DailyAggregation {
-  revenue_total: number;
-  revenue_products: number;
-  shipping_cost: number;
-  discount_amount: number;
+  // Captured = ALL orders (paid + pending)
+  revenue_captured: number;
+  revenue_products_captured: number;
+  shipping_captured: number;
+  discount_captured: number;
   orders_captured: number;
+  
+  // Billed = Only PAID orders
+  revenue_billed: number;
+  revenue_products_billed: number;
+  shipping_billed: number;
+  discount_billed: number;
+  orders_billed: number;
   orders_invoiced: number;
 }
 
@@ -465,11 +473,18 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
 
     if (!aggregations.has(date)) {
       aggregations.set(date, {
-        revenue_total: 0,
-        revenue_products: 0,
-        shipping_cost: 0,
-        discount_amount: 0,
+        // Captured = ALL orders
+        revenue_captured: 0,
+        revenue_products_captured: 0,
+        shipping_captured: 0,
+        discount_captured: 0,
         orders_captured: 0,
+        // Billed = Only PAID orders
+        revenue_billed: 0,
+        revenue_products_billed: 0,
+        shipping_billed: 0,
+        discount_billed: 0,
+        orders_billed: 0,
         orders_invoiced: 0,
       });
     }
@@ -495,11 +510,36 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
     const valorFrete = orderValues.frete;
     const valorDesconto = orderValues.desconto;
 
-    // ===== EXPANDED STATUS LIST =====
-    // Include ALL statuses that indicate a paid/completed order
-    // "Pedido concluído" = order completed successfully (MUST be counted as paid)
+    // ===== STATUS CLASSIFICATION =====
+    // CANCELLED statuses - don't count at all
+    const cancelledKeywords = [
+      "cancelado", "cancelled", "canceled", "estornado", "reembolsado", 
+      "devolvido", "refunded", "chargeback", "fraude", "fraud"
+    ];
+    
+    const isCancelled = cancelledKeywords.some(keyword => status.includes(normalizeStatus(keyword)));
+    
+    if (isCancelled) {
+      skippedStatus++;
+      if (skippedStatus <= 10) {
+        console.log("⊘ Cancelled order skipped:", rawStatus);
+      }
+      continue;
+    }
+    
+    // ===== ALL VALID ORDERS ARE CAPTURED =====
+    // Count as "captured" regardless of payment status
+    processed++;
+    agg.orders_captured++;
+    agg.revenue_captured += valorTotal;
+    agg.revenue_products_captured += valorProdutos > 0 ? valorProdutos : valorTotal - valorFrete;
+    agg.shipping_captured += valorFrete;
+    agg.discount_captured += valorDesconto;
+    
+    // ===== PAID STATUS LIST =====
+    // Only count as "billed" if payment is confirmed
     const paidStatusKeywords = [
-      // ===== CRITICAL: Concluded/Completed orders =====
+      // Concluded/Completed orders
       "concluido", "concluído", "pedido concluido", "pedido concluído",
       "completo", "complete", "completed", "finalizado",
       
@@ -528,43 +568,45 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
     ];
     
     const isPaid = paidStatusKeywords.some(keyword => status.includes(normalizeStatus(keyword)));
-
-    // Debug log for first 5 paid orders to verify value extraction
-    if (processed < 5 && isPaid) {
-      console.log(`✓ Paid Order #${processed + 1}:`);
-      console.log(`  Status: "${rawStatus}" | Date: ${date}`);
-      console.log(`  Total: ${valorTotal} | Subtotal: ${valorProdutos} | Frete: ${valorFrete} | Desconto: ${valorDesconto}`);
+    
+    // Debug log for first 5 orders
+    if (processed <= 5) {
+      console.log(`Order #${processed}: Status="${rawStatus}" | isPaid=${isPaid} | Total=${valorTotal}`);
     }
     
-    const isInvoiced = [
-      "faturado", "enviado", "entregue", "completed", "shipped", "delivered",
-      "nota fiscal emitida", "nf emitida",
-      "em transporte", "saiu para entrega",
-      "concluido", "concluído", "pedido concluido", "pedido concluído"
-    ].some(s => status.includes(normalizeStatus(s)));
-
     if (isPaid) {
-      processed++;
-      agg.orders_captured++;
-      agg.revenue_total += valorTotal;
-      agg.revenue_products += valorProdutos > 0 ? valorProdutos : valorTotal - valorFrete;
-      agg.shipping_cost += valorFrete;
-      agg.discount_amount += valorDesconto;
+      agg.orders_billed++;
+      agg.revenue_billed += valorTotal;
+      agg.revenue_products_billed += valorProdutos > 0 ? valorProdutos : valorTotal - valorFrete;
+      agg.shipping_billed += valorFrete;
+      agg.discount_billed += valorDesconto;
+      
+      const isInvoiced = [
+        "faturado", "enviado", "entregue", "completed", "shipped", "delivered",
+        "nota fiscal emitida", "nf emitida",
+        "em transporte", "saiu para entrega",
+        "concluido", "concluído", "pedido concluido", "pedido concluído"
+      ].some(s => status.includes(normalizeStatus(s)));
       
       if (isInvoiced) {
         agg.orders_invoiced++;
       }
-    } else {
-      skippedStatus++;
-      if (skippedStatus <= 10) {
-        console.log("⊘ Skipped order with status:", rawStatus);
-      }
     }
   }
 
+  // Calculate totals for summary
+  let totalCaptured = 0;
+  let totalBilled = 0;
+  for (const agg of aggregations.values()) {
+    totalCaptured += agg.orders_captured;
+    totalBilled += agg.orders_billed;
+  }
+
   console.log(`\n=== AGGREGATION SUMMARY ===`);
-  console.log(`✓ Paid orders: ${processed} across ${aggregations.size} days`);
-  console.log(`⊘ Skipped: ${skippedNoDate} no date, ${skippedInvalidDate} invalid date, ${skippedStatus} non-paid status`);
+  console.log(`✓ Total orders captured: ${totalCaptured} across ${aggregations.size} days`);
+  console.log(`✓ Total orders billed (paid): ${totalBilled}`);
+  console.log(`✓ Pending orders: ${totalCaptured - totalBilled}`);
+  console.log(`⊘ Skipped: ${skippedNoDate} no date, ${skippedInvalidDate} invalid date, ${skippedStatus} cancelled`);
   
   // Log top 10 status counts for diagnostics
   console.log(`\n=== STATUS BREAKDOWN (top 10) ===`);
@@ -690,23 +732,28 @@ Deno.serve(async (req) => {
     // Prepare records for upsert
     const records: Record<string, unknown>[] = [];
     for (const [date, agg] of aggregations) {
-      // Determine which revenue/orders to use based on settings
+      // Determine which revenue to use for display based on settings
       const revenueSource = settings.revenue_source || "total";
-      const ordersSource = settings.orders_source || "paid";
 
-      const revenue = revenueSource === "products" ? agg.revenue_products : agg.revenue_total;
-      const ordersCount = ordersSource === "invoiced" ? agg.orders_invoiced : agg.orders_captured;
+      // revenue = billed (paid orders only) - for backwards compatibility
+      // revenue_captured = ALL orders (paid + pending)
+      const revenueBilled = revenueSource === "products" ? agg.revenue_products_billed : agg.revenue_billed;
+      const revenueCaptured = revenueSource === "products" ? agg.revenue_products_captured : agg.revenue_captured;
 
       records.push({
         account_id,
         date,
-        revenue,
-        revenue_products: agg.revenue_products,
-        shipping_cost: agg.shipping_cost,
-        discount_amount: agg.discount_amount,
-        orders_captured: agg.orders_captured,
+        // Billed data (paid orders) - backwards compatible with existing "revenue" column
+        revenue: revenueBilled,
+        revenue_products: agg.revenue_products_billed,
+        shipping_cost: agg.shipping_billed,
+        discount_amount: agg.discount_billed,
+        orders_paid: agg.orders_billed,
         orders_invoiced: agg.orders_invoiced,
-        orders_paid: ordersCount,
+        
+        // NEW: Captured data (ALL orders including pending)
+        revenue_captured: revenueCaptured,
+        orders_captured: agg.orders_captured,
       });
     }
 
