@@ -83,7 +83,7 @@ const METRIC_GROUPS: MetricGroup[] = [
     bgColor: "bg-cyan-600",
     metrics: [
       { key: "sessions", label: "Sessões", type: "number", field: "sessions", plannedField: "sessions" },
-      { key: "cps", label: "CPS", type: "currency", field: "cps" },
+      { key: "cps", label: "CPS Geral", type: "currency", field: "cps" },
     ],
   },
   {
