@@ -340,18 +340,47 @@ export function useIntegrations() {
     },
   });
 
-  // Trigger sync with improved error handling
+  // Calculate safe sync period (max 30 days for manual sync)
+  const MAX_SYNC_DAYS = 30;
+  
+  const calculateSyncDays = (fromDate: string, toDate: string): number => {
+    const from = new Date(fromDate);
+    const to = new Date(toDate);
+    return Math.ceil((to.getTime() - from.getTime()) / (1000 * 60 * 60 * 24));
+  };
+
+  // Trigger sync with improved error handling and safety limits
   const triggerSync = useMutation({
     mutationFn: async ({ 
       provider, 
       dateFrom, 
-      dateTo 
+      dateTo,
+      force = false
     }: { 
       provider: IntegrationProvider; 
       dateFrom?: string; 
       dateTo?: string;
+      force?: boolean; // Allow bypassing the limit with explicit confirmation
     }) => {
       if (!accountId) throw new Error("No account selected");
+      
+      // Get integration to check sync_from_date
+      const integration = integrationsQuery.data?.find(i => i.provider === provider);
+      const effectiveFromDate = dateFrom || integration?.sync_from_date || 
+        new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+      const effectiveToDate = dateTo || new Date().toISOString().split("T")[0];
+      
+      // Check if period exceeds safe limit (only for wbuy due to rate limits)
+      if (provider === "wbuy" && !force) {
+        const days = calculateSyncDays(effectiveFromDate, effectiveToDate);
+        if (days > MAX_SYNC_DAYS) {
+          throw new Error(
+            `PERIOD_TOO_LONG:${days}:${MAX_SYNC_DAYS}:` +
+            `Período de ${days} dias excede o limite seguro de ${MAX_SYNC_DAYS} dias. ` +
+            `Para evitar timeout, sincronize períodos menores ou use a sincronização automática diária.`
+          );
+        }
+      }
       
       // Update status to syncing
       await supabase
@@ -405,7 +434,19 @@ export function useIntegrations() {
     },
     onError: (error) => {
       queryClient.invalidateQueries({ queryKey: ["integrations", accountId] });
-      toast.error("Erro na sincronização: " + (error instanceof Error ? error.message : "Erro desconhecido"));
+      const message = error instanceof Error ? error.message : "Erro desconhecido";
+      
+      // Check if it's a period too long error
+      if (message.startsWith("PERIOD_TOO_LONG:")) {
+        const [, days, maxDays] = message.split(":");
+        toast.error(
+          `Período de ${days} dias excede o limite de ${maxDays} dias. ` +
+          `Ajuste a data "Sincronizar desde" nas configurações da integração.`,
+          { duration: 8000 }
+        );
+      } else {
+        toast.error("Erro na sincronização: " + message);
+      }
     },
   });
 

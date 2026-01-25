@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   Dialog,
   DialogContent,
@@ -20,12 +20,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { CalendarIcon, Info, Loader2, Eye, EyeOff } from "lucide-react";
-import { format } from "date-fns";
+import { CalendarIcon, Info, Loader2, Eye, EyeOff, AlertTriangle } from "lucide-react";
+import { format, differenceInDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { useIntegrations, AccountIntegration } from "@/hooks/useIntegrations";
 import { toast } from "sonner";
+
+const MAX_SYNC_DAYS = 30;
 
 interface WbuyConfigDialogProps {
   open: boolean;
@@ -45,6 +47,15 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
   const [revenueSource, setRevenueSource] = useState<"total" | "products">("total");
   const [ordersSource, setOrdersSource] = useState<"paid" | "invoiced">("paid");
   const [isSaving, setIsSaving] = useState(false);
+
+  // Calculate sync period warning
+  const syncPeriodInfo = useMemo(() => {
+    if (!syncFromDate) return null;
+    const today = new Date();
+    const days = differenceInDays(today, syncFromDate);
+    const isOverLimit = days > MAX_SYNC_DAYS;
+    return { days, isOverLimit };
+  }, [syncFromDate]);
 
   // Load existing settings
   useEffect(() => {
@@ -164,7 +175,8 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
                     variant="outline"
                     className={cn(
                       "w-full justify-start text-left font-normal",
-                      !syncFromDate && "text-muted-foreground"
+                      !syncFromDate && "text-muted-foreground",
+                      syncPeriodInfo?.isOverLimit && "border-amber-500"
                     )}
                   >
                     <CalendarIcon className="mr-2 h-4 w-4" />
@@ -181,6 +193,25 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
                   />
                 </PopoverContent>
               </Popover>
+              
+              {/* Period warning */}
+              {syncPeriodInfo && (
+                <div className="text-xs text-muted-foreground">
+                  Período: {syncPeriodInfo.days} dias
+                </div>
+              )}
+              
+              {syncPeriodInfo?.isOverLimit && (
+                <Alert variant="destructive" className="bg-amber-500/10 border-amber-500/50 text-amber-700">
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertDescription className="text-xs">
+                    <strong>Período longo detectado ({syncPeriodInfo.days} dias)</strong>
+                    <br />
+                    A sincronização manual é limitada a {MAX_SYNC_DAYS} dias para evitar timeout.
+                    Para períodos maiores, recomendamos sincronizar em etapas menores.
+                  </AlertDescription>
+                </Alert>
+              )}
             </div>
           </div>
 
