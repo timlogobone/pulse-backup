@@ -8,9 +8,10 @@ import { SyncHistoryTable } from "@/components/integrations/SyncHistoryTable";
 import { GA4ConfigDialog } from "@/components/integrations/GA4ConfigDialog";
 import { GoogleAdsConfigDialog } from "@/components/integrations/GoogleAdsConfigDialog";
 import { MetaAdsConfigDialog } from "@/components/integrations/MetaAdsConfigDialog";
+import { WbuyConfigDialog } from "@/components/integrations/WbuyConfigDialog";
 import { ConnectOAuthDialog } from "@/components/integrations/ConnectOAuthDialog";
 import { useIntegrations, IntegrationProvider } from "@/hooks/useIntegrations";
-import { BarChart3, Target, Facebook, History } from "lucide-react";
+import { BarChart3, Target, Facebook, History, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -90,12 +91,18 @@ export default function IntegrationsPage() {
   const ga4 = getIntegration("ga4");
   const googleAds = getIntegration("google_ads");
   const metaAds = getIntegration("meta_ads");
+  const wbuy = getIntegration("wbuy");
 
   const handleDisconnect = async () => {
     if (disconnectDialog) {
       await deleteIntegration.mutateAsync(disconnectDialog);
       setDisconnectDialog(null);
     }
+  };
+
+  // Wbuy uses different connect flow (not OAuth)
+  const handleWbuyConnect = () => {
+    setConfigDialog("wbuy");
   };
 
   return (
@@ -107,7 +114,7 @@ export default function IntegrationsPage() {
 
       <div className="space-y-6">
         {/* Integration Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <IntegrationCard
             name="Google Analytics 4"
             description="Sessões, funil e receita por canal"
@@ -152,6 +159,20 @@ export default function IntegrationsPage() {
             onCancelSync={() => cancelSync.mutate("meta_ads")}
             isSyncing={triggerSync.isPending}
           />
+          <IntegrationCard
+            name="Wbuy"
+            description="Pedidos e receita da loja"
+            icon={<ShoppingCart className="h-5 w-5" />}
+            status={wbuy?.status || "pending"}
+            lastSyncAt={wbuy?.last_sync_at}
+            lastError={wbuy?.last_error}
+            onConnect={handleWbuyConnect}
+            onConfigure={() => setConfigDialog("wbuy")}
+            onSync={() => triggerSync.mutate({ provider: "wbuy" })}
+            onDisconnect={() => setDisconnectDialog("wbuy")}
+            onCancelSync={() => cancelSync.mutate("wbuy")}
+            isSyncing={triggerSync.isPending}
+          />
         </div>
 
         {/* Sync History */}
@@ -192,6 +213,11 @@ export default function IntegrationsPage() {
         open={configDialog === "meta_ads"}
         onOpenChange={(open) => !open && setConfigDialog(null)}
         integration={metaAds}
+      />
+      <WbuyConfigDialog
+        open={configDialog === "wbuy"}
+        onOpenChange={(open) => !open && setConfigDialog(null)}
+        integration={wbuy}
       />
 
       {/* Disconnect Confirmation */}
