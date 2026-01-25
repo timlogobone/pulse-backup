@@ -11,6 +11,7 @@ interface MetricCardProps {
   };
   icon?: React.ReactNode;
   className?: string;
+  compact?: boolean;
 }
 
 export function MetricCard({
@@ -20,19 +21,30 @@ export function MetricCard({
   delta,
   icon,
   className,
+  compact = false,
 }: MetricCardProps) {
   return (
-    <div className={cn("metric-card", className)}>
-      <div className="flex items-start justify-between">
-        <p className="metric-label">{title}</p>
-        {icon && <div className="text-foreground/70">{icon}</div>}
+    <div className={cn(
+      "metric-card",
+      compact && "p-4 space-y-1",
+      className
+    )}>
+      <div className="flex items-start justify-between gap-2">
+        <p className={cn(
+          "metric-label truncate",
+          compact && "text-xs"
+        )}>{title}</p>
+        {icon && <div className="text-foreground/70 flex-shrink-0">{icon}</div>}
       </div>
-      <div className="flex items-end gap-2">
-        <p className="metric-value">{value}</p>
+      <div className="flex items-end gap-2 min-w-0">
+        <p className={cn(
+          "metric-value tabular-nums truncate",
+          compact && "text-xl sm:text-2xl"
+        )}>{value}</p>
         {delta && (
           <span
             className={cn(
-              "text-sm font-medium mb-1",
+              "text-sm font-medium mb-1 flex-shrink-0",
               delta.type === "positive" && "text-success",
               delta.type === "negative" && "text-destructive",
               delta.type === "neutral" && "text-foreground/70"
@@ -44,7 +56,10 @@ export function MetricCard({
         )}
       </div>
       {subtitle && (
-        <p className="text-sm text-foreground/70 mt-1">{subtitle}</p>
+        <p className={cn(
+          "text-sm text-foreground/70 mt-1 truncate",
+          compact && "text-xs"
+        )}>{subtitle}</p>
       )}
     </div>
   );

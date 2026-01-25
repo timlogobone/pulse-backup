@@ -188,12 +188,15 @@
 
   /* Metric cards */
   .metric-card {
-    @apply glass-card p-6 space-y-2;
+    @apply glass-card p-6 space-y-2 overflow-hidden;
   }
 
   .metric-value {
-    @apply text-3xl font-bold tracking-tight;
+    @apply text-2xl sm:text-3xl font-bold tracking-tight;
     font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .metric-label {

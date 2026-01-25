@@ -34,36 +34,42 @@ function formatNumber(value: number): string {
 
 export function DailyStats({ mtdTotals }: DailyStatsProps) {
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+    <div className="grid gap-3 grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
       <MetricCard
         title="Receita MTD"
         value={formatCurrency(mtdTotals.revenue, 2)}
-        icon={<DollarSign className="h-5 w-5" />}
+        icon={<DollarSign className="h-4 w-4" />}
+        compact
       />
       <MetricCard
         title="Investimento MTD"
         value={formatCurrency(mtdTotals.spend, 2)}
-        icon={<TrendingUp className="h-5 w-5" />}
+        icon={<TrendingUp className="h-4 w-4" />}
+        compact
       />
       <MetricCard
         title="Pedidos MTD"
         value={formatNumber(mtdTotals.orders_approved)}
-        icon={<ShoppingCart className="h-5 w-5" />}
+        icon={<ShoppingCart className="h-4 w-4" />}
+        compact
       />
       <MetricCard
         title="ROAS MTD"
         value={mtdTotals.roas ? `${mtdTotals.roas.toFixed(2)}x` : "-"}
-        icon={<Target className="h-5 w-5" />}
+        icon={<Target className="h-4 w-4" />}
+        compact
       />
       <MetricCard
         title="Sessões MTD"
         value={formatNumber(mtdTotals.sessions)}
-        icon={<Eye className="h-5 w-5" />}
+        icon={<Eye className="h-4 w-4" />}
+        compact
       />
       <MetricCard
         title="CPS MTD"
         value={mtdTotals.cps ? formatCurrency(mtdTotals.cps, 2) : "-"}
-        icon={<MousePointerClick className="h-5 w-5" />}
+        icon={<MousePointerClick className="h-4 w-4" />}
+        compact
       />
     </div>
   );

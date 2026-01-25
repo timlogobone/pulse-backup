@@ -274,6 +274,15 @@ const METRIC_DESCRIPTIONS: Record<string, string> = {
   cps_tiktok: "Custo por Sessão do TikTok: Invest. TikTok / Sessões TikTok",
 };
 
+// Define group background colors for better visual differentiation
+const GROUP_BG_COLORS: Record<string, string> = {
+  geral: "bg-blue-500/5",
+  sessoes: "bg-cyan-500/5",
+  facebook: "bg-violet-500/5",
+  google: "bg-amber-500/5",
+  tiktok: "bg-pink-500/5",
+};
+
 const COLUMN_GROUPS: ColumnGroup[] = [
   {
     key: "geral",
@@ -674,7 +683,8 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                         key={`${group.key}-${col.key}`}
                         className={cn(
                           "text-center text-xs min-w-[70px] text-foreground/80 font-medium",
-                          ci === 0 && gi > 0 && "border-l border-border/50"
+                          ci === 0 && gi > 0 && "border-l border-border/50",
+                          GROUP_BG_COLORS[group.key]
                         )}
                       >
                         <Tooltip>
@@ -714,7 +724,8 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                           key={`stat-avg-${col.key}`}
                           className={cn(
                             "text-center tabular-nums text-xs text-muted-foreground",
-                            ci === 0 && gi > 0 && "border-l border-border/50"
+                            ci === 0 && gi > 0 && "border-l border-border/50",
+                            GROUP_BG_COLORS[group.key]
                           )}
                         >
                           {value !== null && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
@@ -740,7 +751,8 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                               key={`stat-max-${col.key}`}
                               className={cn(
                                 "text-center tabular-nums text-xs text-muted-foreground",
-                                ci === 0 && gi > 0 && "border-l border-border/50"
+                                ci === 0 && gi > 0 && "border-l border-border/50",
+                                GROUP_BG_COLORS[group.key]
                               )}
                             >
                               {value !== null && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
@@ -762,7 +774,8 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                               key={`stat-min-${col.key}`}
                               className={cn(
                                 "text-center tabular-nums text-xs text-muted-foreground",
-                                ci === 0 && gi > 0 && "border-l border-border/50"
+                                ci === 0 && gi > 0 && "border-l border-border/50",
+                                GROUP_BG_COLORS[group.key]
                               )}
                             >
                               {value !== null && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
@@ -835,7 +848,8 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                                   className={cn(
                                     "text-center px-1 py-0.5",
                                     ci === 0 && gi > 0 && "border-l border-border/50",
-                                    isEditable && "bg-amber-500/5 hover:bg-amber-500/10"
+                                    GROUP_BG_COLORS[group.key],
+                                    isEditable && "hover:bg-amber-500/15"
                                   )}
                                 >
                                   {isEditing ? (
@@ -967,7 +981,8 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                                   key={`subtotal-${week}-${col.key}`}
                                   className={cn(
                                     "text-center tabular-nums py-1",
-                                    ci === 0 && gi > 0 && "border-l border-border/50"
+                                    ci === 0 && gi > 0 && "border-l border-border/50",
+                                    GROUP_BG_COLORS[group.key]
                                   )}
                                 >
                                   <SubtotalCell
@@ -1006,7 +1021,8 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                           key={`total-${col.key}`}
                           className={cn(
                             "text-center tabular-nums text-sm",
-                            ci === 0 && gi > 0 && "border-l border-border/50"
+                            ci === 0 && gi > 0 && "border-l border-border/50",
+                            GROUP_BG_COLORS[group.key]
                           )}
                         >
                           {value !== null && value !== undefined
