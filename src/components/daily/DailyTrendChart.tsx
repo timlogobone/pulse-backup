@@ -71,7 +71,7 @@ export function DailyTrendChart({ days, plannedRevenue, daysInMonth }: DailyTren
                 style={{ backgroundColor: entry.color }}
               />
               <span className="text-muted-foreground">{entry.name}:</span>
-              <span className="font-mono font-medium">
+              <span className="tabular-nums font-medium">
                 {entry.name === "ROAS" 
                   ? `${entry.value.toFixed(2)}x`
                   : formatCurrency(entry.value)

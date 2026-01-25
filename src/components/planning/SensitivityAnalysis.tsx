@@ -78,7 +78,7 @@ export function SensitivityAnalysis({ year }: SensitivityAnalysisProps) {
                       </span>
                     )}
                   </div>
-                  <span className={`font-mono text-sm ${isPositive ? "text-emerald-500" : "text-rose-500"}`}>
+                  <span className={`tabular-nums text-sm ${isPositive ? "text-emerald-500" : "text-rose-500"}`}>
                     {isPositive ? "+" : ""}
                     {new Intl.NumberFormat("pt-BR", {
                       style: "currency",

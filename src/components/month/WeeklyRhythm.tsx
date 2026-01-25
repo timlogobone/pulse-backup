@@ -72,25 +72,25 @@ export function WeeklyRhythm({ weeks }: WeeklyRhythmProps) {
                       </span>
                     </div>
                   </TableCell>
-                  <TableCell className="text-right font-mono">
+                  <TableCell className="text-right tabular-nums">
                     {formatCurrency(week.spend)}
                   </TableCell>
-                  <TableCell className="text-right font-mono">
+                  <TableCell className="text-right tabular-nums">
                     {formatCurrency(week.revenue)}
                   </TableCell>
-                  <TableCell className="text-right font-mono text-muted-foreground">
+                  <TableCell className="text-right tabular-nums text-muted-foreground">
                     {formatCurrency(week.revenuePerDay)}
                   </TableCell>
-                  <TableCell className="text-right font-mono">
+                  <TableCell className="text-right tabular-nums">
                     {week.orders}
                   </TableCell>
-                  <TableCell className="text-right font-mono text-muted-foreground">
+                  <TableCell className="text-right tabular-nums text-muted-foreground">
                     {week.ordersPerDay.toFixed(1)}
                   </TableCell>
-                  <TableCell className={cn("text-right font-mono font-medium", getStatusColor(week.realShare, week.projShare))}>
+                  <TableCell className={cn("text-right tabular-nums font-medium", getStatusColor(week.realShare, week.projShare))}>
                     {formatPercent(week.realShare)}
                   </TableCell>
-                  <TableCell className="text-right font-mono text-muted-foreground">
+                  <TableCell className="text-right tabular-nums text-muted-foreground">
                     {formatPercent(week.projShare)}
                   </TableCell>
                 </TableRow>
@@ -99,25 +99,25 @@ export function WeeklyRhythm({ weeks }: WeeklyRhythmProps) {
               {/* Totals Row */}
               <TableRow className="border-t-2 font-bold bg-muted/30">
                 <TableCell>TOTAL</TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {formatCurrency(totals.spend)}
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {formatCurrency(totals.revenue)}
                 </TableCell>
-                <TableCell className="text-right font-mono text-muted-foreground">
+                <TableCell className="text-right tabular-nums text-muted-foreground">
                   {formatCurrency(totals.daysElapsed > 0 ? totals.revenue / totals.daysElapsed : 0)}
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {totals.orders}
                 </TableCell>
-                <TableCell className="text-right font-mono text-muted-foreground">
+                <TableCell className="text-right tabular-nums text-muted-foreground">
                   {(totals.daysElapsed > 0 ? totals.orders / totals.daysElapsed : 0).toFixed(1)}
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   100%
                 </TableCell>
-                <TableCell className="text-right font-mono text-muted-foreground">
+                <TableCell className="text-right tabular-nums text-muted-foreground">
                   100%
                 </TableCell>
               </TableRow>

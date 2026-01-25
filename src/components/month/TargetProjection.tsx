@@ -77,7 +77,7 @@ export function TargetProjection({ target, mtd, projection }: TargetProjectionPr
         <div className="mb-6">
           <div className="flex justify-between text-sm mb-2">
             <span className="text-muted-foreground">Progresso</span>
-            <span className="font-mono font-medium">{progressPercent.toFixed(1)}%</span>
+            <span className="tabular-nums font-medium">{progressPercent.toFixed(1)}%</span>
           </div>
           <div className="h-3 bg-muted rounded-full overflow-hidden">
             <div
@@ -96,13 +96,13 @@ export function TargetProjection({ target, mtd, projection }: TargetProjectionPr
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1">
             <p className="text-sm text-muted-foreground">Meta do Mês</p>
-            <p className="text-xl font-bold font-mono">{formatCurrency(target.revenue)}</p>
+            <p className="text-xl font-bold tabular-nums">{formatCurrency(target.revenue)}</p>
           </div>
 
           <div className="space-y-1">
             <p className="text-sm text-muted-foreground">Projeção por Ritmo</p>
             <p className={cn(
-              "text-xl font-bold font-mono",
+              "text-xl font-bold tabular-nums",
               projection.byRhythm >= target.revenue ? "text-emerald-500" : "text-rose-500"
             )}>
               {formatCurrency(projection.byRhythm)}
@@ -111,14 +111,14 @@ export function TargetProjection({ target, mtd, projection }: TargetProjectionPr
 
           <div className="space-y-1">
             <p className="text-sm text-muted-foreground">Falta para Meta</p>
-            <p className="text-xl font-bold font-mono">
+            <p className="text-xl font-bold tabular-nums">
               {formatCurrency(Math.max(projection.gapToTarget, 0))}
             </p>
           </div>
 
           <div className="space-y-1">
             <p className="text-sm text-muted-foreground">Média/Dia Necessária</p>
-            <p className="text-xl font-bold font-mono">
+            <p className="text-xl font-bold tabular-nums">
               {formatCurrency(projection.avgPerDayNeeded)}
             </p>
           </div>

@@ -161,7 +161,7 @@ export function DailyTable({ days, onSave, isSaving, isLoading }: DailyTableProp
                           ) : (
                             <button
                               onClick={() => handleStartEdit(day.date, field.key, value)}
-                              className="w-full text-right hover:bg-muted/50 px-2 py-1 rounded transition-colors font-mono text-sm"
+                              className="w-full text-right hover:bg-muted/50 px-2 py-1 rounded transition-colors tabular-nums text-sm"
                             >
                               {field.prefix && value > 0 ? field.prefix : ""}
                               {value > 0 ? value.toLocaleString("pt-BR") : "-"}
@@ -178,7 +178,7 @@ export function DailyTable({ days, onSave, isSaving, isLoading }: DailyTableProp
                       return (
                         <TableCell
                           key={field.key}
-                          className="text-right text-foreground/70 font-mono text-sm"
+                          className="text-right text-foreground/70 tabular-nums text-sm"
                         >
                           {value !== null && value !== undefined ? (
                             <>
@@ -199,35 +199,35 @@ export function DailyTable({ days, onSave, isSaving, isLoading }: DailyTableProp
               {/* Totals Row */}
               <TableRow className="border-t-2 font-bold bg-muted/30">
                 <TableCell className="sticky left-0 bg-muted/30">TOTAL</TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   R$ {totals.revenue.toLocaleString("pt-BR")}
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   R$ {totals.spend.toLocaleString("pt-BR")}
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {totals.sessions.toLocaleString("pt-BR")}
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {totals.orders_paid}
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {totals.orders_approved}
                 </TableCell>
                 <TableCell className="w-px bg-border p-0" />
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {totalsDerived.roas?.toFixed(2)}x
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   R$ {totalsDerived.cps?.toFixed(2)}
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {totalsDerived.conv_rate?.toFixed(2)}%
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {totalsDerived.approval_rate?.toFixed(1)}%
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   R$ {totalsDerived.ticket?.toFixed(0)}
                 </TableCell>
               </TableRow>
