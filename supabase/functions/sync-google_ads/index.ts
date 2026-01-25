@@ -66,8 +66,8 @@ async function fetchGoogleAdsDataViaGA4(
           { name: "advertiserAdCost" },           // Total spend from Google Ads
           { name: "advertiserAdClicks" },          // Clicks from Google Ads
           { name: "advertiserAdImpressions" },     // Impressions from Google Ads
-          { name: "advertiserAdCostPerClick" },    // CPC
-          { name: "sessionGoogleAdsConversions" }, // Conversions attributed
+          { name: "purchaseRevenue" },             // Purchase revenue (GA4)
+          { name: "ecommercePurchases" },          // Number of purchases (GA4)
         ],
         dimensionFilter: {
           filter: {
@@ -204,7 +204,7 @@ Deno.serve(async (req) => {
     );
 
     // Process and aggregate data by date
-    const dailySpend: Record<string, { spend: number; clicks: number; impressions: number; conversions: number }> = {};
+    const dailySpend: Record<string, { spend: number; clicks: number; impressions: number; purchases: number }> = {};
 
     if (adsData.rows && Array.isArray(adsData.rows)) {
       for (const row of adsData.rows) {
@@ -217,15 +217,15 @@ Deno.serve(async (req) => {
         const spend = parseFloat(row.metricValues?.[0]?.value || "0");
         const clicks = parseFloat(row.metricValues?.[1]?.value || "0");
         const impressions = parseFloat(row.metricValues?.[2]?.value || "0");
-        const conversions = parseFloat(row.metricValues?.[4]?.value || "0");
+        const purchases = parseFloat(row.metricValues?.[4]?.value || "0");
 
         if (!dailySpend[formattedDate]) {
-          dailySpend[formattedDate] = { spend: 0, clicks: 0, impressions: 0, conversions: 0 };
+          dailySpend[formattedDate] = { spend: 0, clicks: 0, impressions: 0, purchases: 0 };
         }
         dailySpend[formattedDate].spend += spend;
         dailySpend[formattedDate].clicks += clicks;
         dailySpend[formattedDate].impressions += impressions;
-        dailySpend[formattedDate].conversions += conversions;
+        dailySpend[formattedDate].purchases += purchases;
       }
     }
 
@@ -244,7 +244,7 @@ Deno.serve(async (req) => {
           .from("kpi_daily")
           .update({
             spend_google: data.spend,
-            conversoes_google: Math.round(data.conversions),
+            conversoes_google: Math.round(data.purchases),
           })
           .eq("id", existing.id);
       } else {
@@ -254,7 +254,7 @@ Deno.serve(async (req) => {
             account_id,
             date,
             spend_google: data.spend,
-            conversoes_google: Math.round(data.conversions),
+            conversoes_google: Math.round(data.purchases),
           }]);
       }
       recordsSynced++;
