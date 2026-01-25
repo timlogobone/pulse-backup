@@ -5,15 +5,9 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-interface WbuyOrder {
-  id: number;
-  codigo: string;
-  data_pedido: string;
-  status: string;
-  valor_total: number;
-  valor_produtos: number;
-  valor_frete: number;
-  valor_desconto: number;
+// Wbuy API can return fields in different formats depending on version
+interface WbuyOrderRaw {
+  [key: string]: unknown;
 }
 
 interface DailyAggregation {
@@ -25,12 +19,32 @@ interface DailyAggregation {
   orders_invoiced: number;
 }
 
+// Helper to get field value regardless of case format
+function getOrderField(order: WbuyOrderRaw, ...fieldNames: string[]): unknown {
+  for (const field of fieldNames) {
+    if (order[field] !== undefined) return order[field];
+  }
+  return undefined;
+}
+
+function getNumericField(order: WbuyOrderRaw, ...fieldNames: string[]): number {
+  const value = getOrderField(order, ...fieldNames);
+  if (value === null || value === undefined) return 0;
+  const num = Number(value);
+  return isNaN(num) ? 0 : num;
+}
+
+function getStringField(order: WbuyOrderRaw, ...fieldNames: string[]): string {
+  const value = getOrderField(order, ...fieldNames);
+  return typeof value === "string" ? value : "";
+}
+
 async function fetchWbuyOrders(
   apiUser: string,
   apiPassword: string,
   dateFrom: string,
   dateTo: string
-): Promise<WbuyOrder[]> {
+): Promise<WbuyOrderRaw[]> {
   const token = btoa(`${apiUser}:${apiPassword}`);
   
   const url = new URL("https://sistema.sistemawbuy.com.br/api/v1/order/");
@@ -51,16 +65,60 @@ async function fetchWbuyOrders(
   }
 
   const data = await response.json();
-  return data.data || data || [];
+  
+  // Wbuy may return data in different structures
+  const orders = data.data || data.pedidos || data.orders || data || [];
+  
+  // Log first order structure for debugging
+  if (Array.isArray(orders) && orders.length > 0) {
+    console.log("First order keys:", Object.keys(orders[0]).join(", "));
+    console.log("First order sample:", JSON.stringify(orders[0]).substring(0, 800));
+  } else {
+    console.log("No orders found or invalid format. Data keys:", Object.keys(data));
+  }
+  
+  return Array.isArray(orders) ? orders : [];
 }
 
-function aggregateOrdersByDate(orders: WbuyOrder[]): Map<string, DailyAggregation> {
+function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggregation> {
   const aggregations = new Map<string, DailyAggregation>();
+  let skippedNoDate = 0;
+  let skippedInvalidDate = 0;
+  let skippedStatus = 0;
+  let processed = 0;
 
   for (const order of orders) {
-    // Extract date part (YYYY-MM-DD) from the order date
-    const date = order.data_pedido?.split(" ")[0] || order.data_pedido;
-    if (!date) continue;
+    // Try multiple possible field names for date
+    const dateRaw = getStringField(order, 
+      "data_pedido", "dataPedido", "data", "created_at", "createdAt", 
+      "data_criacao", "dataCriacao", "date", "data_compra", "dataCompra"
+    );
+    
+    if (!dateRaw) {
+      skippedNoDate++;
+      if (skippedNoDate <= 3) {
+        console.log("Order missing date. Keys:", Object.keys(order).slice(0, 10).join(", "));
+      }
+      continue;
+    }
+
+    // Extract date part (YYYY-MM-DD) - handle various formats
+    let date = dateRaw.split(" ")[0].split("T")[0];
+    
+    // Handle DD/MM/YYYY format
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(date)) {
+      const [day, month, year] = date.split("/");
+      date = `${year}-${month}-${day}`;
+    }
+    
+    // Validate date format
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      skippedInvalidDate++;
+      if (skippedInvalidDate <= 3) {
+        console.log("Invalid date format:", dateRaw, "->", date);
+      }
+      continue;
+    }
 
     if (!aggregations.has(date)) {
       aggregations.set(date, {
@@ -74,25 +132,48 @@ function aggregateOrdersByDate(orders: WbuyOrder[]): Map<string, DailyAggregatio
     }
 
     const agg = aggregations.get(date)!;
-    const status = order.status?.toLowerCase() || "";
+    
+    // Try multiple possible field names for status
+    const status = getStringField(order, "status", "situacao", "estado", "status_pagamento", "statusPagamento").toLowerCase();
 
-    // Count orders by status
-    if (status === "pago" || status === "faturado" || status === "enviado" || status === "entregue") {
+    // Get values with multiple field name options
+    const valorTotal = getNumericField(order, "valor_total", "valorTotal", "total", "value", "valor");
+    const valorProdutos = getNumericField(order, "valor_produtos", "valorProdutos", "subtotal", "produtos", "valor_itens");
+    const valorFrete = getNumericField(order, "valor_frete", "valorFrete", "frete", "shipping", "valor_envio");
+    const valorDesconto = getNumericField(order, "valor_desconto", "valorDesconto", "desconto", "discount");
+
+    // Count orders by status - be more permissive with status names
+    const isPaid = [
+      "pago", "paid", "aprovado", "confirmado", "faturado", "enviado", "entregue", 
+      "completed", "processing", "em_separacao", "em separação", "separação"
+    ].some(s => status.includes(s));
+    
+    const isInvoiced = [
+      "faturado", "enviado", "entregue", "completed", "shipped", "delivered"
+    ].some(s => status.includes(s));
+
+    if (isPaid) {
+      processed++;
       agg.orders_captured++;
-    }
-    if (status === "faturado" || status === "enviado" || status === "entregue") {
-      agg.orders_invoiced++;
-    }
-
-    // Only aggregate values for paid/invoiced orders
-    if (status === "pago" || status === "faturado" || status === "enviado" || status === "entregue") {
-      agg.revenue_total += order.valor_total || 0;
-      agg.revenue_products += order.valor_produtos || 0;
-      agg.shipping_cost += order.valor_frete || 0;
-      agg.discount_amount += order.valor_desconto || 0;
+      agg.revenue_total += valorTotal;
+      agg.revenue_products += valorProdutos > 0 ? valorProdutos : valorTotal - valorFrete;
+      agg.shipping_cost += valorFrete;
+      agg.discount_amount += valorDesconto;
+      
+      if (isInvoiced) {
+        agg.orders_invoiced++;
+      }
+    } else {
+      skippedStatus++;
+      if (skippedStatus <= 5) {
+        console.log("Skipped order with status:", status);
+      }
     }
   }
 
+  console.log(`Aggregation: ${processed} paid orders across ${aggregations.size} days`);
+  console.log(`Skipped: ${skippedNoDate} no date, ${skippedInvalidDate} invalid date, ${skippedStatus} unpaid status`);
+  
   return aggregations;
 }
 
