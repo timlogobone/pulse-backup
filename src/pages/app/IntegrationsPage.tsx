@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { IntegrationCard } from "@/components/integrations/IntegrationCard";
 import { SyncHistoryTable } from "@/components/integrations/SyncHistoryTable";
 import { SyncQueueTab } from "@/components/integrations/SyncQueueTab";
+import { SyncHelpCard } from "@/components/integrations/SyncHelpCard";
 import { GA4ConfigDialog } from "@/components/integrations/GA4ConfigDialog";
 import { GoogleAdsConfigDialog } from "@/components/integrations/GoogleAdsConfigDialog";
 import { MetaAdsConfigDialog } from "@/components/integrations/MetaAdsConfigDialog";
@@ -238,6 +239,9 @@ export default function IntegrationsPage() {
               isSyncing={triggerSync.isPending}
             />
           </div>
+
+          {/* Help Card */}
+          <SyncHelpCard />
         </TabsContent>
 
         <TabsContent value="queue">
