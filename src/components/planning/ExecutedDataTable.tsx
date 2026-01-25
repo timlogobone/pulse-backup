@@ -84,8 +84,8 @@ const METRIC_GROUPS: MetricGroup[] = [
     metrics: [
       { key: "revenue_captured", label: "Receita Captada", type: "currency", field: "revenue_captured", plannedField: "revenue_captured", isRate: false },
       { key: "revenue", label: "Receita Faturada", type: "currency", field: "revenue", plannedField: "revenue", indent: 1, isRate: false },
-      { key: "revenue_pending", label: "Receita Pendente", type: "currency", field: "revenue_pending", indent: 1, isManual: true, manualField: "revenue_pending", isRate: false },
-      { key: "approval_rate", label: "% Aprovação", type: "percent", field: "approval_rate", indent: 1, isRate: true },
+      { key: "revenue_pending", label: "Receita Pendente", type: "currency", field: "revenue_pending", indent: 1, isRate: false }, // CALCULATED: captured - billed
+      { key: "approval_rate", label: "% Aprovação", type: "percent", field: "approval_rate", plannedField: "approval_rate", indent: 1, isRate: true },
     ],
   },
   {
@@ -95,7 +95,7 @@ const METRIC_GROUPS: MetricGroup[] = [
     metrics: [
       { key: "orders_captured", label: "Pedidos Captados", type: "number", field: "orders_captured", plannedField: "orders_captured", isRate: false },
       { key: "orders_paid", label: "Pedidos Faturados", type: "number", field: "orders_paid", indent: 1, isRate: false },
-      { key: "orders_pending", label: "Pedidos Pendentes", type: "number", field: "orders_pending", indent: 1, isManual: true, manualField: "orders_pending", isRate: false },
+      { key: "orders_pending", label: "Pedidos Pendentes", type: "number", field: "orders_pending", indent: 1, isRate: false }, // CALCULATED: captured - paid
       { key: "avg_ticket", label: "Ticket Médio", type: "currency", field: "avg_ticket", isRate: true },
       { key: "conv_rate", label: "Taxa Conversão", type: "percent", field: "conv_rate", isRate: true },
     ],
@@ -319,7 +319,7 @@ export function ExecutedDataTable({
     const executedMonthData = executedData[month];
     const manualMonthData = manualData[month];
 
-    // For manual-only fields
+    // For manual-only fields (only % Retenção now)
     if (metric.isManual && metric.manualField) {
       const manualValue = manualMonthData?.[metric.manualField] as number | null;
       return manualValue ?? null;
@@ -334,29 +334,35 @@ export function ExecutedDataTable({
       return null;
     }
 
-    // For revenue_captured - calculate from revenue + revenue_pending
+    // For revenue_captured - use directly from executed data
     if (metric.key === "revenue_captured") {
-      const revenue = executedMonthData?.revenue || 0;
-      const revenuePending = manualMonthData?.revenue_pending || 0;
-      return revenue + revenuePending;
+      return executedMonthData?.revenue_captured ?? null;
     }
 
-    // For orders_captured - calculate from orders_paid + orders_pending
+    // For revenue_pending - calculate from captured - billed
+    if (metric.key === "revenue_pending") {
+      const captured = executedMonthData?.revenue_captured || 0;
+      const billed = executedMonthData?.revenue || 0;
+      const pending = captured - billed;
+      return pending > 0 ? pending : null;
+    }
+
+    // For orders_captured - use directly from executed data
     if (metric.key === "orders_captured") {
-      const ordersPaid = executedMonthData?.orders_paid || 0;
-      const ordersPending = manualMonthData?.orders_pending || 0;
-      return ordersPaid + ordersPending;
+      return executedMonthData?.orders_captured ?? null;
     }
 
-    // For approval_rate - calculate from revenue / revenue_captured
+    // For orders_pending - calculate from captured - paid
+    if (metric.key === "orders_pending") {
+      const captured = executedMonthData?.orders_captured || 0;
+      const paid = executedMonthData?.orders_paid || 0;
+      const pending = captured - paid;
+      return pending > 0 ? pending : null;
+    }
+
+    // For approval_rate - use directly from executed data (already calculated in view)
     if (metric.key === "approval_rate") {
-      const revenue = executedMonthData?.revenue || 0;
-      const revenuePending = manualMonthData?.revenue_pending || 0;
-      const revenueCaptured = revenue + revenuePending;
-      if (revenueCaptured > 0) {
-        return (revenue / revenueCaptured) * 100;
-      }
-      return 100;
+      return executedMonthData?.approval_rate ?? null;
     }
 
     // Standard executed data field
