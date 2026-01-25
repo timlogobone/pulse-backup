@@ -6,8 +6,11 @@ import { DailyStats } from "@/components/daily/DailyStats";
 import { DailyScenarioDashboard } from "@/components/daily/DailyScenarioDashboard";
 import { DailyTrendChart } from "@/components/daily/DailyTrendChart";
 import { DailySalesChannels } from "@/components/daily/DailySalesChannels";
+import { ChannelInvestmentCard } from "@/components/daily/ChannelInvestmentCard";
+import { CampaignBudgetCard } from "@/components/daily/CampaignBudgetCard";
 import { useDailyData } from "@/hooks/useDailyData";
 import { useMonthDrivers, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
+import { useChannelAllocation } from "@/hooks/useChannelAllocation";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -21,6 +24,7 @@ export default function DailyPage() {
 
   const { allDays, mtdTotals, stats, saveDay, isSaving, isLoading } = useDailyData(selectedYear, selectedMonth);
   const { data: monthDrivers } = useMonthDrivers(selectedYear);
+  const { data: channelAllocation } = useChannelAllocation(selectedYear, selectedMonth);
 
   // Get planned data for current month
   const plannedData = useMemo(() => {
@@ -135,14 +139,33 @@ export default function DailyPage() {
         {/* Quick Stats */}
         <DailyStats mtdTotals={scenarioData.mtd} />
 
-        {/* Charts Row */}
+        {/* Investment Planning Row */}
         <div className="grid gap-6 lg:grid-cols-2">
-          <DailyTrendChart 
-            days={allDays} 
-            plannedRevenue={plannedData?.revenue} 
-            daysInMonth={daysInMonth} 
+          <ChannelInvestmentCard
+            plannedSpend={plannedData?.spend ?? 0}
+            mtdSpendMeta={mtdTotals.spend_facebook ?? 0}
+            mtdSpendGoogle={mtdTotals.spend_google ?? 0}
+            mtdSpendTiktok={0}
+            currentDay={currentDay}
+            daysInMonth={daysInMonth}
+            year={selectedYear}
+            month={selectedMonth}
           />
-          <DailySalesChannels mtdTotals={channelData} />
+          <CampaignBudgetCard
+            channelAllocations={{
+              meta_pct: channelAllocation.meta_pct,
+              google_pct: channelAllocation.google_pct,
+              tiktok_pct: channelAllocation.tiktok_pct,
+            }}
+            plannedSpend={plannedData?.spend ?? 0}
+            mtdSpendMeta={mtdTotals.spend_facebook ?? 0}
+            mtdSpendGoogle={mtdTotals.spend_google ?? 0}
+            mtdSpendTiktok={0}
+            currentDay={currentDay}
+            daysInMonth={daysInMonth}
+            year={selectedYear}
+            month={selectedMonth}
+          />
         </div>
 
         {/* Grouped Daily Table */}
@@ -153,6 +176,16 @@ export default function DailyPage() {
           isSaving={isSaving} 
           isLoading={isLoading} 
         />
+
+        {/* Charts Row - Moved to bottom */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <DailyTrendChart 
+            days={allDays} 
+            plannedRevenue={plannedData?.revenue} 
+            daysInMonth={daysInMonth} 
+          />
+          <DailySalesChannels mtdTotals={channelData} />
+        </div>
       </div>
     </AppLayout>
   );
