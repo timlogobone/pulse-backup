@@ -66,38 +66,65 @@ async function fetchWbuyOrders(
   dateTo: string
 ): Promise<WbuyOrderRaw[]> {
   const token = btoa(`${apiUser}:${apiPassword}`);
+  const allOrders: WbuyOrderRaw[] = [];
+  let offset = 0;
+  const pageSize = 100;
   
-  const url = new URL("https://sistema.sistemawbuy.com.br/api/v1/order/");
-  url.searchParams.set("periodo_inicial", dateFrom);
-  url.searchParams.set("periodo_final", dateTo);
+  console.log(`Starting Wbuy fetch from ${dateFrom} to ${dateTo}`);
   
-  const response = await fetch(url.toString(), {
-    method: "GET",
-    headers: {
-      "Authorization": `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-  });
+  while (true) {
+    const url = new URL("https://sistema.sistemawbuy.com.br/api/v1/order/");
+    url.searchParams.set("periodo_inicial", dateFrom);
+    url.searchParams.set("periodo_final", dateTo);
+    url.searchParams.set("limit", `${offset},${pageSize}`);
+    
+    console.log(`Fetching page ${Math.floor(offset / pageSize) + 1} (offset: ${offset})`);
+    
+    const response = await fetch(url.toString(), {
+      method: "GET",
+      headers: {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+    });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Wbuy API error: ${response.status} - ${errorText}`);
-  }
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Wbuy API error: ${response.status} - ${errorText}`);
+    }
 
-  const data = await response.json();
-  
-  // Wbuy may return data in different structures
-  const orders = data.data || data.pedidos || data.orders || data || [];
-  
-  // Log first order structure for debugging
-  if (Array.isArray(orders) && orders.length > 0) {
-    console.log("First order keys:", Object.keys(orders[0]).join(", "));
-    console.log("First order sample:", JSON.stringify(orders[0]).substring(0, 800));
-  } else {
-    console.log("No orders found or invalid format. Data keys:", Object.keys(data));
+    const data = await response.json();
+    
+    // Wbuy may return data in different structures
+    const orders = data.data || data.pedidos || data.orders || data || [];
+    
+    if (!Array.isArray(orders) || orders.length === 0) {
+      console.log(`No more orders found at offset ${offset}`);
+      break;
+    }
+    
+    // Log first order structure only on first page
+    if (offset === 0 && orders.length > 0) {
+      console.log("First order keys:", Object.keys(orders[0]).join(", "));
+      console.log("First order sample:", JSON.stringify(orders[0]).substring(0, 800));
+    }
+    
+    allOrders.push(...orders);
+    console.log(`Page ${Math.floor(offset / pageSize) + 1}: fetched ${orders.length} orders (total: ${allOrders.length})`);
+    
+    if (orders.length < pageSize) {
+      console.log("Last page reached (fewer than pageSize orders)");
+      break;
+    }
+    
+    offset += pageSize;
+    
+    // Respect rate limit: ~100 req/min = wait 650ms between requests
+    await new Promise(resolve => setTimeout(resolve, 650));
   }
   
-  return Array.isArray(orders) ? orders : [];
+  console.log(`Total orders fetched: ${allOrders.length}`);
+  return allOrders;
 }
 
 function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggregation> {
@@ -167,16 +194,25 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
     const valorFrete = getNumericField(order, "valor_frete", "valorFrete", "frete", "shipping", "valor_envio");
     const valorDesconto = getNumericField(order, "valor_desconto", "valorDesconto", "desconto", "discount");
 
-    // Count orders by status - include Portuguese Wbuy-specific status names
+    // Count orders by status - include all Portuguese Wbuy-specific status names that indicate payment
     const isPaid = [
-      "pago", "paid", "aprovado", "confirmado", "faturado", "enviado", "entregue", 
-      "completed", "processing", "em_separacao", "em separação", "separação",
-      "pagamento efetuado", "pagamento aprovado", "pedido pago", "aprovado pelo gateway"
+      // Payment confirmed statuses
+      "pago", "paid", "aprovado", "confirmado", 
+      "pagamento efetuado", "pagamento aprovado", "pedido pago", "aprovado pelo gateway",
+      "completed", "processing",
+      // Post-payment statuses (still count as paid)
+      "faturado", "enviado", "entregue", "shipped", "delivered",
+      "nota fiscal emitida", "nf emitida",
+      "em_separacao", "em separação", "separação",
+      "em produção", "em producao",
+      "em transporte", "saiu para entrega",
+      "aguardando retirada", "pronto para envio"
     ].some(s => status.includes(s));
     
     const isInvoiced = [
       "faturado", "enviado", "entregue", "completed", "shipped", "delivered",
-      "nota fiscal emitida", "nf emitida"
+      "nota fiscal emitida", "nf emitida",
+      "em transporte", "saiu para entrega"
     ].some(s => status.includes(s));
 
     if (isPaid) {
