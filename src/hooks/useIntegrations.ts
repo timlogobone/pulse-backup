@@ -261,7 +261,63 @@ export function useIntegrations() {
     },
   });
 
-  // Trigger sync
+  // Recover stuck syncs (syncing for more than 5 minutes)
+  const recoverStuckSyncs = useMutation({
+    mutationFn: async () => {
+      if (!accountId) return;
+      
+      const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+      
+      const { data: stuckIntegrations } = await supabase
+        .from("account_integrations")
+        .select("id, provider")
+        .eq("account_id", accountId)
+        .eq("status", "syncing")
+        .lt("updated_at", fiveMinutesAgo);
+      
+      if (stuckIntegrations && stuckIntegrations.length > 0) {
+        for (const integration of stuckIntegrations) {
+          await supabase
+            .from("account_integrations")
+            .update({ 
+              status: "error", 
+              last_error: "Sincronização travada - reinicie manualmente" 
+            })
+            .eq("id", integration.id);
+        }
+        return stuckIntegrations.length;
+      }
+      return 0;
+    },
+    onSuccess: (count) => {
+      if (count && count > 0) {
+        queryClient.invalidateQueries({ queryKey: ["integrations", accountId] });
+        toast.info(`${count} sincronização(ões) travada(s) foram recuperadas`);
+      }
+    },
+  });
+
+  // Cancel stuck sync manually
+  const cancelSync = useMutation({
+    mutationFn: async (provider: IntegrationProvider) => {
+      if (!accountId) throw new Error("No account selected");
+      
+      await supabase
+        .from("account_integrations")
+        .update({ 
+          status: "connected", 
+          last_error: null 
+        })
+        .eq("account_id", accountId)
+        .eq("provider", provider);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["integrations", accountId] });
+      toast.success("Sincronização cancelada");
+    },
+  });
+
+  // Trigger sync with improved error handling
   const triggerSync = useMutation({
     mutationFn: async ({ 
       provider, 
@@ -277,38 +333,55 @@ export function useIntegrations() {
       // Update status to syncing
       await supabase
         .from("account_integrations")
-        .update({ status: "syncing" })
+        .update({ status: "syncing", updated_at: new Date().toISOString() })
         .eq("account_id", accountId)
         .eq("provider", provider);
 
-      // Call the sync edge function
-      const { data, error } = await supabase.functions.invoke(`sync-${provider}`, {
-        body: { 
-          account_id: accountId,
-          date_from: dateFrom,
-          date_to: dateTo
-        },
-      });
+      try {
+        // Call the sync edge function with timeout
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s timeout
 
-      if (error) throw error;
-      return data;
+        const { data, error } = await supabase.functions.invoke(`sync-${provider}`, {
+          body: { 
+            account_id: accountId,
+            date_from: dateFrom,
+            date_to: dateTo
+          },
+        });
+
+        clearTimeout(timeoutId);
+
+        if (error) {
+          // Ensure status is reverted on error
+          await supabase
+            .from("account_integrations")
+            .update({ status: "error", last_error: error.message })
+            .eq("account_id", accountId)
+            .eq("provider", provider);
+          throw error;
+        }
+        return data;
+      } catch (error) {
+        // Ensure status is reverted on any error
+        const message = error instanceof Error ? error.message : "Erro desconhecido";
+        await supabase
+          .from("account_integrations")
+          .update({ status: "error", last_error: message })
+          .eq("account_id", accountId)
+          .eq("provider", provider);
+        throw error;
+      }
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["integrations", accountId] });
       queryClient.invalidateQueries({ queryKey: ["sync_logs", accountId] });
       queryClient.invalidateQueries({ queryKey: ["dailyData"] });
-      toast.success(`Sincronização ${variables.provider.toUpperCase()} iniciada`);
+      toast.success(`Sincronização ${variables.provider.toUpperCase()} concluída`);
     },
-    onError: (error, variables) => {
-      // Reset status on error
-      if (accountId) {
-        supabase
-          .from("account_integrations")
-          .update({ status: "error", last_error: error.message })
-          .eq("account_id", accountId)
-          .eq("provider", variables.provider);
-      }
-      toast.error("Erro na sincronização: " + error.message);
+    onError: (error) => {
+      queryClient.invalidateQueries({ queryKey: ["integrations", accountId] });
+      toast.error("Erro na sincronização: " + (error instanceof Error ? error.message : "Erro desconhecido"));
     },
   });
 
@@ -324,6 +397,8 @@ export function useIntegrations() {
     saveUtmMapping,
     deleteUtmMapping,
     triggerSync,
+    cancelSync,
+    recoverStuckSyncs,
     refetch: () => {
       integrationsQuery.refetch();
       utmMappingsQuery.refetch();

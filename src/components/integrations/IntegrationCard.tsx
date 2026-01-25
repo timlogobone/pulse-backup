@@ -27,6 +27,7 @@ interface IntegrationCardProps {
   onConfigure: () => void;
   onSync: () => void;
   onDisconnect: () => void;
+  onCancelSync?: () => void;
   isSyncing?: boolean;
 }
 
@@ -68,10 +69,12 @@ export function IntegrationCard({
   onConfigure,
   onSync,
   onDisconnect,
+  onCancelSync,
   isSyncing = false,
 }: IntegrationCardProps) {
   const config = statusConfig[status];
   const isConnected = status === "connected" || status === "syncing";
+  const isSyncingStatus = status === "syncing" || isSyncing;
 
   return (
     <Card className={cn(
@@ -125,26 +128,36 @@ export function IntegrationCard({
                 size="sm" 
                 onClick={onConfigure}
                 className="flex-1"
+                disabled={isSyncingStatus}
               >
                 <Settings className="h-4 w-4 mr-1" />
                 Configurar
               </Button>
-              <Button 
-                variant="outline" 
-                size="sm" 
-                onClick={onSync}
-                disabled={isSyncing || status === "syncing"}
-              >
-                <RefreshCw className={cn(
-                  "h-4 w-4",
-                  (isSyncing || status === "syncing") && "animate-spin"
-                )} />
-              </Button>
+              {isSyncingStatus ? (
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={onCancelSync}
+                  className="text-orange-600 hover:text-orange-700 border-orange-300"
+                >
+                  <Clock className="h-4 w-4 mr-1" />
+                  Cancelar
+                </Button>
+              ) : (
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={onSync}
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </Button>
+              )}
               <Button 
                 variant="ghost" 
                 size="sm"
                 onClick={onDisconnect}
                 className="text-destructive hover:text-destructive"
+                disabled={isSyncingStatus}
               >
                 <Unplug className="h-4 w-4" />
               </Button>
