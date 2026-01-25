@@ -125,7 +125,7 @@ export function BreakdownPieCharts({ data, isLoading }: BreakdownPieChartsProps)
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <SinglePieChart title="Por Estado" data={data.byState} />
         <SinglePieChart title="Por Método de Pagamento" data={data.byPaymentMethod} />
-        <SinglePieChart title="Por Origem" data={data.bySource} />
+        <SinglePieChart title="Por Categoria" data={data.bySource} />
       </div>
     </div>
   );
