@@ -371,6 +371,11 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
   const formatValue = (value: number | null, type?: string, decimals = 0): string => {
     if (value === null || value === undefined) return "-";
 
+    // Axioly standard: 
+    // - Currency (R$): 2 decimals
+    // - Percent (%): 2 decimals
+    // - Multiplier (x): 2 decimals
+    // - Number/quantity: 0 decimals
     switch (type) {
       case "currency":
         return `R$ ${value.toLocaleString("pt-BR", {
@@ -389,9 +394,11 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
         })}x`;
       case "number":
       default:
+        // Use decimals param for numbers (e.g., med_vendas uses 1 decimal)
+        const numDecimals = decimals ?? 0;
         return value.toLocaleString("pt-BR", {
-          minimumFractionDigits: 0,
-          maximumFractionDigits: 0,
+          minimumFractionDigits: numDecimals,
+          maximumFractionDigits: numDecimals,
         });
     }
   };
