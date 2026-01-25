@@ -40,59 +40,53 @@ async function refreshAccessToken(credentials: Credentials): Promise<Credentials
   };
 }
 
-async function fetchGoogleAdsData(
+// Fetch Google Ads data via GA4 API (when Google Ads is linked to GA4)
+// This approach doesn't require a Developer Token!
+async function fetchGoogleAdsDataViaGA4(
   accessToken: string,
-  customerId: string,
+  propertyId: string,
   startDate: string,
   endDate: string
 ) {
-  const developerToken = Deno.env.get("GOOGLE_ADS_DEVELOPER_TOKEN");
-  if (!developerToken) {
-    throw new Error("Developer Token não configurado. Configure GOOGLE_ADS_DEVELOPER_TOKEN nas secrets do projeto.");
-  }
-
-  // Format customer ID (remove dashes)
-  const formattedCustomerId = customerId.replace(/-/g, "");
-  
-  const query = `
-    SELECT
-      segments.date,
-      metrics.cost_micros,
-      metrics.impressions,
-      metrics.clicks,
-      metrics.conversions
-    FROM campaign
-    WHERE segments.date >= '${startDate}'
-      AND segments.date <= '${endDate}'
-  `;
-
   const response = await fetch(
-    `https://googleads.googleapis.com/v18/customers/${formattedCustomerId}/googleAds:searchStream`,
+    `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`,
     {
       method: "POST",
       headers: {
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
-        "developer-token": developerToken,
-        "login-customer-id": formattedCustomerId,
       },
-      body: JSON.stringify({ query }),
+      body: JSON.stringify({
+        dateRanges: [{ startDate, endDate }],
+        dimensions: [
+          { name: "date" },
+          { name: "sessionGoogleAdsAccountName" }, // Google Ads account name
+        ],
+        metrics: [
+          { name: "advertiserAdCost" },           // Total spend from Google Ads
+          { name: "advertiserAdClicks" },          // Clicks from Google Ads
+          { name: "advertiserAdImpressions" },     // Impressions from Google Ads
+          { name: "advertiserAdCostPerClick" },    // CPC
+          { name: "sessionGoogleAdsConversions" }, // Conversions attributed
+        ],
+        dimensionFilter: {
+          filter: {
+            fieldName: "sessionGoogleAdsAccountName",
+            stringFilter: {
+              matchType: "FULL_REGEXP",
+              value: ".+", // Only rows with Google Ads data
+            },
+          },
+        },
+        orderBys: [{ dimension: { dimensionName: "date" }, desc: false }],
+      }),
     }
   );
 
   if (!response.ok) {
     const errorText = await response.text();
-    // Try to parse Google Ads API error for better message
-    try {
-      const errorJson = JSON.parse(errorText);
-      const errorDetails = errorJson.error?.message || errorJson.error?.details?.[0]?.errors?.[0]?.message;
-      if (errorDetails) {
-        throw new Error(`Google Ads API: ${errorDetails}`);
-      }
-    } catch (parseError) {
-      // If not JSON, use raw text
-    }
-    throw new Error(`Google Ads API error (${response.status}): ${errorText.substring(0, 200)}`);
+    console.error("GA4 Google Ads API error:", errorText);
+    throw new Error(`GA4 API error: ${errorText.substring(0, 200)}`);
   }
 
   return response.json();
@@ -141,80 +135,97 @@ Deno.serve(async (req) => {
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-    // Get integration credentials
-    const { data: integration, error: intError } = await supabase
+    // Get Google Ads integration to get customer_id for reference
+    const { data: googleAdsIntegration } = await supabase
       .from("account_integrations")
       .select("*")
       .eq("account_id", account_id)
       .eq("provider", "google_ads")
+      .maybeSingle();
+
+    // Get GA4 integration - we use GA4 credentials to fetch Google Ads data
+    const { data: ga4Integration, error: ga4Error } = await supabase
+      .from("account_integrations")
+      .select("*")
+      .eq("account_id", account_id)
+      .eq("provider", "ga4")
       .single();
 
-    if (intError || !integration) {
-      return new Response(JSON.stringify({ error: "Integration not found" }), {
-        status: 404,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    let credentials = integration.credentials as unknown as Credentials;
-    const settings = integration.settings as { customer_id?: string };
-
-    if (!settings.customer_id) {
-      return new Response(JSON.stringify({ error: "Customer ID not configured" }), {
+    if (ga4Error || !ga4Integration) {
+      // If no GA4 integration, we can't fetch Google Ads data via GA4
+      return new Response(JSON.stringify({ 
+        error: "GA4 não está conectado. Para sincronizar Google Ads via GA4, primeiro conecte o GA4." 
+      }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    // Update status to syncing
-    await supabase
-      .from("account_integrations")
-      .update({ status: "syncing" })
-      .eq("id", integration.id);
+    const ga4Settings = ga4Integration.settings as { property_id?: string };
+    if (!ga4Settings.property_id) {
+      return new Response(JSON.stringify({ error: "GA4 property_id não configurado" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    let credentials = ga4Integration.credentials as unknown as Credentials;
+
+    // Update Google Ads integration status to syncing
+    if (googleAdsIntegration) {
+      await supabase
+        .from("account_integrations")
+        .update({ status: "syncing" })
+        .eq("id", googleAdsIntegration.id);
+    }
 
     // Refresh token if expired
     if (credentials.expires_at < Date.now()) {
       credentials = await refreshAccessToken(credentials);
+      // Update GA4 credentials (shared OAuth)
       await supabase
         .from("account_integrations")
         .update({ credentials })
-        .eq("id", integration.id);
+        .eq("id", ga4Integration.id);
     }
 
     // Calculate date range
     const endDate = date_to || new Date().toISOString().split("T")[0];
-    const startDate = date_from || integration.sync_from_date || 
+    const syncFromDate = googleAdsIntegration?.sync_from_date || ga4Integration.sync_from_date;
+    const startDate = date_from || syncFromDate || 
       new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
-    // Fetch Google Ads data
-    const adsData = await fetchGoogleAdsData(
+    // Fetch Google Ads data via GA4 API
+    const adsData = await fetchGoogleAdsDataViaGA4(
       credentials.access_token,
-      settings.customer_id,
+      ga4Settings.property_id,
       startDate,
       endDate
     );
 
     // Process and aggregate data by date
-    const dailySpend: Record<string, { spend: number; conversions: number }> = {};
+    const dailySpend: Record<string, { spend: number; clicks: number; impressions: number; conversions: number }> = {};
 
-    // Google Ads API returns results as array of batches
-    if (adsData && Array.isArray(adsData)) {
-      for (const batch of adsData) {
-        if (batch.results) {
-          for (const result of batch.results) {
-            const date = result.segments?.date;
-            const costMicros = parseInt(result.metrics?.costMicros || "0");
-            const conversions = parseFloat(result.metrics?.conversions || "0");
+    if (adsData.rows && Array.isArray(adsData.rows)) {
+      for (const row of adsData.rows) {
+        const date = row.dimensionValues?.[0]?.value;
+        if (!date || date === "(other)") continue;
 
-            if (date) {
-              if (!dailySpend[date]) {
-                dailySpend[date] = { spend: 0, conversions: 0 };
-              }
-              dailySpend[date].spend += costMicros / 1000000; // Convert micros to currency
-              dailySpend[date].conversions += conversions;
-            }
-          }
+        // Format date from YYYYMMDD to YYYY-MM-DD
+        const formattedDate = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
+
+        const spend = parseFloat(row.metricValues?.[0]?.value || "0");
+        const clicks = parseFloat(row.metricValues?.[1]?.value || "0");
+        const impressions = parseFloat(row.metricValues?.[2]?.value || "0");
+        const conversions = parseFloat(row.metricValues?.[4]?.value || "0");
+
+        if (!dailySpend[formattedDate]) {
+          dailySpend[formattedDate] = { spend: 0, clicks: 0, impressions: 0, conversions: 0 };
         }
+        dailySpend[formattedDate].spend += spend;
+        dailySpend[formattedDate].clicks += clicks;
+        dailySpend[formattedDate].impressions += impressions;
+        dailySpend[formattedDate].conversions += conversions;
       }
     }
 
@@ -249,15 +260,17 @@ Deno.serve(async (req) => {
       recordsSynced++;
     }
 
-    // Update integration status
-    await supabase
-      .from("account_integrations")
-      .update({
-        status: "connected",
-        last_sync_at: new Date().toISOString(),
-        last_error: null,
-      })
-      .eq("id", integration.id);
+    // Update Google Ads integration status
+    if (googleAdsIntegration) {
+      await supabase
+        .from("account_integrations")
+        .update({
+          status: "connected",
+          last_sync_at: new Date().toISOString(),
+          last_error: null,
+        })
+        .eq("id", googleAdsIntegration.id);
+    }
 
     // Log sync
     await supabase.from("sync_logs").insert([{
@@ -273,7 +286,8 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ 
       success: true, 
       records_synced: recordsSynced,
-      date_range: { from: startDate, to: endDate }
+      date_range: { from: startDate, to: endDate },
+      method: "ga4_linked" // Indicates data was fetched via GA4
     }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
