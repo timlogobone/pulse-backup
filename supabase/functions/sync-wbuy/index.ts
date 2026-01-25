@@ -39,6 +39,26 @@ function getStringField(order: WbuyOrderRaw, ...fieldNames: string[]): string {
   return typeof value === "string" ? value : "";
 }
 
+// Extract status from Wbuy's nested status object
+function getOrderStatus(order: WbuyOrderRaw): string {
+  const statusField = order.status;
+  
+  // If status is an object (most common Wbuy format)
+  if (statusField && typeof statusField === "object") {
+    const statusObj = statusField as Record<string, unknown>;
+    // Try to extract the status name from various possible fields
+    const nome = statusObj.nome || statusObj.name || statusObj.descricao || statusObj.description || "";
+    return typeof nome === "string" ? nome.toLowerCase() : "";
+  }
+  
+  // If it's a direct string
+  if (typeof statusField === "string") {
+    return statusField.toLowerCase();
+  }
+  
+  return "";
+}
+
 async function fetchWbuyOrders(
   apiUser: string,
   apiPassword: string,
@@ -133,8 +153,13 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
 
     const agg = aggregations.get(date)!;
     
-    // Try multiple possible field names for status
-    const status = getStringField(order, "status", "situacao", "estado", "status_pagamento", "statusPagamento").toLowerCase();
+    // Extract status from nested object structure
+    const status = getOrderStatus(order);
+    
+    // Debug log for first few orders
+    if (processed + skippedStatus < 5) {
+      console.log("Order status extracted:", status, "| Raw status:", JSON.stringify(order.status).substring(0, 150));
+    }
 
     // Get values with multiple field name options
     const valorTotal = getNumericField(order, "valor_total", "valorTotal", "total", "value", "valor");
@@ -142,14 +167,16 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
     const valorFrete = getNumericField(order, "valor_frete", "valorFrete", "frete", "shipping", "valor_envio");
     const valorDesconto = getNumericField(order, "valor_desconto", "valorDesconto", "desconto", "discount");
 
-    // Count orders by status - be more permissive with status names
+    // Count orders by status - include Portuguese Wbuy-specific status names
     const isPaid = [
       "pago", "paid", "aprovado", "confirmado", "faturado", "enviado", "entregue", 
-      "completed", "processing", "em_separacao", "em separação", "separação"
+      "completed", "processing", "em_separacao", "em separação", "separação",
+      "pagamento efetuado", "pagamento aprovado", "pedido pago", "aprovado pelo gateway"
     ].some(s => status.includes(s));
     
     const isInvoiced = [
-      "faturado", "enviado", "entregue", "completed", "shipped", "delivered"
+      "faturado", "enviado", "entregue", "completed", "shipped", "delivered",
+      "nota fiscal emitida", "nf emitida"
     ].some(s => status.includes(s));
 
     if (isPaid) {
