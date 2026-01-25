@@ -354,6 +354,7 @@ export type Database = {
           revenue: number | null
           revenue_captured: number | null
           revenue_products: number | null
+          revenue_products_captured: number | null
           roas: number | null
           sessions: number | null
           sessions_facebook: number | null
@@ -391,6 +392,7 @@ export type Database = {
           revenue?: number | null
           revenue_captured?: number | null
           revenue_products?: number | null
+          revenue_products_captured?: number | null
           roas?: number | null
           sessions?: number | null
           sessions_facebook?: number | null
@@ -428,6 +430,7 @@ export type Database = {
           revenue?: number | null
           revenue_captured?: number | null
           revenue_products?: number | null
+          revenue_products_captured?: number | null
           roas?: number | null
           sessions?: number | null
           sessions_facebook?: number | null
