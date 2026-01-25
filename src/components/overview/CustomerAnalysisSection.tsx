@@ -5,10 +5,10 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
-import { PieChart, Pie, Cell, ResponsiveContainer, Legend } from "recharts";
+import { PieChart, Pie, Cell } from "recharts";
 import { CustomerAnalysisData } from "@/hooks/useCustomerAnalysis";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Users, UserPlus } from "lucide-react";
+import { Users, UserPlus, Target, Tag } from "lucide-react";
 
 interface CustomerAnalysisSectionProps {
   data: CustomerAnalysisData | undefined;
@@ -34,13 +34,18 @@ function formatCurrency(value: number): string {
   }).format(value);
 }
 
+function formatPercent(value: number): string {
+  return `${value.toFixed(1)}%`;
+}
+
 export function CustomerAnalysisSection({ data, isLoading }: CustomerAnalysisSectionProps) {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         <Skeleton className="h-48" />
         <Skeleton className="h-48" />
         <Skeleton className="h-48" />
+        <Skeleton className="h-48 lg:col-span-2" />
       </div>
     );
   }
@@ -80,6 +85,10 @@ export function CustomerAnalysisSection({ data, isLoading }: CustomerAnalysisSec
                   <p className="text-sm font-semibold tabular-nums">{formatCurrency(data.newCustomers.avgTicket)}</p>
                 </div>
               </div>
+              <div className="pt-1 border-t border-chart-1/20">
+                <p className="text-xs text-muted-foreground">Uso de Cupom</p>
+                <p className="text-sm font-semibold tabular-nums">{formatPercent(data.newCustomers.couponPct)}</p>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -106,12 +115,46 @@ export function CustomerAnalysisSection({ data, isLoading }: CustomerAnalysisSec
                   <p className="text-sm font-semibold tabular-nums">{formatCurrency(data.returningCustomers.avgTicket)}</p>
                 </div>
               </div>
+              <div className="pt-1 border-t border-chart-2/20">
+                <p className="text-xs text-muted-foreground">Uso de Cupom</p>
+                <p className="text-sm font-semibold tabular-nums">{formatPercent(data.returningCustomers.couponPct)}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* CAC Card */}
+        <Card className="bg-primary/5 border-primary/20">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <Target className="h-4 w-4 text-primary" />
+              <span className="text-sm font-medium">Custo de Aquisição</span>
+            </div>
+            <div className="space-y-2">
+              <div>
+                <p className="text-xs text-muted-foreground">CAC</p>
+                <p className="text-lg font-bold tabular-nums">{formatCurrency(data.cac)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Investimento Total</p>
+                <p className="text-sm font-semibold tabular-nums">{formatCurrency(data.totalSpend)}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1 border-t border-primary/20">
+                <div>
+                  <p className="text-xs text-muted-foreground">Cupom Nov.</p>
+                  <p className="text-sm font-semibold tabular-nums">{data.newCustomers.ordersWithCoupon}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Cupom Rec.</p>
+                  <p className="text-sm font-semibold tabular-nums">{data.returningCustomers.ordersWithCoupon}</p>
+                </div>
+              </div>
             </div>
           </CardContent>
         </Card>
 
         {/* Pie Chart */}
-        <Card className="lg:col-span-3">
+        <Card className="lg:col-span-2">
           <CardHeader className="pb-2">
             <CardTitle className="text-base font-medium">Distribuição de Receita</CardTitle>
           </CardHeader>

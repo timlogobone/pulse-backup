@@ -31,38 +31,38 @@ export function OverviewMetricsGrid({ metrics, isLoading }: OverviewMetricsGridP
     // Linha 1 - Receita e Valores
     [
       { key: "revenueCaptured", title: "Receita Captada", format: "currency" as const },
-      { key: "revenueApproved", title: "Receita Faturada", format: "currency" as const },
-      { key: "grossOrderValue", title: "Valor Bruto Pedidos", format: "currency" as const },
-      { key: "shippingValue", title: "Valor de Frete", format: "currency" as const },
-      { key: "totalSpend", title: "Investimento Ads", format: "currency" as const },
-      { key: "netRevenue", title: "Receita Líquida", format: "currency" as const },
+      { key: "revenueApproved", title: "Vendas Aprovadas", format: "currency" as const },
+      { key: "grossProfit", title: "Lucro Ilíquido Pedido", format: "currency" as const },
+      { key: "totalSpend", title: "Investimento", format: "currency" as const },
+      { key: "metaAdsSpend", title: "Investimento Meta Ads", format: "currency" as const },
+      { key: "freeShippingOrders", title: "Pedidos Frete Grátis", format: "number" as const },
     ],
     // Linha 2 - Pedidos e Performance
     [
       { key: "ordersCaptured", title: "Pedidos Captados", format: "number" as const },
       { key: "ordersInvoiced", title: "Pedidos Faturados", format: "number" as const },
-      { key: "conversionRate", title: "Taxa de Conversão", format: "percent" as const },
+      { key: "roasCaptured", title: "ROAS Captado", format: "decimal" as const, suffix: "x" },
       { key: "roasInvoiced", title: "ROAS Faturado", format: "decimal" as const, suffix: "x" },
+      { key: "sessionsPaid", title: "Sessões Caixa Ads", format: "number" as const },
+      { key: "freeShippingPct", title: "% Pedidos Frete Grátis", format: "percent" as const },
+    ],
+    // Linha 3 - Taxas
+    [
+      { key: "approvalRateOrders", title: "Taxa de Aprovação", format: "percent" as const },
       { key: "avgTicketCaptured", title: "Ticket Médio Captado", format: "currency" as const },
-      { key: "cps", title: "CPS Geral", format: "currency" as const },
-    ],
-    // Linha 3 - Taxas e Custos
-    [
-      { key: "approvalRate", title: "Taxa de Aprovação", format: "percent" as const },
-      { key: "avgTicketApproved", title: "Ticket Médio Faturado", format: "currency" as const },
+      { key: "conversionRate", title: "Taxa de Conversão", format: "percent" as const },
       { key: "sessions", title: "Sessões", format: "number" as const },
-      { key: "cpa", title: "CPA", format: "currency" as const },
-      { key: "googleAdsSpend", title: "Google Ads", format: "currency" as const },
-      { key: "metaAdsSpend", title: "Meta Ads", format: "currency" as const },
+      { key: "cps", title: "CPS", format: "currency" as const },
+      { key: "ltv12m", title: "LTV (12 meses)", format: "currency" as const },
     ],
-    // Linha 4 - Extras
+    // Linha 4 - Produtos e Custos
     [
-      { key: "totalDiscount", title: "Total Descontos", format: "currency" as const },
-      { key: "freeShippingOrders", title: "Pedidos Frete Grátis", format: "number" as const },
-      { key: "freeShippingPct", title: "% Frete Grátis", format: "percent" as const },
-      { key: "margin", title: "Margem Bruta", format: "percent" as const },
-      { key: "addToCartRate", title: "Add to Cart Rate", format: "percent" as const },
-      { key: "checkoutRate", title: "Checkout Rate", format: "percent" as const },
+      { key: "approvalRateRevenue", title: "Taxa Aprov. Receita", format: "percent" as const },
+      { key: "avgTicketApproved", title: "Ticket Médio Faturado", format: "currency" as const },
+      { key: "cpa", title: "CPA", format: "currency" as const },
+      { key: "productsPerOrder", title: "Produtos por Pedido", format: "decimal" as const },
+      { key: "avgProductPrice", title: "Preço Médio Produto", format: "currency" as const },
+      { key: "ordersWithCoupon", title: "Pedidos com Cupom", format: "number" as const },
     ],
   ];
 
