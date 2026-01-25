@@ -711,6 +711,24 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                                     className="h-6 text-center w-20 mx-auto text-sm"
                                     autoFocus
                                   />
+                                ) : col.key === "sessions" && isEditable ? (
+                                  // Special rendering for sessions: editable with breakdown tooltip
+                                  <SessionsBreakdownTooltip
+                                    sessionsTotal={value || 0}
+                                    sessionsFacebook={(day as any).sessions_facebook || 0}
+                                    sessionsGoogle={(day as any).sessions_google || 0}
+                                    sessionsTiktok={(day as any).sessions_tiktok || 0}
+                                    sessionsOrganic={(day as any).sessions_organic || 0}
+                                  >
+                                    <button
+                                      onClick={() => handleStartEdit(day.date, col.key, value || 0)}
+                                      className="w-full min-w-[60px] flex items-center justify-center gap-1 hover:bg-amber-500/20 px-1 py-0.5 rounded transition-colors"
+                                    >
+                                      <span className="tabular-nums text-sm">
+                                        {value && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
+                                      </span>
+                                    </button>
+                                  </SessionsBreakdownTooltip>
                                 ) : isEditable ? (
                                   <button
                                     onClick={() => handleStartEdit(day.date, col.key, value || 0)}
