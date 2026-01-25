@@ -31,12 +31,12 @@ interface DailyScenarioDashboardProps {
   data: ScenarioData;
 }
 
-function formatCurrency(value: number): string {
+function formatCurrency(value: number, decimals = 0): string {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency: "BRL",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
   }).format(value);
 }
 
@@ -64,11 +64,31 @@ function VarianceIndicator({ actual, planned, invertColors = false }: { actual: 
   );
 }
 
-function MetricRow({ label, value, planned, unit = "", invertColors = false }: { 
+// Type for unit formatting: "currency" | "percent" | "multiplier" | "quantity"
+type MetricUnit = "currency" | "percent" | "multiplier" | "quantity";
+
+function formatMetricValue(value: number | null, unit: MetricUnit): string {
+  if (value === null) return "-";
+  
+  switch (unit) {
+    case "currency":
+      return formatCurrency(value, 2);
+    case "percent":
+      return `${formatNumber(value, 2)}%`;
+    case "multiplier":
+      return `${formatNumber(value, 2)}x`;
+    case "quantity":
+      return formatNumber(value, 0);
+    default:
+      return formatNumber(value, 0);
+  }
+}
+
+function MetricRow({ label, value, planned, unit = "quantity", invertColors = false }: { 
   label: string; 
   value: number | null; 
   planned?: number;
-  unit?: string;
+  unit?: MetricUnit;
   invertColors?: boolean;
 }) {
   return (
@@ -76,7 +96,7 @@ function MetricRow({ label, value, planned, unit = "", invertColors = false }: {
       <span className="text-sm text-muted-foreground">{label}</span>
       <div className="flex items-center gap-2">
         <span className="tabular-nums text-sm font-medium">
-          {value !== null ? `${unit}${formatNumber(value, unit === "R$ " ? 0 : 2)}${unit === "%" ? "%" : unit === "x" ? "x" : ""}` : "-"}
+          {formatMetricValue(value, unit)}
         </span>
         {planned !== undefined && value !== null && (
           <VarianceIndicator actual={value} planned={planned} invertColors={invertColors} />
@@ -114,15 +134,15 @@ export function DailyScenarioDashboard({ data }: DailyScenarioDashboardProps) {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-1">
-          <MetricRow label="Faturamento" value={mtd.revenue} unit="R$ " />
-          <MetricRow label="Investimento" value={mtd.spend} unit="R$ " />
-          <MetricRow label="Pedidos" value={mtd.orders_approved} />
-          <MetricRow label="Sessões" value={mtd.sessions} />
+          <MetricRow label="Faturamento" value={mtd.revenue} unit="currency" />
+          <MetricRow label="Investimento" value={mtd.spend} unit="currency" />
+          <MetricRow label="Pedidos" value={mtd.orders_approved} unit="quantity" />
+          <MetricRow label="Sessões" value={mtd.sessions} unit="quantity" />
           <div className="pt-2 border-t border-border/50 mt-2">
-            <MetricRow label="ROAS" value={mtd.roas} unit="x" />
-            <MetricRow label="CPS" value={mtd.cps} unit="R$ " />
-            <MetricRow label="Tx Conversão" value={mtd.conv_rate} unit="%" />
-            <MetricRow label="Ticket Médio" value={mtd.ticket} unit="R$ " />
+            <MetricRow label="ROAS" value={mtd.roas} unit="multiplier" />
+            <MetricRow label="CPS" value={mtd.cps} unit="currency" />
+            <MetricRow label="Tx Conversão" value={mtd.conv_rate} unit="percent" />
+            <MetricRow label="Ticket Médio" value={mtd.ticket} unit="currency" />
           </div>
         </CardContent>
       </Card>
@@ -141,38 +161,39 @@ export function DailyScenarioDashboard({ data }: DailyScenarioDashboardProps) {
               <MetricRow 
                 label="Meta Faturamento" 
                 value={planned.revenue} 
-                unit="R$ " 
+                unit="currency" 
               />
               <MetricRow 
                 label="Atingimento" 
                 value={progressPct} 
-                unit="%" 
+                unit="percent" 
               />
               <MetricRow 
                 label="Investimento Ideal" 
                 value={planned.spend} 
-                unit="R$ " 
+                unit="currency" 
                 planned={planned.spend}
               />
               <MetricRow 
                 label="Pedidos Meta" 
                 value={planned.orders} 
+                unit="quantity"
               />
               <div className="pt-2 border-t border-border/50 mt-2">
                 <MetricRow 
                   label="CPS Ideal" 
                   value={planned.cps} 
-                  unit="R$ " 
+                  unit="currency" 
                 />
                 <MetricRow 
                   label="Tx Conv. Ideal" 
                   value={planned.conv_rate} 
-                  unit="%" 
+                  unit="percent" 
                 />
                 <MetricRow 
                   label="Ticket Ideal" 
                   value={planned.ticket} 
-                  unit="R$ " 
+                  unit="currency" 
                 />
               </div>
             </>
@@ -201,20 +222,22 @@ export function DailyScenarioDashboard({ data }: DailyScenarioDashboardProps) {
               <MetricRow 
                 label="Fat. Diário p/ Meta" 
                 value={dailyProjections.revenue > 0 ? dailyProjections.revenue : 0} 
-                unit="R$ " 
+                unit="currency" 
               />
               <MetricRow 
                 label="Invest. Diário" 
                 value={dailyProjections.spend} 
-                unit="R$ " 
+                unit="currency" 
               />
               <MetricRow 
                 label="Pedidos/Dia" 
                 value={dailyProjections.orders} 
+                unit="quantity"
               />
               <MetricRow 
                 label="Sessões/Dia" 
                 value={dailyProjections.sessions} 
+                unit="quantity"
               />
               <div className="pt-2 border-t border-border/50 mt-2">
                 <div className="flex items-center justify-between py-1.5">
@@ -226,7 +249,7 @@ export function DailyScenarioDashboard({ data }: DailyScenarioDashboardProps) {
                 <div className="flex items-center justify-between py-1.5">
                   <span className="text-sm text-muted-foreground">Falta Faturar</span>
                   <span className="tabular-nums text-sm font-bold">
-                    {formatCurrency(Math.max(0, (planned?.revenue || 0) - mtd.revenue))}
+                    {formatCurrency(Math.max(0, (planned?.revenue || 0) - mtd.revenue), 2)}
                   </span>
                 </div>
               </div>
