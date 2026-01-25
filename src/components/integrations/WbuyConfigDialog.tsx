@@ -51,6 +51,9 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
   const [incrementalDays, setIncrementalDays] = useState<number>(
     integration?.incremental_sync_days || 3
   );
+  const [autoSyncFrequency, setAutoSyncFrequency] = useState<number>(
+    integration?.auto_sync_frequency ?? 15
+  );
   const [isSaving, setIsSaving] = useState(false);
 
   // Query to get avg orders per day from historical data
@@ -128,6 +131,7 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
       setRevenueSource((settings.revenue_source as "total" | "products") || "total");
       setOrdersSource((settings.orders_source as "paid" | "invoiced") || "paid");
       setIncrementalDays(integration.incremental_sync_days || 3);
+      setAutoSyncFrequency(integration.auto_sync_frequency ?? 15);
     }
   }, [integration]);
 
@@ -164,6 +168,7 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
         },
         sync_from_date: syncFromDate ? format(syncFromDate, "yyyy-MM-dd") : null,
         incremental_sync_days: incrementalDays,
+        auto_sync_frequency: autoSyncFrequency,
       });
 
       toast.success("Configurações da Wbuy salvas com sucesso!");
@@ -356,7 +361,31 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
-                Quantos dias serão atualizados a cada sync automático (a cada 15 min).
+                Quantos dias serão atualizados a cada sync automático.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Frequência de Atualização Automática</Label>
+              <Select 
+                value={String(autoSyncFrequency)} 
+                onValueChange={(v) => setAutoSyncFrequency(Number(v))}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="15">A cada 15 minutos</SelectItem>
+                  <SelectItem value="30">A cada 30 minutos</SelectItem>
+                  <SelectItem value="60">A cada hora</SelectItem>
+                  <SelectItem value="0">Desabilitado</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {autoSyncFrequency === 0 
+                  ? "A sincronização automática está desabilitada."
+                  : `O sistema sincronizará automaticamente a cada ${autoSyncFrequency} minutos.`
+                }
               </p>
             </div>
           </div>

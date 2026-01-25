@@ -41,6 +41,9 @@ export function GoogleAdsConfigDialog({
   const [incrementalDays, setIncrementalDays] = useState<number>(
     integration?.incremental_sync_days || 3
   );
+  const [autoSyncFrequency, setAutoSyncFrequency] = useState<number>(
+    integration?.auto_sync_frequency ?? 15
+  );
 
   // Format customer ID as XXX-XXX-XXXX
   const formatCustomerId = (value: string) => {
@@ -63,6 +66,7 @@ export function GoogleAdsConfigDialog({
         },
         sync_from_date: syncFromDate?.toISOString().split("T")[0] || null,
         incremental_sync_days: incrementalDays,
+        auto_sync_frequency: autoSyncFrequency,
       });
       toast.success("Configurações salvas");
       onOpenChange(false);
@@ -114,14 +118,38 @@ export function GoogleAdsConfigDialog({
                 <SelectItem value="1">Último dia</SelectItem>
                 <SelectItem value="3">Últimos 3 dias</SelectItem>
                 <SelectItem value="5">Últimos 5 dias</SelectItem>
-                <SelectItem value="7">Últimos 7 dias</SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              Quantos dias serão atualizados a cada sync automático.
-            </p>
-          </div>
+              <SelectItem value="7">Últimos 7 dias</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            Quantos dias serão atualizados a cada sync automático.
+          </p>
         </div>
+
+        <div className="space-y-2">
+          <Label>Frequência de Atualização Automática</Label>
+          <Select 
+            value={String(autoSyncFrequency)} 
+            onValueChange={(v) => setAutoSyncFrequency(Number(v))}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="15">A cada 15 minutos</SelectItem>
+              <SelectItem value="30">A cada 30 minutos</SelectItem>
+              <SelectItem value="60">A cada hora</SelectItem>
+              <SelectItem value="0">Desabilitado</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            {autoSyncFrequency === 0 
+              ? "A sincronização automática está desabilitada."
+              : `O sistema sincronizará automaticamente a cada ${autoSyncFrequency} minutos.`
+            }
+          </p>
+        </div>
+      </div>
 
         <DialogFooter className="mt-6">
           <Button variant="outline" onClick={() => onOpenChange(false)}>

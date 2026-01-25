@@ -33,7 +33,8 @@ export default function IntegrationsPage() {
     syncLogs, 
     syncQueue,
     isLoading, 
-    getIntegration, 
+    getIntegration,
+    getLastSyncTimes,
     deleteIntegration,
     triggerSync,
     cancelSync,
@@ -101,6 +102,12 @@ export default function IntegrationsPage() {
     return syncQueue.filter(job => job.provider === provider);
   };
 
+  // Get sync times for each provider
+  const ga4SyncTimes = getLastSyncTimes("ga4");
+  const googleAdsSyncTimes = getLastSyncTimes("google_ads");
+  const metaAdsSyncTimes = getLastSyncTimes("meta_ads");
+  const wbuySyncTimes = getLastSyncTimes("wbuy");
+
   const handleDisconnect = async () => {
     if (disconnectDialog) {
       await deleteIntegration.mutateAsync(disconnectDialog);
@@ -155,6 +162,9 @@ export default function IntegrationsPage() {
               initialSyncComplete={ga4?.initial_sync_complete}
               lastBackfillDate={ga4?.last_backfill_date}
               queuedJobs={getQueuedJobsForProvider("ga4")}
+              lastManualSyncAt={ga4SyncTimes.lastManualSyncAt}
+              lastAutoSyncAt={ga4SyncTimes.lastAutoSyncAt}
+              autoSyncFrequency={ga4?.auto_sync_frequency ?? 15}
               onConnect={() => setConnectDialog("ga4")}
               onConfigure={() => setConfigDialog("ga4")}
               onSync={() => triggerSync.mutate({ provider: "ga4" })}
@@ -174,6 +184,9 @@ export default function IntegrationsPage() {
               initialSyncComplete={googleAds?.initial_sync_complete}
               lastBackfillDate={googleAds?.last_backfill_date}
               queuedJobs={getQueuedJobsForProvider("google_ads")}
+              lastManualSyncAt={googleAdsSyncTimes.lastManualSyncAt}
+              lastAutoSyncAt={googleAdsSyncTimes.lastAutoSyncAt}
+              autoSyncFrequency={googleAds?.auto_sync_frequency ?? 15}
               onConnect={() => setConnectDialog("google_ads")}
               onConfigure={() => setConfigDialog("google_ads")}
               onSync={() => triggerSync.mutate({ provider: "google_ads" })}
@@ -193,6 +206,9 @@ export default function IntegrationsPage() {
               initialSyncComplete={metaAds?.initial_sync_complete}
               lastBackfillDate={metaAds?.last_backfill_date}
               queuedJobs={getQueuedJobsForProvider("meta_ads")}
+              lastManualSyncAt={metaAdsSyncTimes.lastManualSyncAt}
+              lastAutoSyncAt={metaAdsSyncTimes.lastAutoSyncAt}
+              autoSyncFrequency={metaAds?.auto_sync_frequency ?? 15}
               onConnect={() => setConnectDialog("meta_ads")}
               onConfigure={() => setConfigDialog("meta_ads")}
               onSync={() => triggerSync.mutate({ provider: "meta_ads" })}
@@ -211,6 +227,9 @@ export default function IntegrationsPage() {
               initialSyncComplete={wbuy?.initial_sync_complete}
               lastBackfillDate={wbuy?.last_backfill_date}
               queuedJobs={getQueuedJobsForProvider("wbuy")}
+              lastManualSyncAt={wbuySyncTimes.lastManualSyncAt}
+              lastAutoSyncAt={wbuySyncTimes.lastAutoSyncAt}
+              autoSyncFrequency={wbuy?.auto_sync_frequency ?? 15}
               onConnect={handleWbuyConnect}
               onConfigure={() => setConfigDialog("wbuy")}
               onSync={() => triggerSync.mutate({ provider: "wbuy" })}
