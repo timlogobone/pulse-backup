@@ -2,10 +2,11 @@ import React, { useState, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { DailyKPI, calculateDerivedMetrics, DailyStats } from "@/hooks/useDailyData";
 import { format, parseISO, isWeekend } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Loader2 } from "lucide-react";
+import { Loader2, ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ColumnConfig {
@@ -20,18 +21,40 @@ interface ColumnGroup {
   key: string;
   label: string;
   color: string;
+  collapsible?: boolean;
   columns: ColumnConfig[];
 }
+
+// Metric descriptions for tooltips
+const METRIC_DESCRIPTIONS: Record<string, string> = {
+  spend: "Total investido em mídia paga (Facebook + Google)",
+  revenue: "Receita total de vendas aprovadas no dia",
+  orders_paid: "Número de vendas/pedidos pagos no dia",
+  conv_rate: "Taxa de conversão: (Vendas / Sessões) × 100",
+  roas: "Return on Ad Spend: Receita / Investimento",
+  sessions: "Total de sessões no site (todas as fontes)",
+  cps: "Custo por Sessão: Investimento Total / Sessões Totais",
+  sessions_media: "Sessões originadas de mídia paga (Facebook + Google)",
+  cps_media: "CPS considerando apenas sessões de mídia paga",
+  pct_sessions_media: "Percentual de sessões vindas de mídia paga",
+  spend_facebook: "Investimento em anúncios do Facebook/Instagram",
+  sessions_facebook: "Sessões atribuídas ao Facebook Ads (via GA4)",
+  cps_facebook: "Custo por Sessão do Facebook: Invest. FB / Sessões FB",
+  spend_google: "Investimento em anúncios do Google Ads",
+  sessions_google: "Sessões atribuídas ao Google Ads (via GA4)",
+  cps_google: "Custo por Sessão do Google: Invest. Google / Sessões Google",
+};
 
 const COLUMN_GROUPS: ColumnGroup[] = [
   {
     key: "geral",
     label: "GERAL",
     color: "bg-blue-600",
+    collapsible: false,
     columns: [
-      { key: "spend", label: "Invest.", type: "currency", editable: true },
-      { key: "revenue", label: "Receita", type: "currency", editable: true },
-      { key: "orders_paid", label: "Vendas", editable: true },
+      { key: "spend", label: "Invest.", type: "currency", editable: true, decimals: 2 },
+      { key: "revenue", label: "Receita", type: "currency", editable: true, decimals: 2 },
+      { key: "orders_paid", label: "Vendas", type: "number", editable: true, decimals: 0 },
       { key: "conv_rate", label: "Conv%", type: "percent", decimals: 2 },
       { key: "roas", label: "ROAS", type: "multiplier", decimals: 2 },
     ],
@@ -40,21 +63,23 @@ const COLUMN_GROUPS: ColumnGroup[] = [
     key: "sessoes",
     label: "SESSÕES",
     color: "bg-cyan-600",
+    collapsible: true,
     columns: [
-      { key: "sessions", label: "Total", editable: true },
+      { key: "sessions", label: "Total", type: "number", editable: true, decimals: 0 },
       { key: "cps", label: "CPS", type: "currency", decimals: 2 },
-      { key: "sessions_media", label: "Mídia" },
+      { key: "sessions_media", label: "Mídia", type: "number", decimals: 0 },
       { key: "cps_media", label: "CPS Mídia", type: "currency", decimals: 2 },
-      { key: "pct_sessions_media", label: "%Mídia", type: "percent", decimals: 1 },
+      { key: "pct_sessions_media", label: "%Mídia", type: "percent", decimals: 2 },
     ],
   },
   {
     key: "facebook",
     label: "FACEBOOK",
     color: "bg-violet-600",
+    collapsible: true,
     columns: [
-      { key: "spend_facebook", label: "Invest.", type: "currency", editable: true },
-      { key: "sessions_facebook", label: "Sessões", editable: true },
+      { key: "spend_facebook", label: "Invest.", type: "currency", editable: true, decimals: 2 },
+      { key: "sessions_facebook", label: "Sessões", type: "number", editable: true, decimals: 0 },
       { key: "cps_facebook", label: "CPS", type: "currency", decimals: 2 },
     ],
   },
@@ -62,9 +87,10 @@ const COLUMN_GROUPS: ColumnGroup[] = [
     key: "google",
     label: "GOOGLE",
     color: "bg-amber-600",
+    collapsible: true,
     columns: [
-      { key: "spend_google", label: "Invest.", type: "currency", editable: true },
-      { key: "sessions_google", label: "Sessões", editable: true },
+      { key: "spend_google", label: "Invest.", type: "currency", editable: true, decimals: 2 },
+      { key: "sessions_google", label: "Sessões", type: "number", editable: true, decimals: 0 },
       { key: "cps_google", label: "CPS", type: "currency", decimals: 2 },
     ],
   },
@@ -81,6 +107,20 @@ interface DailyTableGroupedProps {
 export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: DailyTableGroupedProps) {
   const [editingCell, setEditingCell] = useState<{ date: string; field: string } | null>(null);
   const [editValue, setEditValue] = useState("");
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const [showAllStats, setShowAllStats] = useState(false);
+
+  const toggleGroup = (groupKey: string) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) {
+        next.delete(groupKey);
+      } else {
+        next.add(groupKey);
+      }
+      return next;
+    });
+  };
 
   const handleStartEdit = (date: string, field: string, currentValue: number) => {
     setEditingCell({ date, field });
@@ -115,18 +155,41 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
 
   const formatValue = (value: number | null, type?: string, decimals = 0): string => {
     if (value === null || value === undefined) return "-";
-    
+
     switch (type) {
       case "currency":
-        return `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+        return `R$ ${value.toLocaleString("pt-BR", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`;
       case "percent":
-        return `${value.toFixed(decimals)}%`;
+        return `${value.toLocaleString("pt-BR", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}%`;
       case "multiplier":
-        return `${value.toFixed(decimals)}x`;
+        return `${value.toLocaleString("pt-BR", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}x`;
+      case "number":
       default:
-        return value.toLocaleString("pt-BR");
+        return value.toLocaleString("pt-BR", {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 0,
+        });
     }
   };
+
+  // Get visible groups and columns
+  const getVisibleGroups = () => {
+    return COLUMN_GROUPS.map((group) => ({
+      ...group,
+      visibleColumns: collapsedGroups.has(group.key) ? [] : group.columns,
+    }));
+  };
+
+  const visibleGroups = getVisibleGroups();
 
   // Calculate totals
   const totals = days.reduce(
@@ -167,8 +230,6 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
     );
   }
 
-  const allColumns = COLUMN_GROUPS.flatMap((g) => g.columns);
-
   return (
     <Card className="glass-card">
       <CardHeader className="pb-3">
@@ -176,172 +237,247 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
       </CardHeader>
       <CardContent className="p-0">
         <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              {/* Group Headers */}
-              <TableRow className="border-b-0">
-                <TableHead className="w-16 sticky left-0 bg-background z-20" rowSpan={2}>
-                  Dia
-                </TableHead>
-                {COLUMN_GROUPS.map((group) => (
-                  <TableHead
-                    key={group.key}
-                    colSpan={group.columns.length}
-                    className={cn(
-                      "text-center text-white text-xs font-bold uppercase tracking-wider border-l border-white/20",
-                      group.color
-                    )}
-                  >
-                    {group.label}
+          <TooltipProvider delayDuration={200}>
+            <Table>
+              <TableHeader>
+                {/* Group Headers */}
+                <TableRow className="border-b-0">
+                  <TableHead className="w-16 sticky left-0 bg-background z-20" rowSpan={2}>
+                    Dia
                   </TableHead>
-                ))}
-              </TableRow>
-              {/* Column Headers */}
-              <TableRow>
-                {COLUMN_GROUPS.map((group, gi) =>
-                  group.columns.map((col, ci) => (
-                    <TableHead
-                      key={`${group.key}-${col.key}`}
-                      className={cn(
-                        "text-center text-xs min-w-[70px] text-foreground/80 font-medium",
-                        ci === 0 && gi > 0 && "border-l border-border/50"
-                      )}
+                  {visibleGroups.map((group) => {
+                    const isCollapsed = collapsedGroups.has(group.key);
+                    const colSpan = isCollapsed ? 1 : group.columns.length;
+
+                    return (
+                      <TableHead
+                        key={group.key}
+                        colSpan={colSpan}
+                        className={cn(
+                          "text-center text-white text-xs font-bold uppercase tracking-wider border-l border-white/20",
+                          group.color,
+                          group.collapsible && "cursor-pointer select-none hover:brightness-110 transition-all"
+                        )}
+                        onClick={group.collapsible ? () => toggleGroup(group.key) : undefined}
+                      >
+                        <div className="flex items-center justify-center gap-1">
+                          {group.collapsible && (
+                            isCollapsed ? (
+                              <ChevronRight className="h-3 w-3" />
+                            ) : (
+                              <ChevronDown className="h-3 w-3" />
+                            )
+                          )}
+                          {group.label}
+                        </div>
+                      </TableHead>
+                    );
+                  })}
+                </TableRow>
+
+                {/* Column Headers */}
+                <TableRow>
+                  {visibleGroups.map((group, gi) =>
+                    group.visibleColumns.map((col, ci) => (
+                      <TableHead
+                        key={`${group.key}-${col.key}`}
+                        className={cn(
+                          "text-center text-xs min-w-[70px] text-foreground/80 font-medium",
+                          ci === 0 && gi > 0 && "border-l border-border/50"
+                        )}
+                      >
+                        <Tooltip>
+                          <TooltipTrigger className="cursor-help underline decoration-dotted underline-offset-2 decoration-foreground/30">
+                            {col.label}
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="max-w-[200px]">
+                            <p className="text-xs">{METRIC_DESCRIPTIONS[col.key] || col.label}</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TableHead>
+                    ))
+                  )}
+                </TableRow>
+
+                {/* Stats Rows - Média always visible */}
+                <TableRow className="bg-muted/30">
+                  <TableCell className="sticky left-0 bg-inherit z-10">
+                    <button
+                      onClick={() => setShowAllStats(!showAllStats)}
+                      className="flex items-center gap-1 font-medium text-xs hover:text-foreground transition-colors"
                     >
-                      {col.label}
-                    </TableHead>
-                  ))
-                )}
-              </TableRow>
-              
-              {/* Stats Rows */}
-              {[
-                { key: "avg", label: "Média", className: "bg-muted/30" },
-                { key: "max", label: "Máx", className: "bg-muted/20" },
-                { key: "min", label: "Mín", className: "bg-muted/20" },
-              ].map((stat) => (
-                <TableRow key={stat.key} className={stat.className}>
-                  <TableCell className="sticky left-0 bg-inherit z-10 font-medium text-xs">
-                    {stat.label}
+                      {showAllStats ? (
+                        <ChevronDown className="h-3 w-3" />
+                      ) : (
+                        <ChevronRight className="h-3 w-3" />
+                      )}
+                      Média
+                    </button>
                   </TableCell>
-                  {COLUMN_GROUPS.map((group, gi) =>
-                    group.columns.map((col, ci) => {
+                  {visibleGroups.map((group, gi) =>
+                    group.visibleColumns.map((col, ci) => {
                       const statData = stats[col.key];
-                      const value = statData ? statData[stat.key as keyof DailyStats] : null;
+                      const value = statData?.avg ?? null;
                       return (
                         <TableCell
-                          key={`stat-${stat.key}-${col.key}`}
+                          key={`stat-avg-${col.key}`}
                           className={cn(
                             "text-center tabular-nums text-xs text-muted-foreground",
                             ci === 0 && gi > 0 && "border-l border-border/50"
                           )}
                         >
-                          {value !== null && value !== undefined && value > 0
-                            ? formatValue(value, col.type, col.decimals)
+                          {value !== null && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
+                        </TableCell>
+                      );
+                    })
+                  )}
+                </TableRow>
+
+                {/* Max and Min rows - collapsible */}
+                {showAllStats && (
+                  <>
+                    <TableRow className="bg-muted/20">
+                      <TableCell className="sticky left-0 bg-inherit z-10 font-medium text-xs pl-6">
+                        Máx
+                      </TableCell>
+                      {visibleGroups.map((group, gi) =>
+                        group.visibleColumns.map((col, ci) => {
+                          const statData = stats[col.key];
+                          const value = statData?.max ?? null;
+                          return (
+                            <TableCell
+                              key={`stat-max-${col.key}`}
+                              className={cn(
+                                "text-center tabular-nums text-xs text-muted-foreground",
+                                ci === 0 && gi > 0 && "border-l border-border/50"
+                              )}
+                            >
+                              {value !== null && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
+                            </TableCell>
+                          );
+                        })
+                      )}
+                    </TableRow>
+                    <TableRow className="bg-muted/20">
+                      <TableCell className="sticky left-0 bg-inherit z-10 font-medium text-xs pl-6">
+                        Mín
+                      </TableCell>
+                      {visibleGroups.map((group, gi) =>
+                        group.visibleColumns.map((col, ci) => {
+                          const statData = stats[col.key];
+                          const value = statData?.min ?? null;
+                          return (
+                            <TableCell
+                              key={`stat-min-${col.key}`}
+                              className={cn(
+                                "text-center tabular-nums text-xs text-muted-foreground",
+                                ci === 0 && gi > 0 && "border-l border-border/50"
+                              )}
+                            >
+                              {value !== null && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
+                            </TableCell>
+                          );
+                        })
+                      )}
+                    </TableRow>
+                  </>
+                )}
+              </TableHeader>
+              <TableBody>
+                {days.map((day) => {
+                  const date = parseISO(day.date);
+                  const dayNum = date.getDate();
+                  const dayName = format(date, "EEE", { locale: ptBR });
+                  const isWeekendDay = isWeekend(date);
+                  const hasData = day.revenue > 0 || day.spend > 0;
+
+                  return (
+                    <TableRow
+                      key={day.date}
+                      className={cn(isWeekendDay && "bg-muted/20", !hasData && "bg-muted/5")}
+                    >
+                      <TableCell className="font-medium sticky left-0 bg-background z-10">
+                        <div className="flex flex-col">
+                          <span className="text-sm">{dayNum}</span>
+                          <span className="text-xs text-muted-foreground capitalize">{dayName}</span>
+                        </div>
+                      </TableCell>
+
+                      {visibleGroups.map((group, gi) =>
+                        group.visibleColumns.map((col, ci) => {
+                          const isEditing = editingCell?.date === day.date && editingCell?.field === col.key;
+                          const value = day[col.key as keyof DailyKPI] as number | null;
+                          const isEditable = col.editable;
+
+                          return (
+                            <TableCell
+                              key={`${day.date}-${col.key}`}
+                              className={cn(
+                                "text-center p-1",
+                                ci === 0 && gi > 0 && "border-l border-border/50",
+                                isEditable && "bg-amber-500/5 hover:bg-amber-500/10"
+                              )}
+                            >
+                              {isEditing ? (
+                                <Input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={editValue}
+                                  onChange={(e) => setEditValue(e.target.value)}
+                                  onBlur={() => handleEndEdit(day)}
+                                  onKeyDown={(e) => handleKeyDown(e, day)}
+                                  className="h-7 text-center w-20 mx-auto"
+                                  autoFocus
+                                />
+                              ) : isEditable ? (
+                                <button
+                                  onClick={() => handleStartEdit(day.date, col.key, value || 0)}
+                                  className="w-full text-center hover:bg-amber-500/20 px-1 py-0.5 rounded transition-colors tabular-nums text-sm"
+                                >
+                                  {value && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
+                                </button>
+                              ) : (
+                                <span className="tabular-nums text-sm text-muted-foreground">
+                                  {value !== null && value !== undefined
+                                    ? formatValue(value, col.type, col.decimals)
+                                    : "-"}
+                                </span>
+                              )}
+                            </TableCell>
+                          );
+                        })
+                      )}
+                    </TableRow>
+                  );
+                })}
+
+                {/* Totals Row */}
+                <TableRow className="border-t-2 font-bold bg-muted/30">
+                  <TableCell className="sticky left-0 bg-muted/30 z-10">TOTAL</TableCell>
+                  {visibleGroups.map((group, gi) =>
+                    group.visibleColumns.map((col, ci) => {
+                      const value = col.editable
+                        ? totals[col.key]
+                        : totalsDerived[col.key as keyof typeof totalsDerived];
+                      return (
+                        <TableCell
+                          key={`total-${col.key}`}
+                          className={cn(
+                            "text-center tabular-nums text-sm",
+                            ci === 0 && gi > 0 && "border-l border-border/50"
+                          )}
+                        >
+                          {value !== null && value !== undefined
+                            ? formatValue(value as number, col.type, col.decimals)
                             : "-"}
                         </TableCell>
                       );
                     })
                   )}
                 </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {days.map((day) => {
-                const date = parseISO(day.date);
-                const dayNum = date.getDate();
-                const dayName = format(date, "EEE", { locale: ptBR });
-                const isWeekendDay = isWeekend(date);
-                const hasData = day.revenue > 0 || day.spend > 0;
-
-                return (
-                  <TableRow
-                    key={day.date}
-                    className={cn(
-                      isWeekendDay && "bg-muted/20",
-                      !hasData && "bg-muted/5"
-                    )}
-                  >
-                    <TableCell className="font-medium sticky left-0 bg-background z-10">
-                      <div className="flex flex-col">
-                        <span className="text-sm">{dayNum}</span>
-                        <span className="text-xs text-muted-foreground capitalize">{dayName}</span>
-                      </div>
-                    </TableCell>
-
-                    {COLUMN_GROUPS.map((group, gi) =>
-                      group.columns.map((col, ci) => {
-                        const isEditing = editingCell?.date === day.date && editingCell?.field === col.key;
-                        const value = day[col.key as keyof DailyKPI] as number | null;
-                        const isEditable = col.editable;
-
-                        return (
-                          <TableCell
-                            key={`${day.date}-${col.key}`}
-                            className={cn(
-                              "text-center p-1",
-                              ci === 0 && gi > 0 && "border-l border-border/50",
-                              isEditable && "bg-amber-500/5 hover:bg-amber-500/10"
-                            )}
-                          >
-                            {isEditing ? (
-                              <Input
-                                type="text"
-                                inputMode="decimal"
-                                value={editValue}
-                                onChange={(e) => setEditValue(e.target.value)}
-                                onBlur={() => handleEndEdit(day)}
-                                onKeyDown={(e) => handleKeyDown(e, day)}
-                                className="h-7 text-center w-20 mx-auto"
-                                autoFocus
-                              />
-                            ) : isEditable ? (
-                              <button
-                                onClick={() => handleStartEdit(day.date, col.key, value || 0)}
-                                className="w-full text-center hover:bg-amber-500/20 px-1 py-0.5 rounded transition-colors tabular-nums text-sm"
-                              >
-                                {value && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
-                              </button>
-                            ) : (
-                              <span className="tabular-nums text-sm text-muted-foreground">
-                                {value !== null && value !== undefined
-                                  ? formatValue(value, col.type, col.decimals)
-                                  : "-"}
-                              </span>
-                            )}
-                          </TableCell>
-                        );
-                      })
-                    )}
-                  </TableRow>
-                );
-              })}
-
-              {/* Totals Row */}
-              <TableRow className="border-t-2 font-bold bg-muted/30">
-                <TableCell className="sticky left-0 bg-muted/30 z-10">TOTAL</TableCell>
-                {COLUMN_GROUPS.map((group, gi) =>
-                  group.columns.map((col, ci) => {
-                    const value = col.editable
-                      ? totals[col.key]
-                      : totalsDerived[col.key as keyof typeof totalsDerived];
-                    return (
-                      <TableCell
-                        key={`total-${col.key}`}
-                        className={cn(
-                          "text-center tabular-nums text-sm",
-                          ci === 0 && gi > 0 && "border-l border-border/50"
-                        )}
-                      >
-                        {value !== null && value !== undefined
-                          ? formatValue(value as number, col.type, col.decimals)
-                          : "-"}
-                      </TableCell>
-                    );
-                  })
-                )}
-              </TableRow>
-            </TableBody>
-          </Table>
+              </TableBody>
+            </Table>
+          </TooltipProvider>
         </div>
 
         {isSaving && (
