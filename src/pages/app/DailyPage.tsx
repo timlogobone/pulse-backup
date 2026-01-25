@@ -6,8 +6,7 @@ import { DailyStats } from "@/components/daily/DailyStats";
 import { DailyScenarioDashboard } from "@/components/daily/DailyScenarioDashboard";
 import { DailyTrendChart } from "@/components/daily/DailyTrendChart";
 import { DailySalesChannels } from "@/components/daily/DailySalesChannels";
-import { ChannelInvestmentCard } from "@/components/daily/ChannelInvestmentCard";
-import { CampaignBudgetCard } from "@/components/daily/CampaignBudgetCard";
+import { PlanningSection } from "@/components/daily/PlanningSection";
 import { BudgetEvolutionChart } from "@/components/daily/BudgetEvolutionChart";
 import { useDailyData } from "@/hooks/useDailyData";
 import { useMonthDrivers, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
@@ -171,35 +170,6 @@ export default function DailyPage() {
         {/* Quick Stats */}
         <DailyStats mtdTotals={scenarioData.mtd} />
 
-        {/* Investment Planning Row */}
-        <div className="grid gap-6 lg:grid-cols-2">
-          <ChannelInvestmentCard
-            plannedSpend={plannedData?.spend ?? 0}
-            mtdSpendMeta={mtdTotals.spend_facebook ?? 0}
-            mtdSpendGoogle={mtdTotals.spend_google ?? 0}
-            mtdSpendTiktok={0}
-            currentDay={currentDay}
-            daysInMonth={daysInMonth}
-            year={selectedYear}
-            month={selectedMonth}
-          />
-          <CampaignBudgetCard
-            channelAllocations={{
-              meta_pct: channelAllocation.meta_pct,
-              google_pct: channelAllocation.google_pct,
-              tiktok_pct: channelAllocation.tiktok_pct,
-            }}
-            plannedSpend={plannedData?.spend ?? 0}
-            mtdSpendMeta={mtdTotals.spend_facebook ?? 0}
-            mtdSpendGoogle={mtdTotals.spend_google ?? 0}
-            mtdSpendTiktok={0}
-            currentDay={currentDay}
-            daysInMonth={daysInMonth}
-            year={selectedYear}
-            month={selectedMonth}
-          />
-        </div>
-
         {/* Grouped Daily Table */}
         <DailyTableGrouped 
           days={allDays} 
@@ -207,6 +177,23 @@ export default function DailyPage() {
           onSave={saveDay} 
           isSaving={isSaving} 
           isLoading={isLoading} 
+        />
+
+        {/* Collapsible Planning Section */}
+        <PlanningSection
+          plannedSpend={plannedData?.spend ?? 0}
+          mtdSpendMeta={mtdTotals.spend_facebook ?? 0}
+          mtdSpendGoogle={mtdTotals.spend_google ?? 0}
+          mtdSpendTiktok={0}
+          currentDay={currentDay}
+          daysInMonth={daysInMonth}
+          year={selectedYear}
+          month={selectedMonth}
+          channelAllocations={{
+            meta_pct: channelAllocation.meta_pct,
+            google_pct: channelAllocation.google_pct,
+            tiktok_pct: channelAllocation.tiktok_pct,
+          }}
         />
 
         {/* Budget Evolution Chart */}

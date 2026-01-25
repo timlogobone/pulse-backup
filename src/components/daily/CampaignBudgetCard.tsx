@@ -253,11 +253,15 @@ export function CampaignBudgetCard({
     }).format(value);
   };
 
-  // Find platform with the most budget to show in header
-  const primaryPlatform = availablePlatforms[0]?.value || "meta";
-  const primaryDailyBudget = dailyBudgets[primaryPlatform];
-  const primaryTotal = totalsByPlatform[primaryPlatform] || 0;
-  const primaryBalance = primaryDailyBudget - primaryTotal;
+  // Calculate balance for all active platforms
+  const platformBalances = availablePlatforms.map((platform) => {
+    const dailyBudget = dailyBudgets[platform.value];
+    const total = totalsByPlatform[platform.value] || 0;
+    return {
+      ...platform,
+      balance: dailyBudget - total,
+    };
+  });
 
   return (
     <Card className="glass-card">
@@ -267,11 +271,16 @@ export function CampaignBudgetCard({
             <Target className="h-5 w-5 text-primary" />
             Planejamento por Campanha
           </CardTitle>
-          <div className="text-right">
+          <div className="text-right space-y-0.5">
             <div className="text-xs text-muted-foreground">Tem p/ usar</div>
-            <div className={cn("tabular-nums font-semibold text-sm", primaryBalance < 0 ? "text-destructive" : "text-success")}>
-              {formatCurrency(primaryBalance)}
-            </div>
+            {platformBalances.map((platform) => (
+              <div key={platform.value} className="flex items-center justify-end gap-2">
+                <span className={cn("text-xs", platform.color)}>{platform.label}:</span>
+                <span className={cn("tabular-nums text-sm font-semibold", platform.balance < 0 ? "text-destructive" : "text-success")}>
+                  {formatCurrency(platform.balance)}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       </CardHeader>
