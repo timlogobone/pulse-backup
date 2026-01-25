@@ -32,3 +32,6 @@ verify_jwt = false
 
 [functions.generate-planning-insights]
 verify_jwt = false
+
+[functions.generate-daily-insights]
+verify_jwt = false

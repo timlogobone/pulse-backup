@@ -8,6 +8,7 @@ import { DailyTrendChart } from "@/components/daily/DailyTrendChart";
 import { DailySalesChannels } from "@/components/daily/DailySalesChannels";
 import { PlanningSection } from "@/components/daily/PlanningSection";
 import { BudgetEvolutionChart } from "@/components/daily/BudgetEvolutionChart";
+import { DailyInsightsCard } from "@/components/daily/DailyInsightsCard";
 import { useDailyData } from "@/hooks/useDailyData";
 import { useMonthDrivers, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
 import { useChannelAllocation } from "@/hooks/useChannelAllocation";
@@ -170,6 +171,36 @@ export default function DailyPage() {
       <div className="space-y-6">
         {/* Scenario Dashboard */}
         <DailyScenarioDashboard data={scenarioData} revenueMode={revenueMode} onRevenueModeChange={setRevenueMode} />
+
+        {/* AI Insights */}
+        <DailyInsightsCard
+          year={selectedYear}
+          month={selectedMonth}
+          currentDay={currentDay}
+          daysInMonth={daysInMonth}
+          mtdTotals={{
+            revenue: mtdTotals.revenue,
+            spend: mtdTotals.spend,
+            sessions: mtdTotals.sessions,
+            orders_approved: mtdTotals.orders_approved,
+            roas: mtdTotals.roas ?? null,
+            cps: mtdTotals.cps ?? null,
+            conv_rate: mtdTotals.conv_rate ?? null,
+            ticket: mtdTotals.ticket ?? null,
+            spend_facebook: mtdTotals.spend_facebook,
+            spend_google: mtdTotals.spend_google,
+            sessions_facebook: mtdTotals.sessions_facebook,
+            sessions_google: mtdTotals.sessions_google,
+            sessions_organic: mtdTotals.sessions_organic,
+          }}
+          plannedData={plannedData}
+          weeklyMetrics={weeklyMetrics.map(w => ({
+            week: w.week,
+            revenue: w.revenue,
+            spend: w.spend,
+            roas: w.roas ?? null,
+          }))}
+        />
 
         {/* Quick Stats */}
         <DailyStats mtdTotals={scenarioData.mtd} />
