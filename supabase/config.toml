@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.sync-google_ads]
 verify_jwt = false
+
+[functions.sync-wbuy]
+verify_jwt = false

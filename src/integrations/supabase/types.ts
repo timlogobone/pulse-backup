@@ -340,17 +340,22 @@ export type Database = {
           created_at: string | null
           ctr: number | null
           date: string
+          discount_amount: number | null
           id: string
           initiate_checkout: number | null
           orders_approved: number | null
+          orders_captured: number | null
+          orders_invoiced: number | null
           orders_paid: number | null
           purchase: number | null
           revenue: number | null
+          revenue_products: number | null
           roas: number | null
           sessions: number | null
           sessions_facebook: number | null
           sessions_google: number | null
           sessions_organic: number | null
+          shipping_cost: number | null
           spend: number | null
           spend_facebook: number | null
           spend_google: number | null
@@ -369,17 +374,22 @@ export type Database = {
           created_at?: string | null
           ctr?: number | null
           date: string
+          discount_amount?: number | null
           id?: string
           initiate_checkout?: number | null
           orders_approved?: number | null
+          orders_captured?: number | null
+          orders_invoiced?: number | null
           orders_paid?: number | null
           purchase?: number | null
           revenue?: number | null
+          revenue_products?: number | null
           roas?: number | null
           sessions?: number | null
           sessions_facebook?: number | null
           sessions_google?: number | null
           sessions_organic?: number | null
+          shipping_cost?: number | null
           spend?: number | null
           spend_facebook?: number | null
           spend_google?: number | null
@@ -398,17 +408,22 @@ export type Database = {
           created_at?: string | null
           ctr?: number | null
           date?: string
+          discount_amount?: number | null
           id?: string
           initiate_checkout?: number | null
           orders_approved?: number | null
+          orders_captured?: number | null
+          orders_invoiced?: number | null
           orders_paid?: number | null
           purchase?: number | null
           revenue?: number | null
+          revenue_products?: number | null
           roas?: number | null
           sessions?: number | null
           sessions_facebook?: number | null
           sessions_google?: number | null
           sessions_organic?: number | null
+          shipping_cost?: number | null
           spend?: number | null
           spend_facebook?: number | null
           spend_google?: number | null

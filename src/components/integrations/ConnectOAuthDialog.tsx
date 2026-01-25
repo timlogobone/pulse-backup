@@ -67,6 +67,17 @@ const providerConfig: Record<IntegrationProvider, {
     ],
     oauthNote: "Utilizamos Facebook Login para conexão segura. Apenas leitura de dados.",
   },
+  wbuy: {
+    name: "Wbuy",
+    description: "Importe pedidos, receita e métricas de vendas da sua loja",
+    icon: "🛒",
+    instructions: [
+      "Informe seu usuário e senha da API Wbuy",
+      "Configure a data inicial de sincronização",
+      "Escolha as métricas a serem importadas",
+    ],
+    oauthNote: "Suas credenciais são armazenadas de forma segura e criptografada.",
+  },
 };
 
 export function ConnectOAuthDialog({ 

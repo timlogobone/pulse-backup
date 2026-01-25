@@ -3,22 +3,35 @@ import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { toast } from "sonner";
 
-export type IntegrationProvider = "ga4" | "google_ads" | "meta_ads";
+export type IntegrationProvider = "ga4" | "google_ads" | "meta_ads" | "wbuy";
 export type IntegrationStatus = "pending" | "connected" | "error" | "syncing";
+
+export interface IntegrationCredentials {
+  api_user?: string;
+  api_password?: string;
+  access_token?: string;
+  refresh_token?: string;
+  expires_at?: number;
+}
+
+export interface IntegrationSettings {
+  property_id?: string;
+  customer_id?: string;
+  ad_account_id?: string;
+  ad_account_name?: string;
+  property_name?: string;
+  // Wbuy specific settings
+  revenue_source?: "total" | "products";
+  orders_source?: "paid" | "invoiced";
+}
 
 export interface AccountIntegration {
   id: string;
   account_id: string;
   provider: IntegrationProvider;
   status: IntegrationStatus;
-  credentials: Record<string, unknown>;
-  settings: {
-    property_id?: string;
-    customer_id?: string;
-    ad_account_id?: string;
-    ad_account_name?: string;
-    property_name?: string;
-  };
+  credentials: IntegrationCredentials;
+  settings: IntegrationSettings;
   sync_from_date: string | null;
   last_sync_at: string | null;
   last_error: string | null;
@@ -342,7 +355,8 @@ export function useIntegrations() {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s timeout
 
-        const { data, error } = await supabase.functions.invoke(`sync-${provider}`, {
+        const functionName = provider === "google_ads" ? "sync-google_ads" : `sync-${provider}`;
+        const { data, error } = await supabase.functions.invoke(functionName, {
           body: { 
             account_id: accountId,
             date_from: dateFrom,
