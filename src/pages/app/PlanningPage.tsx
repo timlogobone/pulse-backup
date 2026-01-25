@@ -8,12 +8,13 @@ import { useManualKpi } from "@/hooks/useManualKpi";
 import { PlanningInsightsCard } from "@/components/planning/PlanningInsightsCard";
 import { PlanningFilters } from "@/components/planning/PlanningFilters";
 import { MetricDriversRow } from "@/components/planning/MetricDriversRow";
-import { RevenueProjectionChart } from "@/components/planning/RevenueProjectionChart";
+import { RevenueProjectionChart, ChartDataPoint, ChartMetricKey } from "@/components/planning/RevenueProjectionChart";
 import { PlanningDataTable } from "@/components/planning/PlanningDataTable";
 import { ExecutedDataTable } from "@/components/planning/ExecutedDataTable";
 import { HistoricalPlanningSection } from "@/components/planning/HistoricalPlanningSection";
 import { Loader2 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
+import { MONTH_NAMES } from "@/lib/constants";
 
 export default function PlanningPage() {
   const currentYear = new Date().getFullYear();
@@ -22,6 +23,10 @@ export default function PlanningPage() {
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [viewMode, setViewMode] = useState<"planned" | "executed" | "compare">("planned");
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  
+  // Chart state
+  const [chartMetric, setChartMetric] = useState<ChartMetricKey>("revenue_captured");
+  const [chartMonthRange, setChartMonthRange] = useState<[number, number]>([1, 12]);
 
   const years = [currentYear - 1, currentYear, currentYear + 1];
 
@@ -143,6 +148,41 @@ export default function PlanningPage() {
     return result;
   }, [monthDrivers]);
 
+  // Build chart data from monthDrivers and executedData
+  const chartData: ChartDataPoint[] = useMemo(() => {
+    return Array.from({ length: 12 }, (_, i) => {
+      const month = i + 1;
+      const driver = monthDrivers?.find((d) => d.month === month);
+      const executed = executedDataByMonth[month];
+      const planned = driver ? calculateMetricsFromDrivers(driver) : null;
+
+      return {
+        month,
+        monthName: MONTH_NAMES[i],
+        planned: {
+          revenue_captured: planned?.revenue_captured || 0,
+          revenue_billed: planned?.revenue_billed || 0,
+          orders_captured: planned?.orders_captured || 0,
+          orders_billed: planned?.orders_billed || 0,
+          spend_total: planned?.spend_total || 0,
+          sessions_total: planned?.sessions_total || 0,
+          roas_captured: planned?.roas_captured || 0,
+          roas_billed: planned?.roas_billed || 0,
+        },
+        executed: {
+          revenue_captured: executed?.revenue_captured || 0,
+          revenue_billed: executed?.revenue || 0,
+          orders_captured: executed?.orders_captured || 0,
+          orders_billed: executed?.orders_paid || 0,
+          spend_total: executed?.spend || 0,
+          sessions_total: executed?.sessions || 0,
+          roas_captured: executed?.roas || 0,
+          roas_billed: executed?.roas || 0,
+        },
+      };
+    });
+  }, [monthDrivers, executedDataByMonth]);
+
   if (isLoading) {
     return (
       <AppLayout>
@@ -188,7 +228,14 @@ export default function PlanningPage() {
         />
 
         {/* Revenue Chart */}
-        <RevenueProjectionChart data={planningRows} viewMode={viewMode} />
+        <RevenueProjectionChart 
+          data={chartData} 
+          viewMode={viewMode}
+          selectedMetric={chartMetric}
+          onMetricChange={setChartMetric}
+          monthRange={chartMonthRange}
+          onMonthRangeChange={setChartMonthRange}
+        />
 
         {/* Metric Drivers Row - Shows selected month data */}
         <MetricDriversRow
