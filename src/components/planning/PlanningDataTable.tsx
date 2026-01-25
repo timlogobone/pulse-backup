@@ -3,7 +3,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Minus } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatPercentRaw } from "@/lib/constants";
 import { EditableDriverCell } from "./EditableDriverCell";
@@ -155,6 +156,7 @@ export function PlanningDataTable({
   isEditable = true,
 }: PlanningDataTableProps) {
   const [expandedQuarters, setExpandedQuarters] = useState<number[]>([1]); // Start with Q1 expanded
+  const [isExpanded, setIsExpanded] = useState(true);
 
   const toggleQuarter = (q: number) => {
     setExpandedQuarters((prev) =>
@@ -295,16 +297,27 @@ export function PlanningDataTable({
   };
 
   return (
-    <Card className="glass-card overflow-hidden border-primary/30 bg-primary/5">
-      <CardHeader className="py-3 px-4 border-b border-primary/20 bg-primary/10">
-        <CardTitle className="text-base font-semibold flex items-center gap-2">
-          {title}
-          <Badge variant="outline" className="bg-primary/20 border-primary/40 text-primary text-[10px]">
-            META
-          </Badge>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="p-0">
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+      <Card className="glass-card overflow-hidden border-primary/30 bg-primary/5">
+        <CollapsibleTrigger asChild>
+          <CardHeader className="py-3 px-4 border-b border-primary/20 bg-primary/10 cursor-pointer hover:bg-primary/15 transition-colors">
+            <CardTitle className="text-base font-semibold flex items-center gap-2">
+              <Button variant="ghost" size="sm" className="h-6 w-6 p-0 hover:bg-transparent">
+                {isExpanded ? (
+                  <Minus className="h-4 w-4 text-primary" />
+                ) : (
+                  <ChevronRight className="h-4 w-4 text-primary" />
+                )}
+              </Button>
+              {title}
+              <Badge variant="outline" className="bg-primary/20 border-primary/40 text-primary text-[10px]">
+                META
+              </Badge>
+            </CardTitle>
+          </CardHeader>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <CardContent className="p-0">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -497,7 +510,9 @@ export function PlanningDataTable({
             </TableBody>
           </Table>
         </div>
-      </CardContent>
-    </Card>
+        </CardContent>
+      </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }
