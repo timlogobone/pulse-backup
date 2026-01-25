@@ -1,0 +1,175 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { MonthDriver, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
+
+export interface AIInsight {
+  message: string;
+  severity: "low" | "medium" | "high";
+}
+
+export interface AIInsightsResponse {
+  diagnosis: AIInsight;
+  risk: AIInsight;
+  priority: AIInsight;
+}
+
+interface ExecutedDataMonth {
+  revenue?: number;
+  revenue_captured?: number;
+  orders_captured?: number;
+  orders_paid?: number;
+  spend?: number;
+  sessions?: number;
+  conv_rate?: number;
+  approval_rate?: number;
+  roas?: number;
+}
+
+interface UseAIInsightsInput {
+  monthDrivers: MonthDriver[] | null;
+  executedData: Record<number, ExecutedDataMonth>;
+  year: number;
+}
+
+// Generate a simple hash of the data to detect changes
+function generateDataHash(
+  monthDrivers: MonthDriver[] | null,
+  executedData: Record<number, ExecutedDataMonth>
+): string {
+  const driverSum = monthDrivers?.reduce((acc, d) => {
+    return acc + (d.spend_media || 0) + (d.ticket || 0) + (d.conv_rate || 0);
+  }, 0) || 0;
+
+  const executedSum = Object.values(executedData).reduce((acc, e) => {
+    return acc + (e.revenue || 0) + (e.spend || 0) + (e.orders_captured || 0);
+  }, 0);
+
+  return `${Math.round(driverSum)}-${Math.round(executedSum)}`;
+}
+
+// Aggregate data for the AI prompt
+function aggregateDataForAI(
+  monthDrivers: MonthDriver[] | null,
+  executedData: Record<number, ExecutedDataMonth>,
+  year: number
+) {
+  // Aggregate planned data from drivers
+  let totalPlannedRevenue = 0;
+  let totalPlannedSpend = 0;
+  let totalPlannedOrders = 0;
+  let totalPlannedSessions = 0;
+  let retentionSum = 0;
+  let convSum = 0;
+  let approvalSum = 0;
+  let ticketSum = 0;
+  let cpsSum = 0;
+  let driverCount = 0;
+
+  if (monthDrivers && monthDrivers.length > 0) {
+    for (const driver of monthDrivers) {
+      const metrics = calculateMetricsFromDrivers(driver);
+      totalPlannedRevenue += metrics.revenue_captured || 0;
+      totalPlannedSpend += metrics.spend_total || 0;
+      totalPlannedOrders += metrics.orders_captured || 0;
+      totalPlannedSessions += metrics.sessions_total || 0;
+      retentionSum += driver.retention_rate || 0;
+      convSum += driver.conv_rate || 0;
+      approvalSum += driver.approval_rate || 0;
+      ticketSum += driver.ticket || 0;
+      cpsSum += driver.cps_media || 0;
+      driverCount++;
+    }
+  }
+
+  const plannedRoas = totalPlannedSpend > 0 ? totalPlannedRevenue / totalPlannedSpend : 0;
+
+  // Aggregate executed data
+  let totalExecutedRevenue = 0;
+  let totalExecutedSpend = 0;
+  let totalExecutedOrders = 0;
+  let totalExecutedSessions = 0;
+  let executedConvSum = 0;
+  let executedApprovalSum = 0;
+  let executedRoasSum = 0;
+  let monthsWithData = 0;
+
+  for (const [, data] of Object.entries(executedData)) {
+    if (data.revenue || data.revenue_captured || data.spend) {
+      totalExecutedRevenue += data.revenue_captured || data.revenue || 0;
+      totalExecutedSpend += data.spend || 0;
+      totalExecutedOrders += data.orders_captured || data.orders_paid || 0;
+      totalExecutedSessions += data.sessions || 0;
+      executedConvSum += data.conv_rate || 0;
+      executedApprovalSum += data.approval_rate || 0;
+      executedRoasSum += data.roas || 0;
+      monthsWithData++;
+    }
+  }
+
+  return {
+    year,
+    planned: {
+      totalRevenue: totalPlannedRevenue,
+      totalSpend: totalPlannedSpend,
+      totalOrders: totalPlannedOrders,
+      totalSessions: totalPlannedSessions,
+      avgRetentionRate: driverCount > 0 ? retentionSum / driverCount : 0,
+      avgConvRate: driverCount > 0 ? convSum / driverCount : 0,
+      avgApprovalRate: driverCount > 0 ? approvalSum / driverCount : 0,
+      avgTicket: driverCount > 0 ? ticketSum / driverCount : 0,
+      avgCpsMedia: driverCount > 0 ? cpsSum / driverCount : 0,
+      plannedRoas,
+    },
+    executed: {
+      totalRevenue: totalExecutedRevenue,
+      totalSpend: totalExecutedSpend,
+      totalOrders: totalExecutedOrders,
+      totalSessions: totalExecutedSessions,
+      avgConvRate: monthsWithData > 0 ? executedConvSum / monthsWithData : 0,
+      avgApprovalRate: monthsWithData > 0 ? executedApprovalSum / monthsWithData : 0,
+      avgRoas: monthsWithData > 0 ? executedRoasSum / monthsWithData : 0,
+      monthsWithData,
+    },
+  };
+}
+
+export function useAIInsights({ monthDrivers, executedData, year }: UseAIInsightsInput) {
+  const queryClient = useQueryClient();
+
+  // Generate hash to detect data changes
+  const dataHash = useMemo(
+    () => generateDataHash(monthDrivers, executedData),
+    [monthDrivers, executedData]
+  );
+
+  // Check if we have enough data to generate insights
+  const hasData = useMemo(() => {
+    const hasDrivers = monthDrivers && monthDrivers.length > 0;
+    const hasExecuted = Object.keys(executedData).length > 0;
+    return hasDrivers || hasExecuted;
+  }, [monthDrivers, executedData]);
+
+  return useQuery({
+    queryKey: ["ai-insights", year, dataHash],
+    queryFn: async (): Promise<AIInsightsResponse> => {
+      const aggregated = aggregateDataForAI(monthDrivers, executedData, year);
+
+      const { data, error } = await supabase.functions.invoke("generate-planning-insights", {
+        body: aggregated,
+      });
+
+      if (error) {
+        console.error("AI insights error:", error);
+        throw error;
+      }
+
+      return data as AIInsightsResponse;
+    },
+    staleTime: 5 * 60 * 1000, // 5 minutes cache
+    gcTime: 10 * 60 * 1000, // Keep in cache for 10 minutes
+    refetchOnWindowFocus: false,
+    retry: 1,
+    enabled: hasData,
+  });
+}
