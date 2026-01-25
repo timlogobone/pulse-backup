@@ -25,6 +25,39 @@ interface SyncProgress {
   status_message: string;
 }
 
+// ===== RATE LIMIT CONTROL =====
+// Wbuy API allows 100 requests per 60 seconds per credential
+// We use 90 as a safety margin
+const MAX_REQUESTS_PER_MINUTE = 90;
+let requestCount = 0;
+let lastResetTime = Date.now();
+
+async function checkRateLimit(): Promise<void> {
+  const now = Date.now();
+  const timeSinceReset = now - lastResetTime;
+  
+  // If more than 60 seconds have passed, reset counter
+  if (timeSinceReset >= 60000) {
+    requestCount = 0;
+    lastResetTime = now;
+    return;
+  }
+  
+  // If we're at the limit, wait for the remaining time + buffer
+  if (requestCount >= MAX_REQUESTS_PER_MINUTE) {
+    const waitTime = 60000 - timeSinceReset + 2000; // 60s - elapsed + 2s buffer
+    console.log(`⏳ Rate limit reached (${requestCount} requests). Waiting ${Math.round(waitTime/1000)}s...`);
+    await new Promise(resolve => setTimeout(resolve, waitTime));
+    requestCount = 0;
+    lastResetTime = Date.now();
+  }
+}
+
+function incrementRequestCount(): void {
+  requestCount++;
+}
+// ===== END RATE LIMIT CONTROL =====
+
 // Helper to get field value regardless of case format
 function getOrderField(order: WbuyOrderRaw, ...fieldNames: string[]): unknown {
   for (const field of fieldNames) {
@@ -140,15 +173,25 @@ function getOrderStatus(order: WbuyOrderRaw): string {
     const statusObj = statusField as Record<string, unknown>;
     // Try to extract the status name from various possible fields
     const nome = statusObj.nome || statusObj.name || statusObj.descricao || statusObj.description || "";
-    return typeof nome === "string" ? nome.toLowerCase() : "";
+    return typeof nome === "string" ? nome.toLowerCase().trim() : "";
   }
   
   // If it's a direct string
   if (typeof statusField === "string") {
-    return statusField.toLowerCase();
+    return statusField.toLowerCase().trim();
   }
   
   return "";
+}
+
+// Normalize status string: remove accents, extra spaces, lowercase
+function normalizeStatus(status: string): string {
+  return status
+    .toLowerCase()
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "") // Remove accents
+    .replace(/\s+/g, " "); // Normalize spaces
 }
 
 // Update sync progress in the database
@@ -175,6 +218,10 @@ async function fetchPageWithRetry(
   
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
+      // Check rate limit BEFORE making request
+      await checkRateLimit();
+      incrementRequestCount();
+      
       const response = await fetch(url, {
         method: "GET",
         headers: {
@@ -187,8 +234,18 @@ async function fetchPageWithRetry(
         return response;
       }
       
-      // If it's a rate limit or server error, retry
-      if (response.status === 429 || response.status >= 500) {
+      // If it's a rate limit error, wait 60 seconds and retry
+      if (response.status === 429) {
+        console.log(`⚠️ Got 429 Too Many Requests. Waiting 65 seconds...`);
+        await new Promise(resolve => setTimeout(resolve, 65000));
+        requestCount = 0;
+        lastResetTime = Date.now();
+        lastError = new Error(`HTTP 429: Too Many Requests`);
+        continue;
+      }
+      
+      // If it's a server error, retry with backoff
+      if (response.status >= 500) {
         const errorText = await response.text();
         lastError = new Error(`HTTP ${response.status}: ${errorText}`);
         console.log(`Attempt ${attempt}/${maxRetries} failed with ${response.status}, retrying...`);
@@ -225,7 +282,6 @@ async function fetchWbuyOrdersForChunk(
   const chunkOrders: WbuyOrderRaw[] = [];
   let offset = 0;
   const pageSize = 100;
-  let pageNumber = 1;
   
   while (true) {
     const url = new URL("https://sistema.sistemawbuy.com.br/api/v1/order/");
@@ -233,7 +289,7 @@ async function fetchWbuyOrdersForChunk(
     url.searchParams.set("periodo_final", dateTo);
     url.searchParams.set("limit", `${offset},${pageSize}`);
     
-    // Fetch with automatic retry
+    // Fetch with automatic retry and rate limit handling
     const response = await fetchPageWithRetry(url.toString(), token);
     const data = await response.json();
     
@@ -251,16 +307,15 @@ async function fetchWbuyOrdersForChunk(
     }
     
     offset += pageSize;
-    pageNumber++;
     
-    // Respect rate limit: ~100 req/min = wait 650ms between requests
-    await new Promise(resolve => setTimeout(resolve, 650));
+    // Small delay between pages (rate limit is handled by checkRateLimit)
+    await new Promise(resolve => setTimeout(resolve, 200));
   }
   
   return chunkOrders;
 }
 
-// Main function: Fetch orders in 7-day chunks to overcome API limitations
+// Main function: Fetch orders in 14-day chunks to overcome API limitations
 async function fetchWbuyOrders(
   apiUser: string,
   apiPassword: string,
@@ -269,9 +324,13 @@ async function fetchWbuyOrders(
   supabaseAdmin: SupabaseClient,
   accountId: string
 ): Promise<WbuyOrderRaw[]> {
+  // Reset rate limit counter at start of sync
+  requestCount = 0;
+  lastResetTime = Date.now();
+  
   const token = btoa(`${apiUser}:${apiPassword}`);
   const allOrders: WbuyOrderRaw[] = [];
-  const chunkSizeDays = 7; // Fetch week by week to ensure all data is captured
+  const chunkSizeDays = 14; // Fetch 2 weeks at a time to reduce API calls
   
   const startDate = new Date(dateFrom);
   const endDate = new Date(dateTo);
@@ -281,7 +340,7 @@ async function fetchWbuyOrders(
   const totalChunks = Math.ceil(totalDays / chunkSizeDays);
   let currentChunk = 0;
   
-  console.log(`Starting Wbuy fetch from ${dateFrom} to ${dateTo} (${totalDays} days in ${totalChunks} chunks)`);
+  console.log(`Starting Wbuy fetch from ${dateFrom} to ${dateTo} (${totalDays} days in ${totalChunks} chunks of ${chunkSizeDays} days)`);
   
   // Update initial progress
   await updateSyncProgress(supabaseAdmin, accountId, {
@@ -298,7 +357,7 @@ async function fetchWbuyOrders(
   while (currentStart <= endDate) {
     currentChunk++;
     
-    // Calculate chunk end date (7 days from start, or endDate if sooner)
+    // Calculate chunk end date (14 days from start, or endDate if sooner)
     const currentEnd = new Date(currentStart);
     currentEnd.setDate(currentEnd.getDate() + chunkSizeDays - 1);
     if (currentEnd > endDate) {
@@ -314,13 +373,13 @@ async function fetchWbuyOrders(
     await updateSyncProgress(supabaseAdmin, accountId, {
       current_page: currentChunk,
       total_orders: allOrders.length,
-      status_message: `Buscando período ${currentChunk}/${totalChunks}: ${chunkFrom} a ${chunkTo}`
+      status_message: `Buscando período ${currentChunk}/${totalChunks}: ${chunkFrom} a ${chunkTo} (${requestCount} req)`
     });
     
     // Fetch all orders for this chunk
     const chunkOrders = await fetchWbuyOrdersForChunk(token, chunkFrom, chunkTo);
     
-    console.log(`Chunk ${currentChunk} fetched ${chunkOrders.length} orders`);
+    console.log(`Chunk ${currentChunk} fetched ${chunkOrders.length} orders (total requests: ${requestCount})`);
     chunkStats.push({ range: `${chunkFrom} to ${chunkTo}`, orders: chunkOrders.length });
     
     // Log first order of each chunk for debugging
@@ -334,14 +393,15 @@ async function fetchWbuyOrders(
     currentStart = new Date(currentEnd);
     currentStart.setDate(currentStart.getDate() + 1);
     
-    // Wait between chunks to respect rate limit
+    // Small delay between chunks
     if (currentStart <= endDate) {
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      await new Promise(resolve => setTimeout(resolve, 500));
     }
   }
   
   console.log(`\n=== FETCH SUMMARY ===`);
   console.log(`Total orders fetched: ${allOrders.length}`);
+  console.log(`Total API requests: ${requestCount}`);
   console.log(`Date range: ${dateFrom} to ${dateTo}`);
   console.log(`Chunks processed: ${totalChunks}`);
   
@@ -366,6 +426,9 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
   let skippedInvalidDate = 0;
   let skippedStatus = 0;
   let processed = 0;
+
+  // Status tracking for diagnostics
+  const statusCounts = new Map<string, number>();
 
   for (const order of orders) {
     // Try multiple possible field names for date
@@ -413,12 +476,16 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
 
     const agg = aggregations.get(date)!;
     
-    // Extract status from nested object structure
-    const status = getOrderStatus(order);
+    // Extract and normalize status
+    const rawStatus = getOrderStatus(order);
+    const status = normalizeStatus(rawStatus);
+    
+    // Track status counts for diagnostics
+    statusCounts.set(rawStatus, (statusCounts.get(rawStatus) || 0) + 1);
     
     // Debug log for first few orders
     if (processed + skippedStatus < 5) {
-      console.log("Order status extracted:", status, "| Raw status:", JSON.stringify(order.status).substring(0, 150));
+      console.log("Order status:", rawStatus, "| Normalized:", status);
     }
 
     // Extract all values from the nested valor_total object
@@ -428,18 +495,26 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
     const valorFrete = orderValues.frete;
     const valorDesconto = orderValues.desconto;
 
-    // Count orders by status - include all Portuguese Wbuy-specific status names that indicate payment
-    // Expanded list to capture all possible paid order statuses in Wbuy
-    const isPaid = [
+    // ===== EXPANDED STATUS LIST =====
+    // Include ALL statuses that indicate a paid/completed order
+    // "Pedido concluído" = order completed successfully (MUST be counted as paid)
+    const paidStatusKeywords = [
+      // ===== CRITICAL: Concluded/Completed orders =====
+      "concluido", "concluído", "pedido concluido", "pedido concluído",
+      "completo", "complete", "completed", "finalizado",
+      
       // Payment confirmed statuses
       "pago", "paid", "aprovado", "confirmado", 
       "pagamento efetuado", "pagamento aprovado", "pedido pago", "aprovado pelo gateway",
-      "completed", "processing",
+      "processing",
+      
       // Anti-fraud approval
       "aprovado pelo antifraude", "aprovado antifraude", "antifraude aprovado",
+      
       // Awaiting/production statuses (payment already confirmed)
       "aguardando faturamento", "aguardando producao", "aguardando produção",
       "aguardando envio", "aguardando separacao", "aguardando separação",
+      
       // Post-payment statuses (still count as paid)
       "faturado", "enviado", "entregue", "shipped", "delivered",
       "nota fiscal emitida", "nf emitida",
@@ -447,22 +522,26 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
       "em produção", "em producao", "producao", "produção",
       "em transporte", "saiu para entrega",
       "aguardando retirada", "pronto para envio", "pronto envio",
+      
       // Partial refunds still count as sale
       "reembolso parcial", "reembolsado parcial"
-    ].some(s => status.includes(s));
+    ];
+    
+    const isPaid = paidStatusKeywords.some(keyword => status.includes(normalizeStatus(keyword)));
 
     // Debug log for first 5 paid orders to verify value extraction
     if (processed < 5 && isPaid) {
       console.log(`✓ Paid Order #${processed + 1}:`);
-      console.log(`  Date: ${date} | Total: ${valorTotal} | Subtotal: ${valorProdutos} | Frete: ${valorFrete} | Desconto: ${valorDesconto}`);
-      console.log(`  Raw valor_total:`, JSON.stringify(order.valor_total).substring(0, 200));
+      console.log(`  Status: "${rawStatus}" | Date: ${date}`);
+      console.log(`  Total: ${valorTotal} | Subtotal: ${valorProdutos} | Frete: ${valorFrete} | Desconto: ${valorDesconto}`);
     }
     
     const isInvoiced = [
       "faturado", "enviado", "entregue", "completed", "shipped", "delivered",
       "nota fiscal emitida", "nf emitida",
-      "em transporte", "saiu para entrega"
-    ].some(s => status.includes(s));
+      "em transporte", "saiu para entrega",
+      "concluido", "concluído", "pedido concluido", "pedido concluído"
+    ].some(s => status.includes(normalizeStatus(s)));
 
     if (isPaid) {
       processed++;
@@ -477,14 +556,22 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
       }
     } else {
       skippedStatus++;
-      if (skippedStatus <= 5) {
-        console.log("Skipped order with status:", status);
+      if (skippedStatus <= 10) {
+        console.log("⊘ Skipped order with status:", rawStatus);
       }
     }
   }
 
-  console.log(`Aggregation: ${processed} paid orders across ${aggregations.size} days`);
-  console.log(`Skipped: ${skippedNoDate} no date, ${skippedInvalidDate} invalid date, ${skippedStatus} unpaid status`);
+  console.log(`\n=== AGGREGATION SUMMARY ===`);
+  console.log(`✓ Paid orders: ${processed} across ${aggregations.size} days`);
+  console.log(`⊘ Skipped: ${skippedNoDate} no date, ${skippedInvalidDate} invalid date, ${skippedStatus} non-paid status`);
+  
+  // Log top 10 status counts for diagnostics
+  console.log(`\n=== STATUS BREAKDOWN (top 10) ===`);
+  const sortedStatuses = [...statusCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+  for (const [status, count] of sortedStatuses) {
+    console.log(`  "${status}": ${count}`);
+  }
   
   return aggregations;
 }
