@@ -1,0 +1,87 @@
+import React from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+import { TrendingUp, TrendingDown, Minus } from "lucide-react";
+
+interface OverviewMetricCardProps {
+  title: string;
+  value: string | number;
+  delta?: number;
+  deltaType?: "positive" | "negative" | "neutral";
+  prefix?: string;
+  suffix?: string;
+  format?: "currency" | "percent" | "number" | "decimal";
+}
+
+function formatValue(
+  value: string | number,
+  format?: "currency" | "percent" | "number" | "decimal",
+  prefix?: string,
+  suffix?: string
+): string {
+  if (typeof value === "string") return value;
+
+  let formatted: string;
+  switch (format) {
+    case "currency":
+      formatted = new Intl.NumberFormat("pt-BR", {
+        style: "currency",
+        currency: "BRL",
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }).format(value);
+      break;
+    case "percent":
+      formatted = `${value.toFixed(2)}%`;
+      break;
+    case "decimal":
+      formatted = value.toFixed(2);
+      break;
+    default:
+      formatted = new Intl.NumberFormat("pt-BR").format(Math.round(value));
+  }
+
+  return `${prefix || ""}${formatted}${suffix || ""}`;
+}
+
+export function OverviewMetricCard({
+  title,
+  value,
+  delta,
+  deltaType = "neutral",
+  prefix,
+  suffix,
+  format = "number",
+}: OverviewMetricCardProps) {
+  const DeltaIcon = deltaType === "positive" 
+    ? TrendingUp 
+    : deltaType === "negative" 
+    ? TrendingDown 
+    : Minus;
+
+  return (
+    <Card className="bg-card/50 border-border/50 hover:bg-card/80 transition-colors">
+      <CardContent className="p-3">
+        <p className="text-xs text-muted-foreground truncate mb-1">{title}</p>
+        <div className="flex items-end justify-between gap-1">
+          <p className="text-lg font-semibold tabular-nums truncate">
+            {formatValue(value, format, prefix, suffix)}
+          </p>
+          {delta !== undefined && delta !== 0 && (
+            <div
+              className={cn(
+                "flex items-center gap-0.5 text-xs font-medium shrink-0",
+                deltaType === "positive" && "text-success",
+                deltaType === "negative" && "text-destructive",
+                deltaType === "neutral" && "text-muted-foreground"
+              )}
+            >
+              <DeltaIcon className="h-3 w-3" />
+              <span>{Math.abs(delta).toFixed(1)}%</span>
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
