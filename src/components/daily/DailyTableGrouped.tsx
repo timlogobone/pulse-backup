@@ -625,6 +625,7 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                     <Fragment key={day.date}>
                       <TableRow
                         className={cn(
+                          "h-8",
                           isWeekendDay && "bg-muted/20", 
                           !hasData && "bg-muted/5",
                           isCurrentWeek && "bg-primary/5 hover:bg-primary/10",
@@ -687,7 +688,7 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                               <TableCell
                                 key={`${day.date}-${col.key}`}
                                 className={cn(
-                                  "text-center p-1",
+                                  "text-center px-1 py-0.5",
                                   ci === 0 && gi > 0 && "border-l border-border/50",
                                   isEditable && "bg-amber-500/5 hover:bg-amber-500/10"
                                 )}
@@ -700,19 +701,19 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                                     onChange={(e) => setEditValue(e.target.value)}
                                     onBlur={() => handleEndEdit(day)}
                                     onKeyDown={(e) => handleKeyDown(e, day)}
-                                    className="h-7 text-center w-20 mx-auto"
+                                    className="h-6 text-center w-20 mx-auto text-sm"
                                     autoFocus
                                   />
                                 ) : isEditable ? (
                                   <button
                                     onClick={() => handleStartEdit(day.date, col.key, value || 0)}
-                                    className="w-full text-center hover:bg-amber-500/20 px-1 py-0.5 rounded transition-colors tabular-nums text-sm group relative"
+                                    className="w-full min-w-[60px] flex items-center justify-center gap-1 hover:bg-amber-500/20 px-1 py-0.5 rounded transition-colors"
                                   >
-                                    {/* Sync indicator for integration columns */}
+                                    {/* Sync indicator for integration columns - left aligned */}
                                     {INTEGRATION_COLUMNS.has(col.key) && value && value > 0 && (
                                       <Tooltip>
                                         <TooltipTrigger asChild>
-                                          <span className="absolute left-0.5 top-1/2 -translate-y-1/2 opacity-40 group-hover:opacity-70 transition-opacity">
+                                          <span className="flex-shrink-0 opacity-50 hover:opacity-80 transition-opacity">
                                             {isFromIntegration(day, col.key) ? (
                                               <RefreshCw className="h-3 w-3 text-emerald-500" />
                                             ) : (
@@ -727,7 +728,9 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                                         </TooltipContent>
                                       </Tooltip>
                                     )}
-                                    {value && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
+                                    <span className="tabular-nums text-sm">
+                                      {value && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
+                                    </span>
                                   </button>
                                 ) : col.key === "spend" ? (
                                   // Special rendering for spend with breakdown tooltip
