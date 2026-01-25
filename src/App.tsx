@@ -16,6 +16,7 @@ import PendingPage from "./pages/auth/PendingPage";
 import BlockedPage from "./pages/auth/BlockedPage";
 import TermsPage from "./pages/legal/TermsPage";
 import PrivacyPage from "./pages/legal/PrivacyPage";
+import DataDeletionPage from "./pages/legal/DataDeletionPage";
 
 // Admin pages
 import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
@@ -64,6 +65,7 @@ const App = () => (
               <Route path="/blocked" element={<BlockedPage />} />
               <Route path="/terms" element={<TermsPage />} />
               <Route path="/privacy" element={<PrivacyPage />} />
+              <Route path="/data-deletion" element={<DataDeletionPage />} />
 
               {/* Admin routes (superadmin only) */}
               <Route path="/admin" element={<ProtectedRoute requireSuperadmin><AdminDashboardPage /></ProtectedRoute>} />

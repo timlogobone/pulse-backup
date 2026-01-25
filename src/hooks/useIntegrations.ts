@@ -541,7 +541,7 @@ export function useIntegrations() {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s timeout
 
-        const functionName = provider === "google_ads" ? "sync-google_ads" : `sync-${provider}`;
+        const functionName = provider === "google_ads" ? "sync-google_ads" : provider === "meta_ads" ? "sync-meta-ads" : `sync-${provider}`;
         const { data, error } = await supabase.functions.invoke(functionName, {
           body: { 
             account_id: accountId,

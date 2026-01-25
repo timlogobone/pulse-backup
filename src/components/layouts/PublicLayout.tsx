@@ -66,6 +66,9 @@ export function PublicLayout({ children, showNav = true }: PublicLayoutProps) {
               <Link to="/privacy" className="hover:text-foreground transition-colors">
                 Privacidade
               </Link>
+              <Link to="/data-deletion" className="hover:text-foreground transition-colors">
+                Exclusão de Dados
+              </Link>
             </div>
             <p className="text-sm text-muted-foreground">
               © {new Date().getFullYear()} Growth Commerce OS. Todos os direitos reservados.
