@@ -15,10 +15,10 @@ import {
   XAxis,
   YAxis,
   CartesianGrid,
-  ResponsiveContainer,
 } from "recharts";
 import { OverviewChartData } from "@/hooks/useOverviewCharts";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CreditCard, TrendingUp } from "lucide-react";
 
 interface OverviewChartsProps {
   data: OverviewChartData | undefined;
@@ -29,7 +29,7 @@ const chartConfig = {
   revenue: { label: "Faturamento", color: "hsl(var(--chart-1))" },
   sessions: { label: "Sessões", color: "hsl(var(--chart-2))" },
   orders: { label: "Pedidos", color: "hsl(var(--chart-3))" },
-  spend: { label: "Investimento", color: "hsl(var(--chart-4))" },
+  products: { label: "Produtos", color: "hsl(var(--chart-4))" },
 };
 
 function formatCurrency(value: number): string {
@@ -37,6 +37,15 @@ function formatCurrency(value: number): string {
     return `R$ ${(value / 1000).toFixed(1)}k`;
   }
   return `R$ ${value.toFixed(0)}`;
+}
+
+function formatCurrencyFull(value: number): string {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
 }
 
 function formatNumber(value: number): string {
@@ -49,10 +58,21 @@ function formatNumber(value: number): string {
 export function OverviewCharts({ data, isLoading }: OverviewChartsProps) {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-64" />
-        ))}
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Skeleton className="h-64" />
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <Skeleton className="h-24" />
+              <Skeleton className="h-24" />
+            </div>
+            <Skeleton className="h-36" />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Skeleton className="h-64" />
+          <Skeleton className="h-64" />
+        </div>
       </div>
     );
   }
@@ -62,161 +82,192 @@ export function OverviewCharts({ data, isLoading }: OverviewChartsProps) {
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      {/* Revenue Chart - Area */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-medium">Faturamento por Dia</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ChartContainer config={chartConfig} className="h-48 w-full">
-            <AreaChart data={data.revenueByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="fillRevenue" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="hsl(var(--chart-1))" stopOpacity={0.8} />
-                  <stop offset="95%" stopColor="hsl(var(--chart-1))" stopOpacity={0.1} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
-              <XAxis 
-                dataKey="label" 
-                tick={{ fontSize: 10 }} 
-                tickLine={false} 
-                axisLine={false}
-                interval="preserveStartEnd"
-              />
-              <YAxis 
-                tick={{ fontSize: 10 }} 
-                tickLine={false} 
-                axisLine={false}
-                tickFormatter={formatCurrency}
-                width={60}
-              />
-              <ChartTooltip 
-                content={<ChartTooltipContent formatter={(value) => formatCurrency(Number(value))} />} 
-              />
-              <Area
-                type="monotone"
-                dataKey="value"
-                stroke="hsl(var(--chart-1))"
-                fill="url(#fillRevenue)"
-                strokeWidth={2}
-              />
-            </AreaChart>
-          </ChartContainer>
-        </CardContent>
-      </Card>
+    <div className="space-y-4">
+      {/* First row: Revenue Chart + Highlight Cards + Sessions */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Revenue Chart - Area */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-medium">Faturamento por Dia</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ChartContainer config={chartConfig} className="h-48 w-full">
+              <AreaChart data={data.revenueByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="fillRevenue" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="hsl(var(--chart-1))" stopOpacity={0.8} />
+                    <stop offset="95%" stopColor="hsl(var(--chart-1))" stopOpacity={0.1} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
+                <XAxis 
+                  dataKey="label" 
+                  tick={{ fontSize: 10 }} 
+                  tickLine={false} 
+                  axisLine={false}
+                  interval="preserveStartEnd"
+                />
+                <YAxis 
+                  tick={{ fontSize: 10 }} 
+                  tickLine={false} 
+                  axisLine={false}
+                  tickFormatter={formatCurrency}
+                  width={60}
+                />
+                <ChartTooltip 
+                  content={<ChartTooltipContent formatter={(value) => formatCurrency(Number(value))} />} 
+                />
+                <Area
+                  type="monotone"
+                  dataKey="value"
+                  stroke="hsl(var(--chart-1))"
+                  fill="url(#fillRevenue)"
+                  strokeWidth={2}
+                />
+              </AreaChart>
+            </ChartContainer>
+          </CardContent>
+        </Card>
 
-      {/* Sessions Chart - Bar */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-medium">Sessões por Dia</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ChartContainer config={chartConfig} className="h-48 w-full">
-            <BarChart data={data.sessionsByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
-              <XAxis 
-                dataKey="label" 
-                tick={{ fontSize: 10 }} 
-                tickLine={false} 
-                axisLine={false}
-                interval="preserveStartEnd"
-              />
-              <YAxis 
-                tick={{ fontSize: 10 }} 
-                tickLine={false} 
-                axisLine={false}
-                tickFormatter={formatNumber}
-                width={50}
-              />
-              <ChartTooltip 
-                content={<ChartTooltipContent formatter={(value) => formatNumber(Number(value))} />} 
-              />
-              <Bar
-                dataKey="value"
-                fill="hsl(var(--chart-2))"
-                radius={[4, 4, 0, 0]}
-              />
-            </BarChart>
-          </ChartContainer>
-        </CardContent>
-      </Card>
+        {/* Right column: Highlight cards + Sessions chart */}
+        <div className="space-y-4">
+          {/* Highlight cards */}
+          <div className="grid grid-cols-2 gap-4">
+            <Card className="bg-primary/5 border-primary/20">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <CreditCard className="h-4 w-4 text-primary" />
+                  <span className="text-xs text-muted-foreground">Valor Faturado Cartão</span>
+                </div>
+                <p className="text-xl font-bold tabular-nums">{formatCurrencyFull(data.cardPaymentValue)}</p>
+              </CardContent>
+            </Card>
+            <Card className="bg-chart-3/10 border-chart-3/20">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <TrendingUp className="h-4 w-4 text-chart-3" />
+                  <span className="text-xs text-muted-foreground">Lucro Produtos Cartão</span>
+                </div>
+                <p className="text-xl font-bold tabular-nums">{formatCurrencyFull(data.cardPaymentProfit)}</p>
+              </CardContent>
+            </Card>
+          </div>
 
-      {/* Orders Chart - Line */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-medium">Pedidos por Dia</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ChartContainer config={chartConfig} className="h-48 w-full">
-            <LineChart data={data.ordersByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
-              <XAxis 
-                dataKey="label" 
-                tick={{ fontSize: 10 }} 
-                tickLine={false} 
-                axisLine={false}
-                interval="preserveStartEnd"
-              />
-              <YAxis 
-                tick={{ fontSize: 10 }} 
-                tickLine={false} 
-                axisLine={false}
-                tickFormatter={formatNumber}
-                width={40}
-              />
-              <ChartTooltip 
-                content={<ChartTooltipContent formatter={(value) => formatNumber(Number(value))} />} 
-              />
-              <Line
-                type="monotone"
-                dataKey="value"
-                stroke="hsl(var(--chart-3))"
-                strokeWidth={2}
-                dot={{ fill: "hsl(var(--chart-3))", r: 2 }}
-                activeDot={{ r: 4 }}
-              />
-            </LineChart>
-          </ChartContainer>
-        </CardContent>
-      </Card>
+          {/* Sessions Chart - Bar */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-medium">Sessões por Dia</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ChartContainer config={chartConfig} className="h-32 w-full">
+                <BarChart data={data.sessionsByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
+                  <XAxis 
+                    dataKey="label" 
+                    tick={{ fontSize: 10 }} 
+                    tickLine={false} 
+                    axisLine={false}
+                    interval="preserveStartEnd"
+                  />
+                  <YAxis 
+                    tick={{ fontSize: 10 }} 
+                    tickLine={false} 
+                    axisLine={false}
+                    tickFormatter={formatNumber}
+                    width={40}
+                  />
+                  <ChartTooltip 
+                    content={<ChartTooltipContent formatter={(value) => formatNumber(Number(value))} />} 
+                  />
+                  <Bar
+                    dataKey="value"
+                    fill="hsl(var(--chart-2))"
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              </ChartContainer>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
 
-      {/* Spend Chart - Bar */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-medium">Investimento por Dia</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ChartContainer config={chartConfig} className="h-48 w-full">
-            <BarChart data={data.spendByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
-              <XAxis 
-                dataKey="label" 
-                tick={{ fontSize: 10 }} 
-                tickLine={false} 
-                axisLine={false}
-                interval="preserveStartEnd"
-              />
-              <YAxis 
-                tick={{ fontSize: 10 }} 
-                tickLine={false} 
-                axisLine={false}
-                tickFormatter={formatCurrency}
-                width={60}
-              />
-              <ChartTooltip 
-                content={<ChartTooltipContent formatter={(value) => formatCurrency(Number(value))} />} 
-              />
-              <Bar
-                dataKey="value"
-                fill="hsl(var(--chart-4))"
-                radius={[4, 4, 0, 0]}
-              />
-            </BarChart>
-          </ChartContainer>
-        </CardContent>
-      </Card>
+      {/* Second row: Products + Orders charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Products Chart - Bar */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-medium">Produtos Vendidos por Dia</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ChartContainer config={chartConfig} className="h-48 w-full">
+              <BarChart data={data.productsByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
+                <XAxis 
+                  dataKey="label" 
+                  tick={{ fontSize: 10 }} 
+                  tickLine={false} 
+                  axisLine={false}
+                  interval="preserveStartEnd"
+                />
+                <YAxis 
+                  tick={{ fontSize: 10 }} 
+                  tickLine={false} 
+                  axisLine={false}
+                  tickFormatter={formatNumber}
+                  width={40}
+                />
+                <ChartTooltip 
+                  content={<ChartTooltipContent formatter={(value) => formatNumber(Number(value))} />} 
+                />
+                <Bar
+                  dataKey="value"
+                  fill="hsl(var(--chart-4))"
+                  radius={[4, 4, 0, 0]}
+                />
+              </BarChart>
+            </ChartContainer>
+          </CardContent>
+        </Card>
+
+        {/* Orders Chart - Line */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-medium">Pedidos Faturados por Dia</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ChartContainer config={chartConfig} className="h-48 w-full">
+              <LineChart data={data.ordersByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
+                <XAxis 
+                  dataKey="label" 
+                  tick={{ fontSize: 10 }} 
+                  tickLine={false} 
+                  axisLine={false}
+                  interval="preserveStartEnd"
+                />
+                <YAxis 
+                  tick={{ fontSize: 10 }} 
+                  tickLine={false} 
+                  axisLine={false}
+                  tickFormatter={formatNumber}
+                  width={40}
+                />
+                <ChartTooltip 
+                  content={<ChartTooltipContent formatter={(value) => formatNumber(Number(value))} />} 
+                />
+                <Line
+                  type="monotone"
+                  dataKey="value"
+                  stroke="hsl(var(--chart-3))"
+                  strokeWidth={2}
+                  dot={{ fill: "hsl(var(--chart-3))", r: 2 }}
+                  activeDot={{ r: 4 }}
+                />
+              </LineChart>
+            </ChartContainer>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

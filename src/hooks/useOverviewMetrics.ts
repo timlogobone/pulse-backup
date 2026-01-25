@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
-import { format, subMonths, getDaysInMonth } from "date-fns";
+import { subMonths, getDaysInMonth } from "date-fns";
 
 export interface MetricWithDelta {
   value: number;
@@ -14,34 +14,34 @@ export interface OverviewMetrics {
   // Linha 1 - Receita e Valores
   revenueCaptured: MetricWithDelta;
   revenueApproved: MetricWithDelta;
-  grossOrderValue: MetricWithDelta;
-  shippingValue: MetricWithDelta;
+  grossProfit: MetricWithDelta;
   totalSpend: MetricWithDelta;
+  metaAdsSpend: MetricWithDelta;
   freeShippingOrders: MetricWithDelta;
   
   // Linha 2 - Pedidos e Performance
   ordersCaptured: MetricWithDelta;
   ordersInvoiced: MetricWithDelta;
-  conversionRate: MetricWithDelta;
+  roasCaptured: MetricWithDelta;
   roasInvoiced: MetricWithDelta;
-  avgTicketCaptured: MetricWithDelta;
-  cps: MetricWithDelta;
-  
-  // Linha 3 - Taxas e Custos
-  approvalRate: MetricWithDelta;
-  avgTicketApproved: MetricWithDelta;
-  sessions: MetricWithDelta;
-  cpa: MetricWithDelta;
-  googleAdsSpend: MetricWithDelta;
-  metaAdsSpend: MetricWithDelta;
-  
-  // Linha 4 - Extras
-  totalDiscount: MetricWithDelta;
+  sessionsPaid: MetricWithDelta;
   freeShippingPct: MetricWithDelta;
-  netRevenue: MetricWithDelta;
-  margin: MetricWithDelta;
-  addToCartRate: MetricWithDelta;
-  checkoutRate: MetricWithDelta;
+  
+  // Linha 3 - Taxas
+  approvalRateOrders: MetricWithDelta;
+  avgTicketCaptured: MetricWithDelta;
+  conversionRate: MetricWithDelta;
+  sessions: MetricWithDelta;
+  cps: MetricWithDelta;
+  ltv12m: MetricWithDelta;
+  
+  // Linha 4 - Produtos e Custos
+  approvalRateRevenue: MetricWithDelta;
+  avgTicketApproved: MetricWithDelta;
+  cpa: MetricWithDelta;
+  productsPerOrder: MetricWithDelta;
+  avgProductPrice: MetricWithDelta;
+  ordersWithCoupon: MetricWithDelta;
 }
 
 function calcMetric(current: number, previous: number): MetricWithDelta {
@@ -62,7 +62,6 @@ export function useOverviewMetrics(year: number, month: number) {
     ? today.getDate()
     : getDaysInMonth(new Date(year, month - 1));
 
-  const daysInMonth = getDaysInMonth(new Date(year, month - 1));
   const startDate = `${year}-${String(month).padStart(2, "0")}-01`;
   const endDate = `${year}-${String(month).padStart(2, "0")}-${String(currentDay).padStart(2, "0")}`;
 
@@ -100,10 +99,10 @@ export function useOverviewMetrics(year: number, month: number) {
 
       if (prevKpiError) throw prevKpiError;
 
-      // Current month orders
+      // Current month orders with raw_data for products
       const { data: currentOrders, error: ordersError } = await supabase
         .from("ecommerce_orders")
-        .select("subtotal, total, shipping, discount, is_paid")
+        .select("subtotal, total, shipping, discount, is_paid, raw_data")
         .eq("account_id", currentAccount.id)
         .gte("order_date", `${startDate}T00:00:00`)
         .lte("order_date", `${endDate}T23:59:59`);
@@ -113,7 +112,7 @@ export function useOverviewMetrics(year: number, month: number) {
       // Previous month orders
       const { data: prevOrders, error: prevOrdersError } = await supabase
         .from("ecommerce_orders")
-        .select("subtotal, total, shipping, discount, is_paid")
+        .select("subtotal, total, shipping, discount, is_paid, raw_data")
         .eq("account_id", currentAccount.id)
         .gte("order_date", `${prevStartDate}T00:00:00`)
         .lte("order_date", `${prevEndDate}T23:59:59`);
@@ -128,108 +127,150 @@ export function useOverviewMetrics(year: number, month: number) {
       const cRevenueCaptured = sumKpi(currentKpi, "revenue_captured");
       const cRevenueApproved = sumKpi(currentKpi, "revenue");
       const cSpend = sumKpi(currentKpi, "spend_facebook") + sumKpi(currentKpi, "spend_google") + sumKpi(currentKpi, "spend_tiktok");
-      const cGoogleSpend = sumKpi(currentKpi, "spend_google");
       const cMetaSpend = sumKpi(currentKpi, "spend_facebook");
       const cSessions = sumKpi(currentKpi, "sessions");
+      const cSessionsFb = sumKpi(currentKpi, "sessions_facebook");
+      const cSessionsGoogle = sumKpi(currentKpi, "sessions_google");
+      const cSessionsTiktok = sumKpi(currentKpi, "sessions_tiktok");
       const cOrdersCaptured = sumKpi(currentKpi, "orders_captured");
       const cOrdersPaid = sumKpi(currentKpi, "orders_paid");
-      const cAddToCart = sumKpi(currentKpi, "add_to_cart");
-      const cInitiateCheckout = sumKpi(currentKpi, "initiate_checkout");
-      const cViewPage = sumKpi(currentKpi, "view_page");
 
       // Previous month aggregates
       const pRevenueCaptured = sumKpi(prevKpi, "revenue_captured");
       const pRevenueApproved = sumKpi(prevKpi, "revenue");
       const pSpend = sumKpi(prevKpi, "spend_facebook") + sumKpi(prevKpi, "spend_google") + sumKpi(prevKpi, "spend_tiktok");
-      const pGoogleSpend = sumKpi(prevKpi, "spend_google");
       const pMetaSpend = sumKpi(prevKpi, "spend_facebook");
       const pSessions = sumKpi(prevKpi, "sessions");
+      const pSessionsFb = sumKpi(prevKpi, "sessions_facebook");
+      const pSessionsGoogle = sumKpi(prevKpi, "sessions_google");
+      const pSessionsTiktok = sumKpi(prevKpi, "sessions_tiktok");
       const pOrdersCaptured = sumKpi(prevKpi, "orders_captured");
       const pOrdersPaid = sumKpi(prevKpi, "orders_paid");
-      const pAddToCart = sumKpi(prevKpi, "add_to_cart");
-      const pInitiateCheckout = sumKpi(prevKpi, "initiate_checkout");
-      const pViewPage = sumKpi(prevKpi, "view_page");
 
-      // Orders aggregates
+      // Orders aggregates - current
       const cOrdersAll = currentOrders || [];
       const cOrdersPaidArr = cOrdersAll.filter(o => o.is_paid);
       const cShipping = cOrdersAll.reduce((sum, o) => sum + (o.shipping || 0), 0);
       const cSubtotal = cOrdersAll.reduce((sum, o) => sum + (o.subtotal || 0), 0);
-      const cDiscount = cOrdersAll.reduce((sum, o) => sum + (o.discount || 0), 0);
       const cFreeShipping = cOrdersAll.filter(o => (o.shipping || 0) === 0).length;
 
+      // Count products and coupons
+      let cTotalProducts = 0;
+      let cOrdersWithCoupon = 0;
+      cOrdersPaidArr.forEach(order => {
+        const rawData = order.raw_data as any;
+        const products = rawData?.produtos || rawData?.items || [];
+        products.forEach((p: any) => {
+          cTotalProducts += p.quantidade || p.quantity || 1;
+        });
+        const couponCode = rawData?.cupom?.codigo || rawData?.coupon?.code || rawData?.coupon_code;
+        if (couponCode) cOrdersWithCoupon++;
+      });
+
+      // Orders aggregates - previous
       const pOrdersAll = prevOrders || [];
       const pOrdersPaidArr = pOrdersAll.filter(o => o.is_paid);
       const pShipping = pOrdersAll.reduce((sum, o) => sum + (o.shipping || 0), 0);
       const pSubtotal = pOrdersAll.reduce((sum, o) => sum + (o.subtotal || 0), 0);
-      const pDiscount = pOrdersAll.reduce((sum, o) => sum + (o.discount || 0), 0);
       const pFreeShipping = pOrdersAll.filter(o => (o.shipping || 0) === 0).length;
 
+      let pTotalProducts = 0;
+      let pOrdersWithCoupon = 0;
+      pOrdersPaidArr.forEach(order => {
+        const rawData = order.raw_data as any;
+        const products = rawData?.produtos || rawData?.items || [];
+        products.forEach((p: any) => {
+          pTotalProducts += p.quantidade || p.quantity || 1;
+        });
+        const couponCode = rawData?.cupom?.codigo || rawData?.coupon?.code || rawData?.coupon_code;
+        if (couponCode) pOrdersWithCoupon++;
+      });
+
       // Calculate derived metrics
-      const cConvRate = cSessions > 0 ? (cOrdersPaid / cSessions) * 100 : 0;
-      const pConvRate = pSessions > 0 ? (pOrdersPaid / pSessions) * 100 : 0;
+      // Gross Profit = Subtotal (produtos) - não inclui frete
+      const cGrossProfit = cSubtotal - cShipping;
+      const pGrossProfit = pSubtotal - pShipping;
 
-      const cRoas = cSpend > 0 ? cRevenueApproved / cSpend : 0;
-      const pRoas = pSpend > 0 ? pRevenueApproved / pSpend : 0;
+      // Sessions paid (from ads)
+      const cSessionsPaid = cSessionsFb + cSessionsGoogle + cSessionsTiktok;
+      const pSessionsPaid = pSessionsFb + pSessionsGoogle + pSessionsTiktok;
 
-      const cApprovalRate = cOrdersCaptured > 0 ? (cOrdersPaid / cOrdersCaptured) * 100 : 0;
-      const pApprovalRate = pOrdersCaptured > 0 ? (pOrdersPaid / pOrdersCaptured) * 100 : 0;
+      // ROAS
+      const cRoasCaptured = cSpend > 0 ? cRevenueCaptured / cSpend : 0;
+      const pRoasCaptured = pSpend > 0 ? pRevenueCaptured / pSpend : 0;
+      const cRoasInvoiced = cSpend > 0 ? cRevenueApproved / cSpend : 0;
+      const pRoasInvoiced = pSpend > 0 ? pRevenueApproved / pSpend : 0;
 
+      // Approval rates
+      const cApprovalRateOrders = cOrdersCaptured > 0 ? (cOrdersPaid / cOrdersCaptured) * 100 : 0;
+      const pApprovalRateOrders = pOrdersCaptured > 0 ? (pOrdersPaid / pOrdersCaptured) * 100 : 0;
+      const cApprovalRateRevenue = cRevenueCaptured > 0 ? (cRevenueApproved / cRevenueCaptured) * 100 : 0;
+      const pApprovalRateRevenue = pRevenueCaptured > 0 ? (pRevenueApproved / pRevenueCaptured) * 100 : 0;
+
+      // Tickets
       const cAvgTicketCaptured = cOrdersCaptured > 0 ? cRevenueCaptured / cOrdersCaptured : 0;
       const pAvgTicketCaptured = pOrdersCaptured > 0 ? pRevenueCaptured / pOrdersCaptured : 0;
-
       const cAvgTicketApproved = cOrdersPaid > 0 ? cRevenueApproved / cOrdersPaid : 0;
       const pAvgTicketApproved = pOrdersPaid > 0 ? pRevenueApproved / pOrdersPaid : 0;
 
+      // Conversion and CPS
+      const cConvRate = cSessions > 0 ? (cOrdersPaid / cSessions) * 100 : 0;
+      const pConvRate = pSessions > 0 ? (pOrdersPaid / pSessions) * 100 : 0;
       const cCps = cSessions > 0 ? cSpend / cSessions : 0;
       const pCps = pSessions > 0 ? pSpend / pSessions : 0;
 
+      // CPA
       const cCpa = cOrdersPaid > 0 ? cSpend / cOrdersPaid : 0;
       const pCpa = pOrdersPaid > 0 ? pSpend / pOrdersPaid : 0;
 
+      // Free shipping percentage
       const cFreeShippingPct = cOrdersAll.length > 0 ? (cFreeShipping / cOrdersAll.length) * 100 : 0;
       const pFreeShippingPct = pOrdersAll.length > 0 ? (pFreeShipping / pOrdersAll.length) * 100 : 0;
 
-      const cNetRevenue = cSubtotal - cDiscount;
-      const pNetRevenue = pSubtotal - pDiscount;
+      // Products per order
+      const cProductsPerOrder = cOrdersPaidArr.length > 0 ? cTotalProducts / cOrdersPaidArr.length : 0;
+      const pProductsPerOrder = pOrdersPaidArr.length > 0 ? pTotalProducts / pOrdersPaidArr.length : 0;
 
-      const cMargin = cRevenueCaptured > 0 ? ((cRevenueCaptured - cSpend) / cRevenueCaptured) * 100 : 0;
-      const pMargin = pRevenueCaptured > 0 ? ((pRevenueCaptured - pSpend) / pRevenueCaptured) * 100 : 0;
+      // Avg product price
+      const cAvgProductPrice = cTotalProducts > 0 ? cSubtotal / cTotalProducts : 0;
+      const pAvgProductPrice = pTotalProducts > 0 ? pSubtotal / pTotalProducts : 0;
 
-      const cAddToCartRate = cViewPage > 0 ? (cAddToCart / cViewPage) * 100 : 0;
-      const pAddToCartRate = pViewPage > 0 ? (pAddToCart / pViewPage) * 100 : 0;
-
-      const cCheckoutRate = cAddToCart > 0 ? (cInitiateCheckout / cAddToCart) * 100 : 0;
-      const pCheckoutRate = pAddToCart > 0 ? (pInitiateCheckout / pAddToCart) * 100 : 0;
+      // LTV 12 months - simplified as avg ticket * 1.2 (placeholder)
+      const cLtv12m = cAvgTicketApproved * 1.2;
+      const pLtv12m = pAvgTicketApproved * 1.2;
 
       return {
+        // Linha 1
         revenueCaptured: calcMetric(cRevenueCaptured, pRevenueCaptured),
         revenueApproved: calcMetric(cRevenueApproved, pRevenueApproved),
-        grossOrderValue: calcMetric(cSubtotal, pSubtotal),
-        shippingValue: calcMetric(cShipping, pShipping),
+        grossProfit: calcMetric(cGrossProfit, pGrossProfit),
         totalSpend: calcMetric(cSpend, pSpend),
+        metaAdsSpend: calcMetric(cMetaSpend, pMetaSpend),
         freeShippingOrders: calcMetric(cFreeShipping, pFreeShipping),
         
+        // Linha 2
         ordersCaptured: calcMetric(cOrdersCaptured, pOrdersCaptured),
         ordersInvoiced: calcMetric(cOrdersPaid, pOrdersPaid),
-        conversionRate: calcMetric(cConvRate, pConvRate),
-        roasInvoiced: calcMetric(cRoas, pRoas),
-        avgTicketCaptured: calcMetric(cAvgTicketCaptured, pAvgTicketCaptured),
-        cps: calcMetric(cCps, pCps),
-        
-        approvalRate: calcMetric(cApprovalRate, pApprovalRate),
-        avgTicketApproved: calcMetric(cAvgTicketApproved, pAvgTicketApproved),
-        sessions: calcMetric(cSessions, pSessions),
-        cpa: calcMetric(cCpa, pCpa),
-        googleAdsSpend: calcMetric(cGoogleSpend, pGoogleSpend),
-        metaAdsSpend: calcMetric(cMetaSpend, pMetaSpend),
-        
-        totalDiscount: calcMetric(cDiscount, pDiscount),
+        roasCaptured: calcMetric(cRoasCaptured, pRoasCaptured),
+        roasInvoiced: calcMetric(cRoasInvoiced, pRoasInvoiced),
+        sessionsPaid: calcMetric(cSessionsPaid, pSessionsPaid),
         freeShippingPct: calcMetric(cFreeShippingPct, pFreeShippingPct),
-        netRevenue: calcMetric(cNetRevenue, pNetRevenue),
-        margin: calcMetric(cMargin, pMargin),
-        addToCartRate: calcMetric(cAddToCartRate, pAddToCartRate),
-        checkoutRate: calcMetric(cCheckoutRate, pCheckoutRate),
+        
+        // Linha 3
+        approvalRateOrders: calcMetric(cApprovalRateOrders, pApprovalRateOrders),
+        avgTicketCaptured: calcMetric(cAvgTicketCaptured, pAvgTicketCaptured),
+        conversionRate: calcMetric(cConvRate, pConvRate),
+        sessions: calcMetric(cSessions, pSessions),
+        cps: calcMetric(cCps, pCps),
+        ltv12m: calcMetric(cLtv12m, pLtv12m),
+        
+        // Linha 4
+        approvalRateRevenue: calcMetric(cApprovalRateRevenue, pApprovalRateRevenue),
+        avgTicketApproved: calcMetric(cAvgTicketApproved, pAvgTicketApproved),
+        cpa: calcMetric(cCpa, pCpa),
+        productsPerOrder: calcMetric(cProductsPerOrder, pProductsPerOrder),
+        avgProductPrice: calcMetric(cAvgProductPrice, pAvgProductPrice),
+        ordersWithCoupon: calcMetric(cOrdersWithCoupon, pOrdersWithCoupon),
       };
     },
     enabled: !!currentAccount?.id,

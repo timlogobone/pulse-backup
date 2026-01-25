@@ -8,6 +8,8 @@ export interface CustomerSegment {
   orders: number;
   avgTicket: number;
   discountTotal: number;
+  ordersWithCoupon: number;
+  couponPct: number;
 }
 
 export interface CustomerAnalysisData {
@@ -15,6 +17,8 @@ export interface CustomerAnalysisData {
   returningCustomers: CustomerSegment;
   newCustomersPct: number;
   returningCustomersPct: number;
+  cac: number; // Cost of acquisition (spend / new customers)
+  totalSpend: number;
 }
 
 export function useCustomerAnalysis(year: number, month: number) {
@@ -28,23 +32,27 @@ export function useCustomerAnalysis(year: number, month: number) {
   const startDate = `${year}-${String(month).padStart(2, "0")}-01T00:00:00`;
   const endDate = `${year}-${String(month).padStart(2, "0")}-${String(currentDay).padStart(2, "0")}T23:59:59`;
   const beforeStartDate = `${year}-${String(month).padStart(2, "0")}-01T00:00:00`;
+  const kpiStartDate = `${year}-${String(month).padStart(2, "0")}-01`;
+  const kpiEndDate = `${year}-${String(month).padStart(2, "0")}-${String(currentDay).padStart(2, "0")}`;
 
   return useQuery({
     queryKey: ["customer-analysis", currentAccount?.id, year, month, currentDay],
     queryFn: async (): Promise<CustomerAnalysisData> => {
       if (!currentAccount?.id) {
         return {
-          newCustomers: { revenue: 0, orders: 0, avgTicket: 0, discountTotal: 0 },
-          returningCustomers: { revenue: 0, orders: 0, avgTicket: 0, discountTotal: 0 },
+          newCustomers: { revenue: 0, orders: 0, avgTicket: 0, discountTotal: 0, ordersWithCoupon: 0, couponPct: 0 },
+          returningCustomers: { revenue: 0, orders: 0, avgTicket: 0, discountTotal: 0, ordersWithCoupon: 0, couponPct: 0 },
           newCustomersPct: 0,
           returningCustomersPct: 0,
+          cac: 0,
+          totalSpend: 0,
         };
       }
 
-      // Get all orders in the current period
+      // Get all orders in the current period with raw_data
       const { data: currentOrders, error: currentError } = await supabase
         .from("ecommerce_orders")
-        .select("customer_email, subtotal, discount, is_paid")
+        .select("customer_email, subtotal, discount, is_paid, raw_data")
         .eq("account_id", currentAccount.id)
         .gte("order_date", startDate)
         .lte("order_date", endDate);
@@ -59,6 +67,19 @@ export function useCustomerAnalysis(year: number, month: number) {
         .lt("order_date", beforeStartDate);
 
       if (historicalError) throw historicalError;
+
+      // Get total spend from KPI
+      const { data: kpiData, error: kpiError } = await supabase
+        .from("kpi_daily")
+        .select("spend_facebook, spend_google, spend_tiktok")
+        .eq("account_id", currentAccount.id)
+        .gte("date", kpiStartDate)
+        .lte("date", kpiEndDate);
+
+      if (kpiError) throw kpiError;
+
+      const totalSpend = (kpiData || []).reduce((sum, d) => 
+        sum + (d.spend_facebook || 0) + (d.spend_google || 0) + (d.spend_tiktok || 0), 0);
 
       // Build set of returning customer emails
       const returningEmails = new Set(
@@ -85,11 +106,22 @@ export function useCustomerAnalysis(year: number, month: number) {
         const revenue = paidOrders.reduce((sum, o) => sum + (o.subtotal || 0), 0);
         const orderCount = paidOrders.length;
         const discountTotal = paidOrders.reduce((sum, o) => sum + (o.discount || 0), 0);
+        
+        // Count orders with coupon
+        let ordersWithCoupon = 0;
+        paidOrders.forEach(order => {
+          const rawData = order.raw_data as any;
+          const couponCode = rawData?.cupom?.codigo || rawData?.coupon?.code || rawData?.coupon_code;
+          if (couponCode) ordersWithCoupon++;
+        });
+
         return {
           revenue,
           orders: orderCount,
           avgTicket: orderCount > 0 ? revenue / orderCount : 0,
           discountTotal,
+          ordersWithCoupon,
+          couponPct: orderCount > 0 ? (ordersWithCoupon / orderCount) * 100 : 0,
         };
       };
 
@@ -100,11 +132,22 @@ export function useCustomerAnalysis(year: number, month: number) {
       const newCustomersPct = totalRevenue > 0 ? (newCustomers.revenue / totalRevenue) * 100 : 0;
       const returningCustomersPct = totalRevenue > 0 ? (returningCustomers.revenue / totalRevenue) * 100 : 0;
 
+      // CAC = Total Spend / New Customers (unique)
+      const uniqueNewCustomers = new Set(
+        newCustomerOrders
+          ?.filter(o => o.is_paid)
+          .map(o => o.customer_email?.toLowerCase())
+          .filter(Boolean)
+      ).size;
+      const cac = uniqueNewCustomers > 0 ? totalSpend / uniqueNewCustomers : 0;
+
       return {
         newCustomers,
         returningCustomers,
         newCustomersPct,
         returningCustomersPct,
+        cac,
+        totalSpend,
       };
     },
     enabled: !!currentAccount?.id,

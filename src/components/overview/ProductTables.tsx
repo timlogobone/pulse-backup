@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/table";
 import { ProductAnalysisData, ProductItem, CouponItem } from "@/hooks/useProductAnalysis";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Package, Tag } from "lucide-react";
+import { Package, Tag, UserPlus, Users } from "lucide-react";
 
 interface ProductTablesProps {
   data: ProductAnalysisData | undefined;
@@ -26,12 +26,81 @@ function formatCurrency(value: number): string {
   }).format(value);
 }
 
+function ProductTable({ 
+  products, 
+  title, 
+  icon: Icon,
+  emptyMessage 
+}: { 
+  products: ProductItem[]; 
+  title: string; 
+  icon: React.ComponentType<{ className?: string }>;
+  emptyMessage: string;
+}) {
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base font-medium flex items-center gap-2">
+          <Icon className="h-4 w-4" />
+          {title}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="p-0">
+        <div className="max-h-72 overflow-y-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="sticky top-0 bg-card">Produto</TableHead>
+                <TableHead className="text-center sticky top-0 bg-card">Qtd</TableHead>
+                <TableHead className="text-right sticky top-0 bg-card">Ticket</TableHead>
+                <TableHead className="text-right sticky top-0 bg-card">Total</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {products.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={4} className="text-center text-muted-foreground">
+                    {emptyMessage}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                products.map((product, index) => (
+                  <TableRow key={`${product.name}-${index}`}>
+                    <TableCell className="truncate max-w-[200px] text-xs">
+                      {product.name}
+                    </TableCell>
+                    <TableCell className="text-center tabular-nums text-xs">
+                      {product.quantity}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-xs">
+                      {formatCurrency(product.avgPrice)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-xs">
+                      {formatCurrency(product.totalValue)}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function ProductTables({ data, isLoading }: ProductTablesProps) {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Skeleton className="h-80" />
-        <Skeleton className="h-80" />
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Skeleton className="h-80" />
+          <Skeleton className="h-80" />
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Skeleton className="h-80" />
+          <Skeleton className="h-80" />
+        </div>
       </div>
     );
   }
@@ -43,52 +112,15 @@ export function ProductTables({ data, isLoading }: ProductTablesProps) {
   return (
     <div className="space-y-4">
       <h3 className="text-lg font-semibold">Análise de Produtos</h3>
+      
+      {/* First row: All Products + Coupon Performance */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Top Products Table */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-medium flex items-center gap-2">
-              <Package className="h-4 w-4" />
-              Produtos Mais Vendidos
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="max-h-72 overflow-y-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="sticky top-0 bg-card">Produto</TableHead>
-                    <TableHead className="text-center sticky top-0 bg-card">Qtd</TableHead>
-                    <TableHead className="text-right sticky top-0 bg-card">Total</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.topProducts.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={3} className="text-center text-muted-foreground">
-                        Sem dados de produtos
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    data.topProducts.map((product, index) => (
-                      <TableRow key={`${product.name}-${index}`}>
-                        <TableCell className="truncate max-w-[200px] text-xs">
-                          {product.name}
-                        </TableCell>
-                        <TableCell className="text-center tabular-nums text-xs">
-                          {product.quantity}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums text-xs">
-                          {formatCurrency(product.totalValue)}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          </CardContent>
-        </Card>
+        <ProductTable 
+          products={data.topProducts} 
+          title="Todos os Produtos" 
+          icon={Package}
+          emptyMessage="Sem dados de produtos"
+        />
 
         {/* Coupon Performance Table */}
         <Card>
@@ -105,6 +137,7 @@ export function ProductTables({ data, isLoading }: ProductTablesProps) {
                   <TableRow>
                     <TableHead className="sticky top-0 bg-card">Cupom</TableHead>
                     <TableHead className="text-center sticky top-0 bg-card">Pedidos</TableHead>
+                    <TableHead className="text-center sticky top-0 bg-card">Média/Cliente</TableHead>
                     <TableHead className="text-right sticky top-0 bg-card">Desconto</TableHead>
                     <TableHead className="text-right sticky top-0 bg-card">Receita</TableHead>
                   </TableRow>
@@ -112,7 +145,7 @@ export function ProductTables({ data, isLoading }: ProductTablesProps) {
                 <TableBody>
                   {data.couponPerformance.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={4} className="text-center text-muted-foreground">
+                      <TableCell colSpan={5} className="text-center text-muted-foreground">
                         Sem dados de cupons
                       </TableCell>
                     </TableRow>
@@ -124,6 +157,9 @@ export function ProductTables({ data, isLoading }: ProductTablesProps) {
                         </TableCell>
                         <TableCell className="text-center tabular-nums text-xs">
                           {coupon.ordersCount}
+                        </TableCell>
+                        <TableCell className="text-center tabular-nums text-xs">
+                          {coupon.avgOrdersPerCustomer.toFixed(1)}
                         </TableCell>
                         <TableCell className="text-right tabular-nums text-xs text-destructive">
                           -{formatCurrency(coupon.totalDiscount)}
@@ -139,6 +175,22 @@ export function ProductTables({ data, isLoading }: ProductTablesProps) {
             </div>
           </CardContent>
         </Card>
+      </div>
+
+      {/* Second row: Acquisition + Retention Products */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <ProductTable 
+          products={data.acquisitionProducts} 
+          title="Produtos Aquisição (Novos Clientes)" 
+          icon={UserPlus}
+          emptyMessage="Sem dados de produtos de novos clientes"
+        />
+        <ProductTable 
+          products={data.retentionProducts} 
+          title="Produtos Recorrência" 
+          icon={Users}
+          emptyMessage="Sem dados de produtos de clientes recorrentes"
+        />
       </div>
     </div>
   );
