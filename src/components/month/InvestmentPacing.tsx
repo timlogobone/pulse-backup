@@ -50,19 +50,19 @@ export function InvestmentPacing({ weeks, targetSpend }: InvestmentPacingProps) 
                 return (
                   <TableRow key={week.week}>
                     <TableCell className="font-medium">{week.week}</TableCell>
-                    <TableCell className="text-right font-mono text-muted-foreground">
+                    <TableCell className="text-right tabular-nums text-muted-foreground">
                       {formatCurrency(projInvest)}
                     </TableCell>
-                    <TableCell className="text-right font-mono">
+                    <TableCell className="text-right tabular-nums">
                       {formatCurrency(week.spend)}
                     </TableCell>
                     <TableCell className={cn(
-                      "text-right font-mono font-medium",
+                      "text-right tabular-nums font-medium",
                       saldo > 0 ? "text-emerald-500" : saldo < 0 ? "text-rose-500" : ""
                     )}>
                       {formatCurrency(saldo)}
                     </TableCell>
-                    <TableCell className="text-right font-mono text-muted-foreground">
+                    <TableCell className="text-right tabular-nums text-muted-foreground">
                       {daysRemaining > 0 ? formatCurrency(recomPerDay) : "-"}
                     </TableCell>
                   </TableRow>

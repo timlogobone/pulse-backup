@@ -231,7 +231,7 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                         <TableCell
                           key={`stat-${stat.key}-${col.key}`}
                           className={cn(
-                            "text-center font-mono text-xs text-muted-foreground",
+                            "text-center tabular-nums text-xs text-muted-foreground",
                             ci === 0 && gi > 0 && "border-l border-border/50"
                           )}
                         >
@@ -297,12 +297,12 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                             ) : isEditable ? (
                               <button
                                 onClick={() => handleStartEdit(day.date, col.key, value || 0)}
-                                className="w-full text-center hover:bg-amber-500/20 px-1 py-0.5 rounded transition-colors font-mono text-sm"
+                                className="w-full text-center hover:bg-amber-500/20 px-1 py-0.5 rounded transition-colors tabular-nums text-sm"
                               >
                                 {value && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
                               </button>
                             ) : (
-                              <span className="font-mono text-sm text-muted-foreground">
+                              <span className="tabular-nums text-sm text-muted-foreground">
                                 {value !== null && value !== undefined
                                   ? formatValue(value, col.type, col.decimals)
                                   : "-"}
@@ -328,7 +328,7 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                       <TableCell
                         key={`total-${col.key}`}
                         className={cn(
-                          "text-center font-mono text-sm",
+                          "text-center tabular-nums text-sm",
                           ci === 0 && gi > 0 && "border-l border-border/50"
                         )}
                       >
