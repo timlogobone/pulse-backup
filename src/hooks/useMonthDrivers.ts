@@ -25,6 +25,7 @@ export interface CalculatedMetrics {
   // Traffic
   sessions_media: number;
   sessions_total: number;
+  cps_total: number;
   // Orders
   orders_captured: number;
   orders_acquisition: number;
@@ -88,10 +89,14 @@ export function calculateMetricsFromDrivers(driver: Partial<MonthDriver>): Calcu
   const pct_acquisition = (1 - retentionRate) * 100;
   const pct_retention = retentionRate * 100;
 
+  // CPS total (cost per session considering all investment)
+  const cps_total = sessions_total > 0 ? spend_total / sessions_total : 0;
+
   return {
     spend_total,
     sessions_media,
     sessions_total,
+    cps_total,
     orders_captured,
     orders_acquisition,
     orders_retention,

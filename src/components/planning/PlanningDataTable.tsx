@@ -87,6 +87,7 @@ const METRIC_GROUPS: MetricGroup[] = [
       { key: "sessions_media", label: "Mídia Paga", type: "number", isKey: true, calculatedField: "sessions_media", indent: 1 },
       { key: "sessions_organic", label: "Orgânicas", type: "number", isDriver: true, driverField: "sessions_organic", indent: 1 },
       { key: "cps_media", label: "CPS Mídia", type: "currency", isDriver: true, driverField: "cps_media" },
+      { key: "cps_total", label: "CPS Geral", type: "currency", isKey: true, calculatedField: "cps_total" },
     ],
   },
   {
