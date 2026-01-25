@@ -808,8 +808,11 @@ Deno.serve(async (req) => {
 
       const orderId = getStringField(order, "id", "pedido_id", "order_id", "codigo", "code");
       const orderNumber = getStringField(order, "numero", "number", "order_number", "numero_pedido");
-      const customerName = getStringField(order, "cliente_nome", "customer_name", "nome_cliente", "nome");
-      const customerEmail = getStringField(order, "cliente_email", "customer_email", "email_cliente", "email");
+      
+      // Extract customer info from nested cliente object (Wbuy structure)
+      const cliente = order.cliente as Record<string, unknown> || {};
+      const customerName = (cliente.nome as string) || getStringField(order, "cliente_nome", "customer_name", "nome_cliente", "nome");
+      const customerEmail = (cliente.email as string) || getStringField(order, "cliente_email", "customer_email", "email_cliente", "email");
 
       if (!orderId) continue;
 

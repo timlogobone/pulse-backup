@@ -60,7 +60,7 @@ export function useOverviewCharts(year: number, month: number) {
       // Get orders data with raw_data for products
       const { data: ordersData, error: ordersError } = await supabase
         .from("ecommerce_orders")
-        .select("order_date, subtotal, is_paid, raw_data")
+        .select("order_date, subtotal, total, is_paid, raw_data")
         .eq("account_id", currentAccount.id)
         .eq("is_paid", true)
         .gte("order_date", `${startDate}T00:00:00`)
@@ -85,19 +85,21 @@ export function useOverviewCharts(year: number, month: number) {
         const products = rawData?.produtos || rawData?.items || [];
         let productCount = 0;
         products.forEach((p: any) => {
-          productCount += p.quantidade || p.quantity || 1;
+          productCount += p.qtd || p.quantidade || p.quantity || 1;
         });
         productsByDayMap.set(dateStr, (productsByDayMap.get(dateStr) || 0) + productCount);
 
-        // Check for card payment
-        const paymentType = rawData?.pagamento?.tipo || rawData?.payment_method || "";
-        const isCard = paymentType.toLowerCase().includes("cart") || 
-                      paymentType.toLowerCase().includes("credit") ||
-                      paymentType.toLowerCase().includes("crédito");
+        // Check for card payment (Cartão de crédito, cartão, etc)
+        const paymentType = (rawData?.pagamento?.tipo || rawData?.payment_method || "").toLowerCase();
+        const isCard = paymentType.includes("cart") || 
+                      paymentType.includes("credit") ||
+                      paymentType.includes("crédito") ||
+                      paymentType.includes("credito");
         if (isCard) {
-          cardPaymentValue += order.subtotal || 0;
-          // Profit approximation
-          cardPaymentProfit += (order.subtotal || 0) * 0.96; // ~4% fee
+          // Valor Faturado Cartão = soma das vendas aprovadas com cartão (total)
+          cardPaymentValue += order.total || 0;
+          // Lucro Produtos Cartão = soma do subtotal (valor dos produtos) dessas compras
+          cardPaymentProfit += order.subtotal || 0;
         }
       });
 
