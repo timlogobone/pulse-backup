@@ -227,6 +227,13 @@ export default function PlanningPage() {
           onMonthChange={setSelectedMonth}
         />
 
+        {/* Metric Drivers Row - Shows selected month data */}
+        <MetricDriversRow
+          monthDriver={selectedMonthDriver}
+          calculatedMetrics={selectedMonthMetrics}
+          selectedMonth={selectedMonth}
+        />
+
         {/* Revenue Chart */}
         <RevenueProjectionChart 
           data={chartData} 
@@ -235,13 +242,6 @@ export default function PlanningPage() {
           onMetricChange={setChartMetric}
           monthRange={chartMonthRange}
           onMonthRangeChange={setChartMonthRange}
-        />
-
-        {/* Metric Drivers Row - Shows selected month data */}
-        <MetricDriversRow
-          monthDriver={selectedMonthDriver}
-          calculatedMetrics={selectedMonthMetrics}
-          selectedMonth={selectedMonth}
         />
 
         {/* Section Divider */}
