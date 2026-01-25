@@ -28,6 +28,8 @@ interface OrdersTableProps {
   isLoading: boolean;
   currentPage: number;
   totalPages: number;
+  totalCount: number;
+  pageSize: number;
   onPageChange: (page: number) => void;
 }
 
@@ -72,7 +74,9 @@ function getStatusBadge(status: string, isPaid: boolean) {
   return <Badge variant="secondary">{status || "N/A"}</Badge>;
 }
 
-export function OrdersTable({ orders, isLoading, currentPage, totalPages, onPageChange }: OrdersTableProps) {
+export function OrdersTable({ orders, isLoading, currentPage, totalPages, totalCount, pageSize, onPageChange }: OrdersTableProps) {
+  const startItem = (currentPage - 1) * pageSize + 1;
+  const endItem = Math.min(currentPage * pageSize, totalCount);
   if (isLoading) {
     return (
       <div className="space-y-2">
@@ -175,11 +179,12 @@ export function OrdersTable({ orders, isLoading, currentPage, totalPages, onPage
       </div>
 
       {/* Pagination */}
-      {totalPages > 1 && (
+      {totalCount > 0 && (
         <div className="flex items-center justify-between">
           <p className="text-sm text-muted-foreground">
-            Página {currentPage} de {totalPages}
+            Mostrando {startItem}-{endItem} de {totalCount} pedidos
           </p>
+          {totalPages > 1 && (
           <Pagination>
             <PaginationContent>
               <PaginationItem>
@@ -225,6 +230,7 @@ export function OrdersTable({ orders, isLoading, currentPage, totalPages, onPage
               </PaginationItem>
             </PaginationContent>
           </Pagination>
+          )}
         </div>
       )}
     </div>
