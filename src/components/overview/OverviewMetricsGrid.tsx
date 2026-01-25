@@ -6,14 +6,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 interface OverviewMetricsGridProps {
   metrics: OverviewMetrics | null;
   isLoading: boolean;
+  comparisonLabel?: string;
 }
 
-export function OverviewMetricsGrid({ metrics, isLoading }: OverviewMetricsGridProps) {
+export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = "VS MTD" }: OverviewMetricsGridProps) {
   if (isLoading) {
     return (
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {Array.from({ length: 24 }).map((_, i) => (
-          <Skeleton key={i} className="h-20" />
+          <Skeleton key={i} className="h-24" />
         ))}
       </div>
     );
@@ -79,6 +80,8 @@ export function OverviewMetricsGrid({ metrics, isLoading }: OverviewMetricsGridP
                 value={metric?.value || 0}
                 delta={metric?.delta}
                 deltaType={metric?.deltaType}
+                previousValue={metric?.previousValue}
+                comparisonLabel={comparisonLabel}
                 format={item.format}
                 suffix={item.suffix}
               />

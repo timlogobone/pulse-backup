@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -14,9 +14,8 @@ import { useBreakdownAnalysis } from "@/hooks/useBreakdownAnalysis";
 import { useProductAnalysis } from "@/hooks/useProductAnalysis";
 import { useApp } from "@/contexts/AppContext";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { format, subMonths, addMonths } from "date-fns";
+import { Calendar } from "lucide-react";
+import { subDays, subMonths, format, startOfMonth, endOfMonth, startOfYear, differenceInDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
 const TABS = [
@@ -30,34 +29,124 @@ const TABS = [
   { value: "analise-cupom", label: "Análise de Cupom", enabled: false },
 ];
 
+const PERIOD_OPTIONS = [
+  { value: "today", label: "Hoje" },
+  { value: "yesterday", label: "Ontem" },
+  { value: "last7days", label: "Últimos 7 dias" },
+  { value: "last14days", label: "Últimos 14 dias" },
+  { value: "last30days", label: "Último mês" },
+  { value: "last6months", label: "Últimos 6 meses" },
+  { value: "last12months", label: "Últimos 12 meses" },
+];
+
+const COMPARISON_OPTIONS = [
+  { value: "mtd", label: "VS MTD" },
+  { value: "last_month", label: "VS Mês Passado" },
+  { value: "ytd", label: "VS YTD" },
+  { value: "equivalent_period", label: "VS Período Equivalente" },
+];
+
+type ComparisonType = "mtd" | "last_month" | "ytd" | "equivalent_period";
+
+function getDateRange(period: string) {
+  const today = new Date();
+  let startDate: Date;
+  let endDate: Date = today;
+  
+  switch (period) {
+    case "today":
+      startDate = today;
+      break;
+    case "yesterday":
+      startDate = subDays(today, 1);
+      endDate = subDays(today, 1);
+      break;
+    case "last7days":
+      startDate = subDays(today, 6);
+      break;
+    case "last14days":
+      startDate = subDays(today, 13);
+      break;
+    case "last30days":
+      startDate = subDays(today, 29);
+      break;
+    case "last6months":
+      startDate = subMonths(today, 6);
+      break;
+    case "last12months":
+      startDate = subMonths(today, 12);
+      break;
+    default:
+      startDate = subDays(today, 29);
+  }
+  
+  return { startDate, endDate };
+}
+
+function getComparisonPeriod(startDate: Date, endDate: Date, type: ComparisonType) {
+  const daysDiff = differenceInDays(endDate, startDate) + 1;
+  
+  switch (type) {
+    case "mtd":
+      // Compare with same days of previous month
+      const prevMonthStart = subMonths(startOfMonth(startDate), 1);
+      const currentDay = endDate.getDate();
+      const prevMonthEnd = new Date(prevMonthStart.getFullYear(), prevMonthStart.getMonth(), currentDay);
+      return { start: prevMonthStart, end: prevMonthEnd, label: "VS MTD" };
+    
+    case "last_month":
+      // Compare with entire previous month
+      const lastMonthStart = subMonths(startOfMonth(startDate), 1);
+      const lastMonthEnd = endOfMonth(lastMonthStart);
+      return { start: lastMonthStart, end: lastMonthEnd, label: "VS Mês Passado" };
+    
+    case "ytd":
+      // Compare with same period last year
+      const ytdStart = subMonths(startDate, 12);
+      const ytdEnd = subMonths(endDate, 12);
+      return { start: ytdStart, end: ytdEnd, label: "VS YTD" };
+    
+    case "equivalent_period":
+      // Immediately previous equivalent period
+      const equivEnd = subDays(startDate, 1);
+      const equivStart = subDays(equivEnd, daysDiff - 1);
+      return { start: equivStart, end: equivEnd, label: "VS Período Equivalente" };
+    
+    default:
+      return { start: subMonths(startDate, 1), end: subMonths(endDate, 1), label: "VS MTD" };
+  }
+}
+
 export default function OverviewPage() {
   const { currentAccount } = useApp();
-  const today = new Date();
-  const [selectedDate, setSelectedDate] = useState(today);
-  
-  const year = selectedDate.getFullYear();
-  const month = selectedDate.getMonth() + 1;
+  const [periodType, setPeriodType] = useState<string>("last30days");
+  const [comparisonType, setComparisonType] = useState<ComparisonType>("mtd");
 
-  // Fetch all data
-  const { data: metrics, isLoading: metricsLoading } = useOverviewMetrics(year, month);
+  const { startDate, endDate } = useMemo(() => getDateRange(periodType), [periodType]);
+  const comparisonPeriod = useMemo(
+    () => getComparisonPeriod(startDate, endDate, comparisonType),
+    [startDate, endDate, comparisonType]
+  );
+
+  // Fetch all data with flexible date ranges
+  const { data: metrics, isLoading: metricsLoading } = useOverviewMetrics(
+    startDate,
+    endDate,
+    comparisonPeriod.start,
+    comparisonPeriod.end,
+    comparisonPeriod.label
+  );
+  
+  // Extract year/month from startDate for hooks that still use them
+  const year = startDate.getFullYear();
+  const month = startDate.getMonth() + 1;
+  
   const { data: chartData, isLoading: chartsLoading } = useOverviewCharts(year, month);
   const { data: customerData, isLoading: customerLoading } = useCustomerAnalysis(year, month);
   const { data: breakdownData, isLoading: breakdownLoading } = useBreakdownAnalysis(year, month);
   const { data: productData, isLoading: productLoading } = useProductAnalysis(year, month);
 
-  const handlePrevMonth = () => {
-    setSelectedDate(subMonths(selectedDate, 1));
-  };
-
-  const handleNextMonth = () => {
-    const next = addMonths(selectedDate, 1);
-    if (next <= today) {
-      setSelectedDate(next);
-    }
-  };
-
-  const isCurrentMonth = selectedDate.getMonth() === today.getMonth() && 
-                         selectedDate.getFullYear() === today.getFullYear();
+  const periodLabel = PERIOD_OPTIONS.find(p => p.value === periodType)?.label || periodType;
 
   return (
     <AppLayout>
@@ -67,31 +156,32 @@ export default function OverviewPage() {
           description={currentAccount?.name || ""} 
         />
         
-        {/* Month Selector */}
-        <div className="flex items-center gap-2 bg-muted/30 rounded-lg p-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            onClick={handlePrevMonth}
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <div className="flex items-center gap-2 px-3 py-1.5 min-w-[140px] justify-center">
-            <Calendar className="h-4 w-4 text-muted-foreground" />
-            <span className="font-medium capitalize">
-              {format(selectedDate, "MMMM yyyy", { locale: ptBR })}
-            </span>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            onClick={handleNextMonth}
-            disabled={isCurrentMonth}
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
+        {/* Period & Comparison Selectors */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Period Selector */}
+          <Select value={periodType} onValueChange={setPeriodType}>
+            <SelectTrigger className="w-[180px] bg-muted/30">
+              <Calendar className="h-4 w-4 mr-2 text-muted-foreground" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PERIOD_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          
+          {/* Comparison Selector */}
+          <Select value={comparisonType} onValueChange={(v) => setComparisonType(v as ComparisonType)}>
+            <SelectTrigger className="w-[200px] bg-muted/30">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {COMPARISON_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
@@ -113,7 +203,11 @@ export default function OverviewPage() {
 
         <TabsContent value="analises-gerais" className="space-y-6">
           {/* Metrics Grid - 4 rows x 6 columns */}
-          <OverviewMetricsGrid metrics={metrics || null} isLoading={metricsLoading} />
+          <OverviewMetricsGrid 
+            metrics={metrics || null} 
+            isLoading={metricsLoading} 
+            comparisonLabel={comparisonPeriod.label}
+          />
           
           {/* Main Charts */}
           <OverviewCharts data={chartData} isLoading={chartsLoading} />

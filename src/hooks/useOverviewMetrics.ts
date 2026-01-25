@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
-import { subMonths, getDaysInMonth, startOfMonth, endOfMonth, format } from "date-fns";
+import { subMonths, format, startOfMonth } from "date-fns";
 
 // Hook separado para cálculo de LTV 12 meses
 function useLTV12Months(accountId: string | undefined) {
@@ -60,36 +60,36 @@ export interface MetricWithDelta {
 
 export interface OverviewMetrics {
   // Linha 1 - Receita e Valores
-  revenueCaptured: MetricWithDelta;      // Valor de todas as vendas (aprovadas ou não)
-  revenueApproved: MetricWithDelta;       // Valor total das vendas aprovadas
-  grossProfit: MetricWithDelta;           // Soma do valor dos produtos dos pedidos pagos (subtotal)
-  totalSpend: MetricWithDelta;            // Soma de Meta Ads, Google Ads, Tiktok Ads
-  metaAdsSpend: MetricWithDelta;          // Investimento Meta Ads
-  freeShippingOrders: MetricWithDelta;    // Quantidade de pedidos com frete grátis
+  revenueCaptured: MetricWithDelta;
+  revenueApproved: MetricWithDelta;
+  grossProfit: MetricWithDelta;
+  totalSpend: MetricWithDelta;
+  metaAdsSpend: MetricWithDelta;
+  freeShippingOrders: MetricWithDelta;
   
   // Linha 2 - Pedidos e Performance
-  ordersCaptured: MetricWithDelta;        // Total de pedidos realizados (aprovados ou não)
-  ordersInvoiced: MetricWithDelta;        // Total de pedidos aprovados/faturados
-  conversionRateCaptured: MetricWithDelta; // Taxa conversão captado = pedidos captados / sessões
-  roasInvoiced: MetricWithDelta;          // ROAS faturado = receita aprovada / investimento
-  googleAdsSpend: MetricWithDelta;        // Investimento Google Ads
-  freeShippingPct: MetricWithDelta;       // % de pedidos com frete grátis
+  ordersCaptured: MetricWithDelta;
+  ordersInvoiced: MetricWithDelta;
+  conversionRateCaptured: MetricWithDelta;
+  roasInvoiced: MetricWithDelta;
+  googleAdsSpend: MetricWithDelta;
+  freeShippingPct: MetricWithDelta;
   
   // Linha 3 - Taxas
-  approvalRateOrders: MetricWithDelta;    // Taxa aprovação = pedidos pagos / pedidos captados
-  avgTicketCaptured: MetricWithDelta;     // Receita captada / pedidos captados
-  conversionRate: MetricWithDelta;        // Taxa conversão pagos = pedidos pagos / sessões
-  sessions: MetricWithDelta;              // Total de sessões
-  cps: MetricWithDelta;                   // CPS geral = investimento total / sessões
-  ltv12m: MetricWithDelta;                // LTV 12 meses (placeholder)
+  approvalRateOrders: MetricWithDelta;
+  avgTicketCaptured: MetricWithDelta;
+  conversionRate: MetricWithDelta;
+  sessions: MetricWithDelta;
+  cps: MetricWithDelta;
+  ltv12m: MetricWithDelta;
   
   // Linha 4 - Produtos e Custos
-  approvalRateRevenue: MetricWithDelta;   // Taxa aprov receita = receita aprovada / receita captada
-  avgTicketApproved: MetricWithDelta;     // Receita aprovada / pedidos pagos
-  cpa: MetricWithDelta;                   // CPA = investimento / pedidos pagos
-  productsPerOrder: MetricWithDelta;      // Qtd média de produtos por pedido
-  avgProductPrice: MetricWithDelta;       // Valor médio dos produtos
-  ordersWithCoupon: MetricWithDelta;      // Total de pedidos que usaram cupom
+  approvalRateRevenue: MetricWithDelta;
+  avgTicketApproved: MetricWithDelta;
+  cpa: MetricWithDelta;
+  productsPerOrder: MetricWithDelta;
+  avgProductPrice: MetricWithDelta;
+  ordersWithCoupon: MetricWithDelta;
 }
 
 function calcMetric(current: number, previous: number): MetricWithDelta {
@@ -102,71 +102,65 @@ function calcMetric(current: number, previous: number): MetricWithDelta {
   };
 }
 
-export function useOverviewMetrics(year: number, month: number) {
+export function useOverviewMetrics(
+  startDate: Date,
+  endDate: Date,
+  compStartDate: Date,
+  compEndDate: Date,
+  comparisonLabel: string
+) {
   const { currentAccount } = useApp();
   
-  const today = new Date();
-  const currentDay = today.getFullYear() === year && today.getMonth() + 1 === month
-    ? today.getDate()
-    : getDaysInMonth(new Date(year, month - 1));
-
-  const startDate = `${year}-${String(month).padStart(2, "0")}-01`;
-  const endDate = `${year}-${String(month).padStart(2, "0")}-${String(currentDay).padStart(2, "0")}`;
-
-  // Previous month same range
-  const prevMonthDate = subMonths(new Date(year, month - 1, 1), 1);
-  const prevYear = prevMonthDate.getFullYear();
-  const prevMonth = prevMonthDate.getMonth() + 1;
-  const prevDaysInMonth = getDaysInMonth(prevMonthDate);
-  const prevCurrentDay = Math.min(currentDay, prevDaysInMonth);
-  const prevStartDate = `${prevYear}-${String(prevMonth).padStart(2, "0")}-01`;
-  const prevEndDate = `${prevYear}-${String(prevMonth).padStart(2, "0")}-${String(prevCurrentDay).padStart(2, "0")}`;
+  const startStr = format(startDate, "yyyy-MM-dd");
+  const endStr = format(endDate, "yyyy-MM-dd");
+  const prevStartStr = format(compStartDate, "yyyy-MM-dd");
+  const prevEndStr = format(compEndDate, "yyyy-MM-dd");
 
   // Hook separado para LTV 12 meses
   const { data: ltvData } = useLTV12Months(currentAccount?.id);
 
   return useQuery({
-    queryKey: ["overview-metrics", currentAccount?.id, year, month, currentDay, ltvData?.ltv],
+    queryKey: ["overview-metrics", currentAccount?.id, startStr, endStr, prevStartStr, prevEndStr, ltvData?.ltv],
     queryFn: async (): Promise<OverviewMetrics | null> => {
       if (!currentAccount?.id) return null;
 
-      // Current month KPI data
+      // Current period KPI data
       const { data: currentKpi, error: kpiError } = await supabase
         .from("kpi_daily")
         .select("*")
         .eq("account_id", currentAccount.id)
-        .gte("date", startDate)
-        .lte("date", endDate);
+        .gte("date", startStr)
+        .lte("date", endStr);
 
       if (kpiError) throw kpiError;
 
-      // Previous month KPI data
+      // Comparison period KPI data
       const { data: prevKpi, error: prevKpiError } = await supabase
         .from("kpi_daily")
         .select("*")
         .eq("account_id", currentAccount.id)
-        .gte("date", prevStartDate)
-        .lte("date", prevEndDate);
+        .gte("date", prevStartStr)
+        .lte("date", prevEndStr);
 
       if (prevKpiError) throw prevKpiError;
 
-      // Current month orders with raw_data for products
+      // Current period orders with raw_data for products
       const { data: currentOrders, error: ordersError } = await supabase
         .from("ecommerce_orders")
         .select("subtotal, total, shipping, discount, is_paid, raw_data")
         .eq("account_id", currentAccount.id)
-        .gte("order_date", `${startDate}T00:00:00`)
-        .lte("order_date", `${endDate}T23:59:59`);
+        .gte("order_date", `${startStr}T00:00:00`)
+        .lte("order_date", `${endStr}T23:59:59`);
 
       if (ordersError) throw ordersError;
 
-      // Previous month orders
+      // Comparison period orders
       const { data: prevOrders, error: prevOrdersError } = await supabase
         .from("ecommerce_orders")
         .select("subtotal, total, shipping, discount, is_paid, raw_data")
         .eq("account_id", currentAccount.id)
-        .gte("order_date", `${prevStartDate}T00:00:00`)
-        .lte("order_date", `${prevEndDate}T23:59:59`);
+        .gte("order_date", `${prevStartStr}T00:00:00`)
+        .lte("order_date", `${prevEndStr}T23:59:59`);
 
       if (prevOrdersError) throw prevOrdersError;
 
@@ -174,7 +168,7 @@ export function useOverviewMetrics(year: number, month: number) {
       const sumKpi = (data: typeof currentKpi, field: string) =>
         (data || []).reduce((sum, d) => sum + ((d as any)[field] || 0), 0);
 
-      // Current month aggregates
+      // Current period aggregates
       const cRevenueCaptured = sumKpi(currentKpi, "revenue_captured");
       const cRevenueApproved = sumKpi(currentKpi, "revenue");
       const cSpend = sumKpi(currentKpi, "spend_facebook") + sumKpi(currentKpi, "spend_google") + sumKpi(currentKpi, "spend_tiktok");
@@ -184,7 +178,7 @@ export function useOverviewMetrics(year: number, month: number) {
       const cOrdersCaptured = sumKpi(currentKpi, "orders_captured");
       const cOrdersPaid = sumKpi(currentKpi, "orders_paid");
 
-      // Previous month aggregates
+      // Comparison period aggregates
       const pRevenueCaptured = sumKpi(prevKpi, "revenue_captured");
       const pRevenueApproved = sumKpi(prevKpi, "revenue");
       const pSpend = sumKpi(prevKpi, "spend_facebook") + sumKpi(prevKpi, "spend_google") + sumKpi(prevKpi, "spend_tiktok");

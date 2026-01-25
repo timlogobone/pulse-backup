@@ -8,6 +8,8 @@ interface OverviewMetricCardProps {
   value: string | number;
   delta?: number;
   deltaType?: "positive" | "negative" | "neutral";
+  previousValue?: number;
+  comparisonLabel?: string;
   prefix?: string;
   suffix?: string;
   format?: "currency" | "percent" | "number" | "decimal";
@@ -27,8 +29,8 @@ function formatValue(
       formatted = new Intl.NumberFormat("pt-BR", {
         style: "currency",
         currency: "BRL",
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
       }).format(value);
       break;
     case "percent":
@@ -49,6 +51,8 @@ export function OverviewMetricCard({
   value,
   delta,
   deltaType = "neutral",
+  previousValue,
+  comparisonLabel,
   prefix,
   suffix,
   format = "number",
@@ -63,11 +67,11 @@ export function OverviewMetricCard({
     <Card className="bg-card/50 border-border/50 hover:bg-card/80 transition-colors">
       <CardContent className="p-3">
         <p className="text-xs text-muted-foreground truncate mb-1">{title}</p>
-        <div className="flex items-end justify-between gap-1">
-          <p className="text-lg font-semibold tabular-nums truncate">
-            {formatValue(value, format, prefix, suffix)}
-          </p>
-          {delta !== undefined && delta !== 0 && (
+        <p className="text-lg font-semibold tabular-nums truncate">
+          {formatValue(value, format, prefix, suffix)}
+        </p>
+        {delta !== undefined && delta !== 0 && (
+          <div className="flex items-center gap-1 mt-1 flex-wrap">
             <div
               className={cn(
                 "flex items-center gap-0.5 text-xs font-medium shrink-0",
@@ -77,10 +81,15 @@ export function OverviewMetricCard({
               )}
             >
               <DeltaIcon className="h-3 w-3" />
-              <span>{Math.abs(delta).toFixed(1)}%</span>
+              <span>{delta > 0 ? "+" : ""}{Math.abs(delta).toFixed(2)}%</span>
             </div>
-          )}
-        </div>
+            {comparisonLabel && previousValue !== undefined && (
+              <span className="text-[10px] text-muted-foreground truncate">
+                {comparisonLabel} ({formatValue(previousValue, format)})
+              </span>
+            )}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

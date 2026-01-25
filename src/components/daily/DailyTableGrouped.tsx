@@ -292,7 +292,7 @@ const COLUMN_GROUPS: ColumnGroup[] = [
     columns: [
       { key: "spend", label: "Invest.", type: "currency", editable: false, decimals: 2 },
       { key: "revenue", label: "Receita", type: "currency", editable: true, decimals: 2 },
-      { key: "orders_paid", label: "Vendas", type: "number", editable: true, decimals: 2 },
+      { key: "orders_paid", label: "Vendas", type: "number", editable: true, decimals: 0 },
       { key: "conv_rate", label: "Conv%", type: "percent", decimals: 2 },
       { key: "roas", label: "ROAS", type: "multiplier", decimals: 2 },
       { key: "ticket", label: "Ticket", type: "currency", decimals: 2 },
@@ -304,9 +304,9 @@ const COLUMN_GROUPS: ColumnGroup[] = [
     color: "bg-cyan-600",
     collapsible: true,
     columns: [
-      { key: "sessions", label: "Total", type: "number", editable: true, decimals: 2 },
+      { key: "sessions", label: "Total", type: "number", editable: true, decimals: 0 },
       { key: "cps", label: "CPS", type: "currency", decimals: 2 },
-      { key: "sessions_media", label: "Mídia", type: "number", decimals: 2 },
+      { key: "sessions_media", label: "Mídia", type: "number", decimals: 0 },
       { key: "cps_media", label: "CPS Mídia", type: "currency", decimals: 2 },
       { key: "pct_sessions_media", label: "%Mídia", type: "percent", decimals: 2 },
     ],
@@ -318,7 +318,7 @@ const COLUMN_GROUPS: ColumnGroup[] = [
     collapsible: true,
     columns: [
       { key: "spend_facebook", label: "Invest.", type: "currency", editable: true, decimals: 2 },
-      { key: "sessions_facebook", label: "Sessões", type: "number", editable: true, decimals: 2 },
+      { key: "sessions_facebook", label: "Sessões", type: "number", editable: true, decimals: 0 },
       { key: "cps_facebook", label: "CPS", type: "currency", decimals: 2 },
     ],
   },
@@ -329,7 +329,7 @@ const COLUMN_GROUPS: ColumnGroup[] = [
     collapsible: true,
     columns: [
       { key: "spend_google", label: "Invest.", type: "currency", editable: true, decimals: 2 },
-      { key: "sessions_google", label: "Sessões", type: "number", editable: true, decimals: 2 },
+      { key: "sessions_google", label: "Sessões", type: "number", editable: true, decimals: 0 },
       { key: "cps_google", label: "CPS", type: "currency", decimals: 2 },
     ],
   },
@@ -340,7 +340,7 @@ const COLUMN_GROUPS: ColumnGroup[] = [
     collapsible: true,
     columns: [
       { key: "spend_tiktok", label: "Invest.", type: "currency", editable: true, decimals: 2 },
-      { key: "sessions_tiktok", label: "Sessões", type: "number", editable: true, decimals: 2 },
+      { key: "sessions_tiktok", label: "Sessões", type: "number", editable: true, decimals: 0 },
       { key: "cps_tiktok", label: "CPS", type: "currency", decimals: 2 },
     ],
   },
