@@ -76,14 +76,14 @@ export function RevenuePacing({ weeks, targetRevenue }: RevenuePacingProps) {
                 return (
                   <TableRow key={week.week}>
                     <TableCell className="font-medium">{week.week}</TableCell>
-                    <TableCell className="text-right font-mono text-muted-foreground">
+                    <TableCell className="text-right tabular-nums text-muted-foreground">
                       {formatCurrency(projRevenue)}
                     </TableCell>
-                    <TableCell className="text-right font-mono">
+                    <TableCell className="text-right tabular-nums">
                       {formatCurrency(week.revenue)}
                     </TableCell>
                     <TableCell className={cn(
-                      "text-right font-mono font-medium",
+                      "text-right tabular-nums font-medium",
                       gap > 0 ? "text-emerald-500" : gap < 0 ? "text-rose-500" : ""
                     )}>
                       {gap >= 0 ? "+" : ""}{formatCurrency(gap)}

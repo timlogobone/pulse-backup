@@ -193,6 +193,7 @@
 
   .metric-value {
     @apply text-3xl font-bold tracking-tight;
+    font-variant-numeric: tabular-nums;
   }
 
   .metric-label {
@@ -207,6 +208,20 @@
     @apply text-destructive text-sm font-medium flex items-center gap-1;
   }
 
+  /* Numeric data styling - Axioly Standard (Inter + tabular-nums) */
+  .numeric-data {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  .numeric-currency {
+    @apply numeric-data text-right;
+  }
+
+  .numeric-percent {
+    @apply numeric-data text-center;
+  }
+
   /* Data table styling */
   .data-table {
     @apply w-full border-collapse;
@@ -218,6 +233,7 @@
 
   .data-table td {
     @apply py-3 px-4 text-sm border-b border-border/50;
+    font-variant-numeric: tabular-nums;
   }
 
   .data-table tr:hover td {
