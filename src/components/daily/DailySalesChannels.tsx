@@ -236,16 +236,16 @@ export function DailySalesChannels({ mtdTotals }: DailySalesChannelsProps) {
                           <span className="font-medium text-sm">{channel.name}</span>
                         </div>
                       </TableCell>
-                      <TableCell className="text-right font-mono text-sm">
+                      <TableCell className="text-right tabular-nums text-sm">
                         {formatCurrency(channel.revenue)}
                       </TableCell>
-                      <TableCell className="text-right font-mono text-sm text-muted-foreground">
+                      <TableCell className="text-right tabular-nums text-sm text-muted-foreground">
                         {pct.toFixed(1)}%
                       </TableCell>
-                      <TableCell className="text-right font-mono text-sm">
+                      <TableCell className="text-right tabular-nums text-sm">
                         {channel.orders}
                       </TableCell>
-                      <TableCell className="text-right font-mono text-sm">
+                      <TableCell className="text-right tabular-nums text-sm">
                         {roas !== null ? (
                           <span className={cn(
                             roas >= 3 ? "text-emerald-500" : roas >= 2 ? "text-amber-500" : "text-rose-500"
@@ -263,14 +263,14 @@ export function DailySalesChannels({ mtdTotals }: DailySalesChannelsProps) {
                 {/* Total Row */}
                 <TableRow className="border-t-2 font-bold bg-muted/30">
                   <TableCell>TOTAL</TableCell>
-                  <TableCell className="text-right font-mono">
+                  <TableCell className="text-right tabular-nums">
                     {formatCurrency(totalRevenue)}
                   </TableCell>
-                  <TableCell className="text-right font-mono">100%</TableCell>
-                  <TableCell className="text-right font-mono">
+                  <TableCell className="text-right tabular-nums">100%</TableCell>
+                  <TableCell className="text-right tabular-nums">
                     {mtdTotals.orders_approved}
                   </TableCell>
-                  <TableCell className="text-right font-mono">
+                  <TableCell className="text-right tabular-nums">
                     {totalSpend > 0 ? `${(totalRevenue / totalSpend).toFixed(2)}x` : "-"}
                   </TableCell>
                 </TableRow>

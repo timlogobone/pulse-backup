@@ -123,7 +123,7 @@ export function MonthlyTargetsTable({ year }: MonthlyTargetsTableProps) {
                         placeholder="0"
                       />
                     </TableCell>
-                    <TableCell className="text-right font-mono">
+                    <TableCell className="text-right tabular-nums">
                       {roas > 0 ? `${roas.toFixed(2)}x` : "-"}
                     </TableCell>
                   </TableRow>
@@ -131,13 +131,13 @@ export function MonthlyTargetsTable({ year }: MonthlyTargetsTableProps) {
               })}
               <TableRow className="border-t-2 font-bold bg-muted/30">
                 <TableCell>TOTAL ANUAL</TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {formatCurrency(totals.revenue)}
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {formatCurrency(totals.spend)}
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {totalRoas > 0 ? `${totalRoas.toFixed(2)}x` : "-"}
                 </TableCell>
               </TableRow>

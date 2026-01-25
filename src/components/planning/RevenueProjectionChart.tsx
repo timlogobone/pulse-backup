@@ -77,7 +77,7 @@ export function RevenueProjectionChart({ data, viewMode }: RevenueProjectionChar
                 content={
                   <ChartTooltipContent
                     formatter={(value, name) => (
-                      <span className="font-mono">
+                      <span className="tabular-nums">
                         {formatCurrency(Number(value))}
                       </span>
                     )}

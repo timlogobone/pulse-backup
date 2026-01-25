@@ -75,7 +75,7 @@ function MetricRow({ label, value, planned, unit = "", invertColors = false }: {
     <div className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
       <span className="text-sm text-muted-foreground">{label}</span>
       <div className="flex items-center gap-2">
-        <span className="font-mono text-sm font-medium">
+        <span className="tabular-nums text-sm font-medium">
           {value !== null ? `${unit}${formatNumber(value, unit === "R$ " ? 0 : 2)}${unit === "%" ? "%" : unit === "x" ? "x" : ""}` : "-"}
         </span>
         {planned !== undefined && value !== null && (
@@ -219,13 +219,13 @@ export function DailyScenarioDashboard({ data }: DailyScenarioDashboardProps) {
               <div className="pt-2 border-t border-border/50 mt-2">
                 <div className="flex items-center justify-between py-1.5">
                   <span className="text-sm text-muted-foreground">Dias Restantes</span>
-                  <span className="font-mono text-sm font-bold text-amber-500">
+                  <span className="tabular-nums text-sm font-bold text-amber-500">
                     {remainingDays}
                   </span>
                 </div>
                 <div className="flex items-center justify-between py-1.5">
                   <span className="text-sm text-muted-foreground">Falta Faturar</span>
-                  <span className="font-mono text-sm font-bold">
+                  <span className="tabular-nums text-sm font-bold">
                     {formatCurrency(Math.max(0, (planned?.revenue || 0) - mtd.revenue))}
                   </span>
                 </div>
