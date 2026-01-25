@@ -40,6 +40,7 @@ import ForecastPage from "./pages/app/ForecastPage";
 import ProjectionsPage from "./pages/app/ProjectionsPage";
 import InsightsPage from "./pages/app/InsightsPage";
 import TasksPage from "./pages/app/TasksPage";
+import OrdersPage from "./pages/app/OrdersPage";
 import IntegrationsPage from "./pages/app/IntegrationsPage";
 import SettingsPage from "./pages/app/SettingsPage";
 
@@ -90,6 +91,7 @@ const App = () => (
               <Route path="/app/org/:orgId/account/:accountId/projections" element={<ProtectedRoute><ProjectionsPage /></ProtectedRoute>} />
               <Route path="/app/org/:orgId/account/:accountId/insights" element={<ProtectedRoute><InsightsPage /></ProtectedRoute>} />
               <Route path="/app/org/:orgId/account/:accountId/tasks" element={<ProtectedRoute><TasksPage /></ProtectedRoute>} />
+              <Route path="/app/org/:orgId/account/:accountId/orders" element={<ProtectedRoute><OrdersPage /></ProtectedRoute>} />
               <Route path="/app/org/:orgId/account/:accountId/integrations" element={<ProtectedRoute><IntegrationsPage /></ProtectedRoute>} />
               <Route path="/app/org/:orgId/account/:accountId/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
 

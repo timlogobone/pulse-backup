@@ -36,6 +36,7 @@ import {
   Plug,
   Settings,
   ShieldCheck,
+  ShoppingBag,
   Target,
   TrendingUp,
   Users,
@@ -58,6 +59,7 @@ const accountNavItems = [
   { path: "projections", label: "Projeções", icon: LineChart },
   { path: "insights", label: "Insights", icon: Zap },
   { path: "tasks", label: "Tarefas", icon: ListTodo },
+  { path: "orders", label: "Pedidos", icon: ShoppingBag },
   { path: "integrations", label: "Integrações", icon: Plug },
   { path: "settings", label: "Configurações", icon: Settings },
 ];
