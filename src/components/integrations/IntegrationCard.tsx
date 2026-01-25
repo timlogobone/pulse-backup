@@ -12,7 +12,8 @@ import {
   Clock,
   Loader2,
   History,
-  CheckCircle2
+  CheckCircle2,
+  Zap
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { IntegrationStatus, SyncProgress, SyncQueueJob } from "@/hooks/useIntegrations";
@@ -31,6 +32,10 @@ interface IntegrationCardProps {
   initialSyncComplete?: boolean;
   lastBackfillDate?: string | null;
   queuedJobs?: SyncQueueJob[];
+  // New sync times by type
+  lastManualSyncAt?: string | null;
+  lastAutoSyncAt?: string | null;
+  autoSyncFrequency?: number;
   onConnect: () => void;
   onConfigure: () => void;
   onSync: () => void;
@@ -77,6 +82,9 @@ export function IntegrationCard({
   initialSyncComplete,
   lastBackfillDate,
   queuedJobs = [],
+  lastManualSyncAt,
+  lastAutoSyncAt,
+  autoSyncFrequency,
   onConnect,
   onConfigure,
   onSync,
@@ -142,7 +150,13 @@ export function IntegrationCard({
         {isConnected && initialSyncComplete && !isSyncingStatus && (
           <div className="mb-3 flex items-center gap-2 text-xs text-green-600 dark:text-green-400">
             <CheckCircle2 className="h-3 w-3" />
-            <span>Histórico completo • Atualização a cada 15 min</span>
+            <span>
+              Histórico completo • 
+              {autoSyncFrequency === 0 
+                ? " Atualização automática desabilitada"
+                : ` Atualização a cada ${autoSyncFrequency} min`
+              }
+            </span>
           </div>
         )}
 
@@ -167,7 +181,31 @@ export function IntegrationCard({
           </div>
         )}
 
-        {!isSyncingStatus && !hasBackfillInProgress && lastSyncAt && (
+        {!isSyncingStatus && !hasBackfillInProgress && (lastManualSyncAt || lastAutoSyncAt) && (
+          <div className="mb-3 space-y-1 text-xs text-muted-foreground">
+            {lastManualSyncAt && (
+              <p className="flex items-center gap-1.5">
+                <RefreshCw className="h-3 w-3" />
+                Manual: {formatDistanceToNow(new Date(lastManualSyncAt), { 
+                  addSuffix: true, 
+                  locale: ptBR 
+                })}
+              </p>
+            )}
+            {lastAutoSyncAt && (
+              <p className="flex items-center gap-1.5">
+                <Clock className="h-3 w-3" />
+                Automático: {formatDistanceToNow(new Date(lastAutoSyncAt), { 
+                  addSuffix: true, 
+                  locale: ptBR 
+                })}
+              </p>
+            )}
+          </div>
+        )}
+        
+        {/* Fallback to simple last sync if no detailed times */}
+        {!isSyncingStatus && !hasBackfillInProgress && !lastManualSyncAt && !lastAutoSyncAt && lastSyncAt && (
           <p className="text-xs text-muted-foreground mb-3">
             Última sincronização:{" "}
             {formatDistanceToNow(new Date(lastSyncAt), { 

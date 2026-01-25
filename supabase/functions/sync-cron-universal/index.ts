@@ -17,6 +17,7 @@ interface Integration {
   initial_sync_complete: boolean;
   last_backfill_date: string | null;
   incremental_sync_days: number;
+  auto_sync_frequency: number; // 15, 30, 60 minutes or 0 = disabled
   last_sync_at: string | null;
 }
 
@@ -110,7 +111,7 @@ Deno.serve(async (req) => {
     // Fetch all connected integrations
     const { data: integrations, error: fetchError } = await supabaseAdmin
       .from("account_integrations")
-      .select("id, account_id, provider, status, sync_from_date, initial_sync_complete, last_backfill_date, incremental_sync_days, last_sync_at")
+      .select("id, account_id, provider, status, sync_from_date, initial_sync_complete, last_backfill_date, incremental_sync_days, auto_sync_frequency, last_sync_at")
       .eq("status", "connected");
 
     if (fetchError) {
@@ -136,12 +137,13 @@ Deno.serve(async (req) => {
     }[] = [];
 
     for (const integration of integrations as Integration[]) {
-      const { account_id, provider, initial_sync_complete, sync_from_date, last_backfill_date, incremental_sync_days } = integration;
+      const { account_id, provider, initial_sync_complete, sync_from_date, last_backfill_date, incremental_sync_days, auto_sync_frequency, last_sync_at } = integration;
       
       console.log(`\n--- Processing ${provider} for account ${account_id} ---`);
       console.log(`Initial sync complete: ${initial_sync_complete}`);
       console.log(`Sync from date: ${sync_from_date}`);
       console.log(`Last backfill date: ${last_backfill_date}`);
+      console.log(`Auto sync frequency: ${auto_sync_frequency ?? 15} min`);
 
       try {
         // BACKFILL MODE: Create queue jobs for historical data
@@ -225,6 +227,41 @@ Deno.serve(async (req) => {
 
         // INCREMENTAL MODE: Sync recent data directly
         else if (initial_sync_complete && (mode === "all" || mode === "incremental")) {
+          const frequency = auto_sync_frequency ?? 15;
+          
+          // Check if auto sync is disabled
+          if (frequency === 0) {
+            console.log("Auto sync disabled for this integration, skipping");
+            results.push({
+              provider,
+              account_id,
+              action: "incremental_skip",
+              success: true,
+              details: "Auto sync disabled",
+            });
+            continue;
+          }
+
+          // Check if enough time has passed since last sync based on frequency
+          if (last_sync_at) {
+            const lastSyncTime = new Date(last_sync_at).getTime();
+            const now = Date.now();
+            const minutesSinceLastSync = (now - lastSyncTime) / (1000 * 60);
+            
+            // If less time has passed than the configured frequency, skip
+            if (minutesSinceLastSync < frequency) {
+              console.log(`Skipping: only ${Math.round(minutesSinceLastSync)} min since last sync (frequency: ${frequency} min)`);
+              results.push({
+                provider,
+                account_id,
+                action: "incremental_skip",
+                success: true,
+                details: `Next sync in ${Math.round(frequency - minutesSinceLastSync)} min`,
+              });
+              continue;
+            }
+          }
+
           console.log("Running incremental sync");
           
           const days = incremental_sync_days || 3;

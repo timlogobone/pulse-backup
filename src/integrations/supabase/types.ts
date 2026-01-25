@@ -17,6 +17,7 @@ export type Database = {
       account_integrations: {
         Row: {
           account_id: string
+          auto_sync_frequency: number | null
           created_at: string | null
           credentials: Json | null
           id: string
@@ -34,6 +35,7 @@ export type Database = {
         }
         Insert: {
           account_id: string
+          auto_sync_frequency?: number | null
           created_at?: string | null
           credentials?: Json | null
           id?: string
@@ -51,6 +53,7 @@ export type Database = {
         }
         Update: {
           account_id?: string
+          auto_sync_frequency?: number | null
           created_at?: string | null
           credentials?: Json | null
           id?: string

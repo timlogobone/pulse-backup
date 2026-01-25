@@ -53,6 +53,7 @@ export interface AccountIntegration {
   initial_sync_complete: boolean;
   last_backfill_date: string | null;
   incremental_sync_days: number;
+  auto_sync_frequency: number; // 15, 30, 60 minutes or 0 = disabled
   created_at: string;
   updated_at: string;
 }
@@ -130,6 +131,7 @@ export function useIntegrations() {
         initial_sync_complete: item.initial_sync_complete ?? false,
         last_backfill_date: item.last_backfill_date ?? null,
         incremental_sync_days: item.incremental_sync_days ?? 3,
+        auto_sync_frequency: item.auto_sync_frequency ?? 15,
       })) as AccountIntegration[];
     },
     enabled: !!accountId,
@@ -185,6 +187,23 @@ export function useIntegrations() {
     enabled: !!accountId,
   });
 
+  // Helper to get last sync times by type for a provider
+  const getLastSyncTimes = (provider: IntegrationProvider): { 
+    lastManualSyncAt: string | null; 
+    lastAutoSyncAt: string | null 
+  } => {
+    const logs = syncLogsQuery.data || [];
+    const providerLogs = logs.filter(l => l.provider === provider);
+    
+    const manualLog = providerLogs.find(l => l.triggered_by === "manual");
+    const autoLog = providerLogs.find(l => l.triggered_by === "cron");
+    
+    return {
+      lastManualSyncAt: manualLog?.created_at || null,
+      lastAutoSyncAt: autoLog?.created_at || null,
+    };
+  };
+
   // Get integration by provider
   const getIntegration = (provider: IntegrationProvider): AccountIntegration | undefined => {
     return integrationsQuery.data?.find((i) => i.provider === provider);
@@ -215,6 +234,7 @@ export function useIntegrations() {
         last_sync_at: data.last_sync_at,
         last_error: data.last_error,
         incremental_sync_days: data.incremental_sync_days,
+        auto_sync_frequency: data.auto_sync_frequency,
       })
           .eq("id", existing.id)
           .select()
@@ -234,6 +254,7 @@ export function useIntegrations() {
         settings: (data.settings || {}) as unknown as undefined,
         sync_from_date: data.sync_from_date,
         incremental_sync_days: data.incremental_sync_days || 3,
+        auto_sync_frequency: data.auto_sync_frequency ?? 15,
       }])
           .select()
           .single();
@@ -629,6 +650,7 @@ export function useIntegrations() {
     syncQueue: syncQueueQuery.data ?? [],
     isLoading: integrationsQuery.isLoading,
     getIntegration,
+    getLastSyncTimes,
     upsertIntegration,
     deleteIntegration,
     initializeDefaultMappings,
