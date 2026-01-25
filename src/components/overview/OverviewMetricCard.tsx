@@ -70,7 +70,7 @@ export function OverviewMetricCard({
         <p className="text-lg font-semibold tabular-nums truncate">
           {formatValue(value, format, prefix, suffix)}
         </p>
-        {delta !== undefined && delta !== 0 && (
+        {(delta !== undefined || previousValue !== undefined) && (
           <div className="flex items-center gap-1 mt-1 flex-wrap">
             <div
               className={cn(
@@ -81,7 +81,7 @@ export function OverviewMetricCard({
               )}
             >
               <DeltaIcon className="h-3 w-3" />
-              <span>{delta > 0 ? "+" : ""}{Math.abs(delta).toFixed(2)}%</span>
+              <span>{(delta || 0) > 0 ? "+" : ""}{(delta || 0).toFixed(2)}%</span>
             </div>
             {comparisonLabel && previousValue !== undefined && (
               <span className="text-[10px] text-muted-foreground truncate">

@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
-import { format, getDaysInMonth, parseISO } from "date-fns";
+import { format, parseISO, eachDayOfInterval, isBefore, isEqual } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
 export interface DailyChartPoint {
   date: string;
   label: string;
   value: number;
+  previousValue?: number;
 }
 
 export interface OverviewChartData {
@@ -18,22 +19,28 @@ export interface OverviewChartData {
   // Summary values for highlight cards
   cardPaymentValue: number;
   cardPaymentProfit: number;
+  // Comparison data
+  previousRevenueByDay: DailyChartPoint[];
+  previousSessionsByDay: DailyChartPoint[];
+  previousOrdersByDay: DailyChartPoint[];
+  previousProductsByDay: DailyChartPoint[];
 }
 
-export function useOverviewCharts(year: number, month: number) {
+export function useOverviewCharts(
+  startDate: Date,
+  endDate: Date,
+  compStartDate: Date,
+  compEndDate: Date
+) {
   const { currentAccount } = useApp();
   
-  const today = new Date();
-  const currentDay = today.getFullYear() === year && today.getMonth() + 1 === month
-    ? today.getDate()
-    : getDaysInMonth(new Date(year, month - 1));
-
-  const daysInMonth = getDaysInMonth(new Date(year, month - 1));
-  const startDate = `${year}-${String(month).padStart(2, "0")}-01`;
-  const endDate = `${year}-${String(month).padStart(2, "0")}-${String(daysInMonth).padStart(2, "0")}`;
+  const startStr = format(startDate, "yyyy-MM-dd");
+  const endStr = format(endDate, "yyyy-MM-dd");
+  const prevStartStr = format(compStartDate, "yyyy-MM-dd");
+  const prevEndStr = format(compEndDate, "yyyy-MM-dd");
 
   return useQuery({
-    queryKey: ["overview-charts", currentAccount?.id, year, month],
+    queryKey: ["overview-charts", currentAccount?.id, startStr, endStr, prevStartStr, prevEndStr],
     queryFn: async (): Promise<OverviewChartData> => {
       if (!currentAccount?.id) {
         return { 
@@ -42,77 +49,133 @@ export function useOverviewCharts(year: number, month: number) {
           ordersByDay: [], 
           productsByDay: [],
           cardPaymentValue: 0,
-          cardPaymentProfit: 0
+          cardPaymentProfit: 0,
+          previousRevenueByDay: [],
+          previousSessionsByDay: [],
+          previousOrdersByDay: [],
+          previousProductsByDay: []
         };
       }
 
-      // Get KPI data
+      // Get current period KPI data
       const { data: kpiData, error: kpiError } = await supabase
         .from("kpi_daily")
         .select("date, revenue, sessions, orders_paid")
         .eq("account_id", currentAccount.id)
-        .gte("date", startDate)
-        .lte("date", endDate)
+        .gte("date", startStr)
+        .lte("date", endStr)
         .order("date");
 
       if (kpiError) throw kpiError;
 
-      // Get orders data with raw_data for products
+      // Get comparison period KPI data
+      const { data: prevKpiData, error: prevKpiError } = await supabase
+        .from("kpi_daily")
+        .select("date, revenue, sessions, orders_paid")
+        .eq("account_id", currentAccount.id)
+        .gte("date", prevStartStr)
+        .lte("date", prevEndStr)
+        .order("date");
+
+      if (prevKpiError) throw prevKpiError;
+
+      // Get current period orders data with raw_data for products
       const { data: ordersData, error: ordersError } = await supabase
         .from("ecommerce_orders")
         .select("order_date, subtotal, total, is_paid, raw_data")
         .eq("account_id", currentAccount.id)
         .eq("is_paid", true)
-        .gte("order_date", `${startDate}T00:00:00`)
-        .lte("order_date", `${endDate}T23:59:59`);
+        .gte("order_date", `${startStr}T00:00:00`)
+        .lte("order_date", `${endStr}T23:59:59`);
 
       if (ordersError) throw ordersError;
 
-      // Build daily charts
-      const revenueByDay: DailyChartPoint[] = [];
-      const sessionsByDay: DailyChartPoint[] = [];
-      const ordersByDay: DailyChartPoint[] = [];
-      const productsByDay: DailyChartPoint[] = [];
+      // Get comparison period orders data
+      const { data: prevOrdersData, error: prevOrdersError } = await supabase
+        .from("ecommerce_orders")
+        .select("order_date, subtotal, total, is_paid, raw_data")
+        .eq("account_id", currentAccount.id)
+        .eq("is_paid", true)
+        .gte("order_date", `${prevStartStr}T00:00:00`)
+        .lte("order_date", `${prevEndStr}T23:59:59`);
 
-      // Count products per day
-      const productsByDayMap = new Map<string, number>();
+      if (prevOrdersError) throw prevOrdersError;
+
+      // Helper to count products per day
+      const countProductsByDay = (orders: typeof ordersData) => {
+        const map = new Map<string, number>();
+        (orders || []).forEach(order => {
+          const dateStr = order.order_date.split("T")[0];
+          const rawData = order.raw_data as any;
+          const products = rawData?.produtos || rawData?.items || [];
+          let productCount = 0;
+          products.forEach((p: any) => {
+            productCount += p.qtd || p.quantidade || p.quantity || 1;
+          });
+          map.set(dateStr, (map.get(dateStr) || 0) + productCount);
+        });
+        return map;
+      };
+
+      const productsByDayMap = countProductsByDay(ordersData);
+      const prevProductsByDayMap = countProductsByDay(prevOrdersData);
+
+      // Card payment values (current period only)
       let cardPaymentValue = 0;
       let cardPaymentProfit = 0;
 
       (ordersData || []).forEach(order => {
-        const dateStr = order.order_date.split("T")[0];
         const rawData = order.raw_data as any;
-        const products = rawData?.produtos || rawData?.items || [];
-        let productCount = 0;
-        products.forEach((p: any) => {
-          productCount += p.qtd || p.quantidade || p.quantity || 1;
-        });
-        productsByDayMap.set(dateStr, (productsByDayMap.get(dateStr) || 0) + productCount);
-
-        // Check for card payment (Cartão de crédito, cartão, etc)
         const paymentType = (rawData?.pagamento?.tipo || rawData?.payment_method || "").toLowerCase();
         const isCard = paymentType.includes("cart") || 
                       paymentType.includes("credit") ||
                       paymentType.includes("crédito") ||
                       paymentType.includes("credito");
         if (isCard) {
-          // Valor Faturado Cartão = soma das vendas aprovadas com cartão (total)
           cardPaymentValue += order.total || 0;
-          // Lucro Produtos Cartão = soma do subtotal (valor dos produtos) dessas compras
           cardPaymentProfit += order.subtotal || 0;
         }
       });
 
-      for (let day = 1; day <= currentDay; day++) {
-        const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      // Build current period daily charts
+      const today = new Date();
+      const days = eachDayOfInterval({ start: startDate, end: endDate })
+        .filter(d => isBefore(d, today) || isEqual(d, today));
+      
+      const revenueByDay: DailyChartPoint[] = [];
+      const sessionsByDay: DailyChartPoint[] = [];
+      const ordersByDay: DailyChartPoint[] = [];
+      const productsByDay: DailyChartPoint[] = [];
+
+      days.forEach(day => {
+        const dateStr = format(day, "yyyy-MM-dd");
         const existing = kpiData?.find((d) => d.date === dateStr);
-        const label = format(parseISO(dateStr), "dd/MM", { locale: ptBR });
+        const label = format(day, "dd/MM", { locale: ptBR });
 
         revenueByDay.push({ date: dateStr, label, value: existing?.revenue || 0 });
         sessionsByDay.push({ date: dateStr, label, value: existing?.sessions || 0 });
         ordersByDay.push({ date: dateStr, label, value: existing?.orders_paid || 0 });
         productsByDay.push({ date: dateStr, label, value: productsByDayMap.get(dateStr) || 0 });
-      }
+      });
+
+      // Build comparison period daily charts
+      const prevDays = eachDayOfInterval({ start: compStartDate, end: compEndDate });
+      
+      const previousRevenueByDay: DailyChartPoint[] = [];
+      const previousSessionsByDay: DailyChartPoint[] = [];
+      const previousOrdersByDay: DailyChartPoint[] = [];
+      const previousProductsByDay: DailyChartPoint[] = [];
+
+      prevDays.forEach((day, index) => {
+        const dateStr = format(day, "yyyy-MM-dd");
+        const existing = prevKpiData?.find((d) => d.date === dateStr);
+        const label = `Dia ${index + 1}`;
+
+        previousRevenueByDay.push({ date: dateStr, label, value: existing?.revenue || 0 });
+        previousSessionsByDay.push({ date: dateStr, label, value: existing?.sessions || 0 });
+        previousOrdersByDay.push({ date: dateStr, label, value: existing?.orders_paid || 0 });
+        previousProductsByDay.push({ date: dateStr, label, value: prevProductsByDayMap.get(dateStr) || 0 });
+      });
 
       return { 
         revenueByDay, 
@@ -120,7 +183,11 @@ export function useOverviewCharts(year: number, month: number) {
         ordersByDay, 
         productsByDay,
         cardPaymentValue,
-        cardPaymentProfit
+        cardPaymentProfit,
+        previousRevenueByDay,
+        previousSessionsByDay,
+        previousOrdersByDay,
+        previousProductsByDay
       };
     },
     enabled: !!currentAccount?.id,
