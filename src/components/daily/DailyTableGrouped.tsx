@@ -1,14 +1,13 @@
-import React, { useState, useCallback, useMemo } from "react";
+import React, { useState, useCallback, useMemo, Fragment } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { DailyKPI, calculateDerivedMetrics, DailyStats } from "@/hooks/useDailyData";
-import { format, parseISO, isWeekend } from "date-fns";
+import { format, parseISO, isWeekend, getDaysInMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Loader2, ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-
 interface ColumnConfig {
   key: string;
   label: string;
@@ -37,6 +36,15 @@ const getFixedWeek = (dayOfMonth: number): 1 | 2 | 3 | 4 => {
   if (dayOfMonth <= 15) return 2;
   if (dayOfMonth <= 23) return 3;
   return 4;
+};
+
+// Verifica se um dia é o último de sua semana fixa
+const isLastDayOfWeek = (dayOfMonth: number, daysInMonth: number): boolean => {
+  if (dayOfMonth === 7) return true;   // Fim W1
+  if (dayOfMonth === 15) return true;  // Fim W2
+  if (dayOfMonth === 23) return true;  // Fim W3
+  if (dayOfMonth === daysInMonth) return true; // Fim W4
+  return false;
 };
 
 // Calcula métricas agregadas por semana fixa
@@ -86,6 +94,59 @@ const calculateWeeklyMetrics = (days: DailyKPI[]): Record<number, WeeklyMetrics>
   }
   
   return result;
+};
+
+// Estrutura para info de semana (primeiro dia e contagem)
+interface WeekInfo {
+  firstDay: string;
+  dayCount: number;
+}
+
+// Calcula subtotais por semana
+const calculateWeeklySubtotals = (
+  days: DailyKPI[],
+  columnGroups: ColumnGroup[]
+): Record<number, Record<string, number>> => {
+  const subtotals: Record<number, Record<string, number>> = {
+    1: {}, 2: {}, 3: {}, 4: {}
+  };
+  
+  days.forEach((day) => {
+    const week = getFixedWeek(parseISO(day.date).getDate());
+    columnGroups.forEach((group) => {
+      if (group.key !== "periodo") {
+        group.columns.forEach((col) => {
+          if (col.editable) {
+            const val = day[col.key as keyof DailyKPI] as number || 0;
+            subtotals[week][col.key] = (subtotals[week][col.key] || 0) + val;
+          }
+        });
+      }
+    });
+  });
+  
+  // Derivar métricas calculadas para cada semana
+  for (let w = 1; w <= 4; w++) {
+    const derived = calculateDerivedMetrics({
+      revenue: subtotals[w].revenue || 0,
+      spend: subtotals[w].spend || 0,
+      sessions: subtotals[w].sessions || 0,
+      orders_paid: subtotals[w].orders_paid || 0,
+      orders_approved: subtotals[w].orders_approved || 0,
+      spend_facebook: subtotals[w].spend_facebook || 0,
+      spend_google: subtotals[w].spend_google || 0,
+      sessions_facebook: subtotals[w].sessions_facebook || 0,
+      sessions_google: subtotals[w].sessions_google || 0,
+    });
+    // Merge only numeric derived values
+    Object.entries(derived).forEach(([key, val]) => {
+      if (typeof val === 'number') {
+        subtotals[w][key] = val;
+      }
+    });
+  }
+  
+  return subtotals;
 };
 
 // Metric descriptions for tooltips
@@ -191,6 +252,40 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
 
   // Calcular métricas semanais (PERÍODO)
   const weeklyMetrics = useMemo(() => calculateWeeklyMetrics(days), [days]);
+
+  // Estrutura para saber quantos dias tem cada semana e qual é o primeiro
+  const weekInfo = useMemo(() => {
+    const info: Record<number, WeekInfo> = {
+      1: { firstDay: "", dayCount: 0 },
+      2: { firstDay: "", dayCount: 0 },
+      3: { firstDay: "", dayCount: 0 },
+      4: { firstDay: "", dayCount: 0 },
+    };
+    
+    days.forEach((day) => {
+      const dayNum = parseISO(day.date).getDate();
+      const week = getFixedWeek(dayNum);
+      if (!info[week].firstDay) {
+        info[week].firstDay = day.date;
+      }
+      info[week].dayCount++;
+    });
+    
+    return info;
+  }, [days]);
+
+  // Calcular subtotais por semana
+  const weeklySubtotals = useMemo(
+    () => calculateWeeklySubtotals(days, COLUMN_GROUPS), 
+    [days]
+  );
+
+  // Número de dias no mês (para detectar último dia)
+  const daysInMonth = useMemo(() => {
+    if (days.length === 0) return 31;
+    const firstDate = parseISO(days[0].date);
+    return getDaysInMonth(firstDate);
+  }, [days]);
 
   const toggleGroup = (groupKey: string) => {
     setCollapsedGroups((prev) => {
@@ -466,97 +561,156 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                 )}
               </TableHeader>
               <TableBody>
-                {days.map((day) => {
+                {days.map((day, dayIndex) => {
                   const date = parseISO(day.date);
                   const dayNum = date.getDate();
                   const dayName = format(date, "EEE", { locale: ptBR });
                   const isWeekendDay = isWeekend(date);
                   const hasData = day.revenue > 0 || day.spend > 0;
+                  const week = getFixedWeek(dayNum);
+                  const isFirstDayOfWeek = weekInfo[week].firstDay === day.date;
+                  const isLastDay = isLastDayOfWeek(dayNum, daysInMonth);
 
                   return (
-                    <TableRow
-                      key={day.date}
-                      className={cn(isWeekendDay && "bg-muted/20", !hasData && "bg-muted/5")}
-                    >
-                      <TableCell className="font-medium sticky left-0 bg-background z-10">
-                        <div className="flex flex-col">
-                          <span className="text-sm">{dayNum}</span>
-                          <span className="text-xs text-muted-foreground capitalize">{dayName}</span>
-                        </div>
-                      </TableCell>
+                    <Fragment key={day.date}>
+                      <TableRow
+                        className={cn(
+                          isWeekendDay && "bg-muted/20", 
+                          !hasData && "bg-muted/5",
+                          isLastDay && "border-b-2 border-emerald-600/40"
+                        )}
+                      >
+                        <TableCell className="font-medium sticky left-0 bg-background z-10">
+                          <div className="flex flex-col">
+                            <span className="text-sm">{dayNum}</span>
+                            <span className="text-xs text-muted-foreground capitalize">{dayName}</span>
+                          </div>
+                        </TableCell>
 
-                      {visibleGroups.map((group, gi) =>
-                        group.visibleColumns.map((col, ci) => {
-                          // Lógica especial para colunas do grupo PERÍODO
-                          if (group.key === "periodo") {
-                            const week = getFixedWeek(dayNum);
-                            const metrics = weeklyMetrics[week];
-                            
-                            let periodValue: number | null = null;
-                            switch (col.key) {
-                              case "roas_periodo": periodValue = metrics.roasPeriodo; break;
-                              case "med_vendas": periodValue = metrics.medVendas; break;
-                              case "ticket_medio": periodValue = metrics.ticketMedio; break;
+                        {visibleGroups.map((group, gi) =>
+                          group.visibleColumns.map((col, ci) => {
+                            // Lógica especial para colunas do grupo PERÍODO com rowSpan
+                            if (group.key === "periodo") {
+                              // Só renderiza no primeiro dia da semana
+                              if (!isFirstDayOfWeek) {
+                                return null; // Célula coberta pelo rowSpan
+                              }
+                              
+                              const metrics = weeklyMetrics[week];
+                              const rowCount = weekInfo[week].dayCount;
+                              
+                              let periodValue: number | null = null;
+                              switch (col.key) {
+                                case "roas_periodo": periodValue = metrics.roasPeriodo; break;
+                                case "med_vendas": periodValue = metrics.medVendas; break;
+                                case "ticket_medio": periodValue = metrics.ticketMedio; break;
+                              }
+                              
+                              return (
+                                <TableCell
+                                  key={`${day.date}-${col.key}`}
+                                  rowSpan={rowCount}
+                                  className={cn(
+                                    "text-center align-middle bg-emerald-500/10 border-b-2 border-emerald-600/30",
+                                    ci === 0 && gi > 0 && "border-l border-border/50"
+                                  )}
+                                >
+                                  <span className="tabular-nums text-sm font-medium">
+                                    {periodValue !== null ? formatValue(periodValue, col.type, col.decimals) : "-"}
+                                  </span>
+                                </TableCell>
+                              );
                             }
-                            
+
+                            const isEditing = editingCell?.date === day.date && editingCell?.field === col.key;
+                            const value = day[col.key as keyof DailyKPI] as number | null;
+                            const isEditable = col.editable;
+
                             return (
                               <TableCell
                                 key={`${day.date}-${col.key}`}
                                 className={cn(
-                                  "text-center p-1 bg-emerald-500/5",
-                                  ci === 0 && gi > 0 && "border-l border-border/50"
+                                  "text-center p-1",
+                                  ci === 0 && gi > 0 && "border-l border-border/50",
+                                  isEditable && "bg-amber-500/5 hover:bg-amber-500/10"
                                 )}
                               >
-                                <span className="tabular-nums text-sm">
-                                  {periodValue !== null ? formatValue(periodValue, col.type, col.decimals) : "-"}
-                                </span>
+                                {isEditing ? (
+                                  <Input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={editValue}
+                                    onChange={(e) => setEditValue(e.target.value)}
+                                    onBlur={() => handleEndEdit(day)}
+                                    onKeyDown={(e) => handleKeyDown(e, day)}
+                                    className="h-7 text-center w-20 mx-auto"
+                                    autoFocus
+                                  />
+                                ) : isEditable ? (
+                                  <button
+                                    onClick={() => handleStartEdit(day.date, col.key, value || 0)}
+                                    className="w-full text-center hover:bg-amber-500/20 px-1 py-0.5 rounded transition-colors tabular-nums text-sm"
+                                  >
+                                    {value && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
+                                  </button>
+                                ) : (
+                                  <span className="tabular-nums text-sm text-muted-foreground">
+                                    {value !== null && value !== undefined
+                                      ? formatValue(value, col.type, col.decimals)
+                                      : "-"}
+                                  </span>
+                                )}
                               </TableCell>
                             );
-                          }
+                          })
+                        )}
+                      </TableRow>
 
-                          const isEditing = editingCell?.date === day.date && editingCell?.field === col.key;
-                          const value = day[col.key as keyof DailyKPI] as number | null;
-                          const isEditable = col.editable;
-
-                          return (
-                            <TableCell
-                              key={`${day.date}-${col.key}`}
-                              className={cn(
-                                "text-center p-1",
-                                ci === 0 && gi > 0 && "border-l border-border/50",
-                                isEditable && "bg-amber-500/5 hover:bg-amber-500/10"
-                              )}
-                            >
-                              {isEditing ? (
-                                <Input
-                                  type="text"
-                                  inputMode="decimal"
-                                  value={editValue}
-                                  onChange={(e) => setEditValue(e.target.value)}
-                                  onBlur={() => handleEndEdit(day)}
-                                  onKeyDown={(e) => handleKeyDown(e, day)}
-                                  className="h-7 text-center w-20 mx-auto"
-                                  autoFocus
-                                />
-                              ) : isEditable ? (
-                                <button
-                                  onClick={() => handleStartEdit(day.date, col.key, value || 0)}
-                                  className="w-full text-center hover:bg-amber-500/20 px-1 py-0.5 rounded transition-colors tabular-nums text-sm"
+                      {/* Linha de SUBTOTAL após o último dia de cada semana */}
+                      {isLastDay && (
+                        <TableRow className="bg-emerald-500/10 font-semibold border-b-2 border-emerald-600/50">
+                          <TableCell className="sticky left-0 bg-emerald-500/10 z-10 text-xs font-bold">
+                            SUBTOTAL W{week}
+                          </TableCell>
+                          {visibleGroups.map((group, gi) =>
+                            group.visibleColumns.map((col, ci) => {
+                              // Para o grupo PERÍODO, mostrar traço (já está no bloco mesclado)
+                              if (group.key === "periodo") {
+                                return (
+                                  <TableCell 
+                                    key={`subtotal-${week}-${col.key}`}
+                                    className={cn(
+                                      "text-center text-xs",
+                                      ci === 0 && gi > 0 && "border-l border-border/50"
+                                    )}
+                                  >
+                                    -
+                                  </TableCell>
+                                );
+                              }
+                              
+                              const value = col.editable 
+                                ? weeklySubtotals[week][col.key]
+                                : weeklySubtotals[week][col.key as keyof typeof weeklySubtotals[1]];
+                              
+                              return (
+                                <TableCell
+                                  key={`subtotal-${week}-${col.key}`}
+                                  className={cn(
+                                    "text-center tabular-nums text-xs",
+                                    ci === 0 && gi > 0 && "border-l border-border/50"
+                                  )}
                                 >
-                                  {value && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
-                                </button>
-                              ) : (
-                                <span className="tabular-nums text-sm text-muted-foreground">
-                                  {value !== null && value !== undefined
-                                    ? formatValue(value, col.type, col.decimals)
+                                  {value !== null && value !== undefined && value > 0
+                                    ? formatValue(value as number, col.type, col.decimals)
                                     : "-"}
-                                </span>
-                              )}
-                            </TableCell>
-                          );
-                        })
+                                </TableCell>
+                              );
+                            })
+                          )}
+                        </TableRow>
                       )}
-                    </TableRow>
+                    </Fragment>
                   );
                 })}
 
