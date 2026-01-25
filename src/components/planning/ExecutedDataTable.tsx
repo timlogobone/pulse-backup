@@ -14,17 +14,23 @@ interface ExecutedDataTableProps {
     orders_paid?: number;
     spend?: number;
     sessions?: number;
+    sessions_media?: number;
+    sessions_organic?: number;
     conv_rate?: number;
     approval_rate?: number;
     avg_ticket?: number;
     roas?: number;
     cps?: number;
+    cps_media?: number;
   }>;
   plannedData?: Record<number, {
     revenue?: number;
     orders?: number;
     spend?: number;
     sessions?: number;
+    sessions_media?: number;
+    sessions_organic?: number;
+    cps_media?: number;
   }>;
   title?: string;
   year: number;
@@ -82,7 +88,10 @@ const METRIC_GROUPS: MetricGroup[] = [
     label: "TRÁFEGO",
     bgColor: "bg-cyan-600",
     metrics: [
-      { key: "sessions", label: "Sessões", type: "number", field: "sessions", plannedField: "sessions" },
+      { key: "sessions", label: "Sessões Totais", type: "number", field: "sessions", plannedField: "sessions" },
+      { key: "sessions_media", label: "Mídia Paga", type: "number", field: "sessions_media", plannedField: "sessions_media", indent: 1 },
+      { key: "sessions_organic", label: "Orgânicas", type: "number", field: "sessions_organic", plannedField: "sessions_organic", indent: 1 },
+      { key: "cps_media", label: "CPS Mídia", type: "currency", field: "cps_media", plannedField: "cps_media" },
       { key: "cps", label: "CPS Geral", type: "currency", field: "cps" },
     ],
   },

@@ -1113,12 +1113,15 @@ export type Database = {
           avg_ticket: number | null
           conv_rate: number | null
           cps: number | null
+          cps_media: number | null
           month: number | null
           orders_approved: number | null
           orders_paid: number | null
           revenue: number | null
           roas: number | null
           sessions: number | null
+          sessions_media: number | null
+          sessions_organic: number | null
           spend: number | null
           year: number | null
         }
