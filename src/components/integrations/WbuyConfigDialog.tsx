@@ -20,14 +20,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { CalendarIcon, Info, Loader2, Eye, EyeOff, AlertTriangle } from "lucide-react";
-import { format, differenceInDays } from "date-fns";
+import { CalendarIcon, Info, Loader2, Eye, EyeOff, Clock, ListOrdered } from "lucide-react";
+import { format, differenceInDays, subDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { useIntegrations, AccountIntegration } from "@/hooks/useIntegrations";
 import { toast } from "sonner";
-
-const MAX_SYNC_DAYS = 30;
+import { useApp } from "@/contexts/AppContext";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 
 interface WbuyConfigDialogProps {
   open: boolean;
@@ -36,7 +37,8 @@ interface WbuyConfigDialogProps {
 }
 
 export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfigDialogProps) {
-  const { upsertIntegration } = useIntegrations();
+  const { upsertIntegration, MAX_SYNC_DAYS, CHUNK_SIZE_DAYS, createSyncChunks } = useIntegrations();
+  const { currentAccount } = useApp();
   
   const [apiUser, setApiUser] = useState("");
   const [apiPassword, setApiPassword] = useState("");
@@ -48,14 +50,68 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
   const [ordersSource, setOrdersSource] = useState<"paid" | "invoiced">("paid");
   const [isSaving, setIsSaving] = useState(false);
 
-  // Calculate sync period warning
-  const syncPeriodInfo = useMemo(() => {
+  // Query to get avg orders per day from historical data
+  const { data: historicalStats } = useQuery({
+    queryKey: ["wbuy-historical-stats", currentAccount?.id],
+    queryFn: async () => {
+      if (!currentAccount?.id) return null;
+      
+      // Get last 30 days of data
+      const thirtyDaysAgo = subDays(new Date(), 30).toISOString().split("T")[0];
+      
+      const { data, error } = await supabase
+        .from("kpi_daily")
+        .select("orders_paid, orders_invoiced")
+        .eq("account_id", currentAccount.id)
+        .gte("date", thirtyDaysAgo);
+      
+      if (error || !data || data.length === 0) return { avgOrdersPerDay: 50 };
+      
+      const daysWithOrders = data.filter(d => (d.orders_paid || 0) > 0);
+      if (daysWithOrders.length === 0) return { avgOrdersPerDay: 50 };
+      
+      const totalOrders = daysWithOrders.reduce((sum, d) => sum + (d.orders_paid || 0), 0);
+      return { avgOrdersPerDay: Math.ceil(totalOrders / daysWithOrders.length) };
+    },
+    enabled: !!currentAccount?.id && open,
+  });
+
+  const avgOrdersPerDay = historicalStats?.avgOrdersPerDay || 50;
+
+  // Calculate sync period info and time estimate
+  const syncEstimate = useMemo(() => {
     if (!syncFromDate) return null;
+    
     const today = new Date();
     const days = differenceInDays(today, syncFromDate);
     const isOverLimit = days > MAX_SYNC_DAYS;
-    return { days, isOverLimit };
-  }, [syncFromDate]);
+    
+    // Estimate based on avg orders per day
+    const totalOrders = avgOrdersPerDay * days;
+    const totalPages = Math.ceil(totalOrders / 100); // 100 orders per page
+    
+    // Time estimate: 
+    // - Each page takes ~0.5s
+    // - Rate limit pauses: 60s every 90 requests
+    const rateLimitCycles = Math.floor(totalPages / 90);
+    const estimatedSeconds = (totalPages * 0.5) + (rateLimitCycles * 60);
+    const estimatedMinutes = Math.ceil(estimatedSeconds / 60);
+    
+    // Calculate chunks if over limit
+    const chunks = isOverLimit 
+      ? createSyncChunks(syncFromDate.toISOString().split("T")[0], today.toISOString().split("T")[0])
+      : [];
+    
+    return { 
+      days, 
+      isOverLimit, 
+      totalOrders,
+      totalPages,
+      estimatedMinutes,
+      chunks: chunks.length,
+      avgOrdersPerDay,
+    };
+  }, [syncFromDate, avgOrdersPerDay, MAX_SYNC_DAYS, createSyncChunks]);
 
   // Load existing settings
   useEffect(() => {
@@ -117,7 +173,7 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Configurar Wbuy</DialogTitle>
           <DialogDescription>
@@ -176,7 +232,7 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
                     className={cn(
                       "w-full justify-start text-left font-normal",
                       !syncFromDate && "text-muted-foreground",
-                      syncPeriodInfo?.isOverLimit && "border-amber-500"
+                      syncEstimate?.isOverLimit && "border-amber-500"
                     )}
                   >
                     <CalendarIcon className="mr-2 h-4 w-4" />
@@ -194,23 +250,50 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
                 </PopoverContent>
               </Popover>
               
-              {/* Period warning */}
-              {syncPeriodInfo && (
-                <div className="text-xs text-muted-foreground">
-                  Período: {syncPeriodInfo.days} dias
+              {/* Time estimate card */}
+              {syncEstimate && (
+                <div className={cn(
+                  "rounded-lg border p-3 space-y-2 text-sm",
+                  syncEstimate.isOverLimit 
+                    ? "bg-amber-500/10 border-amber-500/30" 
+                    : "bg-muted/50"
+                )}>
+                  <div className="flex items-center gap-2 font-medium">
+                    <Clock className="h-4 w-4" />
+                    Estimativa de Sincronização
+                  </div>
+                  
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <span>Período:</span>
+                    <span className="font-medium text-foreground">{syncEstimate.days} dias</span>
+                    
+                    <span>Pedidos estimados:</span>
+                    <span className="font-medium text-foreground">
+                      ~{syncEstimate.totalOrders.toLocaleString("pt-BR")}
+                    </span>
+                    
+                    <span>Tempo estimado:</span>
+                    <span className="font-medium text-foreground">
+                      ~{syncEstimate.estimatedMinutes} {syncEstimate.estimatedMinutes === 1 ? "minuto" : "minutos"}
+                    </span>
+                    
+                    <span className="text-[10px]">Média diária:</span>
+                    <span className="text-[10px]">{syncEstimate.avgOrdersPerDay} pedidos/dia</span>
+                  </div>
+                  
+                  {syncEstimate.isOverLimit && (
+                    <Alert variant="destructive" className="bg-amber-500/10 border-amber-500/50 text-amber-700 mt-2">
+                      <ListOrdered className="h-4 w-4" />
+                      <AlertDescription className="text-xs">
+                        <strong>Período longo ({syncEstimate.days} dias)</strong>
+                        <br />
+                        A sincronização será dividida em <strong>{syncEstimate.chunks} etapas</strong> de {CHUNK_SIZE_DAYS} dias, 
+                        processadas automaticamente em segundo plano. 
+                        Isso evita timeout e garante que todos os dados sejam importados.
+                      </AlertDescription>
+                    </Alert>
+                  )}
                 </div>
-              )}
-              
-              {syncPeriodInfo?.isOverLimit && (
-                <Alert variant="destructive" className="bg-amber-500/10 border-amber-500/50 text-amber-700">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertDescription className="text-xs">
-                    <strong>Período longo detectado ({syncPeriodInfo.days} dias)</strong>
-                    <br />
-                    A sincronização manual é limitada a {MAX_SYNC_DAYS} dias para evitar timeout.
-                    Para períodos maiores, recomendamos sincronizar em etapas menores.
-                  </AlertDescription>
-                </Alert>
               )}
             </div>
           </div>

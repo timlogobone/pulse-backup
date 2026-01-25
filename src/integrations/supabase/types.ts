@@ -865,6 +865,51 @@ export type Database = {
         }
         Relationships: []
       }
+      sync_queue: {
+        Row: {
+          account_id: string
+          attempts: number | null
+          completed_at: string | null
+          created_at: string | null
+          date_from: string
+          date_to: string
+          error_message: string | null
+          id: string
+          priority: number | null
+          provider: string
+          started_at: string | null
+          status: string
+        }
+        Insert: {
+          account_id: string
+          attempts?: number | null
+          completed_at?: string | null
+          created_at?: string | null
+          date_from: string
+          date_to: string
+          error_message?: string | null
+          id?: string
+          priority?: number | null
+          provider?: string
+          started_at?: string | null
+          status?: string
+        }
+        Update: {
+          account_id?: string
+          attempts?: number | null
+          completed_at?: string | null
+          created_at?: string | null
+          date_from?: string
+          date_to?: string
+          error_message?: string | null
+          id?: string
+          priority?: number | null
+          provider?: string
+          started_at?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
       tasks: {
         Row: {
           account_id: string
@@ -1090,11 +1135,25 @@ export type Database = {
     }
     Functions: {
       can_access_account: { Args: { _account_id: string }; Returns: boolean }
+      complete_sync_job: {
+        Args: { _error?: string; _job_id: string; _success: boolean }
+        Returns: undefined
+      }
       get_account_role: {
         Args: { _account_id: string }
         Returns: Database["public"]["Enums"]["account_role"]
       }
       get_app_user_id: { Args: never; Returns: string }
+      get_next_sync_job: {
+        Args: never
+        Returns: {
+          account_id: string
+          date_from: string
+          date_to: string
+          id: string
+          provider: string
+        }[]
+      }
       get_org_role: {
         Args: { _org_id: string }
         Returns: Database["public"]["Enums"]["org_role"]

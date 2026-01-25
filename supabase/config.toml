@@ -14,3 +14,9 @@ verify_jwt = false
 
 [functions.sync-wbuy]
 verify_jwt = false
+
+[functions.sync-wbuy-cron]
+verify_jwt = false
+
+[functions.process-sync-queue]
+verify_jwt = false
