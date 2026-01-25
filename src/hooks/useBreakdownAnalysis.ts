@@ -53,7 +53,7 @@ export function useBreakdownAnalysis(year: number, month: number) {
         const value = order.subtotal || 0;
         const rawData = order.raw_data as any;
 
-        // Extract state from raw_data
+        // Extract state from raw_data.cliente.uf
         let state = "Outros";
         if (rawData?.cliente?.uf) {
           state = rawData.cliente.uf;
@@ -62,7 +62,7 @@ export function useBreakdownAnalysis(year: number, month: number) {
         }
         stateMap.set(state, (stateMap.get(state) || 0) + value);
 
-        // Extract payment method
+        // Extract payment method from raw_data.pagamento.tipo
         let payment = "Outros";
         if (rawData?.pagamento?.tipo) {
           payment = rawData.pagamento.tipo;
@@ -71,14 +71,13 @@ export function useBreakdownAnalysis(year: number, month: number) {
         }
         paymentMap.set(payment, (paymentMap.get(payment) || 0) + value);
 
-        // Extract source/utm
-        let source = "Direto";
-        if (rawData?.utm_source) {
-          source = rawData.utm_source;
-        } else if (rawData?.source) {
-          source = rawData.source;
-        }
-        sourceMap.set(source, (sourceMap.get(source) || 0) + value);
+        // Extract category from produtos[].site_category
+        const produtos = rawData?.produtos || [];
+        produtos.forEach((produto: any) => {
+          const category = produto.site_category || produto.categoria || "Sem categoria";
+          const productValue = (produto.valor || 0) * (produto.qtd || 1);
+          sourceMap.set(category, (sourceMap.get(category) || 0) + productValue);
+        });
       });
 
       const mapToArray = (map: Map<string, number>): BreakdownItem[] => {

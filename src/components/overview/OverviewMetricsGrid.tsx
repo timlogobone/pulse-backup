@@ -41,16 +41,16 @@ export function OverviewMetricsGrid({ metrics, isLoading }: OverviewMetricsGridP
     [
       { key: "ordersCaptured", title: "Pedidos Captados", format: "number" as const },
       { key: "ordersInvoiced", title: "Pedidos Faturados", format: "number" as const },
-      { key: "roasCaptured", title: "ROAS Captado", format: "decimal" as const, suffix: "x" },
+      { key: "conversionRateCaptured", title: "Taxa Conversão", format: "percent" as const },
       { key: "roasInvoiced", title: "ROAS Faturado", format: "decimal" as const, suffix: "x" },
-      { key: "sessionsPaid", title: "Sessões Caixa Ads", format: "number" as const },
+      { key: "googleAdsSpend", title: "Investimento Google Ads", format: "currency" as const },
       { key: "freeShippingPct", title: "% Pedidos Frete Grátis", format: "percent" as const },
     ],
     // Linha 3 - Taxas
     [
       { key: "approvalRateOrders", title: "Taxa de Aprovação", format: "percent" as const },
       { key: "avgTicketCaptured", title: "Ticket Médio Captado", format: "currency" as const },
-      { key: "conversionRate", title: "Taxa de Conversão", format: "percent" as const },
+      { key: "conversionRate", title: "Taxa de Conversão (pagos)", format: "percent" as const },
       { key: "sessions", title: "Sessões", format: "number" as const },
       { key: "cps", title: "CPS", format: "currency" as const },
       { key: "ltv12m", title: "LTV (12 meses)", format: "currency" as const },

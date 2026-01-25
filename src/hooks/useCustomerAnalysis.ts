@@ -31,7 +31,6 @@ export function useCustomerAnalysis(year: number, month: number) {
 
   const startDate = `${year}-${String(month).padStart(2, "0")}-01T00:00:00`;
   const endDate = `${year}-${String(month).padStart(2, "0")}-${String(currentDay).padStart(2, "0")}T23:59:59`;
-  const beforeStartDate = `${year}-${String(month).padStart(2, "0")}-01T00:00:00`;
   const kpiStartDate = `${year}-${String(month).padStart(2, "0")}-01`;
   const kpiEndDate = `${year}-${String(month).padStart(2, "0")}-${String(currentDay).padStart(2, "0")}`;
 
@@ -52,21 +51,12 @@ export function useCustomerAnalysis(year: number, month: number) {
       // Get all orders in the current period with raw_data
       const { data: currentOrders, error: currentError } = await supabase
         .from("ecommerce_orders")
-        .select("customer_email, subtotal, discount, is_paid, raw_data")
+        .select("customer_email, subtotal, total, discount, is_paid, raw_data")
         .eq("account_id", currentAccount.id)
         .gte("order_date", startDate)
         .lte("order_date", endDate);
 
       if (currentError) throw currentError;
-
-      // Get historical customers (before this period)
-      const { data: historicalOrders, error: historicalError } = await supabase
-        .from("ecommerce_orders")
-        .select("customer_email")
-        .eq("account_id", currentAccount.id)
-        .lt("order_date", beforeStartDate);
-
-      if (historicalError) throw historicalError;
 
       // Get total spend from KPI
       const { data: kpiData, error: kpiError } = await supabase
@@ -81,37 +71,34 @@ export function useCustomerAnalysis(year: number, month: number) {
       const totalSpend = (kpiData || []).reduce((sum, d) => 
         sum + (d.spend_facebook || 0) + (d.spend_google || 0) + (d.spend_tiktok || 0), 0);
 
-      // Build set of returning customer emails
-      const returningEmails = new Set(
-        (historicalOrders || [])
-          .map(o => o.customer_email?.toLowerCase())
-          .filter(Boolean)
-      );
-
-      // Segment current orders
+      // Segment orders using "primeira_compra" field from Wbuy raw_data
       const newCustomerOrders: typeof currentOrders = [];
       const returningCustomerOrders: typeof currentOrders = [];
 
       (currentOrders || []).forEach(order => {
-        const email = order.customer_email?.toLowerCase();
-        if (email && returningEmails.has(email)) {
-          returningCustomerOrders.push(order);
-        } else {
+        const rawData = order.raw_data as any;
+        // Wbuy sends primeira_compra as 0 (returning) or 1 (new)
+        const primeiraCompra = rawData?.primeira_compra;
+        const isNewCustomer = primeiraCompra === 1 || primeiraCompra === "1" || primeiraCompra === true;
+        
+        if (isNewCustomer) {
           newCustomerOrders.push(order);
+        } else {
+          returningCustomerOrders.push(order);
         }
       });
 
       const calcSegment = (orders: typeof currentOrders): CustomerSegment => {
         const paidOrders = (orders || []).filter(o => o.is_paid);
-        const revenue = paidOrders.reduce((sum, o) => sum + (o.subtotal || 0), 0);
+        const revenue = paidOrders.reduce((sum, o) => sum + (o.total || 0), 0);
         const orderCount = paidOrders.length;
         const discountTotal = paidOrders.reduce((sum, o) => sum + (o.discount || 0), 0);
         
-        // Count orders with coupon
+        // Count orders with coupon using raw_data.cupom.cupom
         let ordersWithCoupon = 0;
         paidOrders.forEach(order => {
           const rawData = order.raw_data as any;
-          const couponCode = rawData?.cupom?.codigo || rawData?.coupon?.code || rawData?.coupon_code;
+          const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code;
           if (couponCode) ordersWithCoupon++;
         });
 
@@ -132,14 +119,9 @@ export function useCustomerAnalysis(year: number, month: number) {
       const newCustomersPct = totalRevenue > 0 ? (newCustomers.revenue / totalRevenue) * 100 : 0;
       const returningCustomersPct = totalRevenue > 0 ? (returningCustomers.revenue / totalRevenue) * 100 : 0;
 
-      // CAC = Total Spend / New Customers (unique)
-      const uniqueNewCustomers = new Set(
-        newCustomerOrders
-          ?.filter(o => o.is_paid)
-          .map(o => o.customer_email?.toLowerCase())
-          .filter(Boolean)
-      ).size;
-      const cac = uniqueNewCustomers > 0 ? totalSpend / uniqueNewCustomers : 0;
+      // CAC = Total Spend / New Customers (paid orders with primeira_compra = 1)
+      const uniqueNewCustomersPaid = newCustomers.orders;
+      const cac = uniqueNewCustomersPaid > 0 ? totalSpend / uniqueNewCustomersPaid : 0;
 
       return {
         newCustomers,
