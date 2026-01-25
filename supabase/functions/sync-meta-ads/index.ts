@@ -137,7 +137,9 @@ Deno.serve(async (req) => {
     console.log("Fetching insights from", syncFromDate, "to", syncToDate);
 
     // Fetch insights from Meta Ads API
-    const insightsUrl = new URL(`https://graph.facebook.com/v24.0/act_${adAccountId}/insights`);
+    // Handle both formats: "498522588600367" or "act_498522588600367"
+    const formattedAdAccountId = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
+    const insightsUrl = new URL(`https://graph.facebook.com/v24.0/${formattedAdAccountId}/insights`);
     insightsUrl.searchParams.set("access_token", accessToken);
     insightsUrl.searchParams.set("fields", "date_start,date_stop,spend,impressions,clicks,reach,actions");
     insightsUrl.searchParams.set("time_increment", "1"); // Daily breakdown
