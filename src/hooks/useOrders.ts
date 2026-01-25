@@ -15,6 +15,9 @@ export interface OrdersSummary {
   totalPaid: number;
   revenueCaptured: number;
   revenuePaid: number;
+  totalShipping: number;
+  totalFees: number;
+  freeShippingCount: number;
 }
 
 export interface EcommerceOrder {
@@ -76,7 +79,7 @@ export function useOrders(filters: OrdersFilters) {
     queryKey: ["orders", currentAccount?.id, dateRange.from.toISOString(), dateRange.to.toISOString(), search, status, page, pageSize],
     queryFn: async () => {
       if (!currentAccount?.id) {
-        return { orders: [], summary: { totalCaptured: 0, totalPaid: 0, revenueCaptured: 0, revenuePaid: 0 }, totalCount: 0 };
+        return { orders: [], summary: { totalCaptured: 0, totalPaid: 0, revenueCaptured: 0, revenuePaid: 0, totalShipping: 0, totalFees: 0, freeShippingCount: 0 }, totalCount: 0 };
       }
 
       // Build query for filtered orders
@@ -118,7 +121,7 @@ export function useOrders(filters: OrdersFilters) {
       // Fetch summary without pagination for totals
       let summaryQuery = supabase
         .from("ecommerce_orders")
-        .select("subtotal, is_paid, status")
+        .select("subtotal, is_paid, status, shipping, total")
         .eq("account_id", currentAccount.id)
         .gte("order_date", dateRange.from.toISOString())
         .lte("order_date", dateRange.to.toISOString());
@@ -144,6 +147,12 @@ export function useOrders(filters: OrdersFilters) {
         totalPaid: allOrders.filter((o) => o.is_paid).length,
         revenueCaptured: allOrders.reduce((sum, o) => sum + (o.subtotal || 0), 0),
         revenuePaid: allOrders.filter((o) => o.is_paid).reduce((sum, o) => sum + (o.subtotal || 0), 0),
+        totalShipping: allOrders.reduce((sum, o) => sum + (o.shipping || 0), 0),
+        totalFees: allOrders.reduce((sum, o) => {
+          const fee = (o.total || 0) - (o.subtotal || 0) - (o.shipping || 0);
+          return sum + (fee > 0 ? fee : 0);
+        }, 0),
+        freeShippingCount: allOrders.filter((o) => (o.shipping || 0) === 0).length,
       };
 
       return { orders, summary, totalCount };
@@ -153,7 +162,7 @@ export function useOrders(filters: OrdersFilters) {
 
   return {
     orders: query.data?.orders || [],
-    summary: query.data?.summary || { totalCaptured: 0, totalPaid: 0, revenueCaptured: 0, revenuePaid: 0 },
+    summary: query.data?.summary || { totalCaptured: 0, totalPaid: 0, revenueCaptured: 0, revenuePaid: 0, totalShipping: 0, totalFees: 0, freeShippingCount: 0 },
     totalCount: query.data?.totalCount || 0,
     isLoading: query.isLoading,
     error: query.error,
