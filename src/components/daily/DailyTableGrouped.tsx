@@ -9,6 +9,7 @@ import { ptBR } from "date-fns/locale";
 import { Loader2, ChevronDown, ChevronRight, RefreshCw, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SpendBreakdownTooltip } from "./SpendBreakdownTooltip";
+import { SessionsBreakdownTooltip } from "./SessionsBreakdownTooltip";
 // Columns that come from integrations but can be manually overridden
 const INTEGRATION_COLUMNS = new Set(["revenue", "orders_paid"]);
 
@@ -742,6 +743,21 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                                         : "-"}
                                     </span>
                                   </SpendBreakdownTooltip>
+                                ) : col.key === "sessions" ? (
+                                  // Special rendering for sessions with breakdown tooltip
+                                  <SessionsBreakdownTooltip
+                                    sessionsTotal={value || 0}
+                                    sessionsFacebook={(day as any).sessions_facebook || 0}
+                                    sessionsGoogle={(day as any).sessions_google || 0}
+                                    sessionsTiktok={(day as any).sessions_tiktok || 0}
+                                    sessionsOrganic={(day as any).sessions_organic || 0}
+                                  >
+                                    <span className="tabular-nums text-sm text-muted-foreground cursor-help hover:text-foreground transition-colors">
+                                      {value !== null && value !== undefined && value > 0
+                                        ? formatValue(value, col.type, col.decimals)
+                                        : "-"}
+                                    </span>
+                                  </SessionsBreakdownTooltip>
                                 ) : (
                                   <span className="tabular-nums text-sm text-muted-foreground">
                                     {value !== null && value !== undefined
