@@ -58,37 +58,95 @@ export function calculateDateRange(period: PeriodOption): DateRange {
   }
 }
 
-export function useOrders(dateRange: DateRange) {
+export type StatusFilter = "all" | "paid" | "pending" | "cancelled";
+
+export interface OrdersFilters {
+  dateRange: DateRange;
+  search: string;
+  status: StatusFilter;
+  page: number;
+  pageSize: number;
+}
+
+export function useOrders(filters: OrdersFilters) {
   const { currentAccount } = useApp();
+  const { dateRange, search, status, page, pageSize } = filters;
 
   const query = useQuery({
-    queryKey: ["orders", currentAccount?.id, dateRange.from.toISOString(), dateRange.to.toISOString()],
+    queryKey: ["orders", currentAccount?.id, dateRange.from.toISOString(), dateRange.to.toISOString(), search, status, page, pageSize],
     queryFn: async () => {
       if (!currentAccount?.id) {
-        return { orders: [], summary: { totalCaptured: 0, totalPaid: 0, revenueCaptured: 0, revenuePaid: 0 } };
+        return { orders: [], summary: { totalCaptured: 0, totalPaid: 0, revenueCaptured: 0, revenuePaid: 0 }, totalCount: 0 };
       }
 
-      const { data, error } = await supabase
+      // Build query for filtered orders
+      let query = supabase
         .from("ecommerce_orders")
-        .select("*")
+        .select("*", { count: "exact" })
         .eq("account_id", currentAccount.id)
         .gte("order_date", dateRange.from.toISOString())
-        .lte("order_date", dateRange.to.toISOString())
-        .order("order_date", { ascending: false });
+        .lte("order_date", dateRange.to.toISOString());
+
+      // Apply search filter
+      if (search.trim()) {
+        const searchTerm = `%${search.trim()}%`;
+        query = query.or(`order_number.ilike.${searchTerm},customer_name.ilike.${searchTerm},customer_email.ilike.${searchTerm},external_id.ilike.${searchTerm}`);
+      }
+
+      // Apply status filter
+      if (status === "paid") {
+        query = query.eq("is_paid", true);
+      } else if (status === "pending") {
+        query = query.eq("is_paid", false).not("status", "ilike", "%cancel%");
+      } else if (status === "cancelled") {
+        query = query.ilike("status", "%cancel%");
+      }
+
+      // Apply pagination
+      const from = (page - 1) * pageSize;
+      const to = from + pageSize - 1;
+
+      const { data, error, count } = await query
+        .order("order_date", { ascending: false })
+        .range(from, to);
 
       if (error) throw error;
 
       const orders = (data || []) as EcommerceOrder[];
+      const totalCount = count || 0;
 
-      // Calculate summary
+      // Fetch summary without pagination for totals
+      let summaryQuery = supabase
+        .from("ecommerce_orders")
+        .select("subtotal, is_paid, status")
+        .eq("account_id", currentAccount.id)
+        .gte("order_date", dateRange.from.toISOString())
+        .lte("order_date", dateRange.to.toISOString());
+
+      if (search.trim()) {
+        const searchTerm = `%${search.trim()}%`;
+        summaryQuery = summaryQuery.or(`order_number.ilike.${searchTerm},customer_name.ilike.${searchTerm},customer_email.ilike.${searchTerm},external_id.ilike.${searchTerm}`);
+      }
+
+      if (status === "paid") {
+        summaryQuery = summaryQuery.eq("is_paid", true);
+      } else if (status === "pending") {
+        summaryQuery = summaryQuery.eq("is_paid", false).not("status", "ilike", "%cancel%");
+      } else if (status === "cancelled") {
+        summaryQuery = summaryQuery.ilike("status", "%cancel%");
+      }
+
+      const { data: summaryData } = await summaryQuery;
+
+      const allOrders = summaryData || [];
       const summary: OrdersSummary = {
-        totalCaptured: orders.length,
-        totalPaid: orders.filter((o) => o.is_paid).length,
-        revenueCaptured: orders.reduce((sum, o) => sum + (o.subtotal || 0), 0),
-        revenuePaid: orders.filter((o) => o.is_paid).reduce((sum, o) => sum + (o.subtotal || 0), 0),
+        totalCaptured: allOrders.length,
+        totalPaid: allOrders.filter((o) => o.is_paid).length,
+        revenueCaptured: allOrders.reduce((sum, o) => sum + (o.subtotal || 0), 0),
+        revenuePaid: allOrders.filter((o) => o.is_paid).reduce((sum, o) => sum + (o.subtotal || 0), 0),
       };
 
-      return { orders, summary };
+      return { orders, summary, totalCount };
     },
     enabled: !!currentAccount?.id,
   });
@@ -96,6 +154,7 @@ export function useOrders(dateRange: DateRange) {
   return {
     orders: query.data?.orders || [],
     summary: query.data?.summary || { totalCaptured: 0, totalPaid: 0, revenueCaptured: 0, revenuePaid: 0 },
+    totalCount: query.data?.totalCount || 0,
     isLoading: query.isLoading,
     error: query.error,
     refetch: query.refetch,
