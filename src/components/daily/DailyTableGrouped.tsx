@@ -6,19 +6,16 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { DailyKPI, calculateDerivedMetrics, DailyStats } from "@/hooks/useDailyData";
 import { format, parseISO, isWeekend, getDaysInMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Loader2, ChevronDown, ChevronRight, RefreshCw, Pencil } from "lucide-react";
+import { Loader2, ChevronDown, ChevronRight, RefreshCw, Pencil, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SpendBreakdownTooltip } from "./SpendBreakdownTooltip";
 import { SessionsBreakdownTooltip } from "./SessionsBreakdownTooltip";
+
 // Columns that come from integrations but can be manually overridden
 const INTEGRATION_COLUMNS = new Set(["revenue", "orders_paid"]);
 
 // Check if a value was manually entered (different from integration default of 0)
-// In a real scenario, you'd have a separate flag in the DB. For now, we show sync icon always
-// and pencil icon when value exists and was likely manually edited
 const isFromIntegration = (day: DailyKPI, key: string): boolean => {
-  // If the integration has synced data (e.g., from Wbuy), these fields would be populated
-  // For now, we assume if revenue_products exists, data came from integration
   if (key === "revenue") {
     return day.revenue > 0 && (day as any).revenue_products !== undefined;
   }
@@ -79,6 +76,15 @@ interface WeeklySubtotalsEnhanced {
   cps_google: number | null;
   cps_tiktok: number | null;
   pct_sessions_media: number | null;
+  // Min/Max for tooltip
+  revenue_min: number;
+  revenue_max: number;
+  spend_min: number;
+  spend_max: number;
+  orders_min: number;
+  orders_max: number;
+  sessions_min: number;
+  sessions_max: number;
   // Meta
   daysWithData: number;
 }
@@ -100,13 +106,13 @@ const isLastDayOfWeek = (dayOfMonth: number, daysInMonth: number): boolean => {
   return false;
 };
 
-// Calcula subtotais enriquecidos por semana fixa (com totais e médias)
+// Calcula subtotais enriquecidos por semana fixa (com totais, médias e extremos)
 const calculateEnhancedWeeklySubtotals = (days: DailyKPI[]): Record<number, WeeklySubtotalsEnhanced> => {
   const weekData: Record<number, {
-    spend: number;
-    revenue: number;
-    orders_paid: number;
-    sessions: number;
+    spend: number[];
+    revenue: number[];
+    orders_paid: number[];
+    sessions: number[];
     sessions_media: number;
     spend_facebook: number;
     spend_google: number;
@@ -116,10 +122,10 @@ const calculateEnhancedWeeklySubtotals = (days: DailyKPI[]): Record<number, Week
     sessions_tiktok: number;
     daysWithData: number;
   }> = {
-    1: { spend: 0, revenue: 0, orders_paid: 0, sessions: 0, sessions_media: 0, spend_facebook: 0, spend_google: 0, spend_tiktok: 0, sessions_facebook: 0, sessions_google: 0, sessions_tiktok: 0, daysWithData: 0 },
-    2: { spend: 0, revenue: 0, orders_paid: 0, sessions: 0, sessions_media: 0, spend_facebook: 0, spend_google: 0, spend_tiktok: 0, sessions_facebook: 0, sessions_google: 0, sessions_tiktok: 0, daysWithData: 0 },
-    3: { spend: 0, revenue: 0, orders_paid: 0, sessions: 0, sessions_media: 0, spend_facebook: 0, spend_google: 0, spend_tiktok: 0, sessions_facebook: 0, sessions_google: 0, sessions_tiktok: 0, daysWithData: 0 },
-    4: { spend: 0, revenue: 0, orders_paid: 0, sessions: 0, sessions_media: 0, spend_facebook: 0, spend_google: 0, spend_tiktok: 0, sessions_facebook: 0, sessions_google: 0, sessions_tiktok: 0, daysWithData: 0 },
+    1: { spend: [], revenue: [], orders_paid: [], sessions: [], sessions_media: 0, spend_facebook: 0, spend_google: 0, spend_tiktok: 0, sessions_facebook: 0, sessions_google: 0, sessions_tiktok: 0, daysWithData: 0 },
+    2: { spend: [], revenue: [], orders_paid: [], sessions: [], sessions_media: 0, spend_facebook: 0, spend_google: 0, spend_tiktok: 0, sessions_facebook: 0, sessions_google: 0, sessions_tiktok: 0, daysWithData: 0 },
+    3: { spend: [], revenue: [], orders_paid: [], sessions: [], sessions_media: 0, spend_facebook: 0, spend_google: 0, spend_tiktok: 0, sessions_facebook: 0, sessions_google: 0, sessions_tiktok: 0, daysWithData: 0 },
+    4: { spend: [], revenue: [], orders_paid: [], sessions: [], sessions_media: 0, spend_facebook: 0, spend_google: 0, spend_tiktok: 0, sessions_facebook: 0, sessions_google: 0, sessions_tiktok: 0, daysWithData: 0 },
   };
 
   days.forEach((day) => {
@@ -128,10 +134,10 @@ const calculateEnhancedWeeklySubtotals = (days: DailyKPI[]): Record<number, Week
     const hasData = (day.revenue && day.revenue > 0) || (day.spend && day.spend > 0) || (day.orders_paid && day.orders_paid > 0);
     
     const w = weekData[week];
-    w.spend += day.spend || 0;
-    w.revenue += day.revenue || 0;
-    w.orders_paid += day.orders_paid || 0;
-    w.sessions += day.sessions || 0;
+    w.spend.push(day.spend || 0);
+    w.revenue.push(day.revenue || 0);
+    w.orders_paid.push(day.orders_paid || 0);
+    w.sessions.push(day.sessions || 0);
     w.sessions_media += day.sessions_media || 0;
     w.spend_facebook += day.spend_facebook || 0;
     w.spend_google += day.spend_google || 0;
@@ -149,14 +155,25 @@ const calculateEnhancedWeeklySubtotals = (days: DailyKPI[]): Record<number, Week
   
   for (let w = 1; w <= 4; w++) {
     const data = weekData[w];
-    const d = data.daysWithData || 1; // Avoid division by zero
+    const d = data.daysWithData || 1;
+    
+    const spendTotal = data.spend.reduce((a, b) => a + b, 0);
+    const revenueTotal = data.revenue.reduce((a, b) => a + b, 0);
+    const ordersTotal = data.orders_paid.reduce((a, b) => a + b, 0);
+    const sessionsTotal = data.sessions.reduce((a, b) => a + b, 0);
+    
+    // Filter positive values for min/max calculation
+    const positiveRevenues = data.revenue.filter(v => v > 0);
+    const positiveSpends = data.spend.filter(v => v > 0);
+    const positiveOrders = data.orders_paid.filter(v => v > 0);
+    const positiveSessions = data.sessions.filter(v => v > 0);
     
     result[w] = {
       // Volume totals
-      spend: data.spend,
-      revenue: data.revenue,
-      orders_paid: data.orders_paid,
-      sessions: data.sessions,
+      spend: spendTotal,
+      revenue: revenueTotal,
+      orders_paid: ordersTotal,
+      sessions: sessionsTotal,
       sessions_media: data.sessions_media,
       spend_facebook: data.spend_facebook,
       spend_google: data.spend_google,
@@ -165,10 +182,10 @@ const calculateEnhancedWeeklySubtotals = (days: DailyKPI[]): Record<number, Week
       sessions_google: data.sessions_google,
       sessions_tiktok: data.sessions_tiktok,
       // Averages
-      spend_avg: data.spend / d,
-      revenue_avg: data.revenue / d,
-      orders_avg: data.orders_paid / d,
-      sessions_avg: data.sessions / d,
+      spend_avg: spendTotal / d,
+      revenue_avg: revenueTotal / d,
+      orders_avg: ordersTotal / d,
+      sessions_avg: sessionsTotal / d,
       sessions_media_avg: data.sessions_media / d,
       spend_facebook_avg: data.spend_facebook / d,
       spend_google_avg: data.spend_google / d,
@@ -177,15 +194,24 @@ const calculateEnhancedWeeklySubtotals = (days: DailyKPI[]): Record<number, Week
       sessions_google_avg: data.sessions_google / d,
       sessions_tiktok_avg: data.sessions_tiktok / d,
       // Weighted averages (calculated from totals)
-      conv_rate: data.sessions > 0 ? (data.orders_paid / data.sessions) * 100 : null,
-      roas: data.spend > 0 ? data.revenue / data.spend : null,
-      ticket: data.orders_paid > 0 ? data.revenue / data.orders_paid : null,
-      cps: data.sessions > 0 ? data.spend / data.sessions : null,
+      conv_rate: sessionsTotal > 0 ? (ordersTotal / sessionsTotal) * 100 : null,
+      roas: spendTotal > 0 ? revenueTotal / spendTotal : null,
+      ticket: ordersTotal > 0 ? revenueTotal / ordersTotal : null,
+      cps: sessionsTotal > 0 ? spendTotal / sessionsTotal : null,
       cps_media: data.sessions_media > 0 ? (data.spend_facebook + data.spend_google + data.spend_tiktok) / data.sessions_media : null,
       cps_facebook: data.sessions_facebook > 0 ? data.spend_facebook / data.sessions_facebook : null,
       cps_google: data.sessions_google > 0 ? data.spend_google / data.sessions_google : null,
       cps_tiktok: data.sessions_tiktok > 0 ? data.spend_tiktok / data.sessions_tiktok : null,
-      pct_sessions_media: data.sessions > 0 ? (data.sessions_media / data.sessions) * 100 : null,
+      pct_sessions_media: sessionsTotal > 0 ? (data.sessions_media / sessionsTotal) * 100 : null,
+      // Min/Max for tooltips
+      revenue_min: positiveRevenues.length > 0 ? Math.min(...positiveRevenues) : 0,
+      revenue_max: positiveRevenues.length > 0 ? Math.max(...positiveRevenues) : 0,
+      spend_min: positiveSpends.length > 0 ? Math.min(...positiveSpends) : 0,
+      spend_max: positiveSpends.length > 0 ? Math.max(...positiveSpends) : 0,
+      orders_min: positiveOrders.length > 0 ? Math.min(...positiveOrders) : 0,
+      orders_max: positiveOrders.length > 0 ? Math.max(...positiveOrders) : 0,
+      sessions_min: positiveSessions.length > 0 ? Math.min(...positiveSessions) : 0,
+      sessions_max: positiveSessions.length > 0 ? Math.max(...positiveSessions) : 0,
       // Meta
       daysWithData: data.daysWithData,
     };
@@ -193,7 +219,6 @@ const calculateEnhancedWeeklySubtotals = (days: DailyKPI[]): Record<number, Week
   
   return result;
 };
-
 
 // Define which columns show "Total + Avg" format in subtotals
 const VOLUME_COLUMNS = new Set([
@@ -217,6 +242,14 @@ const AVG_COLUMN_MAP: Record<string, keyof WeeklySubtotalsEnhanced> = {
   sessions_tiktok: "sessions_tiktok_avg",
 };
 
+// Map columns to their min/max keys for tooltips
+const MINMAX_COLUMN_MAP: Record<string, { min: keyof WeeklySubtotalsEnhanced; max: keyof WeeklySubtotalsEnhanced }> = {
+  revenue: { min: "revenue_min", max: "revenue_max" },
+  spend: { min: "spend_min", max: "spend_max" },
+  orders_paid: { min: "orders_min", max: "orders_max" },
+  sessions: { min: "sessions_min", max: "sessions_max" },
+};
+
 // Metric descriptions for tooltips
 const METRIC_DESCRIPTIONS: Record<string, string> = {
   spend: "Soma automática: Invest. Facebook + Google + TikTok",
@@ -225,7 +258,6 @@ const METRIC_DESCRIPTIONS: Record<string, string> = {
   conv_rate: "Taxa de conversão: (Vendas / Sessões) × 100",
   roas: "Return on Ad Spend: Receita / Investimento",
   ticket: "Ticket médio diário: Receita / Vendas do dia",
-  // SESSÕES
   sessions: "Total de sessões no site (todas as fontes)",
   cps: "Custo por Sessão: Investimento Total / Sessões Totais",
   sessions_media: "Sessões originadas de mídia paga (Facebook + Google + TikTok)",
@@ -249,11 +281,9 @@ const COLUMN_GROUPS: ColumnGroup[] = [
     color: "bg-blue-600",
     collapsible: false,
     columns: [
-      // spend is now auto-calculated (FB + Google), not editable directly
       { key: "spend", label: "Invest.", type: "currency", editable: false, decimals: 2 },
-      // revenue and orders_paid come from integration but can be manually overridden
       { key: "revenue", label: "Receita", type: "currency", editable: true, decimals: 2 },
-      { key: "orders_paid", label: "Vendas", type: "number", editable: true, decimals: 0 },
+      { key: "orders_paid", label: "Vendas", type: "number", editable: true, decimals: 2 },
       { key: "conv_rate", label: "Conv%", type: "percent", decimals: 2 },
       { key: "roas", label: "ROAS", type: "multiplier", decimals: 2 },
       { key: "ticket", label: "Ticket", type: "currency", decimals: 2 },
@@ -265,9 +295,9 @@ const COLUMN_GROUPS: ColumnGroup[] = [
     color: "bg-cyan-600",
     collapsible: true,
     columns: [
-      { key: "sessions", label: "Total", type: "number", editable: true, decimals: 0 },
+      { key: "sessions", label: "Total", type: "number", editable: true, decimals: 2 },
       { key: "cps", label: "CPS", type: "currency", decimals: 2 },
-      { key: "sessions_media", label: "Mídia", type: "number", decimals: 0 },
+      { key: "sessions_media", label: "Mídia", type: "number", decimals: 2 },
       { key: "cps_media", label: "CPS Mídia", type: "currency", decimals: 2 },
       { key: "pct_sessions_media", label: "%Mídia", type: "percent", decimals: 2 },
     ],
@@ -279,7 +309,7 @@ const COLUMN_GROUPS: ColumnGroup[] = [
     collapsible: true,
     columns: [
       { key: "spend_facebook", label: "Invest.", type: "currency", editable: true, decimals: 2 },
-      { key: "sessions_facebook", label: "Sessões", type: "number", editable: true, decimals: 0 },
+      { key: "sessions_facebook", label: "Sessões", type: "number", editable: true, decimals: 2 },
       { key: "cps_facebook", label: "CPS", type: "currency", decimals: 2 },
     ],
   },
@@ -290,7 +320,7 @@ const COLUMN_GROUPS: ColumnGroup[] = [
     collapsible: true,
     columns: [
       { key: "spend_google", label: "Invest.", type: "currency", editable: true, decimals: 2 },
-      { key: "sessions_google", label: "Sessões", type: "number", editable: true, decimals: 0 },
+      { key: "sessions_google", label: "Sessões", type: "number", editable: true, decimals: 2 },
       { key: "cps_google", label: "CPS", type: "currency", decimals: 2 },
     ],
   },
@@ -301,7 +331,7 @@ const COLUMN_GROUPS: ColumnGroup[] = [
     collapsible: true,
     columns: [
       { key: "spend_tiktok", label: "Invest.", type: "currency", editable: true, decimals: 2 },
-      { key: "sessions_tiktok", label: "Sessões", type: "number", editable: true, decimals: 0 },
+      { key: "sessions_tiktok", label: "Sessões", type: "number", editable: true, decimals: 2 },
       { key: "cps_tiktok", label: "CPS", type: "currency", decimals: 2 },
     ],
   },
@@ -315,10 +345,132 @@ interface DailyTableGroupedProps {
   isLoading: boolean;
 }
 
+// Componente para célula de subtotal com tooltip detalhado
+interface SubtotalCellProps {
+  value: number | null;
+  avgValue: number | null;
+  monthlyAvg: number | null;
+  type?: "currency" | "percent" | "number" | "multiplier";
+  decimals?: number;
+  isVolumeColumn: boolean;
+  daysWithData: number;
+  minValue?: number;
+  maxValue?: number;
+  colKey: string;
+  formatValue: (value: number | null, type?: string, decimals?: number) => string;
+}
+
+function SubtotalCell({
+  value,
+  avgValue,
+  monthlyAvg,
+  type,
+  decimals = 2,
+  isVolumeColumn,
+  daysWithData,
+  minValue,
+  maxValue,
+  colKey,
+  formatValue,
+}: SubtotalCellProps) {
+  if (value === null || value === undefined || (isVolumeColumn && value <= 0)) {
+    return <span>-</span>;
+  }
+
+  // For volume columns, compare avgValue vs monthlyAvg
+  // For rate columns, compare value vs monthlyAvg
+  const valueToCompare = isVolumeColumn ? avgValue : value;
+  const comparisonResult = monthlyAvg && valueToCompare && monthlyAvg > 0
+    ? ((valueToCompare - monthlyAvg) / monthlyAvg) * 100
+    : null;
+
+  // Determine trend direction
+  const isAbove = comparisonResult !== null && comparisonResult > 5;
+  const isBelow = comparisonResult !== null && comparisonResult < -5;
+
+  const TrendIcon = isAbove ? TrendingUp : isBelow ? TrendingDown : Minus;
+  const trendColor = isAbove ? "text-emerald-500" : isBelow ? "text-red-500" : "text-muted-foreground";
+
+  const hasMinMax = minValue !== undefined && maxValue !== undefined && minValue > 0;
+
+  const tooltipContent = (
+    <div className="space-y-2 text-xs">
+      <div className="font-semibold border-b pb-1 mb-1">Detalhes do Período</div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+        <span className="text-muted-foreground">Dias c/ dados:</span>
+        <span className="tabular-nums text-right">{daysWithData}</span>
+        {isVolumeColumn && avgValue !== null && (
+          <>
+            <span className="text-muted-foreground">Média/dia:</span>
+            <span className="tabular-nums text-right">{formatValue(avgValue, type, decimals)}</span>
+          </>
+        )}
+        {monthlyAvg !== null && monthlyAvg > 0 && (
+          <>
+            <span className="text-muted-foreground">Média mensal:</span>
+            <span className="tabular-nums text-right">{formatValue(monthlyAvg, type, decimals)}</span>
+          </>
+        )}
+        {hasMinMax && (
+          <>
+            <span className="text-muted-foreground">Mínimo:</span>
+            <span className="tabular-nums text-right">{formatValue(minValue, type, decimals)}</span>
+            <span className="text-muted-foreground">Máximo:</span>
+            <span className="tabular-nums text-right">{formatValue(maxValue, type, decimals)}</span>
+          </>
+        )}
+      </div>
+      {comparisonResult !== null && (
+        <div className={cn("flex items-center gap-1 pt-1 border-t mt-1", trendColor)}>
+          <TrendIcon className="h-3 w-3" />
+          <span>
+            {comparisonResult > 0 ? "+" : ""}{comparisonResult.toFixed(1)}% vs. média mensal
+          </span>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div className="flex flex-col items-center leading-tight cursor-help">
+          {isVolumeColumn ? (
+            <>
+              <span className={cn("text-xs font-semibold", trendColor !== "text-muted-foreground" && trendColor)}>
+                {formatValue(value, type, decimals)}
+              </span>
+              {avgValue !== null && avgValue > 0 && (
+                <span className="text-[10px] text-muted-foreground font-normal flex items-center gap-0.5">
+                  <span>média {formatValue(avgValue, type, decimals)}</span>
+                  {comparisonResult !== null && (
+                    <TrendIcon className={cn("h-2.5 w-2.5", trendColor)} />
+                  )}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className={cn("text-xs font-semibold flex items-center gap-1", trendColor !== "text-muted-foreground" && trendColor)}>
+              {formatValue(value, type, decimals)}
+              {comparisonResult !== null && (
+                <TrendIcon className={cn("h-3 w-3", trendColor)} />
+              )}
+            </span>
+          )}
+        </div>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="max-w-[220px]">
+        {tooltipContent}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: DailyTableGroupedProps) {
   const [editingCell, setEditingCell] = useState<{ date: string; field: string } | null>(null);
   const [editValue, setEditValue] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const [collapsedWeeks, setCollapsedWeeks] = useState<Set<number>>(new Set());
   const [showAllStats, setShowAllStats] = useState(false);
 
   // Calcular subtotais enriquecidos por semana
@@ -341,6 +493,18 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
         next.delete(groupKey);
       } else {
         next.add(groupKey);
+      }
+      return next;
+    });
+  };
+
+  const toggleWeek = (week: number) => {
+    setCollapsedWeeks((prev) => {
+      const next = new Set(prev);
+      if (next.has(week)) {
+        next.delete(week);
+      } else {
+        next.add(week);
       }
       return next;
     });
@@ -377,14 +541,10 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
     }
   };
 
-  const formatValue = (value: number | null, type?: string, decimals = 0): string => {
+  const formatValue = (value: number | null, type?: string, decimals = 2): string => {
     if (value === null || value === undefined) return "-";
 
-    // Axioly standard: 
-    // - Currency (R$): 2 decimals
-    // - Percent (%): 2 decimals
-    // - Multiplier (x): 2 decimals
-    // - Number/quantity: 0 decimals
+    // Always use 2 decimals for all metrics
     switch (type) {
       case "currency":
         return `R$ ${value.toLocaleString("pt-BR", {
@@ -403,11 +563,9 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
         })}x`;
       case "number":
       default:
-        // Use decimals param for numbers (e.g., med_vendas uses 1 decimal)
-        const numDecimals = decimals ?? 0;
         return value.toLocaleString("pt-BR", {
-          minimumFractionDigits: numDecimals,
-          maximumFractionDigits: numDecimals,
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
         });
     }
   };
@@ -625,6 +783,7 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                   const hasData = day.revenue > 0 || day.spend > 0;
                   const week = getFixedWeek(dayNum);
                   const isLastDay = isLastDayOfWeek(dayNum, daysInMonth);
+                  const isWeekCollapsed = collapsedWeeks.has(week);
                   
                   // Detectar semana atual
                   const today = new Date();
@@ -636,146 +795,160 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                   const currentWeek = getFixedWeek(currentDayOfMonth);
                   const isCurrentWeek = week === currentWeek && dayMonth === currentMonth && dayYear === currentYear;
 
+                  // Skip rendering day rows if week is collapsed
+                  if (isWeekCollapsed && !isLastDay) {
+                    return null;
+                  }
+
                   return (
                     <Fragment key={day.date}>
-                      <TableRow
-                        className={cn(
-                          "h-8",
-                          isWeekendDay && "bg-muted/20", 
-                          !hasData && "bg-muted/5",
-                          isCurrentWeek && "bg-primary/5 hover:bg-primary/10",
-                          isLastDay && "border-b-2 border-emerald-600/40"
-                        )}
-                      >
-                        <TableCell className="font-medium sticky left-0 bg-background z-10">
-                          <div className="flex flex-col">
-                            <span className="text-sm">{dayNum}</span>
-                            <span className="text-xs text-muted-foreground capitalize">{dayName}</span>
-                          </div>
-                        </TableCell>
+                      {/* Only show day rows if week is not collapsed */}
+                      {!isWeekCollapsed && (
+                        <TableRow
+                          className={cn(
+                            "h-8",
+                            isWeekendDay && "bg-muted/20", 
+                            !hasData && "bg-muted/5",
+                            isCurrentWeek && "bg-primary/5 hover:bg-primary/10",
+                            isLastDay && "border-b-2 border-emerald-600/40"
+                          )}
+                        >
+                          <TableCell className="font-medium sticky left-0 bg-background z-10">
+                            <div className="flex flex-col">
+                              <span className="text-sm">{dayNum}</span>
+                              <span className="text-xs text-muted-foreground capitalize">{dayName}</span>
+                            </div>
+                          </TableCell>
 
-                        {visibleGroups.map((group, gi) =>
-                          group.visibleColumns.map((col, ci) => {
-                            const isEditing = editingCell?.date === day.date && editingCell?.field === col.key;
-                            // For ticket column, calculate from day's data
-                            const value = col.key === "ticket"
-                              ? (day.orders_paid && day.orders_paid > 0 ? day.revenue / day.orders_paid : null)
-                              : day[col.key as keyof DailyKPI] as number | null;
-                            const isEditable = col.editable;
+                          {visibleGroups.map((group, gi) =>
+                            group.visibleColumns.map((col, ci) => {
+                              const isEditing = editingCell?.date === day.date && editingCell?.field === col.key;
+                              // For ticket column, calculate from day's data
+                              const value = col.key === "ticket"
+                                ? (day.orders_paid && day.orders_paid > 0 ? day.revenue / day.orders_paid : null)
+                                : day[col.key as keyof DailyKPI] as number | null;
+                              const isEditable = col.editable;
 
-                            return (
-                              <TableCell
-                                key={`${day.date}-${col.key}`}
-                                className={cn(
-                                  "text-center px-1 py-0.5",
-                                  ci === 0 && gi > 0 && "border-l border-border/50",
-                                  isEditable && "bg-amber-500/5 hover:bg-amber-500/10"
-                                )}
-                              >
-                                {isEditing ? (
-                                  <Input
-                                    type="text"
-                                    inputMode="decimal"
-                                    value={editValue}
-                                    onChange={(e) => setEditValue(e.target.value)}
-                                    onBlur={() => handleEndEdit(day)}
-                                    onKeyDown={(e) => handleKeyDown(e, day)}
-                                    className="h-6 text-center w-20 mx-auto text-sm"
-                                    autoFocus
-                                  />
-                                ) : col.key === "sessions" && isEditable ? (
-                                  // Special rendering for sessions: editable with breakdown tooltip
-                                  <SessionsBreakdownTooltip
-                                    sessionsTotal={value || 0}
-                                    sessionsFacebook={(day as any).sessions_facebook || 0}
-                                    sessionsGoogle={(day as any).sessions_google || 0}
-                                    sessionsTiktok={(day as any).sessions_tiktok || 0}
-                                    sessionsOrganic={(day as any).sessions_organic || 0}
-                                  >
+                              return (
+                                <TableCell
+                                  key={`${day.date}-${col.key}`}
+                                  className={cn(
+                                    "text-center px-1 py-0.5",
+                                    ci === 0 && gi > 0 && "border-l border-border/50",
+                                    isEditable && "bg-amber-500/5 hover:bg-amber-500/10"
+                                  )}
+                                >
+                                  {isEditing ? (
+                                    <Input
+                                      type="text"
+                                      inputMode="decimal"
+                                      value={editValue}
+                                      onChange={(e) => setEditValue(e.target.value)}
+                                      onBlur={() => handleEndEdit(day)}
+                                      onKeyDown={(e) => handleKeyDown(e, day)}
+                                      className="h-6 text-center w-20 mx-auto text-sm"
+                                      autoFocus
+                                    />
+                                  ) : col.key === "sessions" && isEditable ? (
+                                    <SessionsBreakdownTooltip
+                                      sessionsTotal={value || 0}
+                                      sessionsFacebook={(day as any).sessions_facebook || 0}
+                                      sessionsGoogle={(day as any).sessions_google || 0}
+                                      sessionsTiktok={(day as any).sessions_tiktok || 0}
+                                      sessionsOrganic={(day as any).sessions_organic || 0}
+                                    >
+                                      <button
+                                        onClick={() => handleStartEdit(day.date, col.key, value || 0)}
+                                        className="w-full min-w-[60px] flex items-center justify-center gap-1 hover:bg-amber-500/20 px-1 py-0.5 rounded transition-colors"
+                                      >
+                                        <span className="tabular-nums text-sm">
+                                          {value && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
+                                        </span>
+                                      </button>
+                                    </SessionsBreakdownTooltip>
+                                  ) : isEditable ? (
                                     <button
                                       onClick={() => handleStartEdit(day.date, col.key, value || 0)}
                                       className="w-full min-w-[60px] flex items-center justify-center gap-1 hover:bg-amber-500/20 px-1 py-0.5 rounded transition-colors"
                                     >
+                                      {INTEGRATION_COLUMNS.has(col.key) && value && value > 0 && (
+                                        <Tooltip>
+                                          <TooltipTrigger asChild>
+                                            <span className="flex-shrink-0 opacity-50 hover:opacity-80 transition-opacity">
+                                              {isFromIntegration(day, col.key) ? (
+                                                <RefreshCw className="h-3 w-3 text-emerald-500" />
+                                              ) : (
+                                                <Pencil className="h-3 w-3 text-amber-500" />
+                                              )}
+                                            </span>
+                                          </TooltipTrigger>
+                                          <TooltipContent side="left" className="text-xs">
+                                            {isFromIntegration(day, col.key) 
+                                              ? "Dados da integração (clique para editar)" 
+                                              : "Editado manualmente"}
+                                          </TooltipContent>
+                                        </Tooltip>
+                                      )}
                                       <span className="tabular-nums text-sm">
                                         {value && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
                                       </span>
                                     </button>
-                                  </SessionsBreakdownTooltip>
-                                ) : isEditable ? (
-                                  <button
-                                    onClick={() => handleStartEdit(day.date, col.key, value || 0)}
-                                    className="w-full min-w-[60px] flex items-center justify-center gap-1 hover:bg-amber-500/20 px-1 py-0.5 rounded transition-colors"
-                                  >
-                                    {/* Sync indicator for integration columns - left aligned */}
-                                    {INTEGRATION_COLUMNS.has(col.key) && value && value > 0 && (
-                                      <Tooltip>
-                                        <TooltipTrigger asChild>
-                                          <span className="flex-shrink-0 opacity-50 hover:opacity-80 transition-opacity">
-                                            {isFromIntegration(day, col.key) ? (
-                                              <RefreshCw className="h-3 w-3 text-emerald-500" />
-                                            ) : (
-                                              <Pencil className="h-3 w-3 text-amber-500" />
-                                            )}
-                                          </span>
-                                        </TooltipTrigger>
-                                        <TooltipContent side="left" className="text-xs">
-                                          {isFromIntegration(day, col.key) 
-                                            ? "Dados da integração (clique para editar)" 
-                                            : "Editado manualmente"}
-                                        </TooltipContent>
-                                      </Tooltip>
-                                    )}
-                                    <span className="tabular-nums text-sm">
-                                      {value && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
-                                    </span>
-                                  </button>
-                                ) : col.key === "spend" ? (
-                                  // Special rendering for spend with breakdown tooltip
-                                  <SpendBreakdownTooltip
-                                    spendTotal={value || 0}
-                                    spendFacebook={(day as any).spend_facebook || 0}
-                                    spendGoogle={(day as any).spend_google || 0}
-                                    spendTiktok={(day as any).spend_tiktok || 0}
-                                  >
-                                    <span className="tabular-nums text-sm text-muted-foreground cursor-help hover:text-foreground transition-colors">
-                                      {value !== null && value !== undefined && value > 0
+                                  ) : col.key === "spend" ? (
+                                    <SpendBreakdownTooltip
+                                      spendTotal={value || 0}
+                                      spendFacebook={(day as any).spend_facebook || 0}
+                                      spendGoogle={(day as any).spend_google || 0}
+                                      spendTiktok={(day as any).spend_tiktok || 0}
+                                    >
+                                      <span className="tabular-nums text-sm text-muted-foreground cursor-help hover:text-foreground transition-colors">
+                                        {value !== null && value !== undefined && value > 0
+                                          ? formatValue(value, col.type, col.decimals)
+                                          : "-"}
+                                      </span>
+                                    </SpendBreakdownTooltip>
+                                  ) : col.key === "sessions" ? (
+                                    <SessionsBreakdownTooltip
+                                      sessionsTotal={value || 0}
+                                      sessionsFacebook={(day as any).sessions_facebook || 0}
+                                      sessionsGoogle={(day as any).sessions_google || 0}
+                                      sessionsTiktok={(day as any).sessions_tiktok || 0}
+                                      sessionsOrganic={(day as any).sessions_organic || 0}
+                                    >
+                                      <span className="tabular-nums text-sm text-muted-foreground cursor-help hover:text-foreground transition-colors">
+                                        {value !== null && value !== undefined && value > 0
+                                          ? formatValue(value, col.type, col.decimals)
+                                          : "-"}
+                                      </span>
+                                    </SessionsBreakdownTooltip>
+                                  ) : (
+                                    <span className="tabular-nums text-sm text-muted-foreground">
+                                      {value !== null && value !== undefined
                                         ? formatValue(value, col.type, col.decimals)
                                         : "-"}
                                     </span>
-                                  </SpendBreakdownTooltip>
-                                ) : col.key === "sessions" ? (
-                                  // Special rendering for sessions with breakdown tooltip
-                                  <SessionsBreakdownTooltip
-                                    sessionsTotal={value || 0}
-                                    sessionsFacebook={(day as any).sessions_facebook || 0}
-                                    sessionsGoogle={(day as any).sessions_google || 0}
-                                    sessionsTiktok={(day as any).sessions_tiktok || 0}
-                                    sessionsOrganic={(day as any).sessions_organic || 0}
-                                  >
-                                    <span className="tabular-nums text-sm text-muted-foreground cursor-help hover:text-foreground transition-colors">
-                                      {value !== null && value !== undefined && value > 0
-                                        ? formatValue(value, col.type, col.decimals)
-                                        : "-"}
-                                    </span>
-                                  </SessionsBreakdownTooltip>
-                                ) : (
-                                  <span className="tabular-nums text-sm text-muted-foreground">
-                                    {value !== null && value !== undefined
-                                      ? formatValue(value, col.type, col.decimals)
-                                      : "-"}
-                                  </span>
-                                )}
-                              </TableCell>
-                            );
-                          })
-                        )}
-                      </TableRow>
+                                  )}
+                                </TableCell>
+                              );
+                            })
+                          )}
+                        </TableRow>
+                      )}
 
                       {/* Linha de SUBTOTAL após o último dia de cada semana */}
                       {isLastDay && (
                         <TableRow className="bg-emerald-500/10 font-semibold border-b-2 border-emerald-600/50">
-                          <TableCell className="sticky left-0 bg-emerald-500/10 z-10 text-xs font-bold">
-                            SUBTOTAL W{week}
+                          <TableCell className="sticky left-0 bg-emerald-500/10 z-10">
+                            <button
+                              onClick={() => toggleWeek(week)}
+                              className="flex items-center gap-1 text-xs font-bold hover:text-foreground transition-colors"
+                            >
+                              {isWeekCollapsed ? (
+                                <ChevronRight className="h-3 w-3" />
+                              ) : (
+                                <ChevronDown className="h-3 w-3" />
+                              )}
+                              SUBTOTAL W{week}
+                            </button>
                           </TableCell>
                           {visibleGroups.map((group, gi) =>
                             group.visibleColumns.map((col, ci) => {
@@ -784,6 +957,10 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                               const value = weekData[col.key as keyof WeeklySubtotalsEnhanced] as number | null;
                               const avgKey = AVG_COLUMN_MAP[col.key];
                               const avgValue = avgKey ? weekData[avgKey] as number | null : null;
+                              const monthlyAvg = stats[col.key]?.avg ?? null;
+                              const minMaxKeys = MINMAX_COLUMN_MAP[col.key];
+                              const minValue = minMaxKeys ? weekData[minMaxKeys.min] as number : undefined;
+                              const maxValue = minMaxKeys ? weekData[minMaxKeys.max] as number : undefined;
                               
                               return (
                                 <TableCell
@@ -793,24 +970,19 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                                     ci === 0 && gi > 0 && "border-l border-border/50"
                                   )}
                                 >
-                                  {value !== null && value !== undefined && (value > 0 || !isVolumeColumn) ? (
-                                    isVolumeColumn ? (
-                                      <div className="flex flex-col items-center leading-tight">
-                                        <span className="text-xs font-semibold">
-                                          {formatValue(value, col.type, col.decimals)}
-                                        </span>
-                                        {avgValue !== null && avgValue > 0 && (
-                                          <span className="text-[10px] text-muted-foreground font-normal">
-                                            avg {formatValue(avgValue, col.type, col.decimals)}
-                                          </span>
-                                        )}
-                                      </div>
-                                    ) : (
-                                      <span className="text-xs font-semibold">
-                                        {formatValue(value, col.type, col.decimals)}
-                                      </span>
-                                    )
-                                  ) : "-"}
+                                  <SubtotalCell
+                                    value={value}
+                                    avgValue={avgValue}
+                                    monthlyAvg={monthlyAvg}
+                                    type={col.type}
+                                    decimals={col.decimals}
+                                    isVolumeColumn={isVolumeColumn}
+                                    daysWithData={weekData.daysWithData}
+                                    minValue={minValue}
+                                    maxValue={maxValue}
+                                    colKey={col.key}
+                                    formatValue={formatValue}
+                                  />
                                 </TableCell>
                               );
                             })
