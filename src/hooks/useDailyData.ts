@@ -22,8 +22,10 @@ export interface DailyKPI {
   // Channel-specific metrics
   spend_facebook: number;
   spend_google: number;
+  spend_tiktok: number;
   sessions_facebook: number;
   sessions_google: number;
+  sessions_tiktok: number;
   sessions_organic: number;
   // Funnel metrics
   alcance: number;
@@ -38,8 +40,13 @@ export interface DailyKPI {
   sessions_media: number;
   cps_facebook: number | null;
   cps_google: number | null;
+  cps_tiktok: number | null;
   cps_media: number | null;
   pct_sessions_media: number | null;
+  // Integration metadata
+  revenue_products?: number;
+  orders_captured?: number;
+  orders_invoiced?: number;
 }
 
 export interface DailyStats {
@@ -59,16 +66,19 @@ export function calculateDerivedMetrics(data: Partial<DailyKPI>): Partial<DailyK
   // Channel metrics
   const spend_facebook = data.spend_facebook || 0;
   const spend_google = data.spend_google || 0;
+  const spend_tiktok = data.spend_tiktok || 0;
   const sessions_facebook = data.sessions_facebook || 0;
   const sessions_google = data.sessions_google || 0;
+  const sessions_tiktok = data.sessions_tiktok || 0;
   
-  // Calculate media totals
-  const sessions_media = sessions_facebook + sessions_google;
-  const spend_media = spend_facebook + spend_google;
+  // Calculate media totals (including TikTok)
+  const sessions_media = sessions_facebook + sessions_google + sessions_tiktok;
+  const spend_media = spend_facebook + spend_google + spend_tiktok;
   
   // Calculate CPS by channel
   const cps_facebook = sessions_facebook > 0 ? spend_facebook / sessions_facebook : null;
   const cps_google = sessions_google > 0 ? spend_google / sessions_google : null;
+  const cps_tiktok = sessions_tiktok > 0 ? spend_tiktok / sessions_tiktok : null;
   const cps_media = sessions_media > 0 ? spend_media / sessions_media : null;
   
   // Calculate % sessions from media
@@ -84,6 +94,7 @@ export function calculateDerivedMetrics(data: Partial<DailyKPI>): Partial<DailyK
     sessions_media,
     cps_facebook,
     cps_google,
+    cps_tiktok,
     cps_media,
     pct_sessions_media,
   };
@@ -126,8 +137,10 @@ function getEmptyDailyKPI(accountId: string, dateStr: string): DailyKPI {
     ticket: null,
     spend_facebook: 0,
     spend_google: 0,
+    spend_tiktok: 0,
     sessions_facebook: 0,
     sessions_google: 0,
+    sessions_tiktok: 0,
     sessions_organic: 0,
     alcance: 0,
     ctr: null,
@@ -140,6 +153,7 @@ function getEmptyDailyKPI(accountId: string, dateStr: string): DailyKPI {
     sessions_media: 0,
     cps_facebook: null,
     cps_google: null,
+    cps_tiktok: null,
     cps_media: null,
     pct_sessions_media: null,
   };
@@ -234,9 +248,10 @@ export function useDailyData(year: number, month: number) {
     if (existing) {
       const spend_facebook = Number(existing.spend_facebook) || 0;
       const spend_google = Number(existing.spend_google) || 0;
+      const spend_tiktok = Number((existing as any).spend_tiktok) || 0;
       
-      // Auto-calculate spend as sum of Facebook + Google
-      const autoSpend = spend_facebook + spend_google;
+      // Auto-calculate spend as sum of Facebook + Google + TikTok
+      const autoSpend = spend_facebook + spend_google + spend_tiktok;
       
       // Apply calculated fields to existing data
       const withCalculated = calculateDerivedMetrics({
@@ -245,8 +260,10 @@ export function useDailyData(year: number, month: number) {
         spend: autoSpend,
         spend_facebook,
         spend_google,
+        spend_tiktok,
         sessions_facebook: Number(existing.sessions_facebook) || 0,
         sessions_google: Number(existing.sessions_google) || 0,
+        sessions_tiktok: Number((existing as any).sessions_tiktok) || 0,
         sessions_organic: Number(existing.sessions_organic) || 0,
         alcance: Number(existing.alcance) || 0,
         ctr: Number(existing.ctr) || 0,
@@ -256,6 +273,10 @@ export function useDailyData(year: number, month: number) {
         purchase: Number(existing.purchase) || 0,
         conversoes_meta: Number(existing.conversoes_meta) || 0,
         conversoes_google: Number(existing.conversoes_google) || 0,
+        // Keep integration metadata for sync indicator
+        revenue_products: Number((existing as any).revenue_products) || 0,
+        orders_captured: Number((existing as any).orders_captured) || 0,
+        orders_invoiced: Number((existing as any).orders_invoiced) || 0,
       });
       allDays.push(withCalculated as DailyKPI);
     } else {
@@ -272,8 +293,10 @@ export function useDailyData(year: number, month: number) {
     orders_approved: allDays.reduce((sum, d) => sum + (d.orders_approved || 0), 0),
     spend_facebook: allDays.reduce((sum, d) => sum + (d.spend_facebook || 0), 0),
     spend_google: allDays.reduce((sum, d) => sum + (d.spend_google || 0), 0),
+    spend_tiktok: allDays.reduce((sum, d) => sum + (d.spend_tiktok || 0), 0),
     sessions_facebook: allDays.reduce((sum, d) => sum + (d.sessions_facebook || 0), 0),
     sessions_google: allDays.reduce((sum, d) => sum + (d.sessions_google || 0), 0),
+    sessions_tiktok: allDays.reduce((sum, d) => sum + (d.sessions_tiktok || 0), 0),
     sessions_organic: allDays.reduce((sum, d) => sum + (d.sessions_organic || 0), 0),
   };
 

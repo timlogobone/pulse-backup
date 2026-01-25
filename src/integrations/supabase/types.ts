@@ -358,10 +358,12 @@ export type Database = {
           sessions_facebook: number | null
           sessions_google: number | null
           sessions_organic: number | null
+          sessions_tiktok: number | null
           shipping_cost: number | null
           spend: number | null
           spend_facebook: number | null
           spend_google: number | null
+          spend_tiktok: number | null
           ticket: number | null
           view_page: number | null
         }
@@ -392,10 +394,12 @@ export type Database = {
           sessions_facebook?: number | null
           sessions_google?: number | null
           sessions_organic?: number | null
+          sessions_tiktok?: number | null
           shipping_cost?: number | null
           spend?: number | null
           spend_facebook?: number | null
           spend_google?: number | null
+          spend_tiktok?: number | null
           ticket?: number | null
           view_page?: number | null
         }
@@ -426,10 +430,12 @@ export type Database = {
           sessions_facebook?: number | null
           sessions_google?: number | null
           sessions_organic?: number | null
+          sessions_tiktok?: number | null
           shipping_cost?: number | null
           spend?: number | null
           spend_facebook?: number | null
           spend_google?: number | null
+          spend_tiktok?: number | null
           ticket?: number | null
           view_page?: number | null
         }
