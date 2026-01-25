@@ -232,11 +232,19 @@ export function useDailyData(year: number, month: number) {
     const existing = query.data?.find((d) => d.date === dateStr);
     
     if (existing) {
+      const spend_facebook = Number(existing.spend_facebook) || 0;
+      const spend_google = Number(existing.spend_google) || 0;
+      
+      // Auto-calculate spend as sum of Facebook + Google
+      const autoSpend = spend_facebook + spend_google;
+      
       // Apply calculated fields to existing data
       const withCalculated = calculateDerivedMetrics({
         ...existing,
-        spend_facebook: Number(existing.spend_facebook) || 0,
-        spend_google: Number(existing.spend_google) || 0,
+        // Use auto-calculated spend from channels
+        spend: autoSpend,
+        spend_facebook,
+        spend_google,
         sessions_facebook: Number(existing.sessions_facebook) || 0,
         sessions_google: Number(existing.sessions_google) || 0,
         sessions_organic: Number(existing.sessions_organic) || 0,

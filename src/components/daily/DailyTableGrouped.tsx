@@ -151,9 +151,9 @@ const calculateWeeklySubtotals = (
 
 // Metric descriptions for tooltips
 const METRIC_DESCRIPTIONS: Record<string, string> = {
-  spend: "Total investido em mídia paga (Facebook + Google)",
-  revenue: "Receita total de vendas aprovadas no dia",
-  orders_paid: "Número de vendas/pedidos pagos no dia",
+  spend: "Soma automática: Invest. Facebook + Invest. Google",
+  revenue: "Receita da integração (Wbuy) - clique para editar manualmente",
+  orders_paid: "Vendas da integração (Wbuy) - clique para editar manualmente",
   conv_rate: "Taxa de conversão: (Vendas / Sessões) × 100",
   roas: "Return on Ad Spend: Receita / Investimento",
   // PERÍODO
@@ -181,7 +181,9 @@ const COLUMN_GROUPS: ColumnGroup[] = [
     color: "bg-blue-600",
     collapsible: false,
     columns: [
-      { key: "spend", label: "Invest.", type: "currency", editable: true, decimals: 2 },
+      // spend is now auto-calculated (FB + Google), not editable directly
+      { key: "spend", label: "Invest.", type: "currency", editable: false, decimals: 2 },
+      // revenue and orders_paid come from integration but can be manually overridden
       { key: "revenue", label: "Receita", type: "currency", editable: true, decimals: 2 },
       { key: "orders_paid", label: "Vendas", type: "number", editable: true, decimals: 0 },
       { key: "conv_rate", label: "Conv%", type: "percent", decimals: 2 },
