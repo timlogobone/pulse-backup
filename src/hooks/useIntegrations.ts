@@ -25,6 +25,12 @@ export interface IntegrationSettings {
   orders_source?: "paid" | "invoiced";
 }
 
+export interface SyncProgress {
+  current_page: number;
+  total_orders: number;
+  status_message: string;
+}
+
 export interface AccountIntegration {
   id: string;
   account_id: string;
@@ -35,6 +41,7 @@ export interface AccountIntegration {
   sync_from_date: string | null;
   last_sync_at: string | null;
   last_error: string | null;
+  sync_progress: SyncProgress | null;
   created_at: string;
   updated_at: string;
 }
@@ -88,7 +95,10 @@ export function useIntegrations() {
         .select("*")
         .eq("account_id", accountId);
       if (error) throw error;
-      return data as AccountIntegration[];
+      return (data || []).map((item) => ({
+        ...item,
+        sync_progress: item.sync_progress as unknown as SyncProgress | null,
+      })) as AccountIntegration[];
     },
     enabled: !!accountId,
   });

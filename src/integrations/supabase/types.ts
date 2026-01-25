@@ -26,6 +26,7 @@ export type Database = {
           settings: Json | null
           status: string | null
           sync_from_date: string | null
+          sync_progress: Json | null
           updated_at: string | null
         }
         Insert: {
@@ -39,6 +40,7 @@ export type Database = {
           settings?: Json | null
           status?: string | null
           sync_from_date?: string | null
+          sync_progress?: Json | null
           updated_at?: string | null
         }
         Update: {
@@ -52,6 +54,7 @@ export type Database = {
           settings?: Json | null
           status?: string | null
           sync_from_date?: string | null
+          sync_progress?: Json | null
           updated_at?: string | null
         }
         Relationships: []

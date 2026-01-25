@@ -47,14 +47,14 @@ export default function IntegrationsPage() {
     recoverStuckSyncs.mutate();
   }, []);
 
-  // Poll for status updates during syncing
+  // Poll for status updates during syncing (faster polling for real-time progress)
   useEffect(() => {
     const hasSyncing = integrations.some(i => i.status === "syncing");
     if (!hasSyncing) return;
 
     const interval = setInterval(() => {
       refetch();
-    }, 5000);
+    }, 2000); // Poll every 2 seconds during sync for real-time progress
 
     return () => clearInterval(interval);
   }, [integrations, refetch]);
@@ -122,6 +122,7 @@ export default function IntegrationsPage() {
             status={ga4?.status || "pending"}
             lastSyncAt={ga4?.last_sync_at}
             lastError={ga4?.last_error}
+            syncProgress={ga4?.sync_progress}
             onConnect={() => setConnectDialog("ga4")}
             onConfigure={() => setConfigDialog("ga4")}
             onSync={() => triggerSync.mutate({ provider: "ga4" })}
@@ -137,6 +138,7 @@ export default function IntegrationsPage() {
             status={googleAds?.status || "pending"}
             lastSyncAt={googleAds?.last_sync_at}
             lastError={googleAds?.last_error}
+            syncProgress={googleAds?.sync_progress}
             onConnect={() => setConnectDialog("google_ads")}
             onConfigure={() => setConfigDialog("google_ads")}
             onSync={() => triggerSync.mutate({ provider: "google_ads" })}
@@ -152,6 +154,7 @@ export default function IntegrationsPage() {
             status={metaAds?.status || "pending"}
             lastSyncAt={metaAds?.last_sync_at}
             lastError={metaAds?.last_error}
+            syncProgress={metaAds?.sync_progress}
             onConnect={() => setConnectDialog("meta_ads")}
             onConfigure={() => setConfigDialog("meta_ads")}
             onSync={() => triggerSync.mutate({ provider: "meta_ads" })}
@@ -166,6 +169,7 @@ export default function IntegrationsPage() {
             status={wbuy?.status || "pending"}
             lastSyncAt={wbuy?.last_sync_at}
             lastError={wbuy?.last_error}
+            syncProgress={wbuy?.sync_progress}
             onConnect={handleWbuyConnect}
             onConfigure={() => setConfigDialog("wbuy")}
             onSync={() => triggerSync.mutate({ provider: "wbuy" })}
