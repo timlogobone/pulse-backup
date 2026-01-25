@@ -192,6 +192,7 @@ export function MetaAdsConfigDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="1">Último dia</SelectItem>
                 <SelectItem value="3">Últimos 3 dias</SelectItem>
                 <SelectItem value="5">Últimos 5 dias</SelectItem>
                 <SelectItem value="7">Últimos 7 dias</SelectItem>
