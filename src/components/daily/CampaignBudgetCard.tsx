@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
-import { Plus, Trash2, Target, Copy, GripVertical } from "lucide-react";
+import { Plus, Trash2, Target, Copy, GripVertical, History } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCampaignBudgets, CampaignBudget } from "@/hooks/useCampaignBudgets";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from "@dnd-kit/core";
@@ -166,7 +166,7 @@ export function CampaignBudgetCard({
   year,
   month,
 }: CampaignBudgetCardProps) {
-  const { budgets, addBudget, updateBudget, removeBudget, reorderBudgets, isSaving } = useCampaignBudgets(year, month);
+  const { budgets, addBudget, updateBudget, removeBudget, reorderBudgets, copyFromPreviousMonth, isSaving, isCopying } = useCampaignBudgets(year, month);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -299,8 +299,17 @@ export function CampaignBudgetCard({
             <TableBody>
               {budgets.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
-                    Nenhum grupo adicionado
+                  <TableCell colSpan={5} className="text-center py-8">
+                    <div className="text-muted-foreground mb-3">Nenhum grupo adicionado</div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => copyFromPreviousMonth()}
+                      disabled={isCopying}
+                    >
+                      <History className="h-4 w-4 mr-2" />
+                      {isCopying ? "Copiando..." : "Copiar do mês anterior"}
+                    </Button>
                   </TableCell>
                 </TableRow>
               ) : (
