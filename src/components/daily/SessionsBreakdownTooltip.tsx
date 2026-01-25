@@ -1,6 +1,6 @@
 import React from "react";
 import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface SessionsBreakdownTooltipProps {
   sessionsTotal: number;
@@ -51,14 +51,13 @@ export function SessionsBreakdownTooltip({
     { name: "Outros", value: sessionsOther, color: "hsl(var(--muted-foreground))" },
   ].filter((d) => d.value > 0);
 
-  if (!hasData && sessionsOther <= 0) {
-    return <>{children}</>;
-  }
-
+  // Always show tooltip, even if no breakdown data (will show "all other")
   return (
-    <HoverCard openDelay={200} closeDelay={100}>
-      <HoverCardTrigger asChild>{children}</HoverCardTrigger>
-      <HoverCardContent className="w-56 p-3" side="top" align="center">
+    <Tooltip delayDuration={200}>
+      <TooltipTrigger asChild>
+        <span className="cursor-help">{children}</span>
+      </TooltipTrigger>
+      <TooltipContent className="w-56 p-3" side="top" align="center">
         <div className="space-y-3">
           <p className="text-xs font-medium text-foreground/80 text-center">
             Breakdown por Fonte
@@ -194,7 +193,7 @@ export function SessionsBreakdownTooltip({
             <span className="font-bold tabular-nums">{formatNumber(sessionsTotal)}</span>
           </div>
         </div>
-      </HoverCardContent>
-    </HoverCard>
+      </TooltipContent>
+    </Tooltip>
   );
 }
