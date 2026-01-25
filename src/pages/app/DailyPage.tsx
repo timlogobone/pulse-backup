@@ -3,7 +3,7 @@ import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { DailyTableGrouped } from "@/components/daily/DailyTableGrouped";
 import { DailyStats } from "@/components/daily/DailyStats";
-import { DailyScenarioDashboard } from "@/components/daily/DailyScenarioDashboard";
+import { DailyScenarioDashboard, RevenueMode } from "@/components/daily/DailyScenarioDashboard";
 import { DailyTrendChart } from "@/components/daily/DailyTrendChart";
 import { DailySalesChannels } from "@/components/daily/DailySalesChannels";
 import { PlanningSection } from "@/components/daily/PlanningSection";
@@ -22,13 +22,14 @@ export default function DailyPage() {
   const today = new Date();
   const [selectedYear, setSelectedYear] = useState(today.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1);
+  const [revenueMode, setRevenueMode] = useState<RevenueMode>("captured");
 
   const { allDays, mtdTotals, stats, weeklyMetrics, saveDay, isSaving, isLoading } = useDailyData(selectedYear, selectedMonth);
   const { data: monthDrivers } = useMonthDrivers(selectedYear);
   const { data: channelAllocation } = useChannelAllocation(selectedYear, selectedMonth);
   const { budgets } = useCampaignBudgets(selectedYear, selectedMonth);
 
-  // Get planned data for current month
+  // Get planned data for current month based on revenue mode
   const plannedData = useMemo(() => {
     if (!monthDrivers || monthDrivers.length === 0) return null;
     
@@ -36,17 +37,19 @@ export default function DailyPage() {
     if (!monthDriver) return null;
     
     const metrics = calculateMetricsFromDrivers(monthDriver);
+    const isBilled = revenueMode === "billed";
     
     return {
-      revenue: metrics.revenue_captured,
+      revenue: isBilled ? metrics.revenue_billed : metrics.revenue_captured,
       spend: metrics.spend_total,
-      orders: Math.round(metrics.orders_captured),
+      orders: Math.round(isBilled ? metrics.orders_billed : metrics.orders_captured),
       sessions: Math.round(metrics.sessions_total),
       ticket: monthDriver.ticket || 0,
       conv_rate: monthDriver.conv_rate || 0,
       cps: monthDriver.cps_media || 0,
+      roas: isBilled ? metrics.roas_billed : metrics.roas_captured,
     };
-  }, [monthDrivers, selectedMonth]);
+  }, [monthDrivers, selectedMonth, revenueMode]);
 
   // Calculate daily budgets for chart
   const daysRemaining = useMemo(() => {
@@ -166,7 +169,7 @@ export default function DailyPage() {
 
       <div className="space-y-6">
         {/* Scenario Dashboard */}
-        <DailyScenarioDashboard data={scenarioData} />
+        <DailyScenarioDashboard data={scenarioData} revenueMode={revenueMode} onRevenueModeChange={setRevenueMode} />
 
         {/* Quick Stats */}
         <DailyStats mtdTotals={scenarioData.mtd} />
