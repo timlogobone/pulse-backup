@@ -216,43 +216,22 @@ async function fetchPageWithRetry(
   throw lastError || new Error("Max retries exceeded");
 }
 
-async function fetchWbuyOrders(
-  apiUser: string,
-  apiPassword: string,
+// Fetch orders for a specific date range chunk (with pagination)
+async function fetchWbuyOrdersForChunk(
+  token: string,
   dateFrom: string,
-  dateTo: string,
-  supabaseAdmin: SupabaseClient,
-  accountId: string
+  dateTo: string
 ): Promise<WbuyOrderRaw[]> {
-  const token = btoa(`${apiUser}:${apiPassword}`);
-  const allOrders: WbuyOrderRaw[] = [];
+  const chunkOrders: WbuyOrderRaw[] = [];
   let offset = 0;
   const pageSize = 100;
   let pageNumber = 1;
-  
-  console.log(`Starting Wbuy fetch from ${dateFrom} to ${dateTo}`);
-  
-  // Update initial progress
-  await updateSyncProgress(supabaseAdmin, accountId, {
-    current_page: 1,
-    total_orders: 0,
-    status_message: "Iniciando sincronização..."
-  });
   
   while (true) {
     const url = new URL("https://sistema.sistemawbuy.com.br/api/v1/order/");
     url.searchParams.set("periodo_inicial", dateFrom);
     url.searchParams.set("periodo_final", dateTo);
     url.searchParams.set("limit", `${offset},${pageSize}`);
-    
-    console.log(`Fetching page ${pageNumber} (offset: ${offset})`);
-    
-    // Update progress before fetching
-    await updateSyncProgress(supabaseAdmin, accountId, {
-      current_page: pageNumber,
-      total_orders: allOrders.length,
-      status_message: `Buscando página ${pageNumber}...`
-    });
     
     // Fetch with automatic retry
     const response = await fetchPageWithRetry(url.toString(), token);
@@ -262,28 +241,12 @@ async function fetchWbuyOrders(
     const orders = data.data || data.pedidos || data.orders || data || [];
     
     if (!Array.isArray(orders) || orders.length === 0) {
-      console.log(`No more orders found at offset ${offset}`);
       break;
     }
     
-    // Log first order structure only on first page
-    if (offset === 0 && orders.length > 0) {
-      console.log("First order keys:", Object.keys(orders[0]).join(", "));
-      console.log("First order sample:", JSON.stringify(orders[0]).substring(0, 800));
-    }
-    
-    allOrders.push(...orders);
-    console.log(`Page ${pageNumber}: fetched ${orders.length} orders (total: ${allOrders.length})`);
-    
-    // Update progress after fetching
-    await updateSyncProgress(supabaseAdmin, accountId, {
-      current_page: pageNumber,
-      total_orders: allOrders.length,
-      status_message: `Página ${pageNumber} concluída - ${allOrders.length} pedidos encontrados`
-    });
+    chunkOrders.push(...orders);
     
     if (orders.length < pageSize) {
-      console.log("Last page reached (fewer than pageSize orders)");
       break;
     }
     
@@ -294,11 +257,102 @@ async function fetchWbuyOrders(
     await new Promise(resolve => setTimeout(resolve, 650));
   }
   
+  return chunkOrders;
+}
+
+// Main function: Fetch orders in 7-day chunks to overcome API limitations
+async function fetchWbuyOrders(
+  apiUser: string,
+  apiPassword: string,
+  dateFrom: string,
+  dateTo: string,
+  supabaseAdmin: SupabaseClient,
+  accountId: string
+): Promise<WbuyOrderRaw[]> {
+  const token = btoa(`${apiUser}:${apiPassword}`);
+  const allOrders: WbuyOrderRaw[] = [];
+  const chunkSizeDays = 7; // Fetch week by week to ensure all data is captured
+  
+  const startDate = new Date(dateFrom);
+  const endDate = new Date(dateTo);
+  
+  // Calculate total number of chunks for progress
+  const totalDays = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
+  const totalChunks = Math.ceil(totalDays / chunkSizeDays);
+  let currentChunk = 0;
+  
+  console.log(`Starting Wbuy fetch from ${dateFrom} to ${dateTo} (${totalDays} days in ${totalChunks} chunks)`);
+  
+  // Update initial progress
+  await updateSyncProgress(supabaseAdmin, accountId, {
+    current_page: 0,
+    total_orders: 0,
+    status_message: `Iniciando sincronização de ${totalDays} dias...`
+  });
+  
+  let currentStart = new Date(startDate);
+  
+  // Track orders by date range for diagnostics
+  const chunkStats: { range: string; orders: number }[] = [];
+  
+  while (currentStart <= endDate) {
+    currentChunk++;
+    
+    // Calculate chunk end date (7 days from start, or endDate if sooner)
+    const currentEnd = new Date(currentStart);
+    currentEnd.setDate(currentEnd.getDate() + chunkSizeDays - 1);
+    if (currentEnd > endDate) {
+      currentEnd.setTime(endDate.getTime());
+    }
+    
+    const chunkFrom = currentStart.toISOString().split("T")[0];
+    const chunkTo = currentEnd.toISOString().split("T")[0];
+    
+    console.log(`\n=== Chunk ${currentChunk}/${totalChunks}: ${chunkFrom} to ${chunkTo} ===`);
+    
+    // Update progress
+    await updateSyncProgress(supabaseAdmin, accountId, {
+      current_page: currentChunk,
+      total_orders: allOrders.length,
+      status_message: `Buscando período ${currentChunk}/${totalChunks}: ${chunkFrom} a ${chunkTo}`
+    });
+    
+    // Fetch all orders for this chunk
+    const chunkOrders = await fetchWbuyOrdersForChunk(token, chunkFrom, chunkTo);
+    
+    console.log(`Chunk ${currentChunk} fetched ${chunkOrders.length} orders`);
+    chunkStats.push({ range: `${chunkFrom} to ${chunkTo}`, orders: chunkOrders.length });
+    
+    // Log first order of each chunk for debugging
+    if (chunkOrders.length > 0 && currentChunk <= 3) {
+      console.log(`First order date in chunk: ${chunkOrders[0].data || "unknown"}`);
+    }
+    
+    allOrders.push(...chunkOrders);
+    
+    // Move to next chunk (day after current end)
+    currentStart = new Date(currentEnd);
+    currentStart.setDate(currentStart.getDate() + 1);
+    
+    // Wait between chunks to respect rate limit
+    if (currentStart <= endDate) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+  }
+  
+  console.log(`\n=== FETCH SUMMARY ===`);
   console.log(`Total orders fetched: ${allOrders.length}`);
+  console.log(`Date range: ${dateFrom} to ${dateTo}`);
+  console.log(`Chunks processed: ${totalChunks}`);
+  
+  // Log chunk breakdown
+  for (const stat of chunkStats) {
+    console.log(`  ${stat.range}: ${stat.orders} orders`);
+  }
   
   // Update final progress
   await updateSyncProgress(supabaseAdmin, accountId, {
-    current_page: pageNumber,
+    current_page: totalChunks,
     total_orders: allOrders.length,
     status_message: `Processando ${allOrders.length} pedidos...`
   });
