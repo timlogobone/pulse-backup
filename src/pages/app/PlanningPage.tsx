@@ -60,11 +60,14 @@ export default function PlanningPage() {
       orders_paid?: number;
       spend?: number;
       sessions?: number;
+      sessions_media?: number;
+      sessions_organic?: number;
       conv_rate?: number;
       approval_rate?: number;
       avg_ticket?: number;
       roas?: number;
       cps?: number;
+      cps_media?: number;
     }> = {};
 
     executedData.forEach((item) => {
@@ -75,11 +78,14 @@ export default function PlanningPage() {
           orders_paid: item.orders_paid || undefined,
           spend: item.spend || undefined,
           sessions: item.sessions || undefined,
+          sessions_media: (item as any).sessions_media || undefined,
+          sessions_organic: (item as any).sessions_organic || undefined,
           conv_rate: item.conv_rate || undefined,
           approval_rate: item.approval_rate || undefined,
           avg_ticket: item.avg_ticket || undefined,
           roas: item.roas || undefined,
           cps: item.cps || undefined,
+          cps_media: (item as any).cps_media || undefined,
         };
       }
     });
@@ -96,6 +102,9 @@ export default function PlanningPage() {
       orders?: number;
       spend?: number;
       sessions?: number;
+      sessions_media?: number;
+      sessions_organic?: number;
+      cps_media?: number;
     }> = {};
 
     monthDrivers.forEach((driver) => {
@@ -105,6 +114,9 @@ export default function PlanningPage() {
         orders: metrics.orders_captured || undefined,
         spend: metrics.spend_total || undefined,
         sessions: metrics.sessions_total || undefined,
+        sessions_media: metrics.sessions_media || undefined,
+        sessions_organic: driver.sessions_organic || undefined,
+        cps_media: driver.cps_media || undefined,
       };
     });
 
