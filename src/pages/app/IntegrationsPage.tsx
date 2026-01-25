@@ -32,12 +32,31 @@ export default function IntegrationsPage() {
     getIntegration, 
     deleteIntegration,
     triggerSync,
+    cancelSync,
+    recoverStuckSyncs,
     refetch
   } = useIntegrations();
 
   const [connectDialog, setConnectDialog] = useState<IntegrationProvider | null>(null);
   const [configDialog, setConfigDialog] = useState<IntegrationProvider | null>(null);
   const [disconnectDialog, setDisconnectDialog] = useState<IntegrationProvider | null>(null);
+
+  // Recover stuck syncs on mount
+  useEffect(() => {
+    recoverStuckSyncs.mutate();
+  }, []);
+
+  // Poll for status updates during syncing
+  useEffect(() => {
+    const hasSyncing = integrations.some(i => i.status === "syncing");
+    if (!hasSyncing) return;
+
+    const interval = setInterval(() => {
+      refetch();
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [integrations, refetch]);
 
   // Handle OAuth callback
   useEffect(() => {
@@ -100,6 +119,7 @@ export default function IntegrationsPage() {
             onConfigure={() => setConfigDialog("ga4")}
             onSync={() => triggerSync.mutate({ provider: "ga4" })}
             onDisconnect={() => setDisconnectDialog("ga4")}
+            onCancelSync={() => cancelSync.mutate("ga4")}
             isSyncing={triggerSync.isPending}
           />
 
@@ -114,6 +134,7 @@ export default function IntegrationsPage() {
             onConfigure={() => setConfigDialog("google_ads")}
             onSync={() => triggerSync.mutate({ provider: "google_ads" })}
             onDisconnect={() => setDisconnectDialog("google_ads")}
+            onCancelSync={() => cancelSync.mutate("google_ads")}
             isSyncing={triggerSync.isPending}
           />
 
@@ -128,6 +149,7 @@ export default function IntegrationsPage() {
             onConfigure={() => setConfigDialog("meta_ads")}
             onSync={() => triggerSync.mutate({ provider: "meta_ads" })}
             onDisconnect={() => setDisconnectDialog("meta_ads")}
+            onCancelSync={() => cancelSync.mutate("meta_ads")}
             isSyncing={triggerSync.isPending}
           />
         </div>
