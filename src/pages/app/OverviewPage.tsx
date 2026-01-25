@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OverviewMetricsGrid } from "@/components/overview/OverviewMetricsGrid";
 import { OverviewCharts } from "@/components/overview/OverviewCharts";
+import { OverviewComparisonCharts } from "@/components/overview/OverviewComparisonCharts";
 import { CustomerAnalysisSection } from "@/components/overview/CustomerAnalysisSection";
 import { BreakdownPieCharts } from "@/components/overview/BreakdownPieCharts";
 import { ProductTables } from "@/components/overview/ProductTables";
@@ -34,6 +35,7 @@ const PERIOD_OPTIONS = [
   { value: "yesterday", label: "Ontem" },
   { value: "last7days", label: "Últimos 7 dias" },
   { value: "last14days", label: "Últimos 14 dias" },
+  { value: "current_month", label: "Mês Atual" },
   { value: "last30days", label: "Último mês" },
   { value: "last6months", label: "Últimos 6 meses" },
   { value: "last12months", label: "Últimos 12 meses" },
@@ -66,6 +68,9 @@ function getDateRange(period: string) {
       break;
     case "last14days":
       startDate = subDays(today, 13);
+      break;
+    case "current_month":
+      startDate = startOfMonth(today);
       break;
     case "last30days":
       startDate = subDays(today, 29);
@@ -119,7 +124,7 @@ function getComparisonPeriod(startDate: Date, endDate: Date, type: ComparisonTyp
 
 export default function OverviewPage() {
   const { currentAccount } = useApp();
-  const [periodType, setPeriodType] = useState<string>("last30days");
+  const [periodType, setPeriodType] = useState<string>("current_month");
   const [comparisonType, setComparisonType] = useState<ComparisonType>("mtd");
 
   const { startDate, endDate } = useMemo(() => getDateRange(periodType), [periodType]);
@@ -141,7 +146,12 @@ export default function OverviewPage() {
   const year = startDate.getFullYear();
   const month = startDate.getMonth() + 1;
   
-  const { data: chartData, isLoading: chartsLoading } = useOverviewCharts(year, month);
+  const { data: chartData, isLoading: chartsLoading } = useOverviewCharts(
+    startDate,
+    endDate,
+    comparisonPeriod.start,
+    comparisonPeriod.end
+  );
   const { data: customerData, isLoading: customerLoading } = useCustomerAnalysis(year, month);
   const { data: breakdownData, isLoading: breakdownLoading } = useBreakdownAnalysis(year, month);
   const { data: productData, isLoading: productLoading } = useProductAnalysis(year, month);
@@ -210,7 +220,10 @@ export default function OverviewPage() {
           />
           
           {/* Main Charts */}
-          <OverviewCharts data={chartData} isLoading={chartsLoading} />
+          <OverviewCharts data={chartData} isLoading={chartsLoading} comparisonLabel={comparisonPeriod.label} />
+          
+          {/* Comparison Charts - Side by Side */}
+          <OverviewComparisonCharts data={chartData} isLoading={chartsLoading} comparisonLabel={comparisonPeriod.label} />
           
           {/* Customer Analysis */}
           <CustomerAnalysisSection data={customerData} isLoading={customerLoading} />

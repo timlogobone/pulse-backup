@@ -23,6 +23,7 @@ import { CreditCard, TrendingUp } from "lucide-react";
 interface OverviewChartsProps {
   data: OverviewChartData | undefined;
   isLoading: boolean;
+  comparisonLabel?: string;
 }
 
 const chartConfig = {
@@ -55,7 +56,7 @@ function formatNumber(value: number): string {
   return value.toFixed(0);
 }
 
-export function OverviewCharts({ data, isLoading }: OverviewChartsProps) {
+export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewChartsProps) {
   if (isLoading) {
     return (
       <div className="space-y-4">
