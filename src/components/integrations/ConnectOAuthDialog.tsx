@@ -109,7 +109,7 @@ export function ConnectOAuthDialog({
         sync_from_date: syncFromDate?.toISOString().split("T")[0] || null,
       });
 
-      // For Google providers, start OAuth flow
+      // For Google providers, start Google OAuth flow
       if (provider === "ga4" || provider === "google_ads") {
         const { data, error } = await supabase.functions.invoke("google-oauth-start", {
           body: {
@@ -127,10 +127,23 @@ export function ConnectOAuthDialog({
           window.location.href = data.url;
           return;
         }
-      } else {
-        // For Meta, show message (to be implemented)
-        toast.info("Integração com Meta Ads será implementada em breve");
-        onOpenChange(false);
+      } else if (provider === "meta_ads") {
+        // For Meta, start Facebook OAuth flow
+        const { data, error } = await supabase.functions.invoke("meta-oauth-start", {
+          body: {
+            account_id: currentAccount.id,
+          },
+        });
+
+        if (error) {
+          throw new Error(error.message || "Erro ao iniciar OAuth do Facebook");
+        }
+
+        if (data?.url) {
+          // Redirect to Facebook OAuth
+          window.location.href = data.url;
+          return;
+        }
       }
     } catch (error) {
       console.error("Connect error:", error);
