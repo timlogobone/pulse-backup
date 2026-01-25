@@ -48,6 +48,9 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
   );
   const [revenueSource, setRevenueSource] = useState<"total" | "products">("total");
   const [ordersSource, setOrdersSource] = useState<"paid" | "invoiced">("paid");
+  const [incrementalDays, setIncrementalDays] = useState<number>(
+    integration?.incremental_sync_days || 3
+  );
   const [isSaving, setIsSaving] = useState(false);
 
   // Query to get avg orders per day from historical data
@@ -124,6 +127,7 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
       setSyncFromDate(integration.sync_from_date ? new Date(integration.sync_from_date) : undefined);
       setRevenueSource((settings.revenue_source as "total" | "products") || "total");
       setOrdersSource((settings.orders_source as "paid" | "invoiced") || "paid");
+      setIncrementalDays(integration.incremental_sync_days || 3);
     }
   }, [integration]);
 
@@ -159,6 +163,7 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
           orders_source: ordersSource,
         },
         sync_from_date: syncFromDate ? format(syncFromDate, "yyyy-MM-dd") : null,
+        incremental_sync_days: incrementalDays,
       });
 
       toast.success("Configurações da Wbuy salvas com sucesso!");
@@ -331,6 +336,26 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
               </Select>
               <p className="text-xs text-muted-foreground">
                 Define qual status de pedido será contabilizado.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Dias do Sync Incremental</Label>
+              <Select 
+                value={String(incrementalDays)} 
+                onValueChange={(v) => setIncrementalDays(Number(v))}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="3">Últimos 3 dias</SelectItem>
+                  <SelectItem value="5">Últimos 5 dias</SelectItem>
+                  <SelectItem value="7">Últimos 7 dias</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Quantos dias serão atualizados a cada sync automático (a cada 15 min).
               </p>
             </div>
           </div>

@@ -45,6 +45,9 @@ export function MetaAdsConfigDialog({
   const [syncFromDate, setSyncFromDate] = useState<Date | undefined>(
     integration?.sync_from_date ? new Date(integration.sync_from_date) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
   );
+  const [incrementalDays, setIncrementalDays] = useState<number>(
+    integration?.incremental_sync_days || 3
+  );
   const [useManualInput, setUseManualInput] = useState(false);
 
   // Update local state when integration changes
@@ -57,6 +60,9 @@ export function MetaAdsConfigDialog({
     }
     if (integration?.sync_from_date) {
       setSyncFromDate(new Date(integration.sync_from_date));
+    }
+    if (integration?.incremental_sync_days) {
+      setIncrementalDays(integration.incremental_sync_days);
     }
   }, [integration]);
 
@@ -86,6 +92,7 @@ export function MetaAdsConfigDialog({
           available_accounts: availableAccounts, // preserve existing accounts
         },
         sync_from_date: syncFromDate?.toISOString().split("T")[0] || null,
+        incremental_sync_days: incrementalDays,
       });
       toast.success("Configurações salvas");
       onOpenChange(false);
@@ -174,6 +181,26 @@ export function MetaAdsConfigDialog({
             onSyncFromDateChange={setSyncFromDate}
             maxMonths={13}
           />
+
+          <div className="space-y-2">
+            <Label>Dias do Sync Incremental</Label>
+            <Select 
+              value={String(incrementalDays)} 
+              onValueChange={(v) => setIncrementalDays(Number(v))}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="3">Últimos 3 dias</SelectItem>
+                <SelectItem value="5">Últimos 5 dias</SelectItem>
+                <SelectItem value="7">Últimos 7 dias</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Quantos dias serão atualizados a cada sync automático.
+            </p>
+          </div>
         </div>
 
         <DialogFooter className="mt-6">
