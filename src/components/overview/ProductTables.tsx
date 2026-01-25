@@ -27,16 +27,17 @@ function formatCurrency(value: number): string {
 }
 
 function ProductTable({ 
-  products, 
+  products = [], 
   title, 
   icon: Icon,
   emptyMessage 
 }: { 
-  products: ProductItem[]; 
+  products: ProductItem[] | undefined; 
   title: string; 
   icon: React.ComponentType<{ className?: string }>;
   emptyMessage: string;
 }) {
+  const safeProducts = products || [];
   return (
     <Card>
       <CardHeader className="pb-2">
@@ -57,14 +58,14 @@ function ProductTable({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {products.length === 0 ? (
+              {safeProducts.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={4} className="text-center text-muted-foreground">
                     {emptyMessage}
                   </TableCell>
                 </TableRow>
               ) : (
-                products.map((product, index) => (
+                safeProducts.map((product, index) => (
                   <TableRow key={`${product.name}-${index}`}>
                     <TableCell className="truncate max-w-[200px] text-xs">
                       {product.name}
@@ -143,14 +144,14 @@ export function ProductTables({ data, isLoading }: ProductTablesProps) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.couponPerformance.length === 0 ? (
+                  {(data.couponPerformance || []).length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={5} className="text-center text-muted-foreground">
                         Sem dados de cupons
                       </TableCell>
                     </TableRow>
                   ) : (
-                    data.couponPerformance.map((coupon, index) => (
+                    (data.couponPerformance || []).map((coupon, index) => (
                       <TableRow key={`${coupon.code}-${index}`}>
                         <TableCell className="font-mono text-xs uppercase">
                           {coupon.code}
