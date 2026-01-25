@@ -15,9 +15,14 @@ import { useBreakdownAnalysis } from "@/hooks/useBreakdownAnalysis";
 import { useProductAnalysis } from "@/hooks/useProductAnalysis";
 import { useApp } from "@/contexts/AppContext";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Calendar } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
+import { Calendar as CalendarIcon } from "lucide-react";
 import { subDays, subMonths, format, startOfMonth, endOfMonth, startOfYear, differenceInDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { cn } from "@/lib/utils";
+import { DateRange } from "react-day-picker";
 
 const TABS = [
   { value: "analises-gerais", label: "Análises Gerais", enabled: true },
@@ -39,6 +44,7 @@ const PERIOD_OPTIONS = [
   { value: "last30days", label: "Último mês" },
   { value: "last6months", label: "Últimos 6 meses" },
   { value: "last12months", label: "Últimos 12 meses" },
+  { value: "custom", label: "Personalizado" },
 ];
 
 const COMPARISON_OPTIONS = [
@@ -126,12 +132,40 @@ export default function OverviewPage() {
   const { currentAccount } = useApp();
   const [periodType, setPeriodType] = useState<string>("current_month");
   const [comparisonType, setComparisonType] = useState<ComparisonType>("mtd");
+  const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>(undefined);
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
-  const { startDate, endDate } = useMemo(() => getDateRange(periodType), [periodType]);
+  // Calculate date range based on period type or custom range
+  const { startDate, endDate } = useMemo(() => {
+    if (periodType === "custom" && customDateRange?.from) {
+      return { 
+        startDate: customDateRange.from, 
+        endDate: customDateRange.to || customDateRange.from 
+      };
+    }
+    return getDateRange(periodType);
+  }, [periodType, customDateRange]);
+
   const comparisonPeriod = useMemo(
     () => getComparisonPeriod(startDate, endDate, comparisonType),
     [startDate, endDate, comparisonType]
   );
+
+  // Handle period type change
+  const handlePeriodChange = (value: string) => {
+    setPeriodType(value);
+    if (value === "custom") {
+      setIsCalendarOpen(true);
+    }
+  };
+
+  // Handle custom date selection
+  const handleCustomDateSelect = (range: DateRange | undefined) => {
+    setCustomDateRange(range);
+    if (range?.from && range?.to) {
+      setIsCalendarOpen(false);
+    }
+  };
 
   // Fetch all data with flexible date ranges
   const { data: metrics, isLoading: metricsLoading } = useOverviewMetrics(
@@ -156,7 +190,17 @@ export default function OverviewPage() {
   const { data: breakdownData, isLoading: breakdownLoading } = useBreakdownAnalysis(year, month);
   const { data: productData, isLoading: productLoading } = useProductAnalysis(year, month);
 
-  const periodLabel = PERIOD_OPTIONS.find(p => p.value === periodType)?.label || periodType;
+  // Format period label for display
+  const periodLabel = useMemo(() => {
+    if (periodType === "custom" && customDateRange?.from) {
+      const fromStr = format(customDateRange.from, "dd/MM/yy", { locale: ptBR });
+      const toStr = customDateRange.to 
+        ? format(customDateRange.to, "dd/MM/yy", { locale: ptBR }) 
+        : fromStr;
+      return `${fromStr} - ${toStr}`;
+    }
+    return PERIOD_OPTIONS.find(p => p.value === periodType)?.label || periodType;
+  }, [periodType, customDateRange]);
 
   return (
     <AppLayout>
@@ -169,10 +213,10 @@ export default function OverviewPage() {
         {/* Period & Comparison Selectors */}
         <div className="flex items-center gap-2 flex-wrap">
           {/* Period Selector */}
-          <Select value={periodType} onValueChange={setPeriodType}>
+          <Select value={periodType} onValueChange={handlePeriodChange}>
             <SelectTrigger className="w-[180px] bg-muted/30">
-              <Calendar className="h-4 w-4 mr-2 text-muted-foreground" />
-              <SelectValue />
+              <CalendarIcon className="h-4 w-4 mr-2 text-muted-foreground" />
+              <SelectValue placeholder={periodLabel} />
             </SelectTrigger>
             <SelectContent>
               {PERIOD_OPTIONS.map((opt) => (
@@ -180,6 +224,46 @@ export default function OverviewPage() {
               ))}
             </SelectContent>
           </Select>
+
+          {/* Custom Date Range Picker */}
+          {periodType === "custom" && (
+            <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  className={cn(
+                    "w-[240px] justify-start text-left font-normal bg-muted/30",
+                    !customDateRange?.from && "text-muted-foreground"
+                  )}
+                >
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {customDateRange?.from ? (
+                    customDateRange.to ? (
+                      <>
+                        {format(customDateRange.from, "dd/MM/yy")} - {format(customDateRange.to, "dd/MM/yy")}
+                      </>
+                    ) : (
+                      format(customDateRange.from, "dd/MM/yy")
+                    )
+                  ) : (
+                    <span>Selecione as datas</span>
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <CalendarComponent
+                  initialFocus
+                  mode="range"
+                  defaultMonth={customDateRange?.from}
+                  selected={customDateRange}
+                  onSelect={handleCustomDateSelect}
+                  numberOfMonths={2}
+                  locale={ptBR}
+                  className={cn("p-3 pointer-events-auto")}
+                />
+              </PopoverContent>
+            </Popover>
+          )}
           
           {/* Comparison Selector */}
           <Select value={comparisonType} onValueChange={(v) => setComparisonType(v as ComparisonType)}>

@@ -16,6 +16,8 @@ import {
 } from "recharts";
 import { OverviewChartData, DailyChartPoint } from "@/hooks/useOverviewCharts";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface OverviewComparisonChartsProps {
   data: OverviewChartData | undefined;
@@ -33,6 +35,15 @@ function formatCurrency(value: number): string {
     return `R$ ${(value / 1000).toFixed(1)}k`;
   }
   return `R$ ${value.toFixed(0)}`;
+}
+
+function formatCurrencyFull(value: number): string {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
 }
 
 function formatNumber(value: number): string {
@@ -58,6 +69,46 @@ function buildComparisonData(
   }
   
   return result;
+}
+
+interface TrendIndicatorProps {
+  current: number;
+  previous: number;
+  format: "currency" | "number";
+}
+
+function TrendIndicator({ current, previous, format }: TrendIndicatorProps) {
+  const variation = previous > 0 ? ((current - previous) / previous) * 100 : (current > 0 ? 100 : 0);
+  const isPositive = variation > 0;
+  const isNegative = variation < 0;
+  
+  const Icon = isPositive ? TrendingUp : isNegative ? TrendingDown : Minus;
+  
+  const formatValue = format === "currency" ? formatCurrencyFull : (v: number) => v.toLocaleString("pt-BR");
+  
+  return (
+    <div className="flex items-center gap-3">
+      <div className="text-center">
+        <p className="text-xs text-muted-foreground mb-1">Atual</p>
+        <p className="text-lg font-semibold tabular-nums">{formatValue(current)}</p>
+      </div>
+      
+      <div className={cn(
+        "flex items-center gap-1 px-2 py-1 rounded-full text-sm font-medium",
+        isPositive && "bg-success/10 text-success",
+        isNegative && "bg-destructive/10 text-destructive",
+        !isPositive && !isNegative && "bg-muted text-muted-foreground"
+      )}>
+        <Icon className="h-4 w-4" />
+        <span>{isPositive ? "+" : ""}{variation.toFixed(1)}%</span>
+      </div>
+      
+      <div className="text-center">
+        <p className="text-xs text-muted-foreground mb-1">Anterior</p>
+        <p className="text-lg font-semibold tabular-nums text-muted-foreground">{formatValue(previous)}</p>
+      </div>
+    </div>
+  );
 }
 
 export function OverviewComparisonCharts({ data, isLoading, comparisonLabel }: OverviewComparisonChartsProps) {
@@ -93,15 +144,37 @@ export function OverviewComparisonCharts({ data, isLoading, comparisonLabel }: O
   return (
     <div className="space-y-4">
       <h3 className="text-lg font-semibold">Comparativo de Períodos</h3>
+      
+      {/* Summary with Trend Indicators */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card className="bg-card/50">
+          <CardContent className="p-4">
+            <p className="text-sm text-muted-foreground mb-3">Faturamento Total</p>
+            <TrendIndicator 
+              current={currentRevenueTotal} 
+              previous={previousRevenueTotal} 
+              format="currency" 
+            />
+          </CardContent>
+        </Card>
+        <Card className="bg-card/50">
+          <CardContent className="p-4">
+            <p className="text-sm text-muted-foreground mb-3">Pedidos Totais</p>
+            <TrendIndicator 
+              current={currentOrdersTotal} 
+              previous={previousOrdersTotal} 
+              format="number" 
+            />
+          </CardContent>
+        </Card>
+      </div>
+      
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Revenue Comparison */}
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base font-medium flex items-center justify-between">
-              <span>Faturamento: Atual vs {comparisonLabel.replace("VS ", "")}</span>
-              <span className={`text-sm ${Number(revenueVariation) >= 0 ? 'text-success' : 'text-destructive'}`}>
-                {Number(revenueVariation) >= 0 ? '+' : ''}{revenueVariation}%
-              </span>
+            <CardTitle className="text-base font-medium">
+              Faturamento: Atual vs {comparisonLabel.replace("VS ", "")}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -150,11 +223,8 @@ export function OverviewComparisonCharts({ data, isLoading, comparisonLabel }: O
         {/* Orders Comparison */}
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base font-medium flex items-center justify-between">
-              <span>Pedidos: Atual vs {comparisonLabel.replace("VS ", "")}</span>
-              <span className={`text-sm ${Number(ordersVariation) >= 0 ? 'text-success' : 'text-destructive'}`}>
-                {Number(ordersVariation) >= 0 ? '+' : ''}{ordersVariation}%
-              </span>
+            <CardTitle className="text-base font-medium">
+              Pedidos: Atual vs {comparisonLabel.replace("VS ", "")}
             </CardTitle>
           </CardHeader>
           <CardContent>
