@@ -3,15 +3,17 @@ import { useSearchParams } from "react-router-dom";
 import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { IntegrationCard } from "@/components/integrations/IntegrationCard";
 import { SyncHistoryTable } from "@/components/integrations/SyncHistoryTable";
+import { SyncQueueTab } from "@/components/integrations/SyncQueueTab";
 import { GA4ConfigDialog } from "@/components/integrations/GA4ConfigDialog";
 import { GoogleAdsConfigDialog } from "@/components/integrations/GoogleAdsConfigDialog";
 import { MetaAdsConfigDialog } from "@/components/integrations/MetaAdsConfigDialog";
 import { WbuyConfigDialog } from "@/components/integrations/WbuyConfigDialog";
 import { ConnectOAuthDialog } from "@/components/integrations/ConnectOAuthDialog";
 import { useIntegrations, IntegrationProvider } from "@/hooks/useIntegrations";
-import { BarChart3, Target, Facebook, History, ShoppingCart } from "lucide-react";
+import { BarChart3, Target, Facebook, History, ShoppingCart, ListOrdered, Settings } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -118,98 +120,126 @@ export default function IntegrationsPage() {
         description="Conecte suas plataformas para importar dados automaticamente" 
       />
 
-      <div className="space-y-6">
-        {/* Integration Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <IntegrationCard
-            name="Google Analytics 4"
-            description="Sessões, funil e receita por canal"
-            icon={<BarChart3 className="h-5 w-5" />}
-            status={ga4?.status || "pending"}
-            lastSyncAt={ga4?.last_sync_at}
-            lastError={ga4?.last_error}
-            syncProgress={ga4?.sync_progress}
-            initialSyncComplete={ga4?.initial_sync_complete}
-            lastBackfillDate={ga4?.last_backfill_date}
-            queuedJobs={getQueuedJobsForProvider("ga4")}
-            onConnect={() => setConnectDialog("ga4")}
-            onConfigure={() => setConfigDialog("ga4")}
-            onSync={() => triggerSync.mutate({ provider: "ga4" })}
-            onDisconnect={() => setDisconnectDialog("ga4")}
-            onCancelSync={() => cancelSync.mutate("ga4")}
-            isSyncing={triggerSync.isPending}
-          />
+      <Tabs defaultValue="connections" className="space-y-6">
+        <TabsList>
+          <TabsTrigger value="connections" className="gap-2">
+            <Settings className="h-4 w-4" />
+            Conexões
+          </TabsTrigger>
+          <TabsTrigger value="queue" className="gap-2">
+            <ListOrdered className="h-4 w-4" />
+            Fila de Sync
+            {syncQueue.filter(j => j.status === "pending" || j.status === "processing").length > 0 && (
+              <span className="ml-1 bg-primary text-primary-foreground text-xs px-1.5 py-0.5 rounded-full">
+                {syncQueue.filter(j => j.status === "pending" || j.status === "processing").length}
+              </span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="history" className="gap-2">
+            <History className="h-4 w-4" />
+            Histórico
+          </TabsTrigger>
+        </TabsList>
 
-          <IntegrationCard
-            name="Google Ads"
-            description="Investimento em campanhas"
-            icon={<Target className="h-5 w-5" />}
-            status={googleAds?.status || "pending"}
-            lastSyncAt={googleAds?.last_sync_at}
-            lastError={googleAds?.last_error}
-            syncProgress={googleAds?.sync_progress}
-            initialSyncComplete={googleAds?.initial_sync_complete}
-            lastBackfillDate={googleAds?.last_backfill_date}
-            queuedJobs={getQueuedJobsForProvider("google_ads")}
-            onConnect={() => setConnectDialog("google_ads")}
-            onConfigure={() => setConfigDialog("google_ads")}
-            onSync={() => triggerSync.mutate({ provider: "google_ads" })}
-            onDisconnect={() => setDisconnectDialog("google_ads")}
-            onCancelSync={() => cancelSync.mutate("google_ads")}
-            isSyncing={triggerSync.isPending}
-          />
+        <TabsContent value="connections" className="space-y-6">
+          {/* Integration Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <IntegrationCard
+              name="Google Analytics 4"
+              description="Sessões, funil e receita por canal"
+              icon={<BarChart3 className="h-5 w-5" />}
+              status={ga4?.status || "pending"}
+              lastSyncAt={ga4?.last_sync_at}
+              lastError={ga4?.last_error}
+              syncProgress={ga4?.sync_progress}
+              initialSyncComplete={ga4?.initial_sync_complete}
+              lastBackfillDate={ga4?.last_backfill_date}
+              queuedJobs={getQueuedJobsForProvider("ga4")}
+              onConnect={() => setConnectDialog("ga4")}
+              onConfigure={() => setConfigDialog("ga4")}
+              onSync={() => triggerSync.mutate({ provider: "ga4" })}
+              onDisconnect={() => setDisconnectDialog("ga4")}
+              onCancelSync={() => cancelSync.mutate("ga4")}
+              isSyncing={triggerSync.isPending}
+            />
 
-          <IntegrationCard
-            name="Meta Ads"
-            description="Facebook & Instagram Ads"
-            icon={<Facebook className="h-5 w-5" />}
-            status={metaAds?.status || "pending"}
-            lastSyncAt={metaAds?.last_sync_at}
-            lastError={metaAds?.last_error}
-            syncProgress={metaAds?.sync_progress}
-            initialSyncComplete={metaAds?.initial_sync_complete}
-            lastBackfillDate={metaAds?.last_backfill_date}
-            queuedJobs={getQueuedJobsForProvider("meta_ads")}
-            onConnect={() => setConnectDialog("meta_ads")}
-            onConfigure={() => setConfigDialog("meta_ads")}
-            onSync={() => triggerSync.mutate({ provider: "meta_ads" })}
-            onDisconnect={() => setDisconnectDialog("meta_ads")}
-            onCancelSync={() => cancelSync.mutate("meta_ads")}
-            isSyncing={triggerSync.isPending}
-          />
-          <IntegrationCard
-            name="Wbuy"
-            description="Pedidos e receita da loja"
-            icon={<ShoppingCart className="h-5 w-5" />}
-            status={wbuy?.status || "pending"}
-            lastSyncAt={wbuy?.last_sync_at}
-            lastError={wbuy?.last_error}
-            syncProgress={wbuy?.sync_progress}
-            initialSyncComplete={wbuy?.initial_sync_complete}
-            lastBackfillDate={wbuy?.last_backfill_date}
-            queuedJobs={getQueuedJobsForProvider("wbuy")}
-            onConnect={handleWbuyConnect}
-            onConfigure={() => setConfigDialog("wbuy")}
-            onSync={() => triggerSync.mutate({ provider: "wbuy" })}
-            onDisconnect={() => setDisconnectDialog("wbuy")}
-            onCancelSync={() => cancelSync.mutate("wbuy")}
-            isSyncing={triggerSync.isPending}
-          />
-        </div>
+            <IntegrationCard
+              name="Google Ads"
+              description="Investimento em campanhas"
+              icon={<Target className="h-5 w-5" />}
+              status={googleAds?.status || "pending"}
+              lastSyncAt={googleAds?.last_sync_at}
+              lastError={googleAds?.last_error}
+              syncProgress={googleAds?.sync_progress}
+              initialSyncComplete={googleAds?.initial_sync_complete}
+              lastBackfillDate={googleAds?.last_backfill_date}
+              queuedJobs={getQueuedJobsForProvider("google_ads")}
+              onConnect={() => setConnectDialog("google_ads")}
+              onConfigure={() => setConfigDialog("google_ads")}
+              onSync={() => triggerSync.mutate({ provider: "google_ads" })}
+              onDisconnect={() => setDisconnectDialog("google_ads")}
+              onCancelSync={() => cancelSync.mutate("google_ads")}
+              isSyncing={triggerSync.isPending}
+            />
 
-        {/* Sync History */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <History className="h-4 w-4" />
-              Histórico de Sincronização
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <SyncHistoryTable logs={syncLogs} />
-          </CardContent>
-        </Card>
-      </div>
+            <IntegrationCard
+              name="Meta Ads"
+              description="Facebook & Instagram Ads"
+              icon={<Facebook className="h-5 w-5" />}
+              status={metaAds?.status || "pending"}
+              lastSyncAt={metaAds?.last_sync_at}
+              lastError={metaAds?.last_error}
+              syncProgress={metaAds?.sync_progress}
+              initialSyncComplete={metaAds?.initial_sync_complete}
+              lastBackfillDate={metaAds?.last_backfill_date}
+              queuedJobs={getQueuedJobsForProvider("meta_ads")}
+              onConnect={() => setConnectDialog("meta_ads")}
+              onConfigure={() => setConfigDialog("meta_ads")}
+              onSync={() => triggerSync.mutate({ provider: "meta_ads" })}
+              onDisconnect={() => setDisconnectDialog("meta_ads")}
+              onCancelSync={() => cancelSync.mutate("meta_ads")}
+              isSyncing={triggerSync.isPending}
+            />
+            <IntegrationCard
+              name="Wbuy"
+              description="Pedidos e receita da loja"
+              icon={<ShoppingCart className="h-5 w-5" />}
+              status={wbuy?.status || "pending"}
+              lastSyncAt={wbuy?.last_sync_at}
+              lastError={wbuy?.last_error}
+              syncProgress={wbuy?.sync_progress}
+              initialSyncComplete={wbuy?.initial_sync_complete}
+              lastBackfillDate={wbuy?.last_backfill_date}
+              queuedJobs={getQueuedJobsForProvider("wbuy")}
+              onConnect={handleWbuyConnect}
+              onConfigure={() => setConfigDialog("wbuy")}
+              onSync={() => triggerSync.mutate({ provider: "wbuy" })}
+              onDisconnect={() => setDisconnectDialog("wbuy")}
+              onCancelSync={() => cancelSync.mutate("wbuy")}
+              isSyncing={triggerSync.isPending}
+            />
+          </div>
+        </TabsContent>
+
+        <TabsContent value="queue">
+          <SyncQueueTab queuedJobs={syncQueue} />
+        </TabsContent>
+
+        <TabsContent value="history">
+          {/* Sync History */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <History className="h-4 w-4" />
+                Histórico de Sincronização
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <SyncHistoryTable logs={syncLogs} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
 
       {/* Connect OAuth Dialog */}
       {connectDialog && (

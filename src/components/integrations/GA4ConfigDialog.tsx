@@ -11,8 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { 
   Table, 
   TableBody, 
@@ -29,12 +27,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { CalendarIcon, Plus, Trash2, Save } from "lucide-react";
-import { format } from "date-fns";
-import { ptBR } from "date-fns/locale";
-import { cn } from "@/lib/utils";
+import { Plus, Trash2, Save } from "lucide-react";
 import { AccountIntegration, UtmChannelMapping, useIntegrations } from "@/hooks/useIntegrations";
 import { toast } from "sonner";
+import { SyncPeriodSelector } from "./SyncPeriodSelector";
 
 interface GA4ConfigDialogProps {
   open: boolean;
@@ -178,38 +174,11 @@ export function GA4ConfigDialog({
               />
             </div>
 
-            <div className="space-y-2">
-              <Label>Puxar dados desde</Label>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className={cn(
-                      "w-full justify-start text-left font-normal",
-                      !syncFromDate && "text-muted-foreground"
-                    )}
-                  >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {syncFromDate 
-                      ? format(syncFromDate, "dd 'de' MMMM 'de' yyyy", { locale: ptBR })
-                      : "Selecione uma data"
-                    }
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={syncFromDate}
-                    onSelect={setSyncFromDate}
-                    disabled={(date) => date > new Date()}
-                    initialFocus
-                  />
-                </PopoverContent>
-              </Popover>
-              <p className="text-xs text-muted-foreground">
-                Na primeira sincronização, os dados serão importados a partir desta data
-              </p>
-            </div>
+            <SyncPeriodSelector
+              syncFromDate={syncFromDate}
+              onSyncFromDateChange={setSyncFromDate}
+              maxMonths={13}
+            />
 
             <Button onClick={handleSaveSettings} disabled={upsertIntegration.isPending}>
               Salvar Configurações

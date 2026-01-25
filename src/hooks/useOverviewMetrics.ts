@@ -1,7 +1,55 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
-import { subMonths, getDaysInMonth } from "date-fns";
+import { subMonths, getDaysInMonth, startOfMonth, endOfMonth, format } from "date-fns";
+
+// Hook separado para cálculo de LTV 12 meses
+function useLTV12Months(accountId: string | undefined) {
+  return useQuery({
+    queryKey: ["ltv-12-months", accountId],
+    queryFn: async () => {
+      if (!accountId) return { ltv: 0, uniqueCustomers: 0, totalRevenue: 0 };
+
+      const today = new Date();
+      const twelveMonthsAgo = subMonths(today, 12);
+      const startDate = format(startOfMonth(twelveMonthsAgo), "yyyy-MM-dd");
+      const endDate = format(today, "yyyy-MM-dd");
+
+      // Buscar todos os pedidos pagos dos últimos 12 meses
+      const { data: orders, error } = await supabase
+        .from("ecommerce_orders")
+        .select("customer_email, total, subtotal, is_paid")
+        .eq("account_id", accountId)
+        .eq("is_paid", true)
+        .gte("order_date", `${startDate}T00:00:00`)
+        .lte("order_date", `${endDate}T23:59:59`);
+
+      if (error || !orders || orders.length === 0) {
+        return { ltv: 0, uniqueCustomers: 0, totalRevenue: 0 };
+      }
+
+      // Agrupar por cliente e calcular receita total
+      const customerRevenue = new Map<string, number>();
+      let totalRevenue = 0;
+
+      orders.forEach((order) => {
+        const email = order.customer_email?.toLowerCase().trim();
+        if (!email) return;
+        
+        const revenue = order.total || order.subtotal || 0;
+        totalRevenue += revenue;
+        customerRevenue.set(email, (customerRevenue.get(email) || 0) + revenue);
+      });
+
+      const uniqueCustomers = customerRevenue.size;
+      const ltv = uniqueCustomers > 0 ? totalRevenue / uniqueCustomers : 0;
+
+      return { ltv, uniqueCustomers, totalRevenue };
+    },
+    enabled: !!accountId,
+    staleTime: 1000 * 60 * 5, // Cache por 5 minutos
+  });
+}
 
 export interface MetricWithDelta {
   value: number;
@@ -74,8 +122,11 @@ export function useOverviewMetrics(year: number, month: number) {
   const prevStartDate = `${prevYear}-${String(prevMonth).padStart(2, "0")}-01`;
   const prevEndDate = `${prevYear}-${String(prevMonth).padStart(2, "0")}-${String(prevCurrentDay).padStart(2, "0")}`;
 
+  // Hook separado para LTV 12 meses
+  const { data: ltvData } = useLTV12Months(currentAccount?.id);
+
   return useQuery({
-    queryKey: ["overview-metrics", currentAccount?.id, year, month, currentDay],
+    queryKey: ["overview-metrics", currentAccount?.id, year, month, currentDay, ltvData?.ltv],
     queryFn: async (): Promise<OverviewMetrics | null> => {
       if (!currentAccount?.id) return null;
 
@@ -232,9 +283,9 @@ export function useOverviewMetrics(year: number, month: number) {
       const cAvgProductPrice = cTotalProducts > 0 ? cSubtotalPaid / cTotalProducts : 0;
       const pAvgProductPrice = pTotalProducts > 0 ? pSubtotalPaid / pTotalProducts : 0;
 
-      // LTV 12 meses - placeholder (precisa histórico maior)
-      const cLtv12m = cAvgTicketApproved * 1.2;
-      const pLtv12m = pAvgTicketApproved * 1.2;
+      // LTV 12 meses - calculado com dados reais dos últimos 12 meses
+      const cLtv12m = ltvData?.ltv || cAvgTicketApproved * 1.2; // Fallback se não tiver dados suficientes
+      const pLtv12m = cLtv12m; // LTV não muda significativamente mês a mês
 
       return {
         // Linha 1 - Receita e Valores
