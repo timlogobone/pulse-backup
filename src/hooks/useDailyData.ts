@@ -56,41 +56,60 @@ export interface DailyStats {
   stdDev: number;
 }
 
+// Validation helper: clamp value to valid range
+function validateMetric(value: number | null, min: number, max: number): number | null {
+  if (value === null || !isFinite(value)) return null;
+  if (value < min) return min;
+  if (value > max) return max;
+  return value;
+}
+
 export function calculateDerivedMetrics(data: Partial<DailyKPI>): Partial<DailyKPI> {
-  const revenue = data.revenue || 0;
-  const spend = data.spend || 0;
-  const sessions = data.sessions || 0;
-  const orders_paid = data.orders_paid || 0;
-  const orders_approved = data.orders_approved || 0;
+  const revenue = Math.max(0, data.revenue || 0);
+  const spend = Math.max(0, data.spend || 0);
+  const sessions = Math.max(0, data.sessions || 0);
+  const orders_paid = Math.max(0, data.orders_paid || 0);
+  const orders_approved = Math.max(0, data.orders_approved || 0);
   
-  // Channel metrics
-  const spend_facebook = data.spend_facebook || 0;
-  const spend_google = data.spend_google || 0;
-  const spend_tiktok = data.spend_tiktok || 0;
-  const sessions_facebook = data.sessions_facebook || 0;
-  const sessions_google = data.sessions_google || 0;
-  const sessions_tiktok = data.sessions_tiktok || 0;
+  // Channel metrics (ensure non-negative)
+  const spend_facebook = Math.max(0, data.spend_facebook || 0);
+  const spend_google = Math.max(0, data.spend_google || 0);
+  const spend_tiktok = Math.max(0, data.spend_tiktok || 0);
+  const sessions_facebook = Math.max(0, data.sessions_facebook || 0);
+  const sessions_google = Math.max(0, data.sessions_google || 0);
+  const sessions_tiktok = Math.max(0, data.sessions_tiktok || 0);
   
   // Calculate media totals (including TikTok)
   const sessions_media = sessions_facebook + sessions_google + sessions_tiktok;
   const spend_media = spend_facebook + spend_google + spend_tiktok;
   
-  // Calculate CPS by channel
-  const cps_facebook = sessions_facebook > 0 ? spend_facebook / sessions_facebook : null;
-  const cps_google = sessions_google > 0 ? spend_google / sessions_google : null;
-  const cps_tiktok = sessions_tiktok > 0 ? spend_tiktok / sessions_tiktok : null;
-  const cps_media = sessions_media > 0 ? spend_media / sessions_media : null;
+  // Calculate CPS by channel (validated: min 0, no upper cap)
+  const cps_facebook = sessions_facebook > 0 ? validateMetric(spend_facebook / sessions_facebook, 0, Infinity) : null;
+  const cps_google = sessions_google > 0 ? validateMetric(spend_google / sessions_google, 0, Infinity) : null;
+  const cps_tiktok = sessions_tiktok > 0 ? validateMetric(spend_tiktok / sessions_tiktok, 0, Infinity) : null;
+  const cps_media = sessions_media > 0 ? validateMetric(spend_media / sessions_media, 0, Infinity) : null;
   
-  // Calculate % sessions from media
-  const pct_sessions_media = sessions > 0 ? (sessions_media / sessions) * 100 : null;
+  // Calculate % sessions from media (validated: 0-100%)
+  const pct_sessions_media = sessions > 0 
+    ? validateMetric((sessions_media / sessions) * 100, 0, 100) 
+    : null;
+
+  // Calculate and validate derived metrics:
+  // - ROAS: min 0, no upper cap (can be very high with low spend)
+  // - CPS: min 0, no upper cap
+  // - Conv Rate: 0-100% (cannot exceed 100% - more orders than sessions is invalid)
+  // - Approval Rate: 0-100%
+  // - Ticket: min 0, no upper cap
+  const rawConvRate = sessions > 0 ? (orders_paid / sessions) * 100 : null;
+  const rawApprovalRate = orders_paid > 0 ? (orders_approved / orders_paid) * 100 : null;
 
   return {
     ...data,
-    roas: spend > 0 ? revenue / spend : null,
-    cps: sessions > 0 ? spend / sessions : null,
-    conv_rate: sessions > 0 ? (orders_paid / sessions) * 100 : null,
-    approval_rate: orders_paid > 0 ? (orders_approved / orders_paid) * 100 : null,
-    ticket: orders_approved > 0 ? revenue / orders_approved : null,
+    roas: spend > 0 ? validateMetric(revenue / spend, 0, Infinity) : null,
+    cps: sessions > 0 ? validateMetric(spend / sessions, 0, Infinity) : null,
+    conv_rate: validateMetric(rawConvRate, 0, 100), // Cap at 100%
+    approval_rate: validateMetric(rawApprovalRate, 0, 100), // Cap at 100%
+    ticket: orders_approved > 0 ? validateMetric(revenue / orders_approved, 0, Infinity) : null,
     sessions_media,
     cps_facebook,
     cps_google,

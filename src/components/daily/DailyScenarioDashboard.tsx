@@ -1,6 +1,6 @@
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { TrendingUp, TrendingDown, Target, Activity, Calendar } from "lucide-react";
+import { TrendingUp, TrendingDown, Target, Activity, Calendar, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ScenarioData {
@@ -84,6 +84,35 @@ function formatMetricValue(value: number | null, unit: MetricUnit): string {
   }
 }
 
+// Achievement row with special styling for goal achieved (> 100%)
+function AchievementRow({ label, value, unit = "percent" }: { 
+  label: string; 
+  value: number | null; 
+  unit?: MetricUnit;
+}) {
+  const isGoalAchieved = value !== null && value >= 100;
+  
+  return (
+    <div className={cn(
+      "flex items-center justify-between py-1.5 border-b border-border/50 last:border-0 rounded-sm transition-colors",
+      isGoalAchieved && "bg-emerald-500/10 px-2 -mx-2"
+    )}>
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <div className="flex items-center gap-2">
+        {isGoalAchieved && (
+          <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+        )}
+        <span className={cn(
+          "tabular-nums text-sm font-medium",
+          isGoalAchieved && "text-emerald-500 font-bold"
+        )}>
+          {formatMetricValue(value, unit)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function MetricRow({ label, value, planned, unit = "quantity", invertColors = false }: { 
   label: string; 
   value: number | null; 
@@ -163,7 +192,7 @@ export function DailyScenarioDashboard({ data }: DailyScenarioDashboardProps) {
                 value={planned.revenue} 
                 unit="currency" 
               />
-              <MetricRow 
+              <AchievementRow 
                 label="Atingimento" 
                 value={progressPct} 
                 unit="percent" 
