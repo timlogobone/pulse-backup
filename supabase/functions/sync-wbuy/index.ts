@@ -564,7 +564,11 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
       "aguardando retirada", "pronto para envio", "pronto envio",
       
       // Partial refunds still count as sale
-      "reembolso parcial", "reembolsado parcial"
+      "reembolso parcial", "reembolsado parcial",
+      
+      // Pickup/Expedition statuses (payment confirmed, awaiting pickup/shipping)
+      "disponivel para retirada", "disponível para retirada",
+      "em expedicao", "em expedição", "expedição", "expedicao"
     ];
     
     const isPaid = paidStatusKeywords.some(keyword => status.includes(normalizeStatus(keyword)));

@@ -1,5 +1,5 @@
 import { Card, CardContent } from "@/components/ui/card";
-import { ShoppingBag, CreditCard, TrendingUp, Percent } from "lucide-react";
+import { ShoppingBag, CreditCard, TrendingUp, Percent, Truck, Receipt, Gift } from "lucide-react";
 import { OrdersSummary } from "@/hooks/useOrders";
 
 interface OrdersSummaryCardsProps {
@@ -21,7 +21,7 @@ export function OrdersSummaryCards({ summary, isLoading }: OrdersSummaryCardsPro
     ? ((summary.totalPaid / summary.totalCaptured) * 100).toFixed(1)
     : "0.0";
 
-  const cards = [
+  const primaryCards = [
     {
       label: "Pedidos Captados",
       value: summary.totalCaptured.toLocaleString("pt-BR"),
@@ -35,38 +35,86 @@ export function OrdersSummaryCards({ summary, isLoading }: OrdersSummaryCardsPro
       description: "Pedidos pagos/confirmados",
     },
     {
+      label: "% Aprovação",
+      value: `${approvalRate}%`,
+      icon: Percent,
+      description: "Faturados / Captados",
+    },
+    {
+      label: "Frete Grátis",
+      value: summary.freeShippingCount.toLocaleString("pt-BR"),
+      icon: Gift,
+      description: "Pedidos sem frete",
+    },
+  ];
+
+  const secondaryCards = [
+    {
       label: "Receita Captada",
       value: formatCurrency(summary.revenueCaptured),
       icon: TrendingUp,
       description: "Valor total dos produtos",
     },
     {
-      label: "% Aprovação",
-      value: `${approvalRate}%`,
-      icon: Percent,
-      description: "Faturados / Captados",
+      label: "Receita Faturada",
+      value: formatCurrency(summary.revenuePaid),
+      icon: CreditCard,
+      description: "Produtos pagos/confirmados",
+    },
+    {
+      label: "Total Frete",
+      value: formatCurrency(summary.totalShipping),
+      icon: Truck,
+      description: "Soma de todos os fretes",
+    },
+    {
+      label: "Total Taxas",
+      value: formatCurrency(summary.totalFees),
+      icon: Receipt,
+      description: "Total - Produtos - Frete",
     },
   ];
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-      {cards.map((card) => {
-        const Icon = card.icon;
-        return (
-          <Card key={card.label} className="bg-card/50 border-border">
-            <CardContent className="pt-4 pb-4">
-              <div className="flex items-center gap-2 mb-2">
-                <Icon className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm text-muted-foreground">{card.label}</span>
-              </div>
-              <div className="text-2xl font-bold">
-                {isLoading ? "-" : card.value}
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">{card.description}</p>
-            </CardContent>
-          </Card>
-        );
-      })}
+    <div className="space-y-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {primaryCards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <Card key={card.label} className="bg-card/50 border-border">
+              <CardContent className="pt-4 pb-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <Icon className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-sm text-muted-foreground">{card.label}</span>
+                </div>
+                <div className="text-2xl font-bold tabular-nums">
+                  {isLoading ? "-" : card.value}
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">{card.description}</p>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {secondaryCards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <Card key={card.label} className="bg-card/50 border-border">
+              <CardContent className="pt-4 pb-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <Icon className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-sm text-muted-foreground">{card.label}</span>
+                </div>
+                <div className="text-2xl font-bold tabular-nums">
+                  {isLoading ? "-" : card.value}
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">{card.description}</p>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
     </div>
   );
 }

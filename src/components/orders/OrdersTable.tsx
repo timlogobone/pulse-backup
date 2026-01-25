@@ -140,40 +140,55 @@ export function OrdersTable({ orders, isLoading, currentPage, totalPages, totalC
               <TableHead>Cliente</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Produtos</TableHead>
+              <TableHead className="text-right">Taxas</TableHead>
               <TableHead className="text-right">Frete</TableHead>
               <TableHead className="text-right">Desconto</TableHead>
               <TableHead className="text-right">Total</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {orders.map((order) => (
-              <TableRow key={order.id}>
-                <TableCell className="whitespace-nowrap">
-                  {format(new Date(order.order_date), "dd/MM/yyyy HH:mm", { locale: ptBR })}
-                </TableCell>
-                <TableCell className="font-mono text-sm">
-                  {order.order_number || order.external_id}
-                </TableCell>
-                <TableCell className="max-w-[200px] truncate">
-                  {order.customer_name || "-"}
-                </TableCell>
-                <TableCell>
-                  {getStatusBadge(order.status_raw || order.status, order.is_paid)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatCurrency(order.subtotal || 0)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatCurrency(order.shipping || 0)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums text-red-400">
-                  {order.discount > 0 ? `-${formatCurrency(order.discount)}` : "-"}
-                </TableCell>
-                <TableCell className="text-right font-medium tabular-nums">
-                  {formatCurrency(order.total || 0)}
-                </TableCell>
-              </TableRow>
-            ))}
+            {orders.map((order) => {
+              const fees = (order.total || 0) - (order.subtotal || 0) - (order.shipping || 0);
+              const isFreeShipping = (order.shipping || 0) === 0;
+              
+              return (
+                <TableRow key={order.id}>
+                  <TableCell className="whitespace-nowrap">
+                    {format(new Date(order.order_date), "dd/MM/yyyy HH:mm", { locale: ptBR })}
+                  </TableCell>
+                  <TableCell className="font-mono text-sm">
+                    {order.order_number || order.external_id}
+                  </TableCell>
+                  <TableCell className="max-w-[200px] truncate">
+                    {order.customer_name || "-"}
+                  </TableCell>
+                  <TableCell>
+                    {getStatusBadge(order.status_raw || order.status, order.is_paid)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCurrency(order.subtotal || 0)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums text-orange-400">
+                    {fees > 0 ? formatCurrency(fees) : "-"}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {isFreeShipping ? (
+                      <Badge className="bg-purple-500/20 text-purple-400 border-purple-500/30">
+                        Frete Grátis
+                      </Badge>
+                    ) : (
+                      formatCurrency(order.shipping || 0)
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums text-red-400">
+                    {order.discount > 0 ? `-${formatCurrency(order.discount)}` : "-"}
+                  </TableCell>
+                  <TableCell className="text-right font-medium tabular-nums">
+                    {formatCurrency(order.total || 0)}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </div>
