@@ -570,6 +570,16 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                   const week = getFixedWeek(dayNum);
                   const isFirstDayOfWeek = weekInfo[week].firstDay === day.date;
                   const isLastDay = isLastDayOfWeek(dayNum, daysInMonth);
+                  
+                  // Detectar semana atual
+                  const today = new Date();
+                  const currentDayOfMonth = today.getDate();
+                  const currentMonth = today.getMonth();
+                  const currentYear = today.getFullYear();
+                  const dayMonth = date.getMonth();
+                  const dayYear = date.getFullYear();
+                  const currentWeek = getFixedWeek(currentDayOfMonth);
+                  const isCurrentWeek = week === currentWeek && dayMonth === currentMonth && dayYear === currentYear;
 
                   return (
                     <Fragment key={day.date}>
@@ -577,6 +587,7 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                         className={cn(
                           isWeekendDay && "bg-muted/20", 
                           !hasData && "bg-muted/5",
+                          isCurrentWeek && "bg-primary/5 hover:bg-primary/10",
                           isLastDay && "border-b-2 border-emerald-600/40"
                         )}
                       >
@@ -611,11 +622,17 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                                   key={`${day.date}-${col.key}`}
                                   rowSpan={rowCount}
                                   className={cn(
-                                    "text-center align-middle bg-emerald-500/10 border-b-2 border-emerald-600/30",
+                                    "text-center align-middle border-b-2",
+                                    isCurrentWeek 
+                                      ? "bg-primary/15 border-primary/40" 
+                                      : "bg-emerald-500/10 border-emerald-600/30",
                                     ci === 0 && gi > 0 && "border-l border-border/50"
                                   )}
                                 >
-                                  <span className="tabular-nums text-sm font-medium">
+                                  <span className={cn(
+                                    "tabular-nums text-sm font-medium",
+                                    isCurrentWeek && "text-primary"
+                                  )}>
                                     {periodValue !== null ? formatValue(periodValue, col.type, col.decimals) : "-"}
                                   </span>
                                 </TableCell>
