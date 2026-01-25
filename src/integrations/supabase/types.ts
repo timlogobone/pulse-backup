@@ -160,6 +160,81 @@ export type Database = {
         }
         Relationships: []
       }
+      campaign_budgets: {
+        Row: {
+          account_id: string
+          budget: number | null
+          created_at: string | null
+          group_name: string
+          id: string
+          month: number
+          platform: string
+          sort_order: number | null
+          updated_at: string | null
+          year: number
+        }
+        Insert: {
+          account_id: string
+          budget?: number | null
+          created_at?: string | null
+          group_name?: string
+          id?: string
+          month: number
+          platform: string
+          sort_order?: number | null
+          updated_at?: string | null
+          year: number
+        }
+        Update: {
+          account_id?: string
+          budget?: number | null
+          created_at?: string | null
+          group_name?: string
+          id?: string
+          month?: number
+          platform?: string
+          sort_order?: number | null
+          updated_at?: string | null
+          year?: number
+        }
+        Relationships: []
+      }
+      channel_investment_allocation: {
+        Row: {
+          account_id: string
+          created_at: string | null
+          google_pct: number | null
+          id: string
+          meta_pct: number | null
+          month: number
+          tiktok_pct: number | null
+          updated_at: string | null
+          year: number
+        }
+        Insert: {
+          account_id: string
+          created_at?: string | null
+          google_pct?: number | null
+          id?: string
+          meta_pct?: number | null
+          month: number
+          tiktok_pct?: number | null
+          updated_at?: string | null
+          year: number
+        }
+        Update: {
+          account_id?: string
+          created_at?: string | null
+          google_pct?: number | null
+          id?: string
+          meta_pct?: number | null
+          month?: number
+          tiktok_pct?: number | null
+          updated_at?: string | null
+          year?: number
+        }
+        Relationships: []
+      }
       ecommerce_accounts: {
         Row: {
           created_at: string | null
