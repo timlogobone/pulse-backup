@@ -8,7 +8,7 @@ import { format, parseISO, isWeekend, getDaysInMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Loader2, ChevronDown, ChevronRight, RefreshCw, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
-
+import { SpendBreakdownTooltip } from "./SpendBreakdownTooltip";
 // Columns that come from integrations but can be manually overridden
 const INTEGRATION_COLUMNS = new Set(["revenue", "orders_paid"]);
 
@@ -728,6 +728,20 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                                     )}
                                     {value && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
                                   </button>
+                                ) : col.key === "spend" ? (
+                                  // Special rendering for spend with breakdown tooltip
+                                  <SpendBreakdownTooltip
+                                    spendTotal={value || 0}
+                                    spendFacebook={(day as any).spend_facebook || 0}
+                                    spendGoogle={(day as any).spend_google || 0}
+                                    spendTiktok={(day as any).spend_tiktok || 0}
+                                  >
+                                    <span className="tabular-nums text-sm text-muted-foreground cursor-help hover:text-foreground transition-colors">
+                                      {value !== null && value !== undefined && value > 0
+                                        ? formatValue(value, col.type, col.decimals)
+                                        : "-"}
+                                    </span>
+                                  </SpendBreakdownTooltip>
                                 ) : (
                                   <span className="tabular-nums text-sm text-muted-foreground">
                                     {value !== null && value !== undefined
