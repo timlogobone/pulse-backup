@@ -46,6 +46,11 @@ async function fetchGoogleAdsData(
   startDate: string,
   endDate: string
 ) {
+  const developerToken = Deno.env.get("GOOGLE_ADS_DEVELOPER_TOKEN");
+  if (!developerToken) {
+    throw new Error("Developer Token não configurado. Configure GOOGLE_ADS_DEVELOPER_TOKEN nas secrets do projeto.");
+  }
+
   // Format customer ID (remove dashes)
   const formattedCustomerId = customerId.replace(/-/g, "");
   
@@ -62,13 +67,13 @@ async function fetchGoogleAdsData(
   `;
 
   const response = await fetch(
-    `https://googleads.googleapis.com/v15/customers/${formattedCustomerId}/googleAds:searchStream`,
+    `https://googleads.googleapis.com/v18/customers/${formattedCustomerId}/googleAds:searchStream`,
     {
       method: "POST",
       headers: {
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
-        "developer-token": Deno.env.get("GOOGLE_ADS_DEVELOPER_TOKEN") || "",
+        "developer-token": developerToken,
         "login-customer-id": formattedCustomerId,
       },
       body: JSON.stringify({ query }),
@@ -77,7 +82,17 @@ async function fetchGoogleAdsData(
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`Google Ads API error: ${errorText}`);
+    // Try to parse Google Ads API error for better message
+    try {
+      const errorJson = JSON.parse(errorText);
+      const errorDetails = errorJson.error?.message || errorJson.error?.details?.[0]?.errors?.[0]?.message;
+      if (errorDetails) {
+        throw new Error(`Google Ads API: ${errorDetails}`);
+      }
+    } catch (parseError) {
+      // If not JSON, use raw text
+    }
+    throw new Error(`Google Ads API error (${response.status}): ${errorText.substring(0, 200)}`);
   }
 
   return response.json();
