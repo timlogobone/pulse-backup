@@ -1114,10 +1114,14 @@ export type Database = {
           conv_rate: number | null
           cps: number | null
           cps_media: number | null
+          days_with_data: number | null
+          last_day_with_data: number | null
           month: number | null
           orders_approved: number | null
+          orders_captured: number | null
           orders_paid: number | null
           revenue: number | null
+          revenue_captured: number | null
           roas: number | null
           sessions: number | null
           sessions_media: number | null

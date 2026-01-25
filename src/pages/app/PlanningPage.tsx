@@ -56,6 +56,8 @@ export default function PlanningPage() {
     
     const result: Record<number, {
       revenue?: number;
+      revenue_captured?: number;
+      orders_captured?: number;
       orders_approved?: number;
       orders_paid?: number;
       spend?: number;
@@ -68,12 +70,16 @@ export default function PlanningPage() {
       roas?: number;
       cps?: number;
       cps_media?: number;
+      days_with_data?: number;
+      last_day_with_data?: number;
     }> = {};
 
     executedData.forEach((item) => {
       if (item.month) {
         result[item.month] = {
           revenue: item.revenue || undefined,
+          revenue_captured: (item as any).revenue_captured || item.revenue || undefined,
+          orders_captured: (item as any).orders_captured || item.orders_approved || undefined,
           orders_approved: item.orders_approved || undefined,
           orders_paid: item.orders_paid || undefined,
           spend: item.spend || undefined,
@@ -86,6 +92,8 @@ export default function PlanningPage() {
           roas: item.roas || undefined,
           cps: item.cps || undefined,
           cps_media: (item as any).cps_media || undefined,
+          days_with_data: (item as any).days_with_data || undefined,
+          last_day_with_data: (item as any).last_day_with_data || undefined,
         };
       }
     });
@@ -99,7 +107,9 @@ export default function PlanningPage() {
     
     const result: Record<number, {
       revenue?: number;
+      revenue_captured?: number;
       orders?: number;
+      orders_captured?: number;
       spend?: number;
       sessions?: number;
       sessions_media?: number;
@@ -110,8 +120,10 @@ export default function PlanningPage() {
     monthDrivers.forEach((driver) => {
       const metrics = calculateMetricsFromDrivers(driver);
       result[driver.month] = {
-        revenue: metrics.revenue_captured || undefined,
+        revenue: metrics.revenue_billed || undefined,
+        revenue_captured: metrics.revenue_captured || undefined,
         orders: metrics.orders_captured || undefined,
+        orders_captured: metrics.orders_captured || undefined,
         spend: metrics.spend_total || undefined,
         sessions: metrics.sessions_total || undefined,
         sessions_media: metrics.sessions_media || undefined,

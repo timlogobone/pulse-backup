@@ -3,13 +3,21 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, ChevronRight, TrendingUp, TrendingDown } from "lucide-react";
+import { ChevronDown, ChevronRight, TrendingUp, TrendingDown, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatPercentRaw } from "@/lib/constants";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 interface ExecutedDataTableProps {
   executedData: Record<number, {
     revenue?: number;
+    revenue_captured?: number;
+    orders_captured?: number;
     orders_approved?: number;
     orders_paid?: number;
     spend?: number;
@@ -22,10 +30,14 @@ interface ExecutedDataTableProps {
     roas?: number;
     cps?: number;
     cps_media?: number;
+    days_with_data?: number;
+    last_day_with_data?: number;
   }>;
   plannedData?: Record<number, {
     revenue?: number;
+    revenue_captured?: number;
     orders?: number;
+    orders_captured?: number;
     spend?: number;
     sessions?: number;
     sessions_media?: number;
@@ -44,6 +56,7 @@ interface MetricConfig {
   field: string;
   plannedField?: string;
   indent?: number;
+  isRate?: boolean; // For metrics that don't need pro-rata calculation
 }
 
 interface MetricGroup {
@@ -53,15 +66,16 @@ interface MetricGroup {
   metrics: MetricConfig[];
 }
 
-// Metrics matching the ATINGIMENTO section of the spreadsheet with Axioly colors
+// Metrics matching the ATINGIMENTO section with Axioly colors - aligned with Planning table
 const METRIC_GROUPS: MetricGroup[] = [
   {
     key: "receita",
     label: "RECEITA",
     bgColor: "bg-blue-600",
     metrics: [
-      { key: "revenue", label: "Receita Captada", type: "currency", field: "revenue", plannedField: "revenue" },
-      { key: "approval_rate", label: "% Aprovação", type: "percent", field: "approval_rate", indent: 1 },
+      { key: "revenue_captured", label: "Receita Captada", type: "currency", field: "revenue_captured", plannedField: "revenue_captured" },
+      { key: "revenue", label: "Receita Faturada", type: "currency", field: "revenue", plannedField: "revenue", indent: 1 },
+      { key: "approval_rate", label: "% Aprovação", type: "percent", field: "approval_rate", indent: 1, isRate: true },
     ],
   },
   {
@@ -69,10 +83,10 @@ const METRIC_GROUPS: MetricGroup[] = [
     label: "PEDIDOS",
     bgColor: "bg-violet-600",
     metrics: [
-      { key: "orders_approved", label: "Pedidos Captados", type: "number", field: "orders_approved", plannedField: "orders" },
-      { key: "orders_paid", label: "Pedidos Faturados", type: "number", field: "orders_paid" },
-      { key: "avg_ticket", label: "Ticket Médio", type: "currency", field: "avg_ticket" },
-      { key: "conv_rate", label: "Taxa Conversão", type: "percent", field: "conv_rate" },
+      { key: "orders_captured", label: "Pedidos Captados", type: "number", field: "orders_captured", plannedField: "orders_captured" },
+      { key: "orders_paid", label: "Pedidos Faturados", type: "number", field: "orders_paid", indent: 1 },
+      { key: "avg_ticket", label: "Ticket Médio", type: "currency", field: "avg_ticket", isRate: true },
+      { key: "conv_rate", label: "Taxa Conversão", type: "percent", field: "conv_rate", isRate: true },
     ],
   },
   {
@@ -91,8 +105,8 @@ const METRIC_GROUPS: MetricGroup[] = [
       { key: "sessions", label: "Sessões Totais", type: "number", field: "sessions", plannedField: "sessions" },
       { key: "sessions_media", label: "Mídia Paga", type: "number", field: "sessions_media", plannedField: "sessions_media", indent: 1 },
       { key: "sessions_organic", label: "Orgânicas", type: "number", field: "sessions_organic", plannedField: "sessions_organic", indent: 1 },
-      { key: "cps_media", label: "CPS Mídia", type: "currency", field: "cps_media", plannedField: "cps_media" },
-      { key: "cps", label: "CPS Geral", type: "currency", field: "cps" },
+      { key: "cps_media", label: "CPS Mídia", type: "currency", field: "cps_media", plannedField: "cps_media", isRate: true },
+      { key: "cps", label: "CPS Geral", type: "currency", field: "cps", isRate: true },
     ],
   },
   {
@@ -100,7 +114,7 @@ const METRIC_GROUPS: MetricGroup[] = [
     label: "EFICIÊNCIA",
     bgColor: "bg-emerald-600",
     metrics: [
-      { key: "roas", label: "ROAS", type: "multiplier", field: "roas" },
+      { key: "roas", label: "ROAS", type: "multiplier", field: "roas", isRate: true },
     ],
   },
 ];
@@ -113,6 +127,28 @@ const QUARTERS = [
   { quarter: 3, label: "Q3", months: [7, 8, 9] },
   { quarter: 4, label: "Q4", months: [10, 11, 12] },
 ];
+
+// Get days in a month
+function getDaysInMonth(year: number, month: number): number {
+  return new Date(year, month, 0).getDate();
+}
+
+// Get current day of month (for current month) or total days (for past months)
+function getElapsedDays(year: number, month: number): number {
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth() + 1;
+  
+  if (year < currentYear || (year === currentYear && month < currentMonth)) {
+    // Past month - use total days
+    return getDaysInMonth(year, month);
+  } else if (year === currentYear && month === currentMonth) {
+    // Current month - use current day
+    return now.getDate();
+  }
+  // Future month
+  return 0;
+}
 
 function formatValue(value: number | undefined | null, type: string): string {
   if (value === undefined || value === null || isNaN(value)) return "-";
@@ -132,20 +168,66 @@ function formatValue(value: number | undefined | null, type: string): string {
   }
 }
 
-// Calculate variance percentage
-function calculateVariance(executed: number | undefined, planned: number | undefined): number | null {
-  if (!executed || !planned || planned === 0) return null;
-  return ((executed - planned) / planned) * 100;
+interface ProRataInfo {
+  planned: number;
+  proRata: number;
+  daysElapsed: number;
+  totalDays: number;
 }
 
-// Variance badge component
-function VarianceBadge({ variance }: { variance: number | null }) {
+// Calculate pro-rata variance considering elapsed days
+function calculateProRataVariance(
+  executed: number | undefined,
+  planned: number | undefined,
+  daysElapsed: number,
+  totalDays: number,
+  isRate: boolean
+): { variance: number | null; proRataInfo: ProRataInfo | null } {
+  if (!executed || !planned || planned === 0 || totalDays === 0) {
+    return { variance: null, proRataInfo: null };
+  }
+
+  // For rates/percentages/multipliers, compare directly (no pro-rata needed)
+  if (isRate) {
+    const variance = ((executed - planned) / planned) * 100;
+    return { variance, proRataInfo: null };
+  }
+
+  // For absolute metrics, calculate pro-rata planned value
+  const proRataFactor = daysElapsed / totalDays;
+  const proRataPlanned = planned * proRataFactor;
+  
+  if (proRataPlanned === 0) {
+    return { variance: null, proRataInfo: null };
+  }
+
+  const variance = ((executed - proRataPlanned) / proRataPlanned) * 100;
+  
+  return {
+    variance,
+    proRataInfo: {
+      planned,
+      proRata: proRataPlanned,
+      daysElapsed,
+      totalDays,
+    },
+  };
+}
+
+// Variance badge component with pro-rata tooltip
+function VarianceBadge({ 
+  variance, 
+  proRataInfo 
+}: { 
+  variance: number | null;
+  proRataInfo?: ProRataInfo | null;
+}) {
   if (variance === null) return null;
   
   const isPositive = variance >= 0;
   const absVariance = Math.abs(variance);
   
-  return (
+  const badge = (
     <span className={cn(
       "inline-flex items-center gap-0.5 text-[10px] font-medium px-1 py-0.5 rounded",
       isPositive 
@@ -155,6 +237,30 @@ function VarianceBadge({ variance }: { variance: number | null }) {
       {isPositive ? <TrendingUp className="h-2.5 w-2.5" /> : <TrendingDown className="h-2.5 w-2.5" />}
       {absVariance.toFixed(1)}%
     </span>
+  );
+
+  if (!proRataInfo) return badge;
+
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="cursor-help">{badge}</span>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="text-xs max-w-[200px]">
+          <div className="space-y-1">
+            <p className="font-medium flex items-center gap-1">
+              <Info className="h-3 w-3" /> Cálculo Pró-rata
+            </p>
+            <p>Meta mensal: {formatCurrency(proRataInfo.planned)}</p>
+            <p>
+              Meta pró-rata ({proRataInfo.daysElapsed}/{proRataInfo.totalDays} dias):{" "}
+              {formatCurrency(proRataInfo.proRata)}
+            </p>
+          </div>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 
@@ -171,6 +277,19 @@ export function ExecutedDataTable({
     setExpandedQuarters((prev) =>
       prev.includes(q) ? prev.filter((x) => x !== q) : [...prev, q]
     );
+  };
+
+  // Get variance info for a month
+  const getMonthVarianceInfo = (
+    month: number,
+    executedValue: number | undefined,
+    plannedValue: number | undefined,
+    isRate: boolean
+  ) => {
+    const totalDays = getDaysInMonth(year, month);
+    const daysElapsed = executedData[month]?.days_with_data || getElapsedDays(year, month);
+    
+    return calculateProRataVariance(executedValue, plannedValue, daysElapsed, totalDays, isRate);
   };
 
   // Calculate quarterly totals
@@ -229,6 +348,42 @@ export function ExecutedDataTable({
     return sum;
   };
 
+  // Get quarter variance with pro-rata
+  const getQuarterVarianceInfo = (
+    quarter: number,
+    field: string,
+    plannedField: string,
+    type: string,
+    isRate: boolean
+  ) => {
+    const q = QUARTERS.find((q) => q.quarter === quarter);
+    if (!q) return { variance: null, proRataInfo: null };
+
+    const executedValue = getQuarterValue(quarter, field, type);
+    const plannedValue = getPlannedQuarterValue(quarter, plannedField, type);
+    
+    if (executedValue === null || plannedValue === null) {
+      return { variance: null, proRataInfo: null };
+    }
+
+    // For rates, compare directly
+    if (isRate) {
+      const variance = ((executedValue - plannedValue) / plannedValue) * 100;
+      return { variance, proRataInfo: null };
+    }
+
+    // For absolute values, calculate pro-rata based on days with data in the quarter
+    let totalQuarterDays = 0;
+    let elapsedQuarterDays = 0;
+
+    q.months.forEach((m) => {
+      totalQuarterDays += getDaysInMonth(year, m);
+      elapsedQuarterDays += executedData[m]?.days_with_data || getElapsedDays(year, m);
+    });
+
+    return calculateProRataVariance(executedValue, plannedValue, elapsedQuarterDays, totalQuarterDays, false);
+  };
+
   // Calculate annual totals
   const getAnnualValue = (field: string, type: string): number | null => {
     let sum = 0;
@@ -277,6 +432,32 @@ export function ExecutedDataTable({
       return sum / count;
     }
     return sum;
+  };
+
+  // Get annual variance with pro-rata
+  const getAnnualVarianceInfo = (field: string, plannedField: string, type: string, isRate: boolean) => {
+    const executedValue = getAnnualValue(field, type);
+    const plannedValue = getAnnualPlannedValue(plannedField, type);
+    
+    if (executedValue === null || plannedValue === null) {
+      return { variance: null, proRataInfo: null };
+    }
+
+    if (isRate) {
+      const variance = ((executedValue - plannedValue) / plannedValue) * 100;
+      return { variance, proRataInfo: null };
+    }
+
+    // Calculate total days and elapsed days for the year
+    let totalYearDays = 0;
+    let elapsedYearDays = 0;
+
+    for (let m = 1; m <= 12; m++) {
+      totalYearDays += getDaysInMonth(year, m);
+      elapsedYearDays += executedData[m]?.days_with_data || getElapsedDays(year, m);
+    }
+
+    return calculateProRataVariance(executedValue, plannedValue, elapsedYearDays, totalYearDays, false);
   };
 
   // Get average (annual / month count)
@@ -340,6 +521,21 @@ export function ExecutedDataTable({
           <Badge variant="outline" className="bg-emerald-500/20 border-emerald-500/40 text-emerald-400 text-[10px]">
             REAL
           </Badge>
+          {showVariance && (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Info className="h-4 w-4 text-muted-foreground cursor-help" />
+                </TooltipTrigger>
+                <TooltipContent side="right" className="max-w-[250px]">
+                  <p className="text-xs">
+                    Variâncias são calculadas considerando o pró-rata de dias decorridos.
+                    Passe o mouse sobre a variância para ver detalhes.
+                  </p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )}
         </CardTitle>
       </CardHeader>
       <CardContent className="p-0">
@@ -414,12 +610,9 @@ export function ExecutedDataTable({
                       {/* Quarter columns */}
                       {QUARTERS.map((q) => {
                         const quarterValue = getQuarterValue(q.quarter, metric.field, metric.type);
-                        const plannedQuarterValue = metric.plannedField 
-                          ? getPlannedQuarterValue(q.quarter, metric.plannedField, metric.type) 
-                          : null;
-                        const variance = showVariance && metric.plannedField 
-                          ? calculateVariance(quarterValue ?? undefined, plannedQuarterValue ?? undefined)
-                          : null;
+                        const varianceInfo = showVariance && metric.plannedField
+                          ? getQuarterVarianceInfo(q.quarter, metric.field, metric.plannedField, metric.type, metric.isRate || false)
+                          : { variance: null, proRataInfo: null };
 
                         return (
                           <React.Fragment key={q.quarter}>
@@ -428,7 +621,12 @@ export function ExecutedDataTable({
                                 <span className="text-sm tabular-nums font-medium">
                                   {formatValue(quarterValue, metric.type)}
                                 </span>
-                                {variance !== null && <VarianceBadge variance={variance} />}
+                                {varianceInfo.variance !== null && (
+                                  <VarianceBadge 
+                                    variance={varianceInfo.variance} 
+                                    proRataInfo={varianceInfo.proRataInfo}
+                                  />
+                                )}
                               </div>
                             </TableCell>
 
@@ -439,9 +637,10 @@ export function ExecutedDataTable({
                                 const plannedValue = metric.plannedField && plannedData?.[m]
                                   ? plannedData[m][metric.plannedField as keyof typeof plannedData[typeof m]] as number
                                   : null;
-                                const monthVariance = showVariance && metric.plannedField
-                                  ? calculateVariance(value ?? undefined, plannedValue ?? undefined)
-                                  : null;
+                                
+                                const monthVarianceInfo = showVariance && metric.plannedField
+                                  ? getMonthVarianceInfo(m, value ?? undefined, plannedValue ?? undefined, metric.isRate || false)
+                                  : { variance: null, proRataInfo: null };
 
                                 return (
                                   <TableCell key={m} className="text-center p-2">
@@ -449,7 +648,12 @@ export function ExecutedDataTable({
                                       <span className="text-sm tabular-nums">
                                         {formatValue(value, metric.type)}
                                       </span>
-                                      {monthVariance !== null && <VarianceBadge variance={monthVariance} />}
+                                      {monthVarianceInfo.variance !== null && (
+                                        <VarianceBadge 
+                                          variance={monthVarianceInfo.variance}
+                                          proRataInfo={monthVarianceInfo.proRataInfo}
+                                        />
+                                      )}
                                     </div>
                                   </TableCell>
                                 );
@@ -464,20 +668,26 @@ export function ExecutedDataTable({
                           <span className="text-sm tabular-nums">
                             {formatValue(getAnnualValue(metric.field, metric.type), metric.type)}
                           </span>
-                          {showVariance && metric.plannedField && (
-                            <VarianceBadge 
-                              variance={calculateVariance(
-                                getAnnualValue(metric.field, metric.type) ?? undefined,
-                                getAnnualPlannedValue(metric.plannedField, metric.type) ?? undefined
-                              )} 
-                            />
-                          )}
+                          {showVariance && metric.plannedField && (() => {
+                            const annualVarianceInfo = getAnnualVarianceInfo(
+                              metric.field,
+                              metric.plannedField,
+                              metric.type,
+                              metric.isRate || false
+                            );
+                            return annualVarianceInfo.variance !== null && (
+                              <VarianceBadge 
+                                variance={annualVarianceInfo.variance}
+                                proRataInfo={annualVarianceInfo.proRataInfo}
+                              />
+                            );
+                          })()}
                         </div>
                       </TableCell>
 
                       {/* Average column */}
                       <TableCell className="text-center bg-emerald-500/5 p-2">
-                        <span className="text-sm tabular-nums text-muted-foreground">
+                        <span className="text-sm tabular-nums">
                           {formatValue(getAverageValue(metric.field, metric.type), metric.type)}
                         </span>
                       </TableCell>
