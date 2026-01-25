@@ -4,9 +4,10 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { OrdersTable } from "@/components/orders/OrdersTable";
 import { OrdersFilters } from "@/components/orders/OrdersFilters";
 import { OrdersSummaryCards } from "@/components/orders/OrdersSummaryCards";
+import { ShippingAnalysis } from "@/components/orders/ShippingAnalysis";
 import { useOrders, calculateDateRange, DateRange, StatusFilter } from "@/hooks/useOrders";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, Download } from "lucide-react";
+import { RefreshCw, Download, ChevronDown, ChevronUp } from "lucide-react";
 import { format } from "date-fns";
 
 const PAGE_SIZE = 50;
@@ -16,6 +17,7 @@ export default function OrdersPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [page, setPage] = useState(1);
+  const [showAnalysis, setShowAnalysis] = useState(true);
 
   const { orders, summary, totalCount, isLoading, refetch } = useOrders({
     dateRange,
@@ -86,6 +88,15 @@ export default function OrdersPage() {
           <Download className="h-4 w-4 mr-2" />
           Exportar CSV
         </Button>
+        <Button 
+          variant="ghost" 
+          size="sm" 
+          onClick={() => setShowAnalysis(!showAnalysis)}
+          className="gap-1"
+        >
+          {showAnalysis ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          Análise
+        </Button>
       </PageHeader>
 
       <OrdersFilters
@@ -98,6 +109,8 @@ export default function OrdersPage() {
       />
 
       <OrdersSummaryCards summary={summary} isLoading={isLoading} />
+      
+      {showAnalysis && <ShippingAnalysis summary={summary} isLoading={isLoading} />}
 
       <OrdersTable
         orders={orders}

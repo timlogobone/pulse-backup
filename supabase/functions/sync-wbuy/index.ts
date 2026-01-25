@@ -800,7 +800,9 @@ Deno.serve(async (req) => {
         "em produção", "em producao", "producao", "produção",
         "em transporte", "saiu para entrega",
         "aguardando retirada", "pronto para envio", "pronto envio",
-        "reembolso parcial", "reembolsado parcial"
+        "reembolso parcial", "reembolsado parcial",
+        "disponivel para retirada", "disponível para retirada",
+        "em expedicao", "em expedição", "expedição", "expedicao"
       ];
       const isPaid = paidStatusKeywords.some(keyword => status.includes(normalizeStatus(keyword)));
 
