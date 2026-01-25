@@ -14,12 +14,19 @@ export interface IntegrationCredentials {
   expires_at?: number;
 }
 
+export interface MetaAdAccount {
+  id: string;
+  name: string;
+}
+
 export interface IntegrationSettings {
   property_id?: string;
   customer_id?: string;
   ad_account_id?: string;
   ad_account_name?: string;
   property_name?: string;
+  // Meta Ads specific
+  available_accounts?: MetaAdAccount[];
   // Wbuy specific settings
   revenue_source?: "total" | "products";
   orders_source?: "paid" | "invoiced";
