@@ -59,39 +59,52 @@ function getNumericField(order: WbuyOrderRaw, ...fieldNames: string[]): number {
   return isNaN(num) ? 0 : num;
 }
 
-// Função específica para extrair valores monetários da estrutura Wbuy
-function getWbuyMonetaryValue(order: WbuyOrderRaw, primaryField: string, ...fallbackFields: string[]): number {
-  const allFields = [primaryField, ...fallbackFields];
+// Helper para converter strings/números Wbuy para número
+function parseWbuyNumber(value: unknown): number {
+  if (value === null || value === undefined) return 0;
   
-  for (const fieldName of allFields) {
-    const value = order[fieldName];
-    if (value === undefined || value === null) continue;
-    
-    // Objeto com campo valor/value (estrutura comum Wbuy)
-    if (typeof value === "object") {
-      const obj = value as Record<string, unknown>;
-      const numVal = obj.valor ?? obj.value ?? obj.total ?? obj.amount;
-      if (numVal !== undefined) {
-        const num = parseFloat(String(numVal));
-        if (!isNaN(num)) return num;
-      }
-      continue;
-    }
-    
-    // String formatada "R$ 1.234,50"
-    if (typeof value === "string") {
-      const cleaned = value.replace(/[^\d,.-]/g, "").replace(",", ".");
-      const num = parseFloat(cleaned);
-      if (!isNaN(num)) return num;
-      continue;
-    }
-    
-    // Número direto
-    const num = Number(value);
-    if (!isNaN(num)) return num;
+  // String formatada "R$ 1.234,50" ou "520"
+  if (typeof value === "string") {
+    const cleaned = value.replace(/[R$\s.]/g, "").replace(",", ".");
+    const num = parseFloat(cleaned);
+    return isNaN(num) ? 0 : num;
   }
   
-  return 0;
+  const num = Number(value);
+  return isNaN(num) ? 0 : num;
+}
+
+// Interface para valores extraídos do pedido Wbuy
+interface WbuyOrderValues {
+  total: number;
+  subtotal: number;
+  frete: number;
+  desconto: number;
+}
+
+// Função específica para extrair TODOS os valores monetários do objeto valor_total
+// A API Wbuy retorna: { subtotal: "520", desconto: "0", frete: "22.75", total: "542.75" }
+function extractWbuyOrderValues(order: WbuyOrderRaw): WbuyOrderValues {
+  const valorTotal = order.valor_total;
+  
+  // Se valor_total é um objeto (formato mais comum na API Wbuy)
+  if (valorTotal && typeof valorTotal === "object") {
+    const obj = valorTotal as Record<string, unknown>;
+    return {
+      total: parseWbuyNumber(obj.total ?? obj.valor ?? obj.value),
+      subtotal: parseWbuyNumber(obj.subtotal ?? obj.valor_produtos ?? obj.produtos),
+      frete: parseWbuyNumber(obj.frete ?? obj.shipping ?? obj.valor_frete),
+      desconto: parseWbuyNumber(obj.desconto ?? obj.discount ?? obj.valor_desconto),
+    };
+  }
+  
+  // Fallback: buscar campos separados no root do objeto
+  return {
+    total: parseWbuyNumber(order.valor_total ?? order.total ?? order.value),
+    subtotal: parseWbuyNumber(order.valor_produtos ?? order.subtotal ?? order.produtos),
+    frete: parseWbuyNumber(order.valor_frete ?? order.frete ?? order.shipping),
+    desconto: parseWbuyNumber(order.valor_desconto ?? order.desconto ?? order.discount),
+  };
 }
 
 function getStringField(order: WbuyOrderRaw, ...fieldNames: string[]): string {
@@ -335,11 +348,12 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
       console.log("Order status extracted:", status, "| Raw status:", JSON.stringify(order.status).substring(0, 150));
     }
 
-    // Get values using Wbuy-specific monetary extraction
-    const valorTotal = getWbuyMonetaryValue(order, "valor_total", "valorTotal", "total", "value", "valor");
-    const valorProdutos = getWbuyMonetaryValue(order, "valor_produtos", "valorProdutos", "subtotal", "produtos", "valor_itens");
-    const valorFrete = getWbuyMonetaryValue(order, "valor_frete", "valorFrete", "frete", "shipping", "valor_envio");
-    const valorDesconto = getWbuyMonetaryValue(order, "valor_desconto", "valorDesconto", "desconto", "discount");
+    // Extract all values from the nested valor_total object
+    const orderValues = extractWbuyOrderValues(order);
+    const valorTotal = orderValues.total;
+    const valorProdutos = orderValues.subtotal;
+    const valorFrete = orderValues.frete;
+    const valorDesconto = orderValues.desconto;
 
     // Count orders by status - include all Portuguese Wbuy-specific status names that indicate payment
     const isPaid = [
@@ -356,10 +370,11 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
       "aguardando retirada", "pronto para envio"
     ].some(s => status.includes(s));
 
-    // Debug log for first few paid orders to verify value extraction
-    if (processed < 3 && isPaid) {
-      console.log(`Order #${processed + 1} values - total: ${valorTotal}, produtos: ${valorProdutos}, frete: ${valorFrete}, desconto: ${valorDesconto}`);
-      console.log(`Raw valor_total type: ${typeof order.valor_total}, value:`, JSON.stringify(order.valor_total).substring(0, 150));
+    // Debug log for first 5 paid orders to verify value extraction
+    if (processed < 5 && isPaid) {
+      console.log(`✓ Paid Order #${processed + 1}:`);
+      console.log(`  Date: ${date} | Total: ${valorTotal} | Subtotal: ${valorProdutos} | Frete: ${valorFrete} | Desconto: ${valorDesconto}`);
+      console.log(`  Raw valor_total:`, JSON.stringify(order.valor_total).substring(0, 200));
     }
     
     const isInvoiced = [
