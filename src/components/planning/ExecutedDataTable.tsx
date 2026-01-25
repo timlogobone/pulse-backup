@@ -3,7 +3,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, ChevronRight, TrendingUp, TrendingDown, Info, Pencil } from "lucide-react";
+import { ChevronDown, ChevronRight, TrendingUp, TrendingDown, Info, Pencil, Minus } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatPercentRaw } from "@/lib/constants";
 import {
@@ -305,6 +306,7 @@ export function ExecutedDataTable({
   showVariance = true,
 }: ExecutedDataTableProps) {
   const [expandedQuarters, setExpandedQuarters] = useState<number[]>([1]);
+  const [isExpanded, setIsExpanded] = useState(true);
 
   const toggleQuarter = (q: number) => {
     setExpandedQuarters((prev) =>
@@ -593,37 +595,48 @@ export function ExecutedDataTable({
   }
 
   return (
-    <Card className="glass-card overflow-hidden border-emerald-500/30 bg-emerald-500/5">
-      <CardHeader className="py-3 px-4 border-b border-emerald-500/20 bg-emerald-500/10">
-        <CardTitle className="text-base font-semibold flex items-center gap-2">
-          {title} {year}
-          <Badge variant="outline" className="bg-emerald-500/20 border-emerald-500/40 text-emerald-400 text-[10px]">
-            REAL
-          </Badge>
-          {showVariance && (
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Info className="h-4 w-4 text-muted-foreground cursor-help" />
-                </TooltipTrigger>
-                <TooltipContent side="right" className="max-w-[250px]">
-                  <p className="text-xs">
-                    Variâncias são calculadas considerando o pró-rata de dias decorridos.
-                    Passe o mouse sobre a variância para ver detalhes.
-                  </p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          )}
-          {onUpdateManualKpi && (
-            <Badge variant="outline" className="bg-amber-500/20 border-amber-500/40 text-amber-400 text-[10px] ml-2">
-              <Pencil className="h-3 w-3 mr-1" />
-              Campos Editáveis
-            </Badge>
-          )}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="p-0">
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+      <Card className="glass-card overflow-hidden border-emerald-500/30 bg-emerald-500/5">
+        <CollapsibleTrigger asChild>
+          <CardHeader className="py-3 px-4 border-b border-emerald-500/20 bg-emerald-500/10 cursor-pointer hover:bg-emerald-500/15 transition-colors">
+            <CardTitle className="text-base font-semibold flex items-center gap-2">
+              <Button variant="ghost" size="sm" className="h-6 w-6 p-0 hover:bg-transparent">
+                {isExpanded ? (
+                  <Minus className="h-4 w-4 text-emerald-400" />
+                ) : (
+                  <ChevronRight className="h-4 w-4 text-emerald-400" />
+                )}
+              </Button>
+              {title} {year}
+              <Badge variant="outline" className="bg-emerald-500/20 border-emerald-500/40 text-emerald-400 text-[10px]">
+                REAL
+              </Badge>
+              {showVariance && (
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Info className="h-4 w-4 text-muted-foreground cursor-help" />
+                    </TooltipTrigger>
+                    <TooltipContent side="right" className="max-w-[250px]">
+                      <p className="text-xs">
+                        Variâncias são calculadas considerando o pró-rata de dias decorridos.
+                        Passe o mouse sobre a variância para ver detalhes.
+                      </p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              )}
+              {onUpdateManualKpi && (
+                <Badge variant="outline" className="bg-amber-500/20 border-amber-500/40 text-amber-400 text-[10px] ml-2">
+                  <Pencil className="h-3 w-3 mr-1" />
+                  Campos Editáveis
+                </Badge>
+              )}
+            </CardTitle>
+          </CardHeader>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <CardContent className="p-0">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -812,7 +825,9 @@ export function ExecutedDataTable({
             </TableBody>
           </Table>
         </div>
-      </CardContent>
-    </Card>
+        </CardContent>
+      </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }
