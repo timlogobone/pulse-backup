@@ -1,12 +1,15 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
-import { Plus, Trash2, Target } from "lucide-react";
+import { Plus, Trash2, Target, Copy, GripVertical } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCampaignBudgets, CampaignBudget } from "@/hooks/useCampaignBudgets";
+import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from "@dnd-kit/core";
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
 interface CampaignBudgetCardProps {
   channelAllocations: {
@@ -30,6 +33,128 @@ const PLATFORMS = [
   { value: "tiktok" as const, label: "TikTok", color: "text-cyan-500" },
 ];
 
+interface EditableBudgetRowProps {
+  budget: CampaignBudget;
+  availablePlatforms: typeof PLATFORMS;
+  onUpdate: (id: string, field: keyof CampaignBudget, value: string | number) => void;
+  onRemove: (id: string) => void;
+  onDuplicate: (budget: CampaignBudget) => void;
+  isSaving: boolean;
+}
+
+function EditableBudgetRow({ budget, availablePlatforms, onUpdate, onRemove, onDuplicate, isSaving }: EditableBudgetRowProps) {
+  const [localName, setLocalName] = useState(budget.group_name);
+  const [localBudget, setLocalBudget] = useState(budget.budget.toString());
+
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: budget.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  // Sync local state when budget changes from server
+  useEffect(() => {
+    setLocalName(budget.group_name);
+    setLocalBudget(budget.budget.toString());
+  }, [budget.group_name, budget.budget]);
+
+  const handleNameBlur = () => {
+    if (localName !== budget.group_name) {
+      onUpdate(budget.id, "group_name", localName);
+    }
+  };
+
+  const handleBudgetBlur = () => {
+    const numValue = parseFloat(localBudget) || 0;
+    if (numValue !== budget.budget) {
+      onUpdate(budget.id, "budget", numValue);
+    }
+  };
+
+  return (
+    <TableRow ref={setNodeRef} style={style}>
+      <TableCell className="p-1 w-8">
+        <button
+          className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground"
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+      </TableCell>
+      <TableCell className="p-1">
+        <Input
+          value={localName}
+          onChange={(e) => setLocalName(e.target.value)}
+          onBlur={handleNameBlur}
+          placeholder="Nome do grupo..."
+          className="h-8 text-sm"
+          disabled={isSaving}
+        />
+      </TableCell>
+      <TableCell className="p-1">
+        <Select
+          value={budget.platform}
+          onValueChange={(value) => onUpdate(budget.id, "platform", value)}
+          disabled={isSaving}
+        >
+          <SelectTrigger className="h-8 text-sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {availablePlatforms.map((p) => (
+              <SelectItem key={p.value} value={p.value}>
+                <span className={p.color}>{p.label}</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </TableCell>
+      <TableCell className="p-1">
+        <div className="flex items-center gap-1">
+          <span className="text-xs text-muted-foreground">R$</span>
+          <Input
+            type="number"
+            min={0}
+            step={0.01}
+            value={localBudget}
+            onChange={(e) => setLocalBudget(e.target.value)}
+            onBlur={handleBudgetBlur}
+            className="h-8 text-sm text-right tabular-nums"
+            disabled={isSaving}
+          />
+        </div>
+      </TableCell>
+      <TableCell className="p-1 text-center">
+        <div className="flex items-center gap-1 justify-center">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 text-muted-foreground hover:text-foreground"
+            onClick={() => onDuplicate(budget)}
+            disabled={isSaving}
+            title="Duplicar"
+          >
+            <Copy className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
+            onClick={() => onRemove(budget.id)}
+            disabled={isSaving}
+            title="Remover"
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
 export function CampaignBudgetCard({
   channelAllocations,
   plannedSpend,
@@ -41,7 +166,14 @@ export function CampaignBudgetCard({
   year,
   month,
 }: CampaignBudgetCardProps) {
-  const { budgets, addBudget, updateBudget, removeBudget, isSaving } = useCampaignBudgets(year, month);
+  const { budgets, addBudget, updateBudget, removeBudget, reorderBudgets, isSaving } = useCampaignBudgets(year, month);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
 
   const daysRemaining = Math.max(daysInMonth - currentDay + 1, 1);
 
@@ -92,6 +224,27 @@ export function CampaignBudgetCard({
     updateBudget({ id, [field]: value });
   };
 
+  const handleDuplicate = (budget: CampaignBudget) => {
+    addBudget({
+      group_name: `${budget.group_name} (cópia)`,
+      platform: budget.platform,
+      budget: budget.budget,
+      sort_order: budgets.length,
+    });
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    
+    if (over && active.id !== over.id) {
+      const oldIndex = budgets.findIndex((b) => b.id === active.id);
+      const newIndex = budgets.findIndex((b) => b.id === over.id);
+      
+      const reordered = arrayMove(budgets, oldIndex, newIndex);
+      reorderBudgets(reordered.map((b, i) => ({ id: b.id, sort_order: i })));
+    }
+  };
+
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat("pt-BR", {
       style: "currency",
@@ -127,81 +280,45 @@ export function CampaignBudgetCard({
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/50">
-                <TableHead className="w-[40%]">Grupo</TableHead>
-                <TableHead className="w-[25%]">Plataforma</TableHead>
+                <TableHead className="w-8"></TableHead>
+                <TableHead className="w-[35%]">Grupo</TableHead>
+                <TableHead className="w-[20%]">Plataforma</TableHead>
                 <TableHead className="w-[25%] text-right">Valor Dia</TableHead>
-                <TableHead className="w-[10%]"></TableHead>
+                <TableHead className="w-[15%]"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {budgets.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={4} className="text-center text-muted-foreground py-8">
+                  <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
                     Nenhum grupo adicionado
                   </TableCell>
                 </TableRow>
               ) : (
-                budgets.map((budget) => (
-                  <TableRow key={budget.id}>
-                    <TableCell className="p-1">
-                      <Input
-                        value={budget.group_name}
-                        onChange={(e) => handleUpdateField(budget.id, "group_name", e.target.value)}
-                        placeholder="Nome do grupo..."
-                        className="h-8 text-sm"
-                        disabled={isSaving}
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={handleDragEnd}
+                >
+                  <SortableContext items={budgets.map(b => b.id)} strategy={verticalListSortingStrategy}>
+                    {budgets.map((budget) => (
+                      <EditableBudgetRow
+                        key={budget.id}
+                        budget={budget}
+                        availablePlatforms={availablePlatforms}
+                        onUpdate={handleUpdateField}
+                        onRemove={removeBudget}
+                        onDuplicate={handleDuplicate}
+                        isSaving={isSaving}
                       />
-                    </TableCell>
-                    <TableCell className="p-1">
-                      <Select
-                        value={budget.platform}
-                        onValueChange={(value) => handleUpdateField(budget.id, "platform", value)}
-                        disabled={isSaving}
-                      >
-                        <SelectTrigger className="h-8 text-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {availablePlatforms.map((p) => (
-                            <SelectItem key={p.value} value={p.value}>
-                              <span className={p.color}>{p.label}</span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </TableCell>
-                    <TableCell className="p-1">
-                      <div className="flex items-center gap-1">
-                        <span className="text-xs text-muted-foreground">R$</span>
-                        <Input
-                          type="number"
-                          min={0}
-                          step={0.01}
-                          value={budget.budget}
-                          onChange={(e) => handleUpdateField(budget.id, "budget", parseFloat(e.target.value) || 0)}
-                          className="h-8 text-sm text-right tabular-nums"
-                          disabled={isSaving}
-                        />
-                      </div>
-                    </TableCell>
-                    <TableCell className="p-1 text-center">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
-                        onClick={() => removeBudget(budget.id)}
-                        disabled={isSaving}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
+                    ))}
+                  </SortableContext>
+                </DndContext>
               )}
             </TableBody>
             <TableFooter>
               <TableRow>
-                <TableCell colSpan={4} className="p-1">
+                <TableCell colSpan={5} className="p-1">
                   <Button
                     variant="ghost"
                     size="sm"

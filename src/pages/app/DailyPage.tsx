@@ -8,9 +8,11 @@ import { DailyTrendChart } from "@/components/daily/DailyTrendChart";
 import { DailySalesChannels } from "@/components/daily/DailySalesChannels";
 import { ChannelInvestmentCard } from "@/components/daily/ChannelInvestmentCard";
 import { CampaignBudgetCard } from "@/components/daily/CampaignBudgetCard";
+import { BudgetEvolutionChart } from "@/components/daily/BudgetEvolutionChart";
 import { useDailyData } from "@/hooks/useDailyData";
 import { useMonthDrivers, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
 import { useChannelAllocation } from "@/hooks/useChannelAllocation";
+import { useCampaignBudgets } from "@/hooks/useCampaignBudgets";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -25,6 +27,7 @@ export default function DailyPage() {
   const { allDays, mtdTotals, stats, saveDay, isSaving, isLoading } = useDailyData(selectedYear, selectedMonth);
   const { data: monthDrivers } = useMonthDrivers(selectedYear);
   const { data: channelAllocation } = useChannelAllocation(selectedYear, selectedMonth);
+  const { budgets } = useCampaignBudgets(selectedYear, selectedMonth);
 
   // Get planned data for current month
   const plannedData = useMemo(() => {
@@ -45,6 +48,35 @@ export default function DailyPage() {
       cps: monthDriver.cps_media || 0,
     };
   }, [monthDrivers, selectedMonth]);
+
+  // Calculate daily budgets for chart
+  const daysRemaining = useMemo(() => {
+    const day = today.getFullYear() === selectedYear && today.getMonth() + 1 === selectedMonth
+      ? today.getDate()
+      : getDaysInMonth(new Date(selectedYear, selectedMonth - 1));
+    return Math.max(getDaysInMonth(new Date(selectedYear, selectedMonth - 1)) - day + 1, 1);
+  }, [selectedYear, selectedMonth, today]);
+
+  const dailyBudgets = useMemo(() => {
+    const plannedSpend = plannedData?.spend ?? 0;
+    const calculateDailyBudget = (platform: "meta" | "google" | "tiktok") => {
+      const pctKey = `${platform}_pct` as "meta_pct" | "google_pct" | "tiktok_pct";
+      const pct = channelAllocation[pctKey] ?? 0;
+      const planned = (plannedSpend * Number(pct)) / 100;
+      const mtdSpend = {
+        meta: mtdTotals.spend_facebook ?? 0,
+        google: mtdTotals.spend_google ?? 0,
+        tiktok: 0,
+      }[platform];
+      const remaining = planned - mtdSpend;
+      return remaining / daysRemaining;
+    };
+    return {
+      meta: calculateDailyBudget("meta"),
+      google: calculateDailyBudget("google"),
+      tiktok: calculateDailyBudget("tiktok"),
+    };
+  }, [channelAllocation, plannedData?.spend, mtdTotals, daysRemaining]);
 
   // Calculate current day of month
   const currentDay = today.getFullYear() === selectedYear && today.getMonth() + 1 === selectedMonth
@@ -176,6 +208,9 @@ export default function DailyPage() {
           isSaving={isSaving} 
           isLoading={isLoading} 
         />
+
+        {/* Budget Evolution Chart */}
+        <BudgetEvolutionChart budgets={budgets} dailyBudgets={dailyBudgets} />
 
         {/* Charts Row - Moved to bottom */}
         <div className="grid gap-6 lg:grid-cols-2">

@@ -79,12 +79,33 @@ export function useCampaignBudgets(year: number, month: number) {
       if (error) throw error;
       return data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey });
+    onMutate: async (newData) => {
+      // Cancel outgoing refetches
+      await queryClient.cancelQueries({ queryKey });
+
+      // Snapshot previous value
+      const previousBudgets = queryClient.getQueryData<CampaignBudget[]>(queryKey);
+
+      // Optimistically update cache
+      if (previousBudgets) {
+        queryClient.setQueryData<CampaignBudget[]>(queryKey, (old) =>
+          old?.map((b) => (b.id === newData.id ? { ...b, ...newData } : b)) ?? []
+        );
+      }
+
+      return { previousBudgets };
     },
-    onError: (error) => {
+    onError: (error, _newData, context) => {
+      // Rollback on error
+      if (context?.previousBudgets) {
+        queryClient.setQueryData(queryKey, context.previousBudgets);
+      }
       console.error("Error updating budget:", error);
       toast.error("Erro ao atualizar grupo");
+    },
+    onSettled: () => {
+      // Always refetch after mutation
+      queryClient.invalidateQueries({ queryKey });
     },
   });
 
@@ -106,12 +127,54 @@ export function useCampaignBudgets(year: number, month: number) {
     },
   });
 
+  const reorderMutation = useMutation({
+    mutationFn: async (items: { id: string; sort_order: number }[]) => {
+      // Update all items in parallel
+      const updates = items.map(({ id, sort_order }) =>
+        supabase
+          .from("campaign_budgets")
+          .update({ sort_order })
+          .eq("id", id)
+      );
+
+      await Promise.all(updates);
+    },
+    onMutate: async (newOrder) => {
+      await queryClient.cancelQueries({ queryKey });
+      const previousBudgets = queryClient.getQueryData<CampaignBudget[]>(queryKey);
+
+      if (previousBudgets) {
+        const reordered = previousBudgets
+          .map((b) => {
+            const newItem = newOrder.find((item) => item.id === b.id);
+            return newItem ? { ...b, sort_order: newItem.sort_order } : b;
+          })
+          .sort((a, b) => a.sort_order - b.sort_order);
+        
+        queryClient.setQueryData(queryKey, reordered);
+      }
+
+      return { previousBudgets };
+    },
+    onError: (error, _newData, context) => {
+      if (context?.previousBudgets) {
+        queryClient.setQueryData(queryKey, context.previousBudgets);
+      }
+      console.error("Error reordering budgets:", error);
+      toast.error("Erro ao reordenar grupos");
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey });
+    },
+  });
+
   return {
     budgets: query.data ?? [],
     isLoading: query.isLoading,
     addBudget: addMutation.mutate,
     updateBudget: updateMutation.mutate,
     removeBudget: removeMutation.mutate,
-    isSaving: addMutation.isPending || updateMutation.isPending || removeMutation.isPending,
+    reorderBudgets: reorderMutation.mutate,
+    isSaving: addMutation.isPending || updateMutation.isPending || removeMutation.isPending || reorderMutation.isPending,
   };
 }
