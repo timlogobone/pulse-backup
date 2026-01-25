@@ -67,6 +67,9 @@ export function GA4ConfigDialog({
   const [syncFromDate, setSyncFromDate] = useState<Date | undefined>(
     integration?.sync_from_date ? new Date(integration.sync_from_date) : undefined
   );
+  const [incrementalDays, setIncrementalDays] = useState<number>(
+    integration?.incremental_sync_days || 3
+  );
   const [localMappings, setLocalMappings] = useState<Partial<UtmChannelMapping>[]>([]);
 
   useEffect(() => {
@@ -84,6 +87,7 @@ export function GA4ConfigDialog({
           property_name: propertyName,
         },
         sync_from_date: syncFromDate?.toISOString().split("T")[0] || null,
+        incremental_sync_days: incrementalDays,
       });
       toast.success("Configurações salvas");
     } catch (error) {
@@ -179,6 +183,26 @@ export function GA4ConfigDialog({
               onSyncFromDateChange={setSyncFromDate}
               maxMonths={13}
             />
+
+            <div className="space-y-2">
+              <Label>Dias do Sync Incremental</Label>
+              <Select 
+                value={String(incrementalDays)} 
+                onValueChange={(v) => setIncrementalDays(Number(v))}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="3">Últimos 3 dias</SelectItem>
+                  <SelectItem value="5">Últimos 5 dias</SelectItem>
+                  <SelectItem value="7">Últimos 7 dias</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Quantos dias serão atualizados a cada sync automático.
+              </p>
+            </div>
 
             <Button onClick={handleSaveSettings} disabled={upsertIntegration.isPending}>
               Salvar Configurações
