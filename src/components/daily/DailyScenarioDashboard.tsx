@@ -1,9 +1,12 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { TrendingUp, TrendingDown, Target, Activity, Calendar, CheckCircle2, BarChart3 } from "lucide-react";
+import { TrendingUp, TrendingDown, Target, Activity, Calendar, CheckCircle2, BarChart3, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { WeeklyMetricsTooltip } from "./WeeklyMetricsTooltip";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ProgressRing } from "./ProgressRing";
+import { calculateProjection, getMethodLabel, type ProjectionResult } from "@/lib/projections";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export type RevenueMode = "captured" | "billed";
 
@@ -25,8 +28,10 @@ interface ScenarioData {
     spend: number;
     orders_approved: number;
     sessions: number;
+    sessions_media: number;
     roas: number | null;
     cps: number | null;
+    cps_media: number | null;
     conv_rate: number | null;
     ticket: number | null;
   };
@@ -35,14 +40,17 @@ interface ScenarioData {
     spend: number;
     orders: number;
     sessions: number;
+    sessions_media: number;
     ticket: number;
     conv_rate: number;
     cps: number;
+    cps_media: number;
     roas: number;
   } | null;
   daysInMonth: number;
   currentDay: number;
   weeklyMetrics?: WeeklyMetrics[];
+  allDays?: Array<{ date: string; revenue: number }>;
 }
 
 interface DailyScenarioDashboardProps {
@@ -84,7 +92,6 @@ function VarianceIndicator({ actual, planned, invertColors = false }: { actual: 
   );
 }
 
-// Type for unit formatting: "currency" | "percent" | "multiplier" | "quantity"
 type MetricUnit = "currency" | "percent" | "multiplier" | "quantity";
 
 function formatMetricValue(value: number | null, unit: MetricUnit): string {
@@ -104,35 +111,6 @@ function formatMetricValue(value: number | null, unit: MetricUnit): string {
   }
 }
 
-// Achievement row with special styling for goal achieved (> 100%)
-function AchievementRow({ label, value, unit = "percent" }: { 
-  label: string; 
-  value: number | null; 
-  unit?: MetricUnit;
-}) {
-  const isGoalAchieved = value !== null && value >= 100;
-  
-  return (
-    <div className={cn(
-      "flex items-center justify-between py-1.5 border-b border-border/50 last:border-0 rounded-sm transition-colors",
-      isGoalAchieved && "bg-emerald-500/10 px-2 -mx-2"
-    )}>
-      <span className="text-sm text-muted-foreground">{label}</span>
-      <div className="flex items-center gap-2">
-        {isGoalAchieved && (
-          <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-        )}
-        <span className={cn(
-          "tabular-nums text-sm font-medium",
-          isGoalAchieved && "text-emerald-500 font-bold"
-        )}>
-          {formatMetricValue(value, unit)}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 function MetricRow({ label, value, planned, unit = "quantity", invertColors = false }: { 
   label: string; 
   value: number | null; 
@@ -141,10 +119,10 @@ function MetricRow({ label, value, planned, unit = "quantity", invertColors = fa
   invertColors?: boolean;
 }) {
   return (
-    <div className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-      <span className="text-sm text-muted-foreground">{label}</span>
+    <div className="flex items-center justify-between py-1 border-b border-border/30 last:border-0">
+      <span className="text-xs text-muted-foreground">{label}</span>
       <div className="flex items-center gap-2">
-        <span className="tabular-nums text-sm font-medium">
+        <span className="tabular-nums text-xs font-medium">
           {formatMetricValue(value, unit)}
         </span>
         {planned !== undefined && value !== null && (
@@ -155,7 +133,6 @@ function MetricRow({ label, value, planned, unit = "quantity", invertColors = fa
   );
 }
 
-// Helper to find best week
 function findBestWeek(weeks: WeeklyMetrics[], metric: keyof WeeklyMetrics): WeeklyMetrics | null {
   const validWeeks = weeks.filter((w) => w.daysWithData > 0 && w[metric] !== null);
   if (validWeeks.length === 0) return null;
@@ -164,12 +141,73 @@ function findBestWeek(weeks: WeeklyMetrics[], metric: keyof WeeklyMetrics): Week
   );
 }
 
-export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange }: DailyScenarioDashboardProps) {
-  const { mtd, planned, daysInMonth, currentDay, weeklyMetrics = [] } = data;
+// Projection Range Visualization
+function ProjectionRange({ projection }: { projection: ProjectionResult }) {
+  const range = projection.optimistic - projection.pessimistic;
+  const basePosition = range > 0 
+    ? ((projection.base - projection.pessimistic) / range) * 100 
+    : 50;
   
-  // Labels based on revenue mode
+  const confidencePct = Math.round(projection.confidence * 100);
+  
+  return (
+    <div className="space-y-2 pt-2 border-t border-border/30">
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-muted-foreground flex items-center gap-1">
+          <Sparkles className="h-3 w-3 text-amber-500" />
+          Projeção Estatística
+        </span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="text-muted-foreground cursor-help">
+              {getMethodLabel(projection.method)} ({confidencePct}%)
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-xs">
+            <p className="text-xs">
+              <strong>Método:</strong> {getMethodLabel(projection.method)}<br />
+              <strong>Confiança:</strong> {confidencePct}% (baseado na variância)<br />
+              <strong>Dias com dados:</strong> {projection.daysWithData}
+            </p>
+          </TooltipContent>
+        </Tooltip>
+      </div>
+      
+      {/* Range visualization */}
+      <div className="space-y-1">
+        <div className="flex justify-between text-[10px] text-muted-foreground">
+          <span>Pessimista</span>
+          <span className="font-medium text-foreground">Base</span>
+          <span>Otimista</span>
+        </div>
+        <div className="relative h-2 bg-muted/30 rounded-full overflow-hidden">
+          {/* Gradient background */}
+          <div className="absolute inset-0 bg-gradient-to-r from-rose-500/40 via-amber-500/40 to-emerald-500/40" />
+          {/* Base marker */}
+          <div 
+            className="absolute top-0 bottom-0 w-1 bg-foreground rounded-full shadow-sm"
+            style={{ left: `calc(${basePosition}% - 2px)` }}
+          />
+        </div>
+        <div className="flex justify-between text-xs tabular-nums font-medium">
+          <span className="text-rose-400">{formatCurrency(projection.pessimistic, 0)}</span>
+          <span className="text-amber-400">{formatCurrency(projection.base, 0)}</span>
+          <span className="text-emerald-400">{formatCurrency(projection.optimistic, 0)}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange }: DailyScenarioDashboardProps) {
+  const { mtd, planned, daysInMonth, currentDay, weeklyMetrics = [], allDays = [] } = data;
+  
   const isCaptured = revenueMode === "captured";
   const revenueLabel = isCaptured ? "Meta Captação" : "Meta Faturamento";
+  
+  // Calculate pro-rata values
+  const proRataFactor = currentDay / daysInMonth;
+  const proRataSpend = planned ? planned.spend * proRataFactor : 0;
   
   // Calculate daily projections to hit target
   const remainingDays = Math.max(1, daysInMonth - currentDay + 1);
@@ -185,11 +223,14 @@ export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange 
     ? (mtd.revenue / planned.revenue) * 100 
     : 0;
 
+  // Calculate statistical projection
+  const projection = useMemo(() => {
+    return calculateProjection(allDays, currentDay, daysInMonth);
+  }, [allDays, currentDay, daysInMonth]);
+
   // Find best performing week
   const bestRevenueWeek = findBestWeek(weeklyMetrics, "revenue");
   const bestRoasWeek = findBestWeek(weeklyMetrics, "roas");
-
-  // Calculate max values for bar visualization
   const maxRevenue = Math.max(...weeklyMetrics.map((w) => w.revenue), 1);
 
   return (
@@ -199,17 +240,19 @@ export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange 
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium flex items-center gap-2">
             <Activity className="h-4 w-4 text-blue-500" />
-            <span>Cenário Atual (MTD)</span>
+            <span>Cenário Atual</span>
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-1">
+        <CardContent className="space-y-0">
           <MetricRow label="Faturamento" value={mtd.revenue} unit="currency" />
           <MetricRow label="Investimento" value={mtd.spend} unit="currency" />
-          <MetricRow label="Pedidos" value={mtd.orders_approved} unit="quantity" />
+          <MetricRow label="Pedidos Aprovados" value={mtd.orders_approved} unit="quantity" />
           <MetricRow label="Sessões" value={mtd.sessions} unit="quantity" />
-          <div className="pt-2 border-t border-border/50 mt-2">
-            <MetricRow label="ROAS" value={mtd.roas} unit="multiplier" />
+          <MetricRow label="Sessões Mídia" value={mtd.sessions_media} unit="quantity" />
+          <div className="pt-1 border-t border-border/50 mt-1">
             <MetricRow label="CPS" value={mtd.cps} unit="currency" />
+            <MetricRow label="CPS Mídia" value={mtd.cps_media} unit="currency" />
+            <MetricRow label="ROAS" value={mtd.roas} unit="multiplier" />
             <MetricRow label="Tx Conversão" value={mtd.conv_rate} unit="percent" />
             <MetricRow label="Ticket Médio" value={mtd.ticket} unit="currency" />
           </div>
@@ -232,68 +275,57 @@ export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange 
             >
               <ToggleGroupItem 
                 value="captured" 
-                className="text-xs h-6 px-2 data-[state=on]:bg-emerald-500/20 data-[state=on]:text-emerald-400"
+                className="text-[10px] h-5 px-1.5 data-[state=on]:bg-emerald-500/20 data-[state=on]:text-emerald-400"
               >
                 Captada
               </ToggleGroupItem>
               <ToggleGroupItem 
                 value="billed" 
-                className="text-xs h-6 px-2 data-[state=on]:bg-emerald-500/20 data-[state=on]:text-emerald-400"
+                className="text-[10px] h-5 px-1.5 data-[state=on]:bg-emerald-500/20 data-[state=on]:text-emerald-400"
               >
                 Faturada
               </ToggleGroupItem>
             </ToggleGroup>
           </div>
         </CardHeader>
-        <CardContent className="space-y-1">
+        <CardContent className="space-y-0">
           {planned ? (
             <>
-              <MetricRow 
-                label={revenueLabel} 
-                value={planned.revenue} 
-                unit="currency" 
-              />
-              <MetricRow 
-                label="ROAS Ideal" 
-                value={planned.roas} 
-                unit="multiplier" 
-              />
-              <AchievementRow 
-                label="Atingimento" 
-                value={progressPct} 
-                unit="percent" 
-              />
-              <MetricRow 
-                label="Investimento Ideal" 
-                value={planned.spend} 
-                unit="currency" 
-                planned={planned.spend}
-              />
-              <MetricRow 
-                label="Pedidos Meta" 
-                value={planned.orders} 
-                unit="quantity"
-              />
-              <div className="pt-2 border-t border-border/50 mt-2">
-                <MetricRow 
-                  label="CPS Ideal" 
-                  value={planned.cps} 
-                  unit="currency" 
-                />
-                <MetricRow 
-                  label="Tx Conv. Ideal" 
-                  value={planned.conv_rate} 
-                  unit="percent" 
-                />
-                <MetricRow 
-                  label="Ticket Ideal" 
-                  value={planned.ticket} 
-                  unit="currency" 
-                />
+              {/* Meta with Progress Ring */}
+              <div className="flex items-center justify-between py-1 border-b border-border/30">
+                <span className="text-xs text-muted-foreground">{revenueLabel}</span>
+                <div className="flex items-center gap-2">
+                  <span className="tabular-nums text-xs font-medium">
+                    {formatCurrency(planned.revenue, 0)}
+                  </span>
+                  <ProgressRing value={mtd.revenue} max={planned.revenue} size={32} strokeWidth={3} />
+                </div>
+              </div>
+              
+              {/* Investimento Ideal with pro-rata comparison */}
+              <div className="flex items-center justify-between py-1 border-b border-border/30">
+                <span className="text-xs text-muted-foreground">Investimento Ideal</span>
+                <div className="flex items-center gap-2">
+                  <span className="tabular-nums text-xs font-medium">
+                    {formatCurrency(planned.spend, 0)}
+                  </span>
+                  <VarianceIndicator actual={mtd.spend} planned={proRataSpend} invertColors />
+                </div>
+              </div>
+              
+              <MetricRow label="Pedidos Meta" value={planned.orders} unit="quantity" />
+              <MetricRow label="Sessões" value={planned.sessions} unit="quantity" />
+              <MetricRow label="Sessões Mídia" value={planned.sessions_media} unit="quantity" />
+              <div className="pt-1 border-t border-border/50 mt-1">
+                <MetricRow label="CPS Ideal" value={planned.cps} unit="currency" />
+                <MetricRow label="CPS Mídia Ideal" value={planned.cps_media} unit="currency" />
+                <MetricRow label="ROAS Ideal" value={planned.roas} unit="multiplier" />
+                <MetricRow label="Tx Conv. Ideal" value={planned.conv_rate} unit="percent" />
+                <MetricRow label="Ticket Ideal" value={planned.ticket} unit="currency" />
               </div>
             </>
           ) : (
-            <div className="text-sm text-muted-foreground py-4 text-center">
+            <div className="text-xs text-muted-foreground py-4 text-center">
               Nenhum planejamento cadastrado para este mês.
             </div>
           )}
@@ -306,12 +338,12 @@ export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange 
           <CardTitle className="text-sm font-medium flex items-center gap-2">
             <Calendar className="h-4 w-4 text-amber-500" />
             <span>Projeções Diárias</span>
-            <span className="text-xs text-muted-foreground ml-auto">
+            <span className="text-[10px] text-muted-foreground ml-auto">
               {currentDay}/{daysInMonth} dias
             </span>
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-1">
+        <CardContent className="space-y-0">
           {dailyProjections ? (
             <>
               <MetricRow 
@@ -334,23 +366,26 @@ export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange 
                 value={dailyProjections.sessions} 
                 unit="quantity"
               />
-              <div className="pt-2 border-t border-border/50 mt-2">
-                <div className="flex items-center justify-between py-1.5">
-                  <span className="text-sm text-muted-foreground">Dias Restantes</span>
-                  <span className="tabular-nums text-sm font-bold text-amber-500">
-                    {remainingDays}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between py-1.5">
-                  <span className="text-sm text-muted-foreground">Falta Faturar</span>
-                  <span className="tabular-nums text-sm font-bold">
-                    {formatCurrency(Math.max(0, (planned?.revenue || 0) - mtd.revenue), 2)}
-                  </span>
-                </div>
+              <div className="flex items-center justify-between py-1 border-b border-border/30">
+                <span className="text-xs text-muted-foreground">Dias Restantes</span>
+                <span className="tabular-nums text-xs font-bold text-amber-500">
+                  {remainingDays}
+                </span>
               </div>
+              <div className="flex items-center justify-between py-1 border-b border-border/30">
+                <span className="text-xs text-muted-foreground">Falta Faturar</span>
+                <span className="tabular-nums text-xs font-bold">
+                  {formatCurrency(Math.max(0, (planned?.revenue || 0) - mtd.revenue), 0)}
+                </span>
+              </div>
+              
+              {/* Statistical Projection */}
+              {projection.daysWithData >= 3 && (
+                <ProjectionRange projection={projection} />
+              )}
             </>
           ) : (
-            <div className="text-sm text-muted-foreground py-4 text-center">
+            <div className="text-xs text-muted-foreground py-4 text-center">
               Configure o planejamento para ver projeções.
             </div>
           )}
@@ -433,7 +468,7 @@ export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange 
               </div>
             </>
           ) : (
-            <div className="text-sm text-muted-foreground py-4 text-center">
+            <div className="text-xs text-muted-foreground py-4 text-center">
               Sem dados semanais disponíveis.
             </div>
           )}

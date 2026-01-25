@@ -334,6 +334,11 @@ export function useDailyData(year: number, month: number) {
     sessions_organic: allDays.reduce((sum, d) => sum + (d.sessions_organic || 0), 0),
   };
 
+  // Calculate sessions_media (sum of all paid channels) and cps_media
+  const sessions_media = mtdTotals.sessions_facebook + mtdTotals.sessions_google + mtdTotals.sessions_tiktok;
+  const spend_media = mtdTotals.spend_facebook + mtdTotals.spend_google + mtdTotals.spend_tiktok;
+  const cps_media = sessions_media > 0 ? spend_media / sessions_media : null;
+
   const mtdDerived = calculateDerivedMetrics(mtdTotals);
 
   // Calculate statistics for key metrics
@@ -384,7 +389,7 @@ export function useDailyData(year: number, month: number) {
   return {
     ...query,
     allDays,
-    mtdTotals: { ...mtdTotals, ...mtdDerived },
+    mtdTotals: { ...mtdTotals, ...mtdDerived, sessions_media, cps_media },
     stats,
     weeklyMetrics,
     saveDay: mutation.mutate,

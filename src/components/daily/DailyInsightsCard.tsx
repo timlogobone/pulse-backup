@@ -1,3 +1,4 @@
+import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -64,15 +65,11 @@ function InsightsSkeleton() {
   );
 }
 
-function InsightItem({ 
-  icon: Icon, 
-  title, 
-  insight 
-}: { 
+const InsightItem = React.forwardRef<HTMLDivElement, { 
   icon: React.ElementType; 
   title: string; 
   insight: DailyAIInsight;
-}) {
+}>(({ icon: Icon, title, insight }, ref) => {
   const severityColors = {
     low: "text-green-500 bg-green-500/10 border-green-500/20",
     medium: "text-amber-500 bg-amber-500/10 border-amber-500/20",
@@ -86,10 +83,13 @@ function InsightItem({
   };
 
   return (
-    <div className={cn(
-      "p-4 rounded-lg border transition-colors",
-      severityColors[insight.severity]
-    )}>
+    <div 
+      ref={ref}
+      className={cn(
+        "p-4 rounded-lg border transition-colors",
+        severityColors[insight.severity]
+      )}
+    >
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
           <Icon className="h-4 w-4" />
@@ -109,7 +109,9 @@ function InsightItem({
       </p>
     </div>
   );
-}
+});
+
+InsightItem.displayName = "InsightItem";
 
 // Static fallback insights when AI is not available
 function generateStaticInsights(

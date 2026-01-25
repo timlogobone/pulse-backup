@@ -45,9 +45,11 @@ export default function DailyPage() {
       spend: metrics.spend_total,
       orders: Math.round(isBilled ? metrics.orders_billed : metrics.orders_captured),
       sessions: Math.round(metrics.sessions_total),
+      sessions_media: Math.round(metrics.sessions_media),
       ticket: monthDriver.ticket || 0,
       conv_rate: monthDriver.conv_rate || 0,
-      cps: monthDriver.cps_media || 0,
+      cps: metrics.cps_total,
+      cps_media: monthDriver.cps_media || 0,
       roas: isBilled ? metrics.roas_billed : metrics.roas_captured,
     };
   }, [monthDrivers, selectedMonth, revenueMode]);
@@ -113,8 +115,10 @@ export default function DailyPage() {
       spend: mtdTotals.spend,
       orders_approved: mtdTotals.orders_approved,
       sessions: mtdTotals.sessions,
+      sessions_media: mtdTotals.sessions_media ?? 0,
       roas: mtdTotals.roas ?? null,
       cps: mtdTotals.cps ?? null,
+      cps_media: mtdTotals.cps_media ?? null,
       conv_rate: mtdTotals.conv_rate ?? null,
       ticket: mtdTotals.ticket ?? null,
     },
@@ -122,6 +126,7 @@ export default function DailyPage() {
     daysInMonth,
     currentDay,
     weeklyMetrics,
+    allDays: allDays.map(d => ({ date: d.date, revenue: d.revenue })),
   };
 
   // Prepare channel breakdown data
