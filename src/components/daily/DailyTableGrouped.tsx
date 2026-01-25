@@ -6,8 +6,27 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { DailyKPI, calculateDerivedMetrics, DailyStats } from "@/hooks/useDailyData";
 import { format, parseISO, isWeekend, getDaysInMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Loader2, ChevronDown, ChevronRight } from "lucide-react";
+import { Loader2, ChevronDown, ChevronRight, RefreshCw, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+// Columns that come from integrations but can be manually overridden
+const INTEGRATION_COLUMNS = new Set(["revenue", "orders_paid"]);
+
+// Check if a value was manually entered (different from integration default of 0)
+// In a real scenario, you'd have a separate flag in the DB. For now, we show sync icon always
+// and pencil icon when value exists and was likely manually edited
+const isFromIntegration = (day: DailyKPI, key: string): boolean => {
+  // If the integration has synced data (e.g., from Wbuy), these fields would be populated
+  // For now, we assume if revenue_products exists, data came from integration
+  if (key === "revenue") {
+    return day.revenue > 0 && (day as any).revenue_products !== undefined;
+  }
+  if (key === "orders_paid") {
+    return day.orders_paid > 0 && ((day as any).orders_captured > 0 || (day as any).orders_invoiced > 0);
+  }
+  return false;
+};
+
 interface ColumnConfig {
   key: string;
   label: string;
@@ -135,8 +154,10 @@ const calculateWeeklySubtotals = (
       orders_approved: subtotals[w].orders_approved || 0,
       spend_facebook: subtotals[w].spend_facebook || 0,
       spend_google: subtotals[w].spend_google || 0,
+      spend_tiktok: subtotals[w].spend_tiktok || 0,
       sessions_facebook: subtotals[w].sessions_facebook || 0,
       sessions_google: subtotals[w].sessions_google || 0,
+      sessions_tiktok: subtotals[w].sessions_tiktok || 0,
     });
     // Merge only numeric derived values
     Object.entries(derived).forEach(([key, val]) => {
@@ -151,7 +172,7 @@ const calculateWeeklySubtotals = (
 
 // Metric descriptions for tooltips
 const METRIC_DESCRIPTIONS: Record<string, string> = {
-  spend: "Soma automática: Invest. Facebook + Invest. Google",
+  spend: "Soma automática: Invest. Facebook + Google + TikTok",
   revenue: "Receita da integração (Wbuy) - clique para editar manualmente",
   orders_paid: "Vendas da integração (Wbuy) - clique para editar manualmente",
   conv_rate: "Taxa de conversão: (Vendas / Sessões) × 100",
@@ -163,7 +184,7 @@ const METRIC_DESCRIPTIONS: Record<string, string> = {
   // SESSÕES
   sessions: "Total de sessões no site (todas as fontes)",
   cps: "Custo por Sessão: Investimento Total / Sessões Totais",
-  sessions_media: "Sessões originadas de mídia paga (Facebook + Google)",
+  sessions_media: "Sessões originadas de mídia paga (Facebook + Google + TikTok)",
   cps_media: "CPS considerando apenas sessões de mídia paga",
   pct_sessions_media: "Percentual de sessões vindas de mídia paga",
   spend_facebook: "Investimento em anúncios do Facebook/Instagram",
@@ -172,6 +193,9 @@ const METRIC_DESCRIPTIONS: Record<string, string> = {
   spend_google: "Investimento em anúncios do Google Ads",
   sessions_google: "Sessões atribuídas ao Google Ads (via GA4)",
   cps_google: "Custo por Sessão do Google: Invest. Google / Sessões Google",
+  spend_tiktok: "Investimento em anúncios do TikTok Ads",
+  sessions_tiktok: "Sessões atribuídas ao TikTok Ads (via GA4)",
+  cps_tiktok: "Custo por Sessão do TikTok: Invest. TikTok / Sessões TikTok",
 };
 
 const COLUMN_GROUPS: ColumnGroup[] = [
@@ -234,6 +258,17 @@ const COLUMN_GROUPS: ColumnGroup[] = [
       { key: "spend_google", label: "Invest.", type: "currency", editable: true, decimals: 2 },
       { key: "sessions_google", label: "Sessões", type: "number", editable: true, decimals: 0 },
       { key: "cps_google", label: "CPS", type: "currency", decimals: 2 },
+    ],
+  },
+  {
+    key: "tiktok",
+    label: "TIKTOK",
+    color: "bg-pink-600",
+    collapsible: true,
+    columns: [
+      { key: "spend_tiktok", label: "Invest.", type: "currency", editable: true, decimals: 2 },
+      { key: "sessions_tiktok", label: "Sessões", type: "number", editable: true, decimals: 0 },
+      { key: "cps_tiktok", label: "CPS", type: "currency", decimals: 2 },
     ],
   },
 ];
@@ -395,8 +430,10 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
     orders_approved: totals.orders_approved || 0,
     spend_facebook: totals.spend_facebook || 0,
     spend_google: totals.spend_google || 0,
+    spend_tiktok: totals.spend_tiktok || 0,
     sessions_facebook: totals.sessions_facebook || 0,
     sessions_google: totals.sessions_google || 0,
+    sessions_tiktok: totals.sessions_tiktok || 0,
   });
 
   if (isLoading) {
@@ -668,8 +705,27 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                                 ) : isEditable ? (
                                   <button
                                     onClick={() => handleStartEdit(day.date, col.key, value || 0)}
-                                    className="w-full text-center hover:bg-amber-500/20 px-1 py-0.5 rounded transition-colors tabular-nums text-sm"
+                                    className="w-full text-center hover:bg-amber-500/20 px-1 py-0.5 rounded transition-colors tabular-nums text-sm group relative"
                                   >
+                                    {/* Sync indicator for integration columns */}
+                                    {INTEGRATION_COLUMNS.has(col.key) && value && value > 0 && (
+                                      <Tooltip>
+                                        <TooltipTrigger asChild>
+                                          <span className="absolute left-0.5 top-1/2 -translate-y-1/2 opacity-40 group-hover:opacity-70 transition-opacity">
+                                            {isFromIntegration(day, col.key) ? (
+                                              <RefreshCw className="h-3 w-3 text-emerald-500" />
+                                            ) : (
+                                              <Pencil className="h-3 w-3 text-amber-500" />
+                                            )}
+                                          </span>
+                                        </TooltipTrigger>
+                                        <TooltipContent side="left" className="text-xs">
+                                          {isFromIntegration(day, col.key) 
+                                            ? "Dados da integração (clique para editar)" 
+                                            : "Editado manualmente"}
+                                        </TooltipContent>
+                                      </Tooltip>
+                                    )}
                                     {value && value > 0 ? formatValue(value, col.type, col.decimals) : "-"}
                                   </button>
                                 ) : (
