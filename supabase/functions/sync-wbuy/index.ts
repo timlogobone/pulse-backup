@@ -511,7 +511,7 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
     const valorDesconto = orderValues.desconto;
 
     // ===== STATUS CLASSIFICATION =====
-    // CANCELLED statuses - don't count at all
+    // CANCELLED statuses - identify but DO NOT skip (Wbuy counts ALL orders as "realizados")
     const cancelledKeywords = [
       "cancelado", "cancelled", "canceled", "estornado", "reembolsado", 
       "devolvido", "refunded", "chargeback", "fraude", "fraud"
@@ -519,12 +519,12 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
     
     const isCancelled = cancelledKeywords.some(keyword => status.includes(normalizeStatus(keyword)));
     
+    // Log cancelled orders but don't skip - they count as "captured/realizados"
+    if (isCancelled && skippedStatus < 10) {
+      console.log("⚠ Cancelled order (still counted as captured):", rawStatus);
+    }
     if (isCancelled) {
-      skippedStatus++;
-      if (skippedStatus <= 10) {
-        console.log("⊘ Cancelled order skipped:", rawStatus);
-      }
-      continue;
+      skippedStatus++; // Track for logging purposes only
     }
     
     // ===== ALL VALID ORDERS ARE CAPTURED =====
@@ -603,10 +603,10 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
   }
 
   console.log(`\n=== AGGREGATION SUMMARY ===`);
-  console.log(`✓ Total orders captured: ${totalCaptured} across ${aggregations.size} days`);
-  console.log(`✓ Total orders billed (paid): ${totalBilled}`);
-  console.log(`✓ Pending orders: ${totalCaptured - totalBilled}`);
-  console.log(`⊘ Skipped: ${skippedNoDate} no date, ${skippedInvalidDate} invalid date, ${skippedStatus} cancelled`);
+  console.log(`✓ Total orders captured (realizados): ${totalCaptured} across ${aggregations.size} days`);
+  console.log(`✓ Total orders billed (contabilizados/pagos): ${totalBilled}`);
+  console.log(`✓ Cancelled orders (included in captured): ${skippedStatus}`);
+  console.log(`⊘ Skipped: ${skippedNoDate} no date, ${skippedInvalidDate} invalid date`);
   
   // Log top 10 status counts for diagnostics
   console.log(`\n=== STATUS BREAKDOWN (top 10) ===`);
@@ -751,8 +751,9 @@ Deno.serve(async (req) => {
         orders_paid: agg.orders_billed,
         orders_invoiced: agg.orders_invoiced,
         
-        // NEW: Captured data (ALL orders including pending)
+        // Captured data (ALL orders including pending and cancelled - "realizados")
         revenue_captured: revenueCaptured,
+        revenue_products_captured: agg.revenue_products_captured,
         orders_captured: agg.orders_captured,
       });
     }
