@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -17,6 +17,12 @@ interface DailyAggregation {
   discount_amount: number;
   orders_captured: number;
   orders_invoiced: number;
+}
+
+interface SyncProgress {
+  current_page: number;
+  total_orders: number;
+  status_message: string;
 }
 
 // Helper to get field value regardless of case format
@@ -59,18 +65,93 @@ function getOrderStatus(order: WbuyOrderRaw): string {
   return "";
 }
 
+// Update sync progress in the database
+async function updateSyncProgress(
+  supabaseAdmin: SupabaseClient,
+  accountId: string,
+  progress: SyncProgress
+): Promise<void> {
+  await supabaseAdmin
+    .from("account_integrations")
+    .update({ sync_progress: progress } as Record<string, unknown>)
+    .eq("account_id", accountId)
+    .eq("provider", "wbuy");
+}
+
+// Fetch a single page with retry logic
+async function fetchPageWithRetry(
+  url: string,
+  token: string,
+  maxRetries: number = 3,
+  baseDelayMs: number = 1000
+): Promise<Response> {
+  let lastError: Error | null = null;
+  
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      const response = await fetch(url, {
+        method: "GET",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
+      
+      if (response.ok) {
+        return response;
+      }
+      
+      // If it's a rate limit or server error, retry
+      if (response.status === 429 || response.status >= 500) {
+        const errorText = await response.text();
+        lastError = new Error(`HTTP ${response.status}: ${errorText}`);
+        console.log(`Attempt ${attempt}/${maxRetries} failed with ${response.status}, retrying...`);
+      } else {
+        // Client error (4xx except 429), don't retry
+        const errorText = await response.text();
+        throw new Error(`Wbuy API error: ${response.status} - ${errorText}`);
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("Wbuy API error:")) {
+        throw error; // Don't retry client errors
+      }
+      lastError = error instanceof Error ? error : new Error(String(error));
+      console.log(`Attempt ${attempt}/${maxRetries} failed with network error, retrying...`);
+    }
+    
+    if (attempt < maxRetries) {
+      // Exponential backoff: 1s, 2s, 4s...
+      const delay = baseDelayMs * Math.pow(2, attempt - 1);
+      console.log(`Waiting ${delay}ms before retry...`);
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+  
+  throw lastError || new Error("Max retries exceeded");
+}
+
 async function fetchWbuyOrders(
   apiUser: string,
   apiPassword: string,
   dateFrom: string,
-  dateTo: string
+  dateTo: string,
+  supabaseAdmin: SupabaseClient,
+  accountId: string
 ): Promise<WbuyOrderRaw[]> {
   const token = btoa(`${apiUser}:${apiPassword}`);
   const allOrders: WbuyOrderRaw[] = [];
   let offset = 0;
   const pageSize = 100;
+  let pageNumber = 1;
   
   console.log(`Starting Wbuy fetch from ${dateFrom} to ${dateTo}`);
+  
+  // Update initial progress
+  await updateSyncProgress(supabaseAdmin, accountId, {
+    current_page: 1,
+    total_orders: 0,
+    status_message: "Iniciando sincronização..."
+  });
   
   while (true) {
     const url = new URL("https://sistema.sistemawbuy.com.br/api/v1/order/");
@@ -78,21 +159,17 @@ async function fetchWbuyOrders(
     url.searchParams.set("periodo_final", dateTo);
     url.searchParams.set("limit", `${offset},${pageSize}`);
     
-    console.log(`Fetching page ${Math.floor(offset / pageSize) + 1} (offset: ${offset})`);
+    console.log(`Fetching page ${pageNumber} (offset: ${offset})`);
     
-    const response = await fetch(url.toString(), {
-      method: "GET",
-      headers: {
-        "Authorization": `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
+    // Update progress before fetching
+    await updateSyncProgress(supabaseAdmin, accountId, {
+      current_page: pageNumber,
+      total_orders: allOrders.length,
+      status_message: `Buscando página ${pageNumber}...`
     });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Wbuy API error: ${response.status} - ${errorText}`);
-    }
-
+    
+    // Fetch with automatic retry
+    const response = await fetchPageWithRetry(url.toString(), token);
     const data = await response.json();
     
     // Wbuy may return data in different structures
@@ -110,7 +187,14 @@ async function fetchWbuyOrders(
     }
     
     allOrders.push(...orders);
-    console.log(`Page ${Math.floor(offset / pageSize) + 1}: fetched ${orders.length} orders (total: ${allOrders.length})`);
+    console.log(`Page ${pageNumber}: fetched ${orders.length} orders (total: ${allOrders.length})`);
+    
+    // Update progress after fetching
+    await updateSyncProgress(supabaseAdmin, accountId, {
+      current_page: pageNumber,
+      total_orders: allOrders.length,
+      status_message: `Página ${pageNumber} concluída - ${allOrders.length} pedidos encontrados`
+    });
     
     if (orders.length < pageSize) {
       console.log("Last page reached (fewer than pageSize orders)");
@@ -118,12 +202,21 @@ async function fetchWbuyOrders(
     }
     
     offset += pageSize;
+    pageNumber++;
     
     // Respect rate limit: ~100 req/min = wait 650ms between requests
     await new Promise(resolve => setTimeout(resolve, 650));
   }
   
   console.log(`Total orders fetched: ${allOrders.length}`);
+  
+  // Update final progress
+  await updateSyncProgress(supabaseAdmin, accountId, {
+    current_page: pageNumber,
+    total_orders: allOrders.length,
+    status_message: `Processando ${allOrders.length} pedidos...`
+  });
+  
   return allOrders;
 }
 
@@ -292,10 +385,14 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Update integration status to syncing
+    // Update integration status to syncing and clear previous progress
     await supabaseAdmin
       .from("account_integrations")
-      .update({ status: "syncing", last_error: null })
+      .update({ 
+        status: "syncing", 
+        last_error: null,
+        sync_progress: { current_page: 0, total_orders: 0, status_message: "Preparando sincronização..." }
+      } as Record<string, unknown>)
       .eq("account_id", account_id)
       .eq("provider", "wbuy");
 
@@ -325,12 +422,14 @@ Deno.serve(async (req) => {
 
     console.log(`Syncing Wbuy orders from ${syncFromDate} to ${syncToDate}`);
 
-    // Fetch orders from Wbuy API
+    // Fetch orders from Wbuy API (with progress updates and retry)
     const orders = await fetchWbuyOrders(
       credentials.api_user,
       credentials.api_password,
       syncFromDate,
-      syncToDate
+      syncToDate,
+      supabaseAdmin,
+      account_id
     );
 
     console.log(`Fetched ${orders.length} orders from Wbuy`);
@@ -338,8 +437,15 @@ Deno.serve(async (req) => {
     // Aggregate by date
     const aggregations = aggregateOrdersByDate(orders);
 
+    // Update progress for processing phase
+    await updateSyncProgress(supabaseAdmin, account_id, {
+      current_page: -1,
+      total_orders: orders.length,
+      status_message: `Salvando ${aggregations.size} dias de dados...`
+    });
+
     // Prepare records for upsert
-    const records: any[] = [];
+    const records: Record<string, unknown>[] = [];
     for (const [date, agg] of aggregations) {
       // Determine which revenue/orders to use based on settings
       const revenueSource = settings.revenue_source || "total";
@@ -374,14 +480,15 @@ Deno.serve(async (req) => {
 
     const duration = Date.now() - startTime;
 
-    // Update integration status
+    // Update integration status and clear progress
     await supabaseAdmin
       .from("account_integrations")
       .update({
         status: "connected",
         last_sync_at: new Date().toISOString(),
         last_error: null,
-      })
+        sync_progress: null,
+      } as Record<string, unknown>)
       .eq("account_id", account_id)
       .eq("provider", "wbuy");
 
@@ -422,7 +529,11 @@ Deno.serve(async (req) => {
       if (account_id) {
         await supabaseAdmin
           .from("account_integrations")
-          .update({ status: "error", last_error: errorMessage })
+          .update({ 
+            status: "error", 
+            last_error: errorMessage,
+            sync_progress: null,
+          } as Record<string, unknown>)
           .eq("account_id", account_id)
           .eq("provider", "wbuy");
 

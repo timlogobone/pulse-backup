@@ -2,6 +2,7 @@ import React from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import { 
   Settings, 
   RefreshCw, 
@@ -12,10 +13,9 @@ import {
   Loader2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { IntegrationStatus } from "@/hooks/useIntegrations";
+import { IntegrationStatus, SyncProgress } from "@/hooks/useIntegrations";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
-
 interface IntegrationCardProps {
   name: string;
   description: string;
@@ -23,6 +23,7 @@ interface IntegrationCardProps {
   status: IntegrationStatus;
   lastSyncAt?: string | null;
   lastError?: string | null;
+  syncProgress?: SyncProgress | null;
   onConnect: () => void;
   onConfigure: () => void;
   onSync: () => void;
@@ -65,6 +66,7 @@ export function IntegrationCard({
   status,
   lastSyncAt,
   lastError,
+  syncProgress,
   onConnect,
   onConfigure,
   onSync,
@@ -100,7 +102,28 @@ export function IntegrationCard({
       </CardHeader>
       
       <CardContent className="pt-0">
-        {lastSyncAt && (
+        {/* Sync Progress Display */}
+        {isSyncingStatus && syncProgress && (
+          <div className="mb-3 p-3 rounded-lg bg-muted/50 border">
+            <div className="flex items-center gap-2 mb-2">
+              <Loader2 className="h-3 w-3 animate-spin text-primary" />
+              <span className="text-xs font-medium text-foreground">
+                {syncProgress.status_message}
+              </span>
+            </div>
+            {syncProgress.current_page > 0 && (
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>Página {syncProgress.current_page}</span>
+                  <span>{syncProgress.total_orders} pedidos</span>
+                </div>
+                <Progress value={syncProgress.current_page * 10} className="h-1.5" />
+              </div>
+            )}
+          </div>
+        )}
+
+        {!isSyncingStatus && lastSyncAt && (
           <p className="text-xs text-muted-foreground mb-3">
             Última sincronização:{" "}
             {formatDistanceToNow(new Date(lastSyncAt), { 
