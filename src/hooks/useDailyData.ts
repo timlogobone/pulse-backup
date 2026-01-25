@@ -290,7 +290,10 @@ export function useDailyData(year: number, month: number) {
     spend: allDays.reduce((sum, d) => sum + (d.spend || 0), 0),
     sessions: allDays.reduce((sum, d) => sum + (d.sessions || 0), 0),
     orders_paid: allDays.reduce((sum, d) => sum + (d.orders_paid || 0), 0),
-    orders_approved: allDays.reduce((sum, d) => sum + (d.orders_approved || 0), 0),
+    // Use orders_captured as primary source (from Wbuy integration), fallback to orders_paid
+    orders_approved: allDays.reduce((sum, d) => {
+      return sum + (d.orders_captured || d.orders_paid || d.orders_approved || 0);
+    }, 0),
     spend_facebook: allDays.reduce((sum, d) => sum + (d.spend_facebook || 0), 0),
     spend_google: allDays.reduce((sum, d) => sum + (d.spend_google || 0), 0),
     spend_tiktok: allDays.reduce((sum, d) => sum + (d.spend_tiktok || 0), 0),
