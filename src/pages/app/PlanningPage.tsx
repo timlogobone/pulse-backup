@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePlanningData, useMonthlyExecuted } from "@/hooks/usePlanningData";
 import { useMonthDrivers, MonthDriver, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
+import { useManualKpi } from "@/hooks/useManualKpi";
 import { PlanningInsightsCard } from "@/components/planning/PlanningInsightsCard";
 import { PlanningFilters } from "@/components/planning/PlanningFilters";
 import { MetricDriversRow } from "@/components/planning/MetricDriversRow";
@@ -42,7 +43,10 @@ export default function PlanningPage() {
   // Fetch executed data for the selected year
   const { data: executedData, isLoading: isExecutedLoading } = useMonthlyExecuted(selectedYear);
 
-  const isLoading = isPlanningLoading || isDriversLoading || isExecutedLoading;
+  // Fetch manual KPI data
+  const { dataByMonth: manualData, updateManualKpi, isLoading: isManualLoading } = useManualKpi(selectedYear);
+
+  const isLoading = isPlanningLoading || isDriversLoading || isExecutedLoading || isManualLoading;
 
   // Get selected month driver data
   const selectedMonthDriver = monthDrivers?.find((d) => d.month === selectedMonth) || null;
@@ -115,6 +119,8 @@ export default function PlanningPage() {
       sessions_media?: number;
       sessions_organic?: number;
       cps_media?: number;
+      approval_rate?: number;
+      retention_rate?: number;
     }> = {};
 
     monthDrivers.forEach((driver) => {
@@ -129,6 +135,8 @@ export default function PlanningPage() {
         sessions_media: metrics.sessions_media || undefined,
         sessions_organic: driver.sessions_organic || undefined,
         cps_media: driver.cps_media || undefined,
+        approval_rate: driver.approval_rate || undefined,
+        retention_rate: driver.retention_rate || undefined,
       };
     });
 
@@ -202,6 +210,8 @@ export default function PlanningPage() {
         <ExecutedDataTable
           executedData={executedDataByMonth}
           plannedData={plannedDataByMonth}
+          manualData={manualData}
+          onUpdateManualKpi={updateManualKpi}
           title="Atingimento"
           year={selectedYear}
           showVariance={true}
