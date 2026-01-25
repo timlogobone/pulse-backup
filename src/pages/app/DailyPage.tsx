@@ -23,7 +23,7 @@ export default function DailyPage() {
   const [selectedYear, setSelectedYear] = useState(today.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1);
 
-  const { allDays, mtdTotals, stats, saveDay, isSaving, isLoading } = useDailyData(selectedYear, selectedMonth);
+  const { allDays, mtdTotals, stats, weeklyMetrics, saveDay, isSaving, isLoading } = useDailyData(selectedYear, selectedMonth);
   const { data: monthDrivers } = useMonthDrivers(selectedYear);
   const { data: channelAllocation } = useChannelAllocation(selectedYear, selectedMonth);
   const { budgets } = useCampaignBudgets(selectedYear, selectedMonth);
@@ -117,6 +117,7 @@ export default function DailyPage() {
     planned: plannedData,
     daysInMonth,
     currentDay,
+    weeklyMetrics,
   };
 
   // Prepare channel breakdown data

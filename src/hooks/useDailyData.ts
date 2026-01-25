@@ -56,6 +56,18 @@ export interface DailyStats {
   stdDev: number;
 }
 
+export interface WeeklyMetrics {
+  week: number;
+  label: string;
+  revenue: number;
+  spend: number;
+  orders: number;
+  sessions: number;
+  roas: number | null;
+  convRate: number | null;
+  daysWithData: number;
+}
+
 // Validation helper: clamp value to valid range
 function validateMetric(value: number | null, min: number, max: number): number | null {
   if (value === null || !isFinite(value)) return null;
@@ -336,11 +348,45 @@ export function useDailyData(year: number, month: number) {
     cps: calculateFieldStats(allDays, "cps"),
   };
 
+  // Calculate weekly metrics using Fixed Weeks rule
+  const getFixedWeek = (dayOfMonth: number): number => {
+    if (dayOfMonth <= 7) return 1;
+    if (dayOfMonth <= 15) return 2;
+    if (dayOfMonth <= 23) return 3;
+    return 4;
+  };
+
+  const weeklyMetrics: WeeklyMetrics[] = [1, 2, 3, 4].map((week) => {
+    const weekDays = allDays.filter((d) => {
+      const dayOfMonth = new Date(d.date).getDate();
+      return getFixedWeek(dayOfMonth) === week;
+    });
+
+    const daysWithData = weekDays.filter((d) => d.revenue > 0 || d.spend > 0 || d.sessions > 0).length;
+    const revenue = weekDays.reduce((sum, d) => sum + (d.revenue || 0), 0);
+    const spend = weekDays.reduce((sum, d) => sum + (d.spend || 0), 0);
+    const orders = weekDays.reduce((sum, d) => sum + (d.orders_captured || d.orders_paid || 0), 0);
+    const sessions = weekDays.reduce((sum, d) => sum + (d.sessions || 0), 0);
+
+    return {
+      week,
+      label: `W${week}`,
+      revenue,
+      spend,
+      orders,
+      sessions,
+      roas: spend > 0 ? revenue / spend : null,
+      convRate: sessions > 0 ? (orders / sessions) * 100 : null,
+      daysWithData,
+    };
+  });
+
   return {
     ...query,
     allDays,
     mtdTotals: { ...mtdTotals, ...mtdDerived },
     stats,
+    weeklyMetrics,
     saveDay: mutation.mutate,
     isSaving: mutation.isPending,
   };

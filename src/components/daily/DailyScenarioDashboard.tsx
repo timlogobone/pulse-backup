@@ -1,7 +1,19 @@
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { TrendingUp, TrendingDown, Target, Activity, Calendar, CheckCircle2 } from "lucide-react";
+import { TrendingUp, TrendingDown, Target, Activity, Calendar, CheckCircle2, BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+interface WeeklyMetrics {
+  week: number;
+  label: string;
+  revenue: number;
+  spend: number;
+  orders: number;
+  sessions: number;
+  roas: number | null;
+  convRate: number | null;
+  daysWithData: number;
+}
 
 interface ScenarioData {
   mtd: {
@@ -25,6 +37,7 @@ interface ScenarioData {
   } | null;
   daysInMonth: number;
   currentDay: number;
+  weeklyMetrics?: WeeklyMetrics[];
 }
 
 interface DailyScenarioDashboardProps {
@@ -135,8 +148,17 @@ function MetricRow({ label, value, planned, unit = "quantity", invertColors = fa
   );
 }
 
+// Helper to find best week
+function findBestWeek(weeks: WeeklyMetrics[], metric: keyof WeeklyMetrics): WeeklyMetrics | null {
+  const validWeeks = weeks.filter((w) => w.daysWithData > 0 && w[metric] !== null);
+  if (validWeeks.length === 0) return null;
+  return validWeeks.reduce((best, w) => 
+    (w[metric] as number) > (best[metric] as number) ? w : best
+  );
+}
+
 export function DailyScenarioDashboard({ data }: DailyScenarioDashboardProps) {
-  const { mtd, planned, daysInMonth, currentDay } = data;
+  const { mtd, planned, daysInMonth, currentDay, weeklyMetrics = [] } = data;
   
   // Calculate daily projections to hit target
   const remainingDays = Math.max(1, daysInMonth - currentDay + 1);
@@ -152,8 +174,15 @@ export function DailyScenarioDashboard({ data }: DailyScenarioDashboardProps) {
     ? (mtd.revenue / planned.revenue) * 100 
     : 0;
 
+  // Find best performing week
+  const bestRevenueWeek = findBestWeek(weeklyMetrics, "revenue");
+  const bestRoasWeek = findBestWeek(weeklyMetrics, "roas");
+
+  // Calculate max values for bar visualization
+  const maxRevenue = Math.max(...weeklyMetrics.map((w) => w.revenue), 1);
+
   return (
-    <div className="grid gap-4 md:grid-cols-3">
+    <div className="grid gap-4 md:grid-cols-4">
       {/* Card 1: Cenário Atual (MTD) */}
       <Card className="glass-card border-blue-500/20">
         <CardHeader className="pb-2">
@@ -286,6 +315,87 @@ export function DailyScenarioDashboard({ data }: DailyScenarioDashboardProps) {
           ) : (
             <div className="text-sm text-muted-foreground py-4 text-center">
               Configure o planejamento para ver projeções.
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Card 4: Comparativo Semanal */}
+      <Card className="glass-card border-purple-500/20">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-medium flex items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-purple-500" />
+            <span>Comparativo Semanal</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {weeklyMetrics.length > 0 ? (
+            <>
+              {weeklyMetrics.map((week) => {
+                const isBestRevenue = bestRevenueWeek?.week === week.week;
+                const isBestRoas = bestRoasWeek?.week === week.week;
+                const barWidth = maxRevenue > 0 ? (week.revenue / maxRevenue) * 100 : 0;
+                
+                return (
+                  <div key={week.week} className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className={cn(
+                          "text-xs font-bold w-6",
+                          isBestRevenue && "text-purple-400"
+                        )}>
+                          {week.label}
+                        </span>
+                        {isBestRevenue && (
+                          <span className="text-[10px] bg-purple-500/20 text-purple-400 px-1 rounded">
+                            TOP
+                          </span>
+                        )}
+                        {isBestRoas && !isBestRevenue && (
+                          <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-1 rounded">
+                            ROAS
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3 text-xs">
+                        <span className="tabular-nums text-muted-foreground">
+                          {week.roas !== null ? `${formatNumber(week.roas, 2)}x` : "-"}
+                        </span>
+                        <span className="tabular-nums font-medium">
+                          {formatCurrency(week.revenue, 0)}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="h-1.5 bg-muted/30 rounded-full overflow-hidden">
+                      <div
+                        className={cn(
+                          "h-full rounded-full transition-all",
+                          isBestRevenue ? "bg-purple-500" : "bg-purple-500/40"
+                        )}
+                        style={{ width: `${barWidth}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+              <div className="pt-2 border-t border-border/50 mt-2 grid grid-cols-2 gap-2 text-xs">
+                <div className="flex flex-col">
+                  <span className="text-muted-foreground">Melhor Semana</span>
+                  <span className="font-bold text-purple-400">
+                    {bestRevenueWeek?.label || "-"}
+                  </span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-muted-foreground">Melhor ROAS</span>
+                  <span className="font-bold text-emerald-400">
+                    {bestRoasWeek ? `${bestRoasWeek.label} (${formatNumber(bestRoasWeek.roas || 0, 2)}x)` : "-"}
+                  </span>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="text-sm text-muted-foreground py-4 text-center">
+              Sem dados semanais disponíveis.
             </div>
           )}
         </CardContent>
