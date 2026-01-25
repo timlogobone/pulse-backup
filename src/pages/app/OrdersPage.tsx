@@ -104,6 +104,8 @@ export default function OrdersPage() {
         isLoading={isLoading}
         currentPage={page}
         totalPages={totalPages}
+        totalCount={totalCount}
+        pageSize={PAGE_SIZE}
         onPageChange={setPage}
       />
     </AppLayout>
