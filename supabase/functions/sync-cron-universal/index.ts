@@ -1,0 +1,368 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+interface Integration {
+  id: string;
+  account_id: string;
+  provider: string;
+  status: string;
+  sync_from_date: string | null;
+  initial_sync_complete: boolean;
+  last_backfill_date: string | null;
+  incremental_sync_days: number;
+  last_sync_at: string | null;
+}
+
+// Map provider to sync function name
+function getSyncFunctionUrl(provider: string): string {
+  const functionNames: Record<string, string> = {
+    wbuy: "sync-wbuy",
+    ga4: "sync-ga4",
+    google_ads: "sync-google_ads",
+    meta_ads: "sync-meta-ads",
+  };
+  
+  const functionName = functionNames[provider];
+  if (!functionName) {
+    throw new Error(`Unsupported provider: ${provider}`);
+  }
+  
+  return `${SUPABASE_URL}/functions/v1/${functionName}`;
+}
+
+// Create chunks for backfill (14 days each)
+function createBackfillChunks(
+  startDate: string, 
+  endDate: string, 
+  chunkDays: number = 14
+): { date_from: string; date_to: string }[] {
+  const chunks: { date_from: string; date_to: string }[] = [];
+  let currentStart = new Date(startDate);
+  const end = new Date(endDate);
+
+  while (currentStart <= end) {
+    const chunkEnd = new Date(currentStart);
+    chunkEnd.setDate(chunkEnd.getDate() + chunkDays - 1);
+    
+    if (chunkEnd > end) {
+      chunkEnd.setTime(end.getTime());
+    }
+
+    chunks.push({
+      date_from: currentStart.toISOString().split("T")[0],
+      date_to: chunkEnd.toISOString().split("T")[0],
+    });
+
+    currentStart = new Date(chunkEnd);
+    currentStart.setDate(currentStart.getDate() + 1);
+  }
+
+  return chunks;
+}
+
+// Format date as YYYY-MM-DD
+function formatDate(date: Date): string {
+  return date.toISOString().split("T")[0];
+}
+
+// Get today's date string
+function getToday(): string {
+  return formatDate(new Date());
+}
+
+// Get date N days ago
+function getDaysAgo(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  return formatDate(date);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  const startTime = Date.now();
+  console.log("=== SYNC-CRON-UNIVERSAL STARTED ===");
+  console.log("Time:", new Date().toISOString());
+
+  // Parse request body for mode
+  let mode = "all"; // "all" | "backfill" | "incremental"
+  try {
+    const body = await req.json();
+    mode = body.mode || "all";
+  } catch {
+    // No body, use default mode
+  }
+
+  console.log("Mode:", mode);
+
+  try {
+    const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+    // Fetch all connected integrations
+    const { data: integrations, error: fetchError } = await supabaseAdmin
+      .from("account_integrations")
+      .select("id, account_id, provider, status, sync_from_date, initial_sync_complete, last_backfill_date, incremental_sync_days, last_sync_at")
+      .eq("status", "connected");
+
+    if (fetchError) {
+      throw new Error(`Failed to fetch integrations: ${fetchError.message}`);
+    }
+
+    if (!integrations || integrations.length === 0) {
+      console.log("No connected integrations found");
+      return new Response(
+        JSON.stringify({ success: true, message: "No connected integrations", processed: 0 }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    console.log(`Found ${integrations.length} connected integrations`);
+
+    const results: {
+      provider: string;
+      account_id: string;
+      action: string;
+      success: boolean;
+      details?: string;
+    }[] = [];
+
+    for (const integration of integrations as Integration[]) {
+      const { account_id, provider, initial_sync_complete, sync_from_date, last_backfill_date, incremental_sync_days } = integration;
+      
+      console.log(`\n--- Processing ${provider} for account ${account_id} ---`);
+      console.log(`Initial sync complete: ${initial_sync_complete}`);
+      console.log(`Sync from date: ${sync_from_date}`);
+      console.log(`Last backfill date: ${last_backfill_date}`);
+
+      try {
+        // BACKFILL MODE: Create queue jobs for historical data
+        if (!initial_sync_complete && (mode === "all" || mode === "backfill")) {
+          console.log("Integration needs backfill");
+          
+          // Check if there are already pending jobs
+          const { data: pendingJobs } = await supabaseAdmin
+            .from("sync_queue")
+            .select("id")
+            .eq("account_id", account_id)
+            .eq("provider", provider)
+            .in("status", ["pending", "processing"]);
+
+          if (pendingJobs && pendingJobs.length > 0) {
+            console.log(`Already has ${pendingJobs.length} pending jobs, skipping`);
+            results.push({
+              provider,
+              account_id,
+              action: "backfill_skip",
+              success: true,
+              details: `${pendingJobs.length} jobs already queued`,
+            });
+            continue;
+          }
+
+          // Calculate date range for backfill
+          const today = getToday();
+          const startDate = last_backfill_date 
+            ? formatDate(new Date(new Date(last_backfill_date).getTime() + 86400000)) // Day after last backfill
+            : sync_from_date || getDaysAgo(395); // Default to ~13 months ago
+
+          // If start date is after today, backfill is complete
+          if (new Date(startDate) > new Date(today)) {
+            console.log("Backfill already complete, marking integration");
+            await supabaseAdmin
+              .from("account_integrations")
+              .update({ initial_sync_complete: true })
+              .eq("id", integration.id);
+            
+            results.push({
+              provider,
+              account_id,
+              action: "backfill_complete",
+              success: true,
+              details: "Marked as complete",
+            });
+            continue;
+          }
+
+          // Create chunks for backfill
+          const chunks = createBackfillChunks(startDate, today);
+          console.log(`Creating ${chunks.length} backfill chunks from ${startDate} to ${today}`);
+
+          // Insert chunks into queue
+          const { error: insertError } = await supabaseAdmin
+            .from("sync_queue")
+            .insert(
+              chunks.map((chunk, index) => ({
+                account_id,
+                provider,
+                date_from: chunk.date_from,
+                date_to: chunk.date_to,
+                status: "pending",
+                priority: chunks.length - index, // Higher priority for earlier chunks
+              }))
+            );
+
+          if (insertError) {
+            throw new Error(`Failed to queue backfill jobs: ${insertError.message}`);
+          }
+
+          results.push({
+            provider,
+            account_id,
+            action: "backfill_queued",
+            success: true,
+            details: `${chunks.length} jobs queued`,
+          });
+        }
+
+        // INCREMENTAL MODE: Sync recent data directly
+        else if (initial_sync_complete && (mode === "all" || mode === "incremental")) {
+          console.log("Running incremental sync");
+          
+          const days = incremental_sync_days || 3;
+          const dateFrom = getDaysAgo(days);
+          const dateTo = getToday();
+
+          console.log(`Syncing last ${days} days: ${dateFrom} to ${dateTo}`);
+
+          // Update status to syncing
+          await supabaseAdmin
+            .from("account_integrations")
+            .update({ status: "syncing", updated_at: new Date().toISOString() })
+            .eq("id", integration.id);
+
+          try {
+            // Call sync function directly
+            const syncUrl = getSyncFunctionUrl(provider);
+            const response = await fetch(syncUrl, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+              },
+              body: JSON.stringify({
+                account_id,
+                accountId: account_id,
+                date_from: dateFrom,
+                dateFrom,
+                date_to: dateTo,
+                dateTo,
+                triggeredBy: "cron",
+              }),
+            });
+
+            if (!response.ok) {
+              const errorText = await response.text();
+              throw new Error(`Sync failed: ${response.status} - ${errorText.substring(0, 200)}`);
+            }
+
+            const syncResult = await response.json();
+            console.log(`Incremental sync completed: ${syncResult.records_synced || 0} records`);
+
+            // Update integration status
+            await supabaseAdmin
+              .from("account_integrations")
+              .update({
+                status: "connected",
+                last_sync_at: new Date().toISOString(),
+                last_error: null,
+              })
+              .eq("id", integration.id);
+
+            // Log the sync
+            await supabaseAdmin.from("sync_logs").insert({
+              account_id,
+              provider,
+              status: "success",
+              records_synced: syncResult.records_synced || 0,
+              triggered_by: "cron",
+              date_range: { from: dateFrom, to: dateTo },
+              duration_ms: Date.now() - startTime,
+            });
+
+            results.push({
+              provider,
+              account_id,
+              action: "incremental_sync",
+              success: true,
+              details: `${syncResult.records_synced || 0} records synced`,
+            });
+
+          } catch (syncError) {
+            const errorMessage = syncError instanceof Error ? syncError.message : String(syncError);
+            console.error(`Incremental sync failed:`, errorMessage);
+
+            // Revert status
+            await supabaseAdmin
+              .from("account_integrations")
+              .update({ 
+                status: "connected", // Don't mark as error for cron failures
+                last_error: `Cron sync failed: ${errorMessage}`,
+              })
+              .eq("id", integration.id);
+
+            results.push({
+              provider,
+              account_id,
+              action: "incremental_sync",
+              success: false,
+              details: errorMessage,
+            });
+          }
+        } else {
+          console.log("No action needed for this integration in current mode");
+          results.push({
+            provider,
+            account_id,
+            action: "no_action",
+            success: true,
+            details: `Mode: ${mode}, Complete: ${initial_sync_complete}`,
+          });
+        }
+
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        console.error(`Error processing ${provider}:`, errorMessage);
+        results.push({
+          provider,
+          account_id,
+          action: "error",
+          success: false,
+          details: errorMessage,
+        });
+      }
+    }
+
+    console.log("\n=== SYNC-CRON-UNIVERSAL COMPLETED ===");
+    console.log(`Duration: ${Date.now() - startTime}ms`);
+    console.log(`Results: ${results.length} integrations processed`);
+
+    return new Response(
+      JSON.stringify({
+        success: true,
+        mode,
+        processed: results.length,
+        results,
+        duration_ms: Date.now() - startTime,
+      }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error("CRON UNIVERSAL ERROR:", errorMessage);
+
+    return new Response(
+      JSON.stringify({ success: false, error: errorMessage }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+});

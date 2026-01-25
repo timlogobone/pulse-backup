@@ -20,6 +20,9 @@ export type Database = {
           created_at: string | null
           credentials: Json | null
           id: string
+          incremental_sync_days: number | null
+          initial_sync_complete: boolean | null
+          last_backfill_date: string | null
           last_error: string | null
           last_sync_at: string | null
           provider: string
@@ -34,6 +37,9 @@ export type Database = {
           created_at?: string | null
           credentials?: Json | null
           id?: string
+          incremental_sync_days?: number | null
+          initial_sync_complete?: boolean | null
+          last_backfill_date?: string | null
           last_error?: string | null
           last_sync_at?: string | null
           provider: string
@@ -48,6 +54,9 @@ export type Database = {
           created_at?: string | null
           credentials?: Json | null
           id?: string
+          incremental_sync_days?: number | null
+          initial_sync_complete?: boolean | null
+          last_backfill_date?: string | null
           last_error?: string | null
           last_sync_at?: string | null
           provider?: string
