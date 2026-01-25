@@ -3,6 +3,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrendingUp, TrendingDown, Target, Activity, Calendar, CheckCircle2, BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { WeeklyMetricsTooltip } from "./WeeklyMetricsTooltip";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+
+export type RevenueMode = "captured" | "billed";
 
 interface WeeklyMetrics {
   week: number;
@@ -35,6 +38,7 @@ interface ScenarioData {
     ticket: number;
     conv_rate: number;
     cps: number;
+    roas: number;
   } | null;
   daysInMonth: number;
   currentDay: number;
@@ -43,6 +47,8 @@ interface ScenarioData {
 
 interface DailyScenarioDashboardProps {
   data: ScenarioData;
+  revenueMode: RevenueMode;
+  onRevenueModeChange: (mode: RevenueMode) => void;
 }
 
 function formatCurrency(value: number, decimals = 0): string {
@@ -158,8 +164,12 @@ function findBestWeek(weeks: WeeklyMetrics[], metric: keyof WeeklyMetrics): Week
   );
 }
 
-export function DailyScenarioDashboard({ data }: DailyScenarioDashboardProps) {
+export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange }: DailyScenarioDashboardProps) {
   const { mtd, planned, daysInMonth, currentDay, weeklyMetrics = [] } = data;
+  
+  // Labels based on revenue mode
+  const isCaptured = revenueMode === "captured";
+  const revenueLabel = isCaptured ? "Meta Captação" : "Meta Faturamento";
   
   // Calculate daily projections to hit target
   const remainingDays = Math.max(1, daysInMonth - currentDay + 1);
@@ -209,18 +219,44 @@ export function DailyScenarioDashboard({ data }: DailyScenarioDashboardProps) {
       {/* Card 2: Cenário Planejado */}
       <Card className="glass-card border-emerald-500/20">
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <Target className="h-4 w-4 text-emerald-500" />
-            <span>Cenário Planejado</span>
-          </CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm font-medium flex items-center gap-2">
+              <Target className="h-4 w-4 text-emerald-500" />
+              <span>Cenário Planejado</span>
+            </CardTitle>
+            <ToggleGroup 
+              type="single" 
+              value={revenueMode} 
+              onValueChange={(value) => value && onRevenueModeChange(value as RevenueMode)}
+              className="h-6"
+            >
+              <ToggleGroupItem 
+                value="captured" 
+                className="text-xs h-6 px-2 data-[state=on]:bg-emerald-500/20 data-[state=on]:text-emerald-400"
+              >
+                Captada
+              </ToggleGroupItem>
+              <ToggleGroupItem 
+                value="billed" 
+                className="text-xs h-6 px-2 data-[state=on]:bg-emerald-500/20 data-[state=on]:text-emerald-400"
+              >
+                Faturada
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
         </CardHeader>
         <CardContent className="space-y-1">
           {planned ? (
             <>
               <MetricRow 
-                label="Meta Faturamento" 
+                label={revenueLabel} 
                 value={planned.revenue} 
                 unit="currency" 
+              />
+              <MetricRow 
+                label="ROAS Ideal" 
+                value={planned.roas} 
+                unit="multiplier" 
               />
               <AchievementRow 
                 label="Atingimento" 
