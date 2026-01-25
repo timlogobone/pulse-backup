@@ -10,11 +10,25 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+  PaginationEllipsis,
+} from "@/components/ui/pagination";
 import { EcommerceOrder } from "@/hooks/useOrders";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 interface OrdersTableProps {
   orders: EcommerceOrder[];
   isLoading: boolean;
+  currentPage: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
 }
 
 function formatCurrency(value: number): string {
@@ -58,7 +72,7 @@ function getStatusBadge(status: string, isPaid: boolean) {
   return <Badge variant="secondary">{status || "N/A"}</Badge>;
 }
 
-export function OrdersTable({ orders, isLoading }: OrdersTableProps) {
+export function OrdersTable({ orders, isLoading, currentPage, totalPages, onPageChange }: OrdersTableProps) {
   if (isLoading) {
     return (
       <div className="space-y-2">
@@ -78,52 +92,141 @@ export function OrdersTable({ orders, isLoading }: OrdersTableProps) {
     );
   }
 
+  // Generate page numbers to display
+  const getPageNumbers = () => {
+    const pages: (number | "ellipsis")[] = [];
+    const maxVisiblePages = 5;
+    
+    if (totalPages <= maxVisiblePages) {
+      for (let i = 1; i <= totalPages; i++) {
+        pages.push(i);
+      }
+    } else {
+      pages.push(1);
+      
+      if (currentPage > 3) {
+        pages.push("ellipsis");
+      }
+      
+      const start = Math.max(2, currentPage - 1);
+      const end = Math.min(totalPages - 1, currentPage + 1);
+      
+      for (let i = start; i <= end; i++) {
+        pages.push(i);
+      }
+      
+      if (currentPage < totalPages - 2) {
+        pages.push("ellipsis");
+      }
+      
+      pages.push(totalPages);
+    }
+    
+    return pages;
+  };
+
   return (
-    <div className="rounded-md border border-border">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Data</TableHead>
-            <TableHead>Nº Pedido</TableHead>
-            <TableHead>Cliente</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="text-right">Produtos</TableHead>
-            <TableHead className="text-right">Frete</TableHead>
-            <TableHead className="text-right">Desconto</TableHead>
-            <TableHead className="text-right">Total</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {orders.map((order) => (
-            <TableRow key={order.id}>
-              <TableCell className="whitespace-nowrap">
-                {format(new Date(order.order_date), "dd/MM/yyyy HH:mm", { locale: ptBR })}
-              </TableCell>
-              <TableCell className="font-mono text-sm">
-                {order.order_number || order.external_id}
-              </TableCell>
-              <TableCell className="max-w-[200px] truncate">
-                {order.customer_name || "-"}
-              </TableCell>
-              <TableCell>
-                {getStatusBadge(order.status_raw || order.status, order.is_paid)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatCurrency(order.subtotal || 0)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatCurrency(order.shipping || 0)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums text-red-400">
-                {order.discount > 0 ? `-${formatCurrency(order.discount)}` : "-"}
-              </TableCell>
-              <TableCell className="text-right font-medium tabular-nums">
-                {formatCurrency(order.total || 0)}
-              </TableCell>
+    <div className="space-y-4">
+      <div className="rounded-md border border-border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Data</TableHead>
+              <TableHead>Nº Pedido</TableHead>
+              <TableHead>Cliente</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Produtos</TableHead>
+              <TableHead className="text-right">Frete</TableHead>
+              <TableHead className="text-right">Desconto</TableHead>
+              <TableHead className="text-right">Total</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {orders.map((order) => (
+              <TableRow key={order.id}>
+                <TableCell className="whitespace-nowrap">
+                  {format(new Date(order.order_date), "dd/MM/yyyy HH:mm", { locale: ptBR })}
+                </TableCell>
+                <TableCell className="font-mono text-sm">
+                  {order.order_number || order.external_id}
+                </TableCell>
+                <TableCell className="max-w-[200px] truncate">
+                  {order.customer_name || "-"}
+                </TableCell>
+                <TableCell>
+                  {getStatusBadge(order.status_raw || order.status, order.is_paid)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatCurrency(order.subtotal || 0)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatCurrency(order.shipping || 0)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums text-red-400">
+                  {order.discount > 0 ? `-${formatCurrency(order.discount)}` : "-"}
+                </TableCell>
+                <TableCell className="text-right font-medium tabular-nums">
+                  {formatCurrency(order.total || 0)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-muted-foreground">
+            Página {currentPage} de {totalPages}
+          </p>
+          <Pagination>
+            <PaginationContent>
+              <PaginationItem>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onPageChange(currentPage - 1)}
+                  disabled={currentPage <= 1}
+                  className="gap-1"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  Anterior
+                </Button>
+              </PaginationItem>
+
+              {getPageNumbers().map((page, index) => (
+                <PaginationItem key={index}>
+                  {page === "ellipsis" ? (
+                    <PaginationEllipsis />
+                  ) : (
+                    <PaginationLink
+                      onClick={() => onPageChange(page)}
+                      isActive={currentPage === page}
+                      className="cursor-pointer"
+                    >
+                      {page}
+                    </PaginationLink>
+                  )}
+                </PaginationItem>
+              ))}
+
+              <PaginationItem>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onPageChange(currentPage + 1)}
+                  disabled={currentPage >= totalPages}
+                  className="gap-1"
+                >
+                  Próximo
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
+        </div>
+      )}
     </div>
   );
 }

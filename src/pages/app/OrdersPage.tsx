@@ -4,14 +4,44 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { OrdersTable } from "@/components/orders/OrdersTable";
 import { OrdersFilters } from "@/components/orders/OrdersFilters";
 import { OrdersSummaryCards } from "@/components/orders/OrdersSummaryCards";
-import { useOrders, calculateDateRange, DateRange } from "@/hooks/useOrders";
+import { useOrders, calculateDateRange, DateRange, StatusFilter } from "@/hooks/useOrders";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, Download } from "lucide-react";
 import { format } from "date-fns";
 
+const PAGE_SIZE = 50;
+
 export default function OrdersPage() {
   const [dateRange, setDateRange] = useState<DateRange>(calculateDateRange("today"));
-  const { orders, summary, isLoading, refetch } = useOrders(dateRange);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<StatusFilter>("all");
+  const [page, setPage] = useState(1);
+
+  const { orders, summary, totalCount, isLoading, refetch } = useOrders({
+    dateRange,
+    search,
+    status,
+    page,
+    pageSize: PAGE_SIZE,
+  });
+
+  const totalPages = Math.ceil(totalCount / PAGE_SIZE);
+
+  // Reset page when filters change
+  const handleDateRangeChange = (range: DateRange) => {
+    setDateRange(range);
+    setPage(1);
+  };
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    setPage(1);
+  };
+
+  const handleStatusChange = (value: StatusFilter) => {
+    setStatus(value);
+    setPage(1);
+  };
 
   const handleExportCSV = () => {
     if (orders.length === 0) return;
@@ -58,11 +88,24 @@ export default function OrdersPage() {
         </Button>
       </PageHeader>
 
-      <OrdersFilters dateRange={dateRange} onDateRangeChange={setDateRange} />
+      <OrdersFilters
+        dateRange={dateRange}
+        onDateRangeChange={handleDateRangeChange}
+        search={search}
+        onSearchChange={handleSearchChange}
+        status={status}
+        onStatusChange={handleStatusChange}
+      />
 
       <OrdersSummaryCards summary={summary} isLoading={isLoading} />
 
-      <OrdersTable orders={orders} isLoading={isLoading} />
+      <OrdersTable
+        orders={orders}
+        isLoading={isLoading}
+        currentPage={page}
+        totalPages={totalPages}
+        onPageChange={setPage}
+      />
     </AppLayout>
   );
 }
