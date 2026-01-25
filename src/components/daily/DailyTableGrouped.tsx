@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
@@ -25,6 +25,69 @@ interface ColumnGroup {
   columns: ColumnConfig[];
 }
 
+interface WeeklyMetrics {
+  roasPeriodo: number | null;
+  medVendas: number | null;
+  ticketMedio: number | null;
+}
+
+// Determina a semana fixa (W1-W4) baseado no dia do mês
+const getFixedWeek = (dayOfMonth: number): 1 | 2 | 3 | 4 => {
+  if (dayOfMonth <= 7) return 1;
+  if (dayOfMonth <= 15) return 2;
+  if (dayOfMonth <= 23) return 3;
+  return 4;
+};
+
+// Calcula métricas agregadas por semana fixa
+const calculateWeeklyMetrics = (days: DailyKPI[]): Record<number, WeeklyMetrics> => {
+  const weekData: Record<number, { 
+    revenue: number; 
+    spend: number; 
+    orders: number; 
+    daysWithData: number 
+  }> = { 
+    1: { revenue: 0, spend: 0, orders: 0, daysWithData: 0 },
+    2: { revenue: 0, spend: 0, orders: 0, daysWithData: 0 },
+    3: { revenue: 0, spend: 0, orders: 0, daysWithData: 0 },
+    4: { revenue: 0, spend: 0, orders: 0, daysWithData: 0 } 
+  };
+
+  days.forEach((day) => {
+    const dayNum = parseISO(day.date).getDate();
+    const week = getFixedWeek(dayNum);
+    const hasData = (day.revenue && day.revenue > 0) || (day.spend && day.spend > 0) || (day.orders_paid && day.orders_paid > 0);
+    
+    if (hasData) {
+      weekData[week].revenue += day.revenue || 0;
+      weekData[week].spend += day.spend || 0;
+      weekData[week].orders += day.orders_paid || 0;
+      weekData[week].daysWithData += 1;
+    }
+  });
+
+  const result: Record<number, WeeklyMetrics> = {};
+  
+  for (let w = 1; w <= 4; w++) {
+    const data = weekData[w];
+    const hasAnyData = data.daysWithData > 0;
+    
+    result[w] = {
+      roasPeriodo: hasAnyData && data.spend > 0 
+        ? data.revenue / data.spend 
+        : null,
+      medVendas: hasAnyData 
+        ? data.orders / data.daysWithData 
+        : null,
+      ticketMedio: hasAnyData && data.orders > 0 
+        ? data.revenue / data.orders 
+        : null,
+    };
+  }
+  
+  return result;
+};
+
 // Metric descriptions for tooltips
 const METRIC_DESCRIPTIONS: Record<string, string> = {
   spend: "Total investido em mídia paga (Facebook + Google)",
@@ -32,6 +95,11 @@ const METRIC_DESCRIPTIONS: Record<string, string> = {
   orders_paid: "Número de vendas/pedidos pagos no dia",
   conv_rate: "Taxa de conversão: (Vendas / Sessões) × 100",
   roas: "Return on Ad Spend: Receita / Investimento",
+  // PERÍODO
+  roas_periodo: "ROAS acumulado da semana (Receita total / Investimento total do período W1-W4)",
+  med_vendas: "Média diária de vendas na semana (apenas dias com dados preenchidos)",
+  ticket_medio: "Ticket médio da semana: Receita total / Total de vendas",
+  // SESSÕES
   sessions: "Total de sessões no site (todas as fontes)",
   cps: "Custo por Sessão: Investimento Total / Sessões Totais",
   sessions_media: "Sessões originadas de mídia paga (Facebook + Google)",
@@ -57,6 +125,17 @@ const COLUMN_GROUPS: ColumnGroup[] = [
       { key: "orders_paid", label: "Vendas", type: "number", editable: true, decimals: 0 },
       { key: "conv_rate", label: "Conv%", type: "percent", decimals: 2 },
       { key: "roas", label: "ROAS", type: "multiplier", decimals: 2 },
+    ],
+  },
+  {
+    key: "periodo",
+    label: "PERÍODO",
+    color: "bg-emerald-600",
+    collapsible: true,
+    columns: [
+      { key: "roas_periodo", label: "ROAS", type: "multiplier", decimals: 2 },
+      { key: "med_vendas", label: "Med Vendas", type: "number", decimals: 1 },
+      { key: "ticket_medio", label: "Ticket Médio", type: "currency", decimals: 2 },
     ],
   },
   {
@@ -109,6 +188,9 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
   const [editValue, setEditValue] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [showAllStats, setShowAllStats] = useState(false);
+
+  // Calcular métricas semanais (PERÍODO)
+  const weeklyMetrics = useMemo(() => calculateWeeklyMetrics(days), [days]);
 
   const toggleGroup = (groupKey: string) => {
     setCollapsedGroups((prev) => {
@@ -405,6 +487,33 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
 
                       {visibleGroups.map((group, gi) =>
                         group.visibleColumns.map((col, ci) => {
+                          // Lógica especial para colunas do grupo PERÍODO
+                          if (group.key === "periodo") {
+                            const week = getFixedWeek(dayNum);
+                            const metrics = weeklyMetrics[week];
+                            
+                            let periodValue: number | null = null;
+                            switch (col.key) {
+                              case "roas_periodo": periodValue = metrics.roasPeriodo; break;
+                              case "med_vendas": periodValue = metrics.medVendas; break;
+                              case "ticket_medio": periodValue = metrics.ticketMedio; break;
+                            }
+                            
+                            return (
+                              <TableCell
+                                key={`${day.date}-${col.key}`}
+                                className={cn(
+                                  "text-center p-1 bg-emerald-500/5",
+                                  ci === 0 && gi > 0 && "border-l border-border/50"
+                                )}
+                              >
+                                <span className="tabular-nums text-sm">
+                                  {periodValue !== null ? formatValue(periodValue, col.type, col.decimals) : "-"}
+                                </span>
+                              </TableCell>
+                            );
+                          }
+
                           const isEditing = editingCell?.date === day.date && editingCell?.field === col.key;
                           const value = day[col.key as keyof DailyKPI] as number | null;
                           const isEditable = col.editable;
