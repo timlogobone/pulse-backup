@@ -10,12 +10,15 @@ import {
   Check, 
   AlertCircle, 
   Clock,
-  Loader2
+  Loader2,
+  History,
+  CheckCircle2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { IntegrationStatus, SyncProgress } from "@/hooks/useIntegrations";
+import { IntegrationStatus, SyncProgress, SyncQueueJob } from "@/hooks/useIntegrations";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
+
 interface IntegrationCardProps {
   name: string;
   description: string;
@@ -24,6 +27,10 @@ interface IntegrationCardProps {
   lastSyncAt?: string | null;
   lastError?: string | null;
   syncProgress?: SyncProgress | null;
+  // New backfill props
+  initialSyncComplete?: boolean;
+  lastBackfillDate?: string | null;
+  queuedJobs?: SyncQueueJob[];
   onConnect: () => void;
   onConfigure: () => void;
   onSync: () => void;
@@ -67,6 +74,9 @@ export function IntegrationCard({
   lastSyncAt,
   lastError,
   syncProgress,
+  initialSyncComplete,
+  lastBackfillDate,
+  queuedJobs = [],
   onConnect,
   onConfigure,
   onSync,
@@ -77,6 +87,8 @@ export function IntegrationCard({
   const config = statusConfig[status];
   const isConnected = status === "connected" || status === "syncing";
   const isSyncingStatus = status === "syncing" || isSyncing;
+  const pendingJobs = queuedJobs.filter(j => j.status === "pending" || j.status === "processing").length;
+  const hasBackfillInProgress = isConnected && !initialSyncComplete && pendingJobs > 0;
 
   return (
     <Card className={cn(
@@ -102,6 +114,38 @@ export function IntegrationCard({
       </CardHeader>
       
       <CardContent className="pt-0">
+        {/* Backfill Progress Display */}
+        {hasBackfillInProgress && (
+          <div className="mb-3 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900">
+            <div className="flex items-center gap-2 mb-2">
+              <History className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+              <span className="text-xs font-medium text-blue-800 dark:text-blue-300">
+                Sincronizando histórico
+              </span>
+            </div>
+            <div className="space-y-1">
+              <div className="flex justify-between text-xs text-blue-600 dark:text-blue-400">
+                <span>{pendingJobs} etapas restantes</span>
+                {lastBackfillDate && (
+                  <span>Até: {new Date(lastBackfillDate).toLocaleDateString("pt-BR")}</span>
+                )}
+              </div>
+              <Progress value={Math.max(5, 100 - (pendingJobs * 5))} className="h-1.5" />
+              <p className="text-xs text-muted-foreground mt-1">
+                Processamento automático a cada 5 minutos
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Backfill Complete Badge */}
+        {isConnected && initialSyncComplete && !isSyncingStatus && (
+          <div className="mb-3 flex items-center gap-2 text-xs text-green-600 dark:text-green-400">
+            <CheckCircle2 className="h-3 w-3" />
+            <span>Histórico completo • Atualização a cada 15 min</span>
+          </div>
+        )}
+
         {/* Sync Progress Display */}
         {isSyncingStatus && syncProgress && (
           <div className="mb-3 p-3 rounded-lg bg-muted/50 border">
@@ -123,7 +167,7 @@ export function IntegrationCard({
           </div>
         )}
 
-        {!isSyncingStatus && lastSyncAt && (
+        {!isSyncingStatus && !hasBackfillInProgress && lastSyncAt && (
           <p className="text-xs text-muted-foreground mb-3">
             Última sincronização:{" "}
             {formatDistanceToNow(new Date(lastSyncAt), { 

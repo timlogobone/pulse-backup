@@ -49,6 +49,10 @@ export interface AccountIntegration {
   last_sync_at: string | null;
   last_error: string | null;
   sync_progress: SyncProgress | null;
+  // New backfill tracking fields
+  initial_sync_complete: boolean;
+  last_backfill_date: string | null;
+  incremental_sync_days: number;
   created_at: string;
   updated_at: string;
 }
@@ -123,6 +127,9 @@ export function useIntegrations() {
       return (data || []).map((item) => ({
         ...item,
         sync_progress: item.sync_progress as unknown as SyncProgress | null,
+        initial_sync_complete: item.initial_sync_complete ?? false,
+        last_backfill_date: item.last_backfill_date ?? null,
+        incremental_sync_days: item.incremental_sync_days ?? 3,
       })) as AccountIntegration[];
     },
     enabled: !!accountId,

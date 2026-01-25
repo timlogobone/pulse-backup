@@ -5,6 +5,26 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+// Map provider to sync function name
+function getSyncFunctionUrl(provider: string): string {
+  const functionNames: Record<string, string> = {
+    wbuy: "sync-wbuy",
+    ga4: "sync-ga4",
+    google_ads: "sync-google_ads",
+    meta_ads: "sync-meta-ads",
+  };
+  
+  const functionName = functionNames[provider];
+  if (!functionName) {
+    throw new Error(`Unsupported provider: ${provider}`);
+  }
+  
+  return `${SUPABASE_URL}/functions/v1/${functionName}`;
+}
+
 Deno.serve(async (req) => {
   // Handle CORS preflight
   if (req.method === "OPTIONS") {
@@ -17,10 +37,7 @@ Deno.serve(async (req) => {
 
   try {
     // Create admin client
-    const supabaseAdmin = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-    );
+    const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
     // Get next pending job using the database function
     const { data: jobs, error: fetchError } = await supabaseAdmin
@@ -40,27 +57,28 @@ Deno.serve(async (req) => {
 
     const job = jobs[0];
     console.log(`Processing job ${job.id} for account ${job.account_id}`);
+    console.log(`Provider: ${job.provider}`);
     console.log(`Date range: ${job.date_from} to ${job.date_to}`);
 
     try {
-      // Call the appropriate sync function based on provider
-      let syncUrl: string;
-      if (job.provider === "wbuy") {
-        syncUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/sync-wbuy`;
-      } else {
-        throw new Error(`Unsupported provider: ${job.provider}`);
-      }
+      // Get the sync function URL for this provider
+      const syncUrl = getSyncFunctionUrl(job.provider);
+      console.log(`Calling sync function: ${syncUrl}`);
 
+      // Call the appropriate sync function
       const response = await fetch(syncUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+          "Authorization": `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
         },
         body: JSON.stringify({
           accountId: job.account_id,
+          account_id: job.account_id, // Some functions use different param names
           dateFrom: job.date_from,
+          date_from: job.date_from,
           dateTo: job.date_to,
+          date_to: job.date_to,
           triggeredBy: "queue",
         }),
       });
@@ -71,7 +89,7 @@ Deno.serve(async (req) => {
       }
 
       const result = await response.json();
-      console.log(`Job ${job.id} completed: ${result.records_synced} records synced`);
+      console.log(`Job ${job.id} completed: ${result.records_synced || 0} records synced`);
 
       // Mark job as completed
       await supabaseAdmin.rpc("complete_sync_job", {
@@ -79,6 +97,16 @@ Deno.serve(async (req) => {
         _success: true,
         _error: null,
       });
+
+      // Update last_backfill_date on the integration
+      await supabaseAdmin
+        .from("account_integrations")
+        .update({ 
+          last_backfill_date: job.date_to,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("account_id", job.account_id)
+        .eq("provider", job.provider);
 
       // Log the sync
       await supabaseAdmin.from("sync_logs").insert({
@@ -100,14 +128,32 @@ Deno.serve(async (req) => {
         .eq("status", "pending");
 
       const remaining = remainingJobs?.length || 0;
+      console.log(`Remaining jobs for ${job.provider}: ${remaining}`);
+
+      // If no more jobs, mark backfill as complete
+      if (remaining === 0) {
+        console.log(`Backfill complete for ${job.provider} on account ${job.account_id}`);
+        await supabaseAdmin
+          .from("account_integrations")
+          .update({ 
+            initial_sync_complete: true,
+            status: "connected",
+            last_error: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("account_id", job.account_id)
+          .eq("provider", job.provider);
+      }
 
       return new Response(
         JSON.stringify({
           success: true,
           processed: 1,
           job_id: job.id,
-          records_synced: result.records_synced,
+          provider: job.provider,
+          records_synced: result.records_synced || 0,
           remaining_jobs: remaining,
+          backfill_complete: remaining === 0,
           duration_ms: Date.now() - startTime,
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -139,6 +185,7 @@ Deno.serve(async (req) => {
         JSON.stringify({
           success: false,
           job_id: job.id,
+          provider: job.provider,
           error: errorMessage,
         }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
