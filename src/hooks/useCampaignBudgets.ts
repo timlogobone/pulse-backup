@@ -218,6 +218,13 @@ export function useCampaignBudgets(year: number, month: number) {
     },
   });
 
+  const isSaving = 
+    addMutation.isPending || 
+    updateMutation.isPending || 
+    removeMutation.isPending || 
+    reorderMutation.isPending || 
+    copyFromPreviousMonthMutation.isPending;
+
   return {
     budgets: query.data ?? [],
     isLoading: query.isLoading,
@@ -226,7 +233,7 @@ export function useCampaignBudgets(year: number, month: number) {
     removeBudget: removeMutation.mutate,
     reorderBudgets: reorderMutation.mutate,
     copyFromPreviousMonth: copyFromPreviousMonthMutation.mutate,
-    isSaving: addMutation.isPending || updateMutation.isPending || removeMutation.isPending || reorderMutation.isPending || copyFromPreviousMonthMutation.isPending,
+    isSaving,
     isCopying: copyFromPreviousMonthMutation.isPending,
   };
 }
