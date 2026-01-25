@@ -44,10 +44,43 @@ interface ColumnGroup {
   columns: ColumnConfig[];
 }
 
-interface WeeklyMetrics {
-  roasPeriodo: number | null;
-  medVendas: number | null;
-  ticketMedio: number | null;
+interface WeeklySubtotalsEnhanced {
+  // Volume totals
+  spend: number;
+  revenue: number;
+  orders_paid: number;
+  sessions: number;
+  sessions_media: number;
+  spend_facebook: number;
+  spend_google: number;
+  spend_tiktok: number;
+  sessions_facebook: number;
+  sessions_google: number;
+  sessions_tiktok: number;
+  // Averages (based on daysWithData)
+  spend_avg: number;
+  revenue_avg: number;
+  orders_avg: number;
+  sessions_avg: number;
+  sessions_media_avg: number;
+  spend_facebook_avg: number;
+  spend_google_avg: number;
+  spend_tiktok_avg: number;
+  sessions_facebook_avg: number;
+  sessions_google_avg: number;
+  sessions_tiktok_avg: number;
+  // Weighted averages (calculated)
+  conv_rate: number | null;
+  roas: number | null;
+  ticket: number | null;
+  cps: number | null;
+  cps_media: number | null;
+  cps_facebook: number | null;
+  cps_google: number | null;
+  cps_tiktok: number | null;
+  pct_sessions_media: number | null;
+  // Meta
+  daysWithData: number;
 }
 
 // Determina a semana fixa (W1-W4) baseado no dia do mês
@@ -67,18 +100,26 @@ const isLastDayOfWeek = (dayOfMonth: number, daysInMonth: number): boolean => {
   return false;
 };
 
-// Calcula métricas agregadas por semana fixa
-const calculateWeeklyMetrics = (days: DailyKPI[]): Record<number, WeeklyMetrics> => {
-  const weekData: Record<number, { 
-    revenue: number; 
-    spend: number; 
-    orders: number; 
-    daysWithData: number 
-  }> = { 
-    1: { revenue: 0, spend: 0, orders: 0, daysWithData: 0 },
-    2: { revenue: 0, spend: 0, orders: 0, daysWithData: 0 },
-    3: { revenue: 0, spend: 0, orders: 0, daysWithData: 0 },
-    4: { revenue: 0, spend: 0, orders: 0, daysWithData: 0 } 
+// Calcula subtotais enriquecidos por semana fixa (com totais e médias)
+const calculateEnhancedWeeklySubtotals = (days: DailyKPI[]): Record<number, WeeklySubtotalsEnhanced> => {
+  const weekData: Record<number, {
+    spend: number;
+    revenue: number;
+    orders_paid: number;
+    sessions: number;
+    sessions_media: number;
+    spend_facebook: number;
+    spend_google: number;
+    spend_tiktok: number;
+    sessions_facebook: number;
+    sessions_google: number;
+    sessions_tiktok: number;
+    daysWithData: number;
+  }> = {
+    1: { spend: 0, revenue: 0, orders_paid: 0, sessions: 0, sessions_media: 0, spend_facebook: 0, spend_google: 0, spend_tiktok: 0, sessions_facebook: 0, sessions_google: 0, sessions_tiktok: 0, daysWithData: 0 },
+    2: { spend: 0, revenue: 0, orders_paid: 0, sessions: 0, sessions_media: 0, spend_facebook: 0, spend_google: 0, spend_tiktok: 0, sessions_facebook: 0, sessions_google: 0, sessions_tiktok: 0, daysWithData: 0 },
+    3: { spend: 0, revenue: 0, orders_paid: 0, sessions: 0, sessions_media: 0, spend_facebook: 0, spend_google: 0, spend_tiktok: 0, sessions_facebook: 0, sessions_google: 0, sessions_tiktok: 0, daysWithData: 0 },
+    4: { spend: 0, revenue: 0, orders_paid: 0, sessions: 0, sessions_media: 0, spend_facebook: 0, spend_google: 0, spend_tiktok: 0, sessions_facebook: 0, sessions_google: 0, sessions_tiktok: 0, daysWithData: 0 },
   };
 
   days.forEach((day) => {
@@ -86,89 +127,94 @@ const calculateWeeklyMetrics = (days: DailyKPI[]): Record<number, WeeklyMetrics>
     const week = getFixedWeek(dayNum);
     const hasData = (day.revenue && day.revenue > 0) || (day.spend && day.spend > 0) || (day.orders_paid && day.orders_paid > 0);
     
+    const w = weekData[week];
+    w.spend += day.spend || 0;
+    w.revenue += day.revenue || 0;
+    w.orders_paid += day.orders_paid || 0;
+    w.sessions += day.sessions || 0;
+    w.sessions_media += day.sessions_media || 0;
+    w.spend_facebook += day.spend_facebook || 0;
+    w.spend_google += day.spend_google || 0;
+    w.spend_tiktok += day.spend_tiktok || 0;
+    w.sessions_facebook += day.sessions_facebook || 0;
+    w.sessions_google += day.sessions_google || 0;
+    w.sessions_tiktok += day.sessions_tiktok || 0;
+    
     if (hasData) {
-      weekData[week].revenue += day.revenue || 0;
-      weekData[week].spend += day.spend || 0;
-      weekData[week].orders += day.orders_paid || 0;
-      weekData[week].daysWithData += 1;
+      w.daysWithData += 1;
     }
   });
 
-  const result: Record<number, WeeklyMetrics> = {};
+  const result: Record<number, WeeklySubtotalsEnhanced> = {};
   
   for (let w = 1; w <= 4; w++) {
     const data = weekData[w];
-    const hasAnyData = data.daysWithData > 0;
+    const d = data.daysWithData || 1; // Avoid division by zero
     
     result[w] = {
-      roasPeriodo: hasAnyData && data.spend > 0 
-        ? data.revenue / data.spend 
-        : null,
-      medVendas: hasAnyData 
-        ? data.orders / data.daysWithData 
-        : null,
-      ticketMedio: hasAnyData && data.orders > 0 
-        ? data.revenue / data.orders 
-        : null,
+      // Volume totals
+      spend: data.spend,
+      revenue: data.revenue,
+      orders_paid: data.orders_paid,
+      sessions: data.sessions,
+      sessions_media: data.sessions_media,
+      spend_facebook: data.spend_facebook,
+      spend_google: data.spend_google,
+      spend_tiktok: data.spend_tiktok,
+      sessions_facebook: data.sessions_facebook,
+      sessions_google: data.sessions_google,
+      sessions_tiktok: data.sessions_tiktok,
+      // Averages
+      spend_avg: data.spend / d,
+      revenue_avg: data.revenue / d,
+      orders_avg: data.orders_paid / d,
+      sessions_avg: data.sessions / d,
+      sessions_media_avg: data.sessions_media / d,
+      spend_facebook_avg: data.spend_facebook / d,
+      spend_google_avg: data.spend_google / d,
+      spend_tiktok_avg: data.spend_tiktok / d,
+      sessions_facebook_avg: data.sessions_facebook / d,
+      sessions_google_avg: data.sessions_google / d,
+      sessions_tiktok_avg: data.sessions_tiktok / d,
+      // Weighted averages (calculated from totals)
+      conv_rate: data.sessions > 0 ? (data.orders_paid / data.sessions) * 100 : null,
+      roas: data.spend > 0 ? data.revenue / data.spend : null,
+      ticket: data.orders_paid > 0 ? data.revenue / data.orders_paid : null,
+      cps: data.sessions > 0 ? data.spend / data.sessions : null,
+      cps_media: data.sessions_media > 0 ? (data.spend_facebook + data.spend_google + data.spend_tiktok) / data.sessions_media : null,
+      cps_facebook: data.sessions_facebook > 0 ? data.spend_facebook / data.sessions_facebook : null,
+      cps_google: data.sessions_google > 0 ? data.spend_google / data.sessions_google : null,
+      cps_tiktok: data.sessions_tiktok > 0 ? data.spend_tiktok / data.sessions_tiktok : null,
+      pct_sessions_media: data.sessions > 0 ? (data.sessions_media / data.sessions) * 100 : null,
+      // Meta
+      daysWithData: data.daysWithData,
     };
   }
   
   return result;
 };
 
-// Estrutura para info de semana (primeiro dia e contagem)
-interface WeekInfo {
-  firstDay: string;
-  dayCount: number;
-}
 
-// Calcula subtotais por semana
-const calculateWeeklySubtotals = (
-  days: DailyKPI[],
-  columnGroups: ColumnGroup[]
-): Record<number, Record<string, number>> => {
-  const subtotals: Record<number, Record<string, number>> = {
-    1: {}, 2: {}, 3: {}, 4: {}
-  };
-  
-  days.forEach((day) => {
-    const week = getFixedWeek(parseISO(day.date).getDate());
-    columnGroups.forEach((group) => {
-      if (group.key !== "periodo") {
-        group.columns.forEach((col) => {
-          if (col.editable) {
-            const val = day[col.key as keyof DailyKPI] as number || 0;
-            subtotals[week][col.key] = (subtotals[week][col.key] || 0) + val;
-          }
-        });
-      }
-    });
-  });
-  
-  // Derivar métricas calculadas para cada semana
-  for (let w = 1; w <= 4; w++) {
-    const derived = calculateDerivedMetrics({
-      revenue: subtotals[w].revenue || 0,
-      spend: subtotals[w].spend || 0,
-      sessions: subtotals[w].sessions || 0,
-      orders_paid: subtotals[w].orders_paid || 0,
-      orders_approved: subtotals[w].orders_approved || 0,
-      spend_facebook: subtotals[w].spend_facebook || 0,
-      spend_google: subtotals[w].spend_google || 0,
-      spend_tiktok: subtotals[w].spend_tiktok || 0,
-      sessions_facebook: subtotals[w].sessions_facebook || 0,
-      sessions_google: subtotals[w].sessions_google || 0,
-      sessions_tiktok: subtotals[w].sessions_tiktok || 0,
-    });
-    // Merge only numeric derived values
-    Object.entries(derived).forEach(([key, val]) => {
-      if (typeof val === 'number') {
-        subtotals[w][key] = val;
-      }
-    });
-  }
-  
-  return subtotals;
+// Define which columns show "Total + Avg" format in subtotals
+const VOLUME_COLUMNS = new Set([
+  "spend", "revenue", "orders_paid", "sessions", "sessions_media",
+  "spend_facebook", "spend_google", "spend_tiktok",
+  "sessions_facebook", "sessions_google", "sessions_tiktok"
+]);
+
+// Map column keys to their average key in WeeklySubtotalsEnhanced
+const AVG_COLUMN_MAP: Record<string, keyof WeeklySubtotalsEnhanced> = {
+  spend: "spend_avg",
+  revenue: "revenue_avg",
+  orders_paid: "orders_avg",
+  sessions: "sessions_avg",
+  sessions_media: "sessions_media_avg",
+  spend_facebook: "spend_facebook_avg",
+  spend_google: "spend_google_avg",
+  spend_tiktok: "spend_tiktok_avg",
+  sessions_facebook: "sessions_facebook_avg",
+  sessions_google: "sessions_google_avg",
+  sessions_tiktok: "sessions_tiktok_avg",
 };
 
 // Metric descriptions for tooltips
@@ -178,10 +224,7 @@ const METRIC_DESCRIPTIONS: Record<string, string> = {
   orders_paid: "Vendas da integração (Wbuy) - clique para editar manualmente",
   conv_rate: "Taxa de conversão: (Vendas / Sessões) × 100",
   roas: "Return on Ad Spend: Receita / Investimento",
-  // PERÍODO
-  roas_periodo: "ROAS acumulado da semana (Receita total / Investimento total do período W1-W4)",
-  med_vendas: "Média diária de vendas na semana (apenas dias com dados preenchidos)",
-  ticket_medio: "Ticket médio da semana: Receita total / Total de vendas",
+  ticket: "Ticket médio diário: Receita / Vendas do dia",
   // SESSÕES
   sessions: "Total de sessões no site (todas as fontes)",
   cps: "Custo por Sessão: Investimento Total / Sessões Totais",
@@ -213,17 +256,7 @@ const COLUMN_GROUPS: ColumnGroup[] = [
       { key: "orders_paid", label: "Vendas", type: "number", editable: true, decimals: 0 },
       { key: "conv_rate", label: "Conv%", type: "percent", decimals: 2 },
       { key: "roas", label: "ROAS", type: "multiplier", decimals: 2 },
-    ],
-  },
-  {
-    key: "periodo",
-    label: "PERÍODO",
-    color: "bg-emerald-600",
-    collapsible: true,
-    columns: [
-      { key: "roas_periodo", label: "ROAS", type: "multiplier", decimals: 2 },
-      { key: "med_vendas", label: "Med Vendas", type: "number", decimals: 1 },
-      { key: "ticket_medio", label: "Ticket Médio", type: "currency", decimals: 2 },
+      { key: "ticket", label: "Ticket", type: "currency", decimals: 2 },
     ],
   },
   {
@@ -288,33 +321,9 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [showAllStats, setShowAllStats] = useState(false);
 
-  // Calcular métricas semanais (PERÍODO)
-  const weeklyMetrics = useMemo(() => calculateWeeklyMetrics(days), [days]);
-
-  // Estrutura para saber quantos dias tem cada semana e qual é o primeiro
-  const weekInfo = useMemo(() => {
-    const info: Record<number, WeekInfo> = {
-      1: { firstDay: "", dayCount: 0 },
-      2: { firstDay: "", dayCount: 0 },
-      3: { firstDay: "", dayCount: 0 },
-      4: { firstDay: "", dayCount: 0 },
-    };
-    
-    days.forEach((day) => {
-      const dayNum = parseISO(day.date).getDate();
-      const week = getFixedWeek(dayNum);
-      if (!info[week].firstDay) {
-        info[week].firstDay = day.date;
-      }
-      info[week].dayCount++;
-    });
-    
-    return info;
-  }, [days]);
-
-  // Calcular subtotais por semana
+  // Calcular subtotais enriquecidos por semana
   const weeklySubtotals = useMemo(
-    () => calculateWeeklySubtotals(days, COLUMN_GROUPS), 
+    () => calculateEnhancedWeeklySubtotals(days), 
     [days]
   );
 
@@ -608,14 +617,13 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                 )}
               </TableHeader>
               <TableBody>
-                {days.map((day, dayIndex) => {
+                {days.map((day) => {
                   const date = parseISO(day.date);
                   const dayNum = date.getDate();
                   const dayName = format(date, "EEE", { locale: ptBR });
                   const isWeekendDay = isWeekend(date);
                   const hasData = day.revenue > 0 || day.spend > 0;
                   const week = getFixedWeek(dayNum);
-                  const isFirstDayOfWeek = weekInfo[week].firstDay === day.date;
                   const isLastDay = isLastDayOfWeek(dayNum, daysInMonth);
                   
                   // Detectar semana atual
@@ -648,47 +656,11 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
 
                         {visibleGroups.map((group, gi) =>
                           group.visibleColumns.map((col, ci) => {
-                            // Lógica especial para colunas do grupo PERÍODO com rowSpan
-                            if (group.key === "periodo") {
-                              // Só renderiza no primeiro dia da semana
-                              if (!isFirstDayOfWeek) {
-                                return null; // Célula coberta pelo rowSpan
-                              }
-                              
-                              const metrics = weeklyMetrics[week];
-                              const rowCount = weekInfo[week].dayCount;
-                              
-                              let periodValue: number | null = null;
-                              switch (col.key) {
-                                case "roas_periodo": periodValue = metrics.roasPeriodo; break;
-                                case "med_vendas": periodValue = metrics.medVendas; break;
-                                case "ticket_medio": periodValue = metrics.ticketMedio; break;
-                              }
-                              
-                              return (
-                                <TableCell
-                                  key={`${day.date}-${col.key}`}
-                                  rowSpan={rowCount}
-                                  className={cn(
-                                    "text-center align-middle border-b-2",
-                                    isCurrentWeek 
-                                      ? "bg-primary/15 border-primary/40" 
-                                      : "bg-emerald-500/10 border-emerald-600/30",
-                                    ci === 0 && gi > 0 && "border-l border-border/50"
-                                  )}
-                                >
-                                  <span className={cn(
-                                    "tabular-nums text-sm font-medium",
-                                    isCurrentWeek && "text-primary"
-                                  )}>
-                                    {periodValue !== null ? formatValue(periodValue, col.type, col.decimals) : "-"}
-                                  </span>
-                                </TableCell>
-                              );
-                            }
-
                             const isEditing = editingCell?.date === day.date && editingCell?.field === col.key;
-                            const value = day[col.key as keyof DailyKPI] as number | null;
+                            // For ticket column, calculate from day's data
+                            const value = col.key === "ticket"
+                              ? (day.orders_paid && day.orders_paid > 0 ? day.revenue / day.orders_paid : null)
+                              : day[col.key as keyof DailyKPI] as number | null;
                             const isEditable = col.editable;
 
                             return (
@@ -807,36 +779,38 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                           </TableCell>
                           {visibleGroups.map((group, gi) =>
                             group.visibleColumns.map((col, ci) => {
-                              // Para o grupo PERÍODO, mostrar traço (já está no bloco mesclado)
-                              if (group.key === "periodo") {
-                                return (
-                                  <TableCell 
-                                    key={`subtotal-${week}-${col.key}`}
-                                    className={cn(
-                                      "text-center text-xs",
-                                      ci === 0 && gi > 0 && "border-l border-border/50"
-                                    )}
-                                  >
-                                    -
-                                  </TableCell>
-                                );
-                              }
-                              
-                              const value = col.editable 
-                                ? weeklySubtotals[week][col.key]
-                                : weeklySubtotals[week][col.key as keyof typeof weeklySubtotals[1]];
+                              const weekData = weeklySubtotals[week];
+                              const isVolumeColumn = VOLUME_COLUMNS.has(col.key);
+                              const value = weekData[col.key as keyof WeeklySubtotalsEnhanced] as number | null;
+                              const avgKey = AVG_COLUMN_MAP[col.key];
+                              const avgValue = avgKey ? weekData[avgKey] as number | null : null;
                               
                               return (
                                 <TableCell
                                   key={`subtotal-${week}-${col.key}`}
                                   className={cn(
-                                    "text-center tabular-nums text-xs",
+                                    "text-center tabular-nums py-1",
                                     ci === 0 && gi > 0 && "border-l border-border/50"
                                   )}
                                 >
-                                  {value !== null && value !== undefined && value > 0
-                                    ? formatValue(value as number, col.type, col.decimals)
-                                    : "-"}
+                                  {value !== null && value !== undefined && (value > 0 || !isVolumeColumn) ? (
+                                    isVolumeColumn ? (
+                                      <div className="flex flex-col items-center leading-tight">
+                                        <span className="text-xs font-semibold">
+                                          {formatValue(value, col.type, col.decimals)}
+                                        </span>
+                                        {avgValue !== null && avgValue > 0 && (
+                                          <span className="text-[10px] text-muted-foreground font-normal">
+                                            avg {formatValue(avgValue, col.type, col.decimals)}
+                                          </span>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <span className="text-xs font-semibold">
+                                        {formatValue(value, col.type, col.decimals)}
+                                      </span>
+                                    )
+                                  ) : "-"}
                                 </TableCell>
                               );
                             })
