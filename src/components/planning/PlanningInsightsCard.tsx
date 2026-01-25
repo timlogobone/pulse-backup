@@ -1,16 +1,31 @@
 import React from "react";
 import { Card, CardContent } from "@/components/ui/card";
-import { Brain, AlertTriangle, Target, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Brain, AlertTriangle, Target, Sparkles, RefreshCw, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { PlanDrivers, MonthTarget } from "@/hooks/usePlanningData";
+import { MonthDriver } from "@/hooks/useMonthDrivers";
+import { useAIInsights, AIInsightsResponse, AIInsight } from "@/hooks/useAIInsights";
+import { InsightsSkeleton } from "./InsightsSkeleton";
+
+interface ExecutedDataMonth {
+  revenue?: number;
+  revenue_captured?: number;
+  orders_captured?: number;
+  orders_paid?: number;
+  spend?: number;
+  sessions?: number;
+  conv_rate?: number;
+  approval_rate?: number;
+  roas?: number;
+}
 
 interface PlanningInsightsCardProps {
-  drivers: PlanDrivers | null;
-  targets: MonthTarget[];
+  monthDrivers: MonthDriver[] | null;
+  executedData: Record<number, ExecutedDataMonth>;
   year: number;
 }
 
-interface Insight {
+interface InsightDisplay {
   type: "diagnosis" | "risk" | "priority";
   icon: React.ElementType;
   title: string;
@@ -18,145 +33,82 @@ interface Insight {
   severity: "low" | "medium" | "high";
 }
 
-function generateInsights(
-  drivers: PlanDrivers | null,
-  targets: MonthTarget[],
-  year: number
-): Insight[] {
-  if (!drivers || targets.length === 0) {
-    return [
-      {
-        type: "diagnosis",
-        icon: Brain,
-        title: "DIAGNÓSTICO",
+// Fallback static insights when AI is unavailable
+function generateFallbackInsights(
+  monthDrivers: MonthDriver[] | null,
+  executedData: Record<number, ExecutedDataMonth>
+): AIInsightsResponse {
+  const hasDrivers = monthDrivers && monthDrivers.length > 0;
+  const hasExecuted = Object.keys(executedData).length > 0;
+
+  if (!hasDrivers && !hasExecuted) {
+    return {
+      diagnosis: {
         message: "Configure os drivers e metas mensais para receber análises personalizadas do seu planejamento.",
         severity: "low",
       },
-      {
-        type: "risk",
-        icon: AlertTriangle,
-        title: "RISCO PRINCIPAL",
+      risk: {
         message: "Sem dados suficientes para análise de riscos.",
         severity: "low",
       },
-      {
-        type: "priority",
-        icon: Target,
-        title: "PRIORIDADE",
+      priority: {
         message: "Defina metas para identificar prioridades estratégicas.",
         severity: "low",
       },
-    ];
+    };
   }
 
-  const totalRevenue = targets.reduce((sum, t) => sum + (t.target_revenue || 0), 0);
-  const totalSpend = targets.reduce((sum, t) => sum + (t.target_spend || 0), 0);
-  const plannedRoas = totalSpend > 0 ? totalRevenue / totalSpend : 0;
-  const investmentRatio = totalRevenue > 0 ? (totalSpend / totalRevenue) * 100 : 0;
-  const retentionRate = drivers.retention_rate || 0;
-  const conversionRate = drivers.conversion_rate || 0;
-  const approvalRate = drivers.approval_rate || 0;
+  // Calculate some basic metrics for fallback
+  let totalPlannedSpend = 0;
+  let totalPlannedRevenue = 0;
+  let avgRetention = 0;
+  let driverCount = 0;
 
-  const insights: Insight[] = [];
+  if (monthDrivers) {
+    for (const d of monthDrivers) {
+      totalPlannedSpend += (d.spend_media || 0) + (d.spend_grupos || 0) + (d.spend_impulso || 0);
+      totalPlannedRevenue += ((d.ticket || 0) * ((d.sessions_organic || 0) + ((d.spend_media || 0) / (d.cps_media || 1))) * ((d.conv_rate || 0) / 100));
+      avgRetention += d.retention_rate || 0;
+      driverCount++;
+    }
+    avgRetention = driverCount > 0 ? avgRetention / driverCount : 0;
+  }
 
-  // Diagnosis based on ROAS and investment ratio
+  const plannedRoas = totalPlannedSpend > 0 ? totalPlannedRevenue / totalPlannedSpend : 0;
+  const investmentRatio = totalPlannedRevenue > 0 ? (totalPlannedSpend / totalPlannedRevenue) * 100 : 0;
+
+  let diagnosisSeverity: "low" | "medium" | "high" = "low";
+  let diagnosisMessage = "Análise em andamento...";
+
   if (plannedRoas > 15) {
-    insights.push({
-      type: "diagnosis",
-      icon: Brain,
-      title: "DIAGNÓSTICO",
-      message: `Agressivo - plano exige um ROAS faturado de ${plannedRoas.toFixed(1)}x com um investimento em mídia de apenas ${investmentRatio.toFixed(1)}% da receita, o que é extremamente otimista.`,
-      severity: "high",
-    });
+    diagnosisSeverity = "high";
+    diagnosisMessage = `Plano agressivo: ROAS esperado de ${plannedRoas.toFixed(1)}x com ${investmentRatio.toFixed(1)}% de investimento sobre receita é muito otimista.`;
   } else if (plannedRoas > 8) {
-    insights.push({
-      type: "diagnosis",
-      icon: Brain,
-      title: "DIAGNÓSTICO",
-      message: `Moderado - plano projeta ROAS de ${plannedRoas.toFixed(1)}x com investimento de ${investmentRatio.toFixed(1)}% da receita. Equilibrado mas requer execução consistente.`,
-      severity: "medium",
-    });
+    diagnosisSeverity = "medium";
+    diagnosisMessage = `Plano moderado: ROAS de ${plannedRoas.toFixed(1)}x com ${investmentRatio.toFixed(1)}% de investimento. Requer execução consistente.`;
   } else if (plannedRoas > 0) {
-    insights.push({
-      type: "diagnosis",
-      icon: Brain,
-      title: "DIAGNÓSTICO",
-      message: `Conservador - ROAS planejado de ${plannedRoas.toFixed(1)}x com ${investmentRatio.toFixed(1)}% de investimento sobre receita. Margem segura para variações.`,
-      severity: "low",
-    });
-  } else {
-    insights.push({
-      type: "diagnosis",
-      icon: Brain,
-      title: "DIAGNÓSTICO",
-      message: "Configure as metas de investimento e receita para análise completa.",
-      severity: "low",
-    });
+    diagnosisSeverity = "low";
+    diagnosisMessage = `Plano conservador: ROAS de ${plannedRoas.toFixed(1)}x com margem segura para variações.`;
   }
 
-  // Risk analysis
-  if (retentionRate < 20 && plannedRoas > 10) {
-    insights.push({
-      type: "risk",
-      icon: AlertTriangle,
-      title: "RISCO PRINCIPAL",
-      message: `Dependência excessiva de aquisição - taxa de retenção de ${retentionRate}% é baixa para sustentar ROAS de ${plannedRoas.toFixed(1)}x. Considere estratégias de fidelização.`,
-      severity: "high",
-    });
-  } else if (conversionRate < 1) {
-    insights.push({
-      type: "risk",
-      icon: AlertTriangle,
-      title: "RISCO PRINCIPAL",
-      message: `Taxa de conversão de ${conversionRate}% está abaixo do benchmark. Otimize a jornada de compra para reduzir dependência de volume de tráfego.`,
-      severity: "medium",
-    });
-  } else if (investmentRatio < 8 && plannedRoas > 12) {
-    insights.push({
-      type: "risk",
-      icon: AlertTriangle,
-      title: "RISCO PRINCIPAL",
-      message: `Dependência excessiva de eficiência orgânica ou retenção para compensar baixo investimento em mídia.`,
-      severity: "medium",
-    });
-  } else {
-    insights.push({
-      type: "risk",
-      icon: AlertTriangle,
-      title: "RISCO PRINCIPAL",
-      message: "Riscos dentro do esperado. Monitore a execução mensal para ajustes táticos.",
+  return {
+    diagnosis: {
+      message: diagnosisMessage,
+      severity: diagnosisSeverity,
+    },
+    risk: {
+      message: avgRetention < 20 
+        ? `Taxa de retenção baixa (${avgRetention.toFixed(0)}%) aumenta dependência de aquisição.`
+        : "Riscos dentro do esperado. Monitore a execução mensal para ajustes táticos.",
+      severity: avgRetention < 20 ? "medium" : "low",
+    },
+    priority: {
+      message: avgRetention > 35
+        ? `Taxa de retenção de ${avgRetention.toFixed(0)}% permite focar em estratégias de LTV.`
+        : "Foco em escalar investimento mantendo eficiência planejada.",
       severity: "low",
-    });
-  }
-
-  // Priority
-  if (retentionRate > 35) {
-    insights.push({
-      type: "priority",
-      icon: Target,
-      title: "PRIORIDADE",
-      message: `Taxa de retenção de ${retentionRate}% é diferencial sólido que permite focar em estratégias de LTV para reduzir pressão sobre aquisição.`,
-      severity: "low",
-    });
-  } else if (approvalRate < 85) {
-    insights.push({
-      type: "priority",
-      icon: Target,
-      title: "PRIORIDADE",
-      message: `Melhorar taxa de aprovação de ${approvalRate}% pode recuperar até ${((100 - approvalRate) / 100 * totalRevenue * 0.3).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} em receita perdida.`,
-      severity: "medium",
-    });
-  } else {
-    insights.push({
-      type: "priority",
-      icon: Target,
-      title: "PRIORIDADE",
-      message: `Foco em escalar investimento controlando CPS abaixo de R$ ${(drivers.cps_media || 0).toFixed(2)} para manter eficiência planejada.`,
-      severity: "low",
-    });
-  }
-
-  return insights;
+    },
+  };
 }
 
 const severityStyles = {
@@ -171,41 +123,111 @@ const iconStyles = {
   high: "text-destructive",
 };
 
-export function PlanningInsightsCard({ drivers, targets, year }: PlanningInsightsCardProps) {
-  const insights = generateInsights(drivers, targets, year);
+const insightConfig: Record<
+  "diagnosis" | "risk" | "priority",
+  { icon: React.ElementType; title: string }
+> = {
+  diagnosis: { icon: Brain, title: "DIAGNÓSTICO" },
+  risk: { icon: AlertTriangle, title: "RISCO PRINCIPAL" },
+  priority: { icon: Target, title: "PRIORIDADE" },
+};
+
+export function PlanningInsightsCard({
+  monthDrivers,
+  executedData,
+  year,
+}: PlanningInsightsCardProps) {
+  const { data: aiInsights, isLoading, isError, refetch, isFetching } = useAIInsights({
+    monthDrivers,
+    executedData,
+    year,
+  });
+
+  // Use AI insights if available, otherwise fallback to static
+  const insights = aiInsights || generateFallbackInsights(monthDrivers, executedData);
+
+  const displayInsights: InsightDisplay[] = [
+    {
+      type: "diagnosis",
+      icon: insightConfig.diagnosis.icon,
+      title: insightConfig.diagnosis.title,
+      message: insights.diagnosis.message,
+      severity: insights.diagnosis.severity,
+    },
+    {
+      type: "risk",
+      icon: insightConfig.risk.icon,
+      title: insightConfig.risk.title,
+      message: insights.risk.message,
+      severity: insights.risk.severity,
+    },
+    {
+      type: "priority",
+      icon: insightConfig.priority.icon,
+      title: insightConfig.priority.title,
+      message: insights.priority.message,
+      severity: insights.priority.severity,
+    },
+  ];
 
   return (
     <Card className="glass-card overflow-hidden">
-      <div className="flex items-center gap-2 px-6 py-4 border-b border-border/50 bg-primary/5">
-        <Sparkles className="h-5 w-5 text-primary" />
-        <span className="font-semibold text-foreground">Insight da I.A</span>
-        <span className="text-xs text-muted-foreground ml-2">Crédito do Planejamento - {year}</span>
+      <div className="flex items-center justify-between px-6 py-4 border-b border-border/50 bg-primary/5">
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-5 w-5 text-primary" />
+          <span className="font-semibold text-foreground">Insight da I.A</span>
+          <span className="text-xs text-muted-foreground ml-2">
+            Análise Cognitiva - {year}
+          </span>
+          {(isLoading || isFetching) && (
+            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground ml-2" />
+          )}
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => refetch()}
+          disabled={isLoading || isFetching}
+          className="h-8 px-2"
+        >
+          <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
+          <span className="ml-1 text-xs">Atualizar</span>
+        </Button>
       </div>
       <CardContent className="p-0">
-        <div className="grid md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border/50">
-          {insights.map((insight) => {
-            const Icon = insight.icon;
-            return (
-              <div
-                key={insight.type}
-                className={cn(
-                  "p-5 border-l-4 transition-colors",
-                  severityStyles[insight.severity]
-                )}
-              >
-                <div className="flex items-center gap-2 mb-3">
-                  <Icon className={cn("h-5 w-5", iconStyles[insight.severity])} />
-                  <span className="text-xs font-bold tracking-wider text-muted-foreground">
-                    {insight.title}
-                  </span>
+        {isLoading ? (
+          <InsightsSkeleton />
+        ) : (
+          <div className="grid md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border/50">
+            {displayInsights.map((insight) => {
+              const Icon = insight.icon;
+              return (
+                <div
+                  key={insight.type}
+                  className={cn(
+                    "p-5 border-l-4 transition-colors",
+                    severityStyles[insight.severity]
+                  )}
+                >
+                  <div className="flex items-center gap-2 mb-3">
+                    <Icon className={cn("h-5 w-5", iconStyles[insight.severity])} />
+                    <span className="text-xs font-bold tracking-wider text-muted-foreground">
+                      {insight.title}
+                    </span>
+                  </div>
+                  <p className="text-sm text-foreground/90 leading-relaxed">
+                    {insight.message}
+                  </p>
                 </div>
-                <p className="text-sm text-foreground/90 leading-relaxed">
-                  {insight.message}
-                </p>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
+        {isError && !aiInsights && (
+          <div className="px-6 py-2 bg-destructive/10 text-destructive text-xs">
+            Erro ao gerar insights. Usando análise estática.
+          </div>
+        )}
       </CardContent>
     </Card>
   );

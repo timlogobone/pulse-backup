@@ -29,3 +29,6 @@ verify_jwt = false
 
 [functions.process-sync-queue]
 verify_jwt = false
+
+[functions.generate-planning-insights]
+verify_jwt = false

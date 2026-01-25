@@ -214,8 +214,8 @@ export default function PlanningPage() {
       <div className="space-y-6">
         {/* AI Insights */}
         <PlanningInsightsCard 
-          drivers={drivers} 
-          targets={targets} 
+          monthDrivers={monthDrivers || null}
+          executedData={executedDataByMonth}
           year={selectedYear} 
         />
 
