@@ -2,6 +2,7 @@ import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrendingUp, TrendingDown, Target, Activity, Calendar, CheckCircle2, BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { WeeklyMetricsTooltip } from "./WeeklyMetricsTooltip";
 
 interface WeeklyMetrics {
   week: number;
@@ -337,45 +338,47 @@ export function DailyScenarioDashboard({ data }: DailyScenarioDashboardProps) {
                 const barWidth = maxRevenue > 0 ? (week.revenue / maxRevenue) * 100 : 0;
                 
                 return (
-                  <div key={week.week} className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className={cn(
-                          "text-xs font-bold w-6",
-                          isBestRevenue && "text-purple-400"
-                        )}>
-                          {week.label}
-                        </span>
-                        {isBestRevenue && (
-                          <span className="text-[10px] bg-purple-500/20 text-purple-400 px-1 rounded">
-                            TOP
+                  <WeeklyMetricsTooltip key={week.week} data={week}>
+                    <div className="space-y-1 cursor-pointer hover:bg-muted/30 rounded-sm p-1 -m-1 transition-colors">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className={cn(
+                            "text-xs font-bold w-6",
+                            isBestRevenue && "text-purple-400"
+                          )}>
+                            {week.label}
                           </span>
-                        )}
-                        {isBestRoas && !isBestRevenue && (
-                          <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-1 rounded">
-                            ROAS
+                          {isBestRevenue && (
+                            <span className="text-[10px] bg-purple-500/20 text-purple-400 px-1 rounded">
+                              TOP
+                            </span>
+                          )}
+                          {isBestRoas && !isBestRevenue && (
+                            <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-1 rounded">
+                              ROAS
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3 text-xs">
+                          <span className="tabular-nums text-muted-foreground">
+                            {week.roas !== null ? `${formatNumber(week.roas, 2)}x` : "-"}
                           </span>
-                        )}
+                          <span className="tabular-nums font-medium">
+                            {formatCurrency(week.revenue, 0)}
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-3 text-xs">
-                        <span className="tabular-nums text-muted-foreground">
-                          {week.roas !== null ? `${formatNumber(week.roas, 2)}x` : "-"}
-                        </span>
-                        <span className="tabular-nums font-medium">
-                          {formatCurrency(week.revenue, 0)}
-                        </span>
+                      <div className="h-1.5 bg-muted/30 rounded-full overflow-hidden">
+                        <div
+                          className={cn(
+                            "h-full rounded-full transition-all",
+                            isBestRevenue ? "bg-purple-500" : "bg-purple-500/40"
+                          )}
+                          style={{ width: `${barWidth}%` }}
+                        />
                       </div>
                     </div>
-                    <div className="h-1.5 bg-muted/30 rounded-full overflow-hidden">
-                      <div
-                        className={cn(
-                          "h-full rounded-full transition-all",
-                          isBestRevenue ? "bg-purple-500" : "bg-purple-500/40"
-                        )}
-                        style={{ width: `${barWidth}%` }}
-                      />
-                    </div>
-                  </div>
+                  </WeeklyMetricsTooltip>
                 );
               })}
               <div className="pt-2 border-t border-border/50 mt-2 grid grid-cols-2 gap-2 text-xs">
