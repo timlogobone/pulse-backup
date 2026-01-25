@@ -168,6 +168,56 @@ export function useCampaignBudgets(year: number, month: number) {
     },
   });
 
+  const copyFromPreviousMonthMutation = useMutation({
+    mutationFn: async () => {
+      if (!accountId) throw new Error("No account selected");
+
+      // Calculate previous month
+      const prevMonth = month === 1 ? 12 : month - 1;
+      const prevYear = month === 1 ? year - 1 : year;
+
+      // Fetch previous month budgets
+      const { data: prevBudgets, error: fetchError } = await supabase
+        .from("campaign_budgets")
+        .select("*")
+        .eq("account_id", accountId)
+        .eq("year", prevYear)
+        .eq("month", prevMonth)
+        .order("sort_order", { ascending: true });
+
+      if (fetchError) throw fetchError;
+      if (!prevBudgets || prevBudgets.length === 0) {
+        throw new Error("Nenhum planejamento encontrado no mês anterior");
+      }
+
+      // Insert copies for current month
+      const newBudgets = prevBudgets.map((b, index) => ({
+        account_id: accountId,
+        year,
+        month,
+        group_name: b.group_name,
+        platform: b.platform,
+        budget: b.budget,
+        sort_order: index,
+      }));
+
+      const { error: insertError } = await supabase
+        .from("campaign_budgets")
+        .insert(newBudgets);
+
+      if (insertError) throw insertError;
+      return newBudgets.length;
+    },
+    onSuccess: (count) => {
+      queryClient.invalidateQueries({ queryKey });
+      toast.success(`${count} grupos copiados do mês anterior`);
+    },
+    onError: (error: Error) => {
+      console.error("Error copying from previous month:", error);
+      toast.error(error.message || "Erro ao copiar do mês anterior");
+    },
+  });
+
   return {
     budgets: query.data ?? [],
     isLoading: query.isLoading,
@@ -175,6 +225,8 @@ export function useCampaignBudgets(year: number, month: number) {
     updateBudget: updateMutation.mutate,
     removeBudget: removeMutation.mutate,
     reorderBudgets: reorderMutation.mutate,
-    isSaving: addMutation.isPending || updateMutation.isPending || removeMutation.isPending || reorderMutation.isPending,
+    copyFromPreviousMonth: copyFromPreviousMonthMutation.mutate,
+    isSaving: addMutation.isPending || updateMutation.isPending || removeMutation.isPending || reorderMutation.isPending || copyFromPreviousMonthMutation.isPending,
+    isCopying: copyFromPreviousMonthMutation.isPending,
   };
 }
