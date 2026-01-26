@@ -327,18 +327,27 @@ export function useTrafficAnalysis(
         };
       });
 
-      // Product conversion (from orders)
+      // Product conversion (from orders) - Support both Wbuy (produtos) and other formats (itens)
       const productMap = new Map<string, { value: number; orders: number; products: number }>();
       (orders || []).filter(o => o.is_paid).forEach(order => {
         const rawData = order.raw_data as any;
-        const items = rawData?.itens || [];
+        // Wbuy uses "produtos", others may use "itens"
+        const items = rawData?.produtos || rawData?.itens || [];
         items.forEach((item: any) => {
-          const name = item.nome || item.produto || "Produto Desconhecido";
+          // Product name - Wbuy uses "produto", fallback to "nome"
+          const name = item.produto || item.nome || "Produto Desconhecido";
+          // Quantity - Wbuy uses "qtd"
+          const qty = Number(item.qtd) || Number(item.quantidade) || 1;
+          // Unit value
+          const unitValue = Number(item.valor) || Number(item.preco) || 0;
+          // Total value considering quantity
+          const totalValue = Number(item.total) || (unitValue * qty);
+          
           const existing = productMap.get(name) || { value: 0, orders: 0, products: 0 };
           productMap.set(name, {
-            value: existing.value + (Number(item.total) || Number(item.valor) || 0),
+            value: existing.value + totalValue,
             orders: existing.orders + 1,
-            products: existing.products + (Number(item.quantidade) || 1),
+            products: existing.products + qty,
           });
         });
       });
@@ -346,9 +355,9 @@ export function useTrafficAnalysis(
       const productConversion: ProductConversionItem[] = Array.from(productMap.entries())
         .map(([name, data]) => ({
           productName: name,
-          pageViews: null, // Not available
+          pageViews: null,
           paidValue: data.value,
-          conversionRate: 0, // Cannot calculate without page views
+          conversionRate: 0,
           paidOrders: data.orders,
           paidProducts: data.products,
         }))
@@ -363,13 +372,33 @@ export function useTrafficAnalysis(
         stateMap.set(state, (stateMap.get(state) || 0) + 1);
       });
 
+      // Fetch regional sessions from kpi_daily_by_region
+      const { data: regionalKpi } = await supabase
+        .from("kpi_daily_by_region")
+        .select("region, sessions")
+        .eq("account_id", currentAccount.id)
+        .gte("date", formatDate(startDate))
+        .lte("date", formatDate(endDate));
+
+      // Aggregate sessions by region
+      const sessionsByRegion = new Map<string, number>();
+      (regionalKpi || []).forEach(row => {
+        const region = row.region?.toUpperCase() || "";
+        sessionsByRegion.set(region, (sessionsByRegion.get(region) || 0) + (Number(row.sessions) || 0));
+      });
+
       const stateConversion: StateConversionItem[] = Array.from(stateMap.entries())
-        .map(([state, orderCount]) => ({
-          state,
-          conversionRate: 0, // Cannot calculate without sessions by state
-          sessions: null,
-          orders: orderCount,
-        }))
+        .map(([state, orderCount]) => {
+          const stateUpper = state.toUpperCase();
+          const sessions = sessionsByRegion.get(stateUpper) || null;
+          const conversionRate = sessions && sessions > 0 ? (orderCount / sessions) * 100 : 0;
+          return {
+            state,
+            conversionRate,
+            sessions,
+            orders: orderCount,
+          };
+        })
         .sort((a, b) => b.orders - a.orders);
 
       return {
