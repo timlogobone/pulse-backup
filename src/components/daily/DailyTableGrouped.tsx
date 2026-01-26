@@ -706,7 +706,8 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                     ))
                   )}
                 </TableRow>
-
+              </TableHeader>
+              <TableBody>
                 {/* Stats Rows - Média always visible */}
                 <TableRow className="bg-muted/30">
                   <TableCell className="sticky left-0 bg-inherit z-10">
@@ -793,8 +794,7 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                     </TableRow>
                   </>
                 )}
-              </TableHeader>
-              <TableBody>
+
                 {days.map((day) => {
                   const date = parseISO(day.date);
                   const dayNum = date.getDate();
