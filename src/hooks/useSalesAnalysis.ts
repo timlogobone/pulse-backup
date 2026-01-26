@@ -413,7 +413,7 @@ function processOrders(
       const value = (p.valor || 0) * qty;
       totalProducts += qty;
       
-      const name = p.nome || "Sem nome";
+      const name = p.produto || p.nome || "Sem nome";
       const existing = productMap.get(name) || { qty: 0, revenue: 0 };
       productMap.set(name, { qty: existing.qty + qty, revenue: existing.revenue + value });
       

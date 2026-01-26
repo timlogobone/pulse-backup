@@ -270,12 +270,20 @@ export function useOverviewMetrics(
       const pFreeShippingPct = pOrdersAll.length > 0 ? (pFreeShipping / pOrdersAll.length) * 100 : 0;
 
       // Produtos por Pedido = total produtos / pedidos pagos
-      const cProductsPerOrder = cOrdersPaidArr.length > 0 ? cTotalProducts / cOrdersPaidArr.length : 0;
-      const pProductsPerOrder = pOrdersPaidArr.length > 0 ? pTotalProducts / pOrdersPaidArr.length : 0;
+      const cProductsPerOrder = (cOrdersPaidArr.length > 0 && isFinite(cTotalProducts) && cTotalProducts > 0) 
+        ? cTotalProducts / cOrdersPaidArr.length 
+        : 0;
+      const pProductsPerOrder = (pOrdersPaidArr.length > 0 && isFinite(pTotalProducts) && pTotalProducts > 0) 
+        ? pTotalProducts / pOrdersPaidArr.length 
+        : 0;
 
       // Preço Médio Produto = subtotal pago / total produtos
-      const cAvgProductPrice = cTotalProducts > 0 ? cSubtotalPaid / cTotalProducts : 0;
-      const pAvgProductPrice = pTotalProducts > 0 ? pSubtotalPaid / pTotalProducts : 0;
+      const cAvgProductPrice = (cTotalProducts > 0 && isFinite(cTotalProducts)) 
+        ? cSubtotalPaid / cTotalProducts 
+        : 0;
+      const pAvgProductPrice = (pTotalProducts > 0 && isFinite(pTotalProducts)) 
+        ? pSubtotalPaid / pTotalProducts 
+        : 0;
 
       // LTV 12 meses - calculado com dados reais dos últimos 12 meses
       const cLtv12m = ltvData?.ltv || cAvgTicketApproved * 1.2; // Fallback se não tiver dados suficientes
