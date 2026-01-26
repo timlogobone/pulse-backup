@@ -8,7 +8,10 @@ import { OverviewComparisonCharts } from "@/components/overview/OverviewComparis
 import { CustomerAnalysisSection } from "@/components/overview/CustomerAnalysisSection";
 import { BreakdownPieCharts } from "@/components/overview/BreakdownPieCharts";
 import { ProductTables } from "@/components/overview/ProductTables";
+import { MonthlyTrendsSection } from "@/components/overview/MonthlyTrendsSection";
+import { OrdersAboveValueTable } from "@/components/overview/OrdersAboveValueTable";
 import { useOverviewMetrics } from "@/hooks/useOverviewMetrics";
+import { useMonthlyTrends } from "@/hooks/useMonthlyTrends";
 import { useOverviewCharts } from "@/hooks/useOverviewCharts";
 import { useCustomerAnalysis } from "@/hooks/useCustomerAnalysis";
 import { useBreakdownAnalysis } from "@/hooks/useBreakdownAnalysis";
@@ -26,6 +29,7 @@ import { DateRange } from "react-day-picker";
 
 const TABS = [
   { value: "analises-gerais", label: "Análises Gerais", enabled: true },
+  { value: "resumo-12m", label: "Resumo 12 Meses", enabled: true },
   { value: "arvore-kpi", label: "Árvore do KPI", enabled: false },
   { value: "vendas", label: "Vendas", enabled: false },
   { value: "trafego", label: "Tráfego do Site", enabled: false },
@@ -189,6 +193,7 @@ export default function OverviewPage() {
   const { data: customerData, isLoading: customerLoading } = useCustomerAnalysis(year, month);
   const { data: breakdownData, isLoading: breakdownLoading } = useBreakdownAnalysis(year, month);
   const { data: productData, isLoading: productLoading } = useProductAnalysis(year, month);
+  const { data: monthlyTrendsData, isLoading: monthlyTrendsLoading } = useMonthlyTrends();
 
   // Format period label for display
   const periodLabel = useMemo(() => {
@@ -317,6 +322,12 @@ export default function OverviewPage() {
           
           {/* Product Tables */}
           <ProductTables data={productData} isLoading={productLoading} />
+        </TabsContent>
+
+        {/* Resumo 12 Meses Tab */}
+        <TabsContent value="resumo-12m" className="space-y-6">
+          <MonthlyTrendsSection data={monthlyTrendsData} isLoading={monthlyTrendsLoading} />
+          <OrdersAboveValueTable />
         </TabsContent>
 
         {/* Placeholder for future tabs */}
