@@ -1,15 +1,19 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { CityItem } from "@/hooks/useSalesAnalysis";
 
 interface SalesCityTableProps {
   byCity: CityItem[];
   isLoading: boolean;
 }
+
+type SortDirection = "asc" | "desc" | null;
+type SortKey = "city" | "orders";
 
 const ITEMS_PER_PAGE = 20;
 
@@ -19,18 +23,70 @@ const formatNumber = (value: number) => {
   }).format(value);
 };
 
+function SortIcon({ direction }: { direction: SortDirection }) {
+  if (direction === "asc") return <ArrowUp className="h-3 w-3 ml-1" />;
+  if (direction === "desc") return <ArrowDown className="h-3 w-3 ml-1" />;
+  return <ArrowUpDown className="h-3 w-3 ml-1 opacity-50" />;
+}
+
 export function SalesCityTable({ byCity, isLoading }: SalesCityTableProps) {
   const [currentPage, setCurrentPage] = useState(1);
-  
-  const totalPages = Math.ceil(byCity.length / ITEMS_PER_PAGE);
+  const [search, setSearch] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortDir, setSortDir] = useState<SortDirection>(null);
+
+  const handleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      if (sortDir === "asc") setSortDir("desc");
+      else if (sortDir === "desc") { setSortKey(null); setSortDir(null); }
+      else setSortDir("asc");
+    } else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+  };
+
+  // Filter and sort data
+  const filteredData = useMemo(() => {
+    let data = [...byCity];
+    
+    if (search) {
+      const searchLower = search.toLowerCase();
+      data = data.filter(c => c.city.toLowerCase().includes(searchLower));
+    }
+    
+    if (sortKey && sortDir) {
+      data.sort((a, b) => {
+        const aVal = a[sortKey];
+        const bVal = b[sortKey];
+        if (typeof aVal === "string") {
+          return sortDir === "asc" 
+            ? aVal.localeCompare(bVal as string) 
+            : (bVal as string).localeCompare(aVal);
+        }
+        return sortDir === "asc" 
+          ? (aVal as number) - (bVal as number) 
+          : (bVal as number) - (aVal as number);
+      });
+    }
+    
+    return data;
+  }, [byCity, search, sortKey, sortDir]);
+
+  // Reset page when search changes
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [search]);
+
+  const totalPages = Math.ceil(filteredData.length / ITEMS_PER_PAGE);
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
   const endIndex = startIndex + ITEMS_PER_PAGE;
-  const paginatedData = byCity.slice(startIndex, endIndex);
+  const paginatedData = filteredData.slice(startIndex, endIndex);
 
-  // Calculate total
-  const totalOrders = React.useMemo(() => {
-    return byCity.reduce((acc, c) => acc + c.orders, 0);
-  }, [byCity]);
+  // Calculate total from filtered data
+  const totalOrders = useMemo(() => {
+    return filteredData.reduce((acc, c) => acc + c.orders, 0);
+  }, [filteredData]);
 
   if (isLoading) {
     return (
@@ -47,10 +103,23 @@ export function SalesCityTable({ byCity, isLoading }: SalesCityTableProps) {
 
   return (
     <Card className="bg-card/50 border-border/50">
-      <CardHeader className="pb-2 flex flex-row items-center justify-between">
-        <CardTitle className="text-base font-medium">Vendas por cidade</CardTitle>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span>{byCity.length} cidades</span>
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <CardTitle className="text-base font-medium">Vendas por cidade</CardTitle>
+            <span className="text-xs text-muted-foreground">
+              {filteredData.length} cidades
+            </span>
+          </div>
+          <div className="relative w-48">
+            <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              placeholder="Buscar cidade..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-8 pl-7 text-xs bg-background"
+            />
+          </div>
         </div>
       </CardHeader>
       <CardContent className="p-0">
@@ -58,15 +127,31 @@ export function SalesCityTable({ byCity, isLoading }: SalesCityTableProps) {
           <Table>
             <TableHeader className="sticky top-0 bg-card z-10">
               <TableRow className="border-border/50 hover:bg-transparent">
-                <TableHead className="text-xs font-medium text-muted-foreground">Cidade</TableHead>
-                <TableHead className="text-xs font-medium text-muted-foreground text-right">Qtd de Pedidos (Pagos)</TableHead>
+                <TableHead 
+                  className="text-xs font-medium text-muted-foreground cursor-pointer hover:text-foreground"
+                  onClick={() => handleSort("city")}
+                >
+                  <div className="flex items-center">
+                    Cidade
+                    <SortIcon direction={sortKey === "city" ? sortDir : null} />
+                  </div>
+                </TableHead>
+                <TableHead 
+                  className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                  onClick={() => handleSort("orders")}
+                >
+                  <div className="flex items-center justify-end">
+                    Qtd de Pedidos (Pagos)
+                    <SortIcon direction={sortKey === "orders" ? sortDir : null} />
+                  </div>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {paginatedData.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={2} className="text-center text-muted-foreground py-8">
-                    Sem dados disponíveis
+                    {search ? "Nenhuma cidade encontrada" : "Sem dados disponíveis"}
                   </TableCell>
                 </TableRow>
               ) : (

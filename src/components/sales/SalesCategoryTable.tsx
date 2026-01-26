@@ -1,13 +1,18 @@
-import React from "react";
+import React, { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { ArrowUpDown, ArrowUp, ArrowDown, Search } from "lucide-react";
 import { CategoryItem } from "@/hooks/useSalesAnalysis";
 
 interface SalesCategoryTableProps {
   categoryTable: CategoryItem[];
   isLoading: boolean;
 }
+
+type SortDirection = "asc" | "desc" | null;
+type SortKey = "category" | "revenue";
 
 const formatCurrency = (value: number) => {
   return new Intl.NumberFormat("pt-BR", {
@@ -17,11 +22,58 @@ const formatCurrency = (value: number) => {
   }).format(value);
 };
 
+function SortIcon({ direction }: { direction: SortDirection }) {
+  if (direction === "asc") return <ArrowUp className="h-3 w-3 ml-1" />;
+  if (direction === "desc") return <ArrowDown className="h-3 w-3 ml-1" />;
+  return <ArrowUpDown className="h-3 w-3 ml-1 opacity-50" />;
+}
+
 export function SalesCategoryTable({ categoryTable, isLoading }: SalesCategoryTableProps) {
-  // Calculate total
-  const total = React.useMemo(() => {
-    return categoryTable.reduce((acc, c) => acc + c.revenue, 0);
-  }, [categoryTable]);
+  const [search, setSearch] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortDir, setSortDir] = useState<SortDirection>(null);
+
+  const handleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      if (sortDir === "asc") setSortDir("desc");
+      else if (sortDir === "desc") { setSortKey(null); setSortDir(null); }
+      else setSortDir("asc");
+    } else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+  };
+
+  const filteredData = useMemo(() => {
+    let data = [...categoryTable];
+    
+    if (search) {
+      const searchLower = search.toLowerCase();
+      data = data.filter(c => c.category.toLowerCase().includes(searchLower));
+    }
+    
+    if (sortKey && sortDir) {
+      data.sort((a, b) => {
+        const aVal = a[sortKey];
+        const bVal = b[sortKey];
+        if (typeof aVal === "string") {
+          return sortDir === "asc" 
+            ? aVal.localeCompare(bVal as string) 
+            : (bVal as string).localeCompare(aVal);
+        }
+        return sortDir === "asc" 
+          ? (aVal as number) - (bVal as number) 
+          : (bVal as number) - (aVal as number);
+      });
+    }
+    
+    return data;
+  }, [categoryTable, search, sortKey, sortDir]);
+
+  // Calculate total from filtered data
+  const total = useMemo(() => {
+    return filteredData.reduce((acc, c) => acc + c.revenue, 0);
+  }, [filteredData]);
 
   if (isLoading) {
     return (
@@ -39,27 +91,54 @@ export function SalesCategoryTable({ categoryTable, isLoading }: SalesCategoryTa
   return (
     <Card className="bg-card/50 border-border/50">
       <CardHeader className="pb-2">
-        <CardTitle className="text-base font-medium">Faturamento por categoria</CardTitle>
+        <div className="flex items-center justify-between gap-4">
+          <CardTitle className="text-base font-medium">Faturamento por categoria</CardTitle>
+          <div className="relative w-48">
+            <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              placeholder="Buscar categoria..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-8 pl-7 text-xs bg-background"
+            />
+          </div>
+        </div>
       </CardHeader>
       <CardContent className="p-0">
         <div className="overflow-x-auto max-h-[350px] overflow-y-auto">
           <Table>
             <TableHeader className="sticky top-0 bg-card z-10">
               <TableRow className="border-border/50 hover:bg-transparent">
-                <TableHead className="text-xs font-medium text-muted-foreground">Categoria do Produto</TableHead>
-                <TableHead className="text-xs font-medium text-muted-foreground text-right">Lucro Bruto (Pagos)</TableHead>
+                <TableHead 
+                  className="text-xs font-medium text-muted-foreground cursor-pointer hover:text-foreground"
+                  onClick={() => handleSort("category")}
+                >
+                  <div className="flex items-center">
+                    Categoria do Produto
+                    <SortIcon direction={sortKey === "category" ? sortDir : null} />
+                  </div>
+                </TableHead>
+                <TableHead 
+                  className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                  onClick={() => handleSort("revenue")}
+                >
+                  <div className="flex items-center justify-end">
+                    Lucro Bruto (Pagos)
+                    <SortIcon direction={sortKey === "revenue" ? sortDir : null} />
+                  </div>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {categoryTable.length === 0 ? (
+              {filteredData.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={2} className="text-center text-muted-foreground py-8">
-                    Sem dados disponíveis
+                    {search ? "Nenhuma categoria encontrada" : "Sem dados disponíveis"}
                   </TableCell>
                 </TableRow>
               ) : (
                 <>
-                  {categoryTable.map((category, index) => (
+                  {filteredData.map((category, index) => (
                     <TableRow key={index} className="border-border/50">
                       <TableCell className="text-sm font-medium">{category.category}</TableCell>
                       <TableCell className="text-sm text-right tabular-nums">
