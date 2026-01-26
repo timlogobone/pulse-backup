@@ -11,6 +11,7 @@ import { ProductTables } from "@/components/overview/ProductTables";
 import { MonthlyTrendsSection } from "@/components/overview/MonthlyTrendsSection";
 import { OrdersAboveValueTable } from "@/components/overview/OrdersAboveValueTable";
 import { SalesTab } from "@/components/sales";
+import { TrafficTab } from "@/components/traffic";
 import { useOverviewMetrics } from "@/hooks/useOverviewMetrics";
 import { useMonthlyTrends } from "@/hooks/useMonthlyTrends";
 import { useOverviewCharts } from "@/hooks/useOverviewCharts";
@@ -33,7 +34,7 @@ const TABS = [
   { value: "resumo-12m", label: "Resumo 12 Meses", enabled: true },
   { value: "vendas", label: "Vendas", enabled: true },
   { value: "arvore-kpi", label: "Árvore do KPI", enabled: false },
-  { value: "trafego", label: "Tráfego do Site", enabled: false },
+  { value: "trafego", label: "Tráfego do Site", enabled: true },
   { value: "frete", label: "Frete", enabled: false },
   { value: "ads", label: "ADS", enabled: false },
   { value: "analise-clientes", label: "Análise de Clientes", enabled: false },
@@ -348,10 +349,14 @@ export default function OverviewPage() {
           />
         </TabsContent>
         
-        <TabsContent value="trafego">
-          <div className="flex items-center justify-center h-64 text-muted-foreground">
-            Em breve: Tráfego do Site
-          </div>
+        <TabsContent value="trafego" className="space-y-6">
+          <TrafficTab
+            startDate={startDate}
+            endDate={endDate}
+            compStartDate={comparisonPeriod.start}
+            compEndDate={comparisonPeriod.end}
+            comparisonLabel={comparisonPeriod.label}
+          />
         </TabsContent>
         
         <TabsContent value="frete">
