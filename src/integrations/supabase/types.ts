@@ -545,6 +545,59 @@ export type Database = {
           },
         ]
       }
+      kpi_daily_by_product: {
+        Row: {
+          account_id: string
+          add_to_cart: number | null
+          begin_checkout: number | null
+          created_at: string | null
+          date: string
+          id: string
+          item_category: string | null
+          item_id: string
+          item_name: string | null
+          purchase: number | null
+          revenue: number | null
+          view_item: number | null
+        }
+        Insert: {
+          account_id: string
+          add_to_cart?: number | null
+          begin_checkout?: number | null
+          created_at?: string | null
+          date: string
+          id?: string
+          item_category?: string | null
+          item_id: string
+          item_name?: string | null
+          purchase?: number | null
+          revenue?: number | null
+          view_item?: number | null
+        }
+        Update: {
+          account_id?: string
+          add_to_cart?: number | null
+          begin_checkout?: number | null
+          created_at?: string | null
+          date?: string
+          id?: string
+          item_category?: string | null
+          item_id?: string
+          item_name?: string | null
+          purchase?: number | null
+          revenue?: number | null
+          view_item?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kpi_daily_by_product_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       kpi_daily_by_region: {
         Row: {
           account_id: string
