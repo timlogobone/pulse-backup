@@ -86,6 +86,49 @@ async function fetchGA4Data(
   return response.json();
 }
 
+// Fetch Enhanced Ecommerce product-level data (view_item, add_to_cart, purchase by item)
+async function fetchGA4ProductData(
+  accessToken: string,
+  propertyId: string,
+  startDate: string,
+  endDate: string
+) {
+  const response = await fetch(
+    `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        dateRanges: [{ startDate, endDate }],
+        dimensions: [
+          { name: "date" },
+          { name: "itemId" },
+          { name: "itemName" },
+          { name: "itemCategory" },
+        ],
+        metrics: [
+          { name: "itemsViewed" },
+          { name: "itemsAddedToCart" },
+          { name: "itemsCheckedOut" },
+          { name: "itemsPurchased" },
+          { name: "itemRevenue" },
+        ],
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error(`GA4 Product API error: ${errorText}`);
+    return null; // Don't fail entire sync for product data
+  }
+
+  return response.json();
+}
+
 // Fetch regional data (sessions by region/state)
 async function fetchGA4RegionalData(
   accessToken: string,
@@ -231,6 +274,7 @@ Deno.serve(async (req) => {
   const startTime = Date.now();
   let recordsSynced = 0;
   let regionalRecordsSynced = 0;
+  let productRecordsSynced = 0;
 
   try {
     const authHeader = req.headers.get("Authorization");
@@ -318,10 +362,11 @@ Deno.serve(async (req) => {
     const startDate = date_from || integration.sync_from_date || 
       new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
-    // Fetch main GA4 data and regional data in parallel
-    const [ga4Data, regionalData] = await Promise.all([
+    // Fetch main GA4 data, regional data, and product data in parallel
+    const [ga4Data, regionalData, productData] = await Promise.all([
       fetchGA4Data(credentials.access_token, settings.property_id, startDate, endDate),
       fetchGA4RegionalData(credentials.access_token, settings.property_id, startDate, endDate),
+      fetchGA4ProductData(credentials.access_token, settings.property_id, startDate, endDate),
     ]);
 
     // Process main traffic data
@@ -526,6 +571,83 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Process and upsert product-level data
+    if (productData?.rows) {
+      const productDailyData: Record<string, Record<string, {
+        item_name: string;
+        item_category: string;
+        view_item: number;
+        add_to_cart: number;
+        begin_checkout: number;
+        purchase: number;
+        revenue: number;
+      }>> = {};
+
+      for (const row of productData.rows) {
+        const date = row.dimensionValues[0].value;
+        const itemId = row.dimensionValues[1].value || "(not set)";
+        const itemName = row.dimensionValues[2].value || "";
+        const itemCategory = row.dimensionValues[3].value || "";
+        
+        const viewItem = parseInt(row.metricValues[0].value) || 0;
+        const addToCart = parseInt(row.metricValues[1].value) || 0;
+        const beginCheckout = parseInt(row.metricValues[2].value) || 0;
+        const purchase = parseInt(row.metricValues[3].value) || 0;
+        const revenue = parseFloat(row.metricValues[4].value) || 0;
+
+        const formattedDate = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
+
+        if (!productDailyData[formattedDate]) {
+          productDailyData[formattedDate] = {};
+        }
+
+        if (!productDailyData[formattedDate][itemId]) {
+          productDailyData[formattedDate][itemId] = {
+            item_name: itemName,
+            item_category: itemCategory,
+            view_item: 0,
+            add_to_cart: 0,
+            begin_checkout: 0,
+            purchase: 0,
+            revenue: 0,
+          };
+        }
+
+        productDailyData[formattedDate][itemId].view_item += viewItem;
+        productDailyData[formattedDate][itemId].add_to_cart += addToCart;
+        productDailyData[formattedDate][itemId].begin_checkout += beginCheckout;
+        productDailyData[formattedDate][itemId].purchase += purchase;
+        productDailyData[formattedDate][itemId].revenue += revenue;
+        // Keep the latest non-empty name/category
+        if (itemName) productDailyData[formattedDate][itemId].item_name = itemName;
+        if (itemCategory) productDailyData[formattedDate][itemId].item_category = itemCategory;
+      }
+
+      // Upsert product data
+      for (const [date, products] of Object.entries(productDailyData)) {
+        for (const [itemId, data] of Object.entries(products)) {
+          const { error: upsertError } = await supabase
+            .from("kpi_daily_by_product")
+            .upsert({
+              account_id,
+              date,
+              item_id: itemId,
+              item_name: data.item_name,
+              item_category: data.item_category,
+              view_item: data.view_item,
+              add_to_cart: data.add_to_cart,
+              begin_checkout: data.begin_checkout,
+              purchase: data.purchase,
+              revenue: data.revenue,
+            }, { onConflict: "account_id,date,item_id" });
+
+          if (!upsertError) {
+            productRecordsSynced++;
+          }
+        }
+      }
+    }
+
     await supabase
       .from("account_integrations")
       .update({
@@ -540,18 +662,19 @@ Deno.serve(async (req) => {
       account_id,
       provider: "ga4",
       status: "success",
-      records_synced: recordsSynced + regionalRecordsSynced,
+      records_synced: recordsSynced + regionalRecordsSynced + productRecordsSynced,
       date_range: { from: startDate, to: endDate },
       duration_ms: Date.now() - startTime,
       triggered_by: syncTriggeredBy,
     }]);
 
-    console.log(`GA4 sync completed: ${recordsSynced} daily records, ${regionalRecordsSynced} regional records`);
+    console.log(`GA4 sync completed: ${recordsSynced} daily records, ${regionalRecordsSynced} regional records, ${productRecordsSynced} product records`);
 
     return new Response(JSON.stringify({ 
       success: true, 
       records_synced: recordsSynced,
       regional_records_synced: regionalRecordsSynced,
+      product_records_synced: productRecordsSynced,
       date_range: { from: startDate, to: endDate }
     }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

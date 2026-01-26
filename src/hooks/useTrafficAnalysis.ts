@@ -327,8 +327,29 @@ export function useTrafficAnalysis(
         };
       });
 
+      // Fetch GA4 product-level data (view_item events)
+      const { data: productKpi } = await supabase
+        .from("kpi_daily_by_product")
+        .select("item_id, item_name, view_item, add_to_cart, purchase, revenue")
+        .eq("account_id", currentAccount.id)
+        .gte("date", formatDate(startDate))
+        .lte("date", formatDate(endDate));
+
+      // Aggregate GA4 product views by item_name
+      const ga4ProductViews = new Map<string, { views: number; name: string }>();
+      (productKpi || []).forEach(row => {
+        const name = (row.item_name || row.item_id || "").toLowerCase().trim();
+        if (name) {
+          const existing = ga4ProductViews.get(name) || { views: 0, name: row.item_name || row.item_id || "" };
+          ga4ProductViews.set(name, {
+            views: existing.views + (Number(row.view_item) || 0),
+            name: existing.name || row.item_name || row.item_id || "",
+          });
+        }
+      });
+
       // Product conversion (from orders) - Support both Wbuy (produtos) and other formats (itens)
-      const productMap = new Map<string, { value: number; orders: number; products: number }>();
+      const productMap = new Map<string, { value: number; orders: number; products: number; name: string }>();
       (orders || []).filter(o => o.is_paid).forEach(order => {
         const rawData = order.raw_data as any;
         // Wbuy uses "produtos", others may use "itens"
@@ -343,24 +364,38 @@ export function useTrafficAnalysis(
           // Total value considering quantity
           const totalValue = Number(item.total) || (unitValue * qty);
           
-          const existing = productMap.get(name) || { value: 0, orders: 0, products: 0 };
+          const existing = productMap.get(name) || { value: 0, orders: 0, products: 0, name };
           productMap.set(name, {
             value: existing.value + totalValue,
             orders: existing.orders + 1,
             products: existing.products + qty,
+            name,
           });
         });
       });
 
+      // Match GA4 views with Wbuy products (fuzzy matching by normalized name)
       const productConversion: ProductConversionItem[] = Array.from(productMap.entries())
-        .map(([name, data]) => ({
-          productName: name,
-          pageViews: null,
-          paidValue: data.value,
-          conversionRate: 0,
-          paidOrders: data.orders,
-          paidProducts: data.products,
-        }))
+        .map(([key, data]) => {
+          // Try to find matching GA4 product views
+          const normalizedKey = key.toLowerCase().trim();
+          const ga4Match = ga4ProductViews.get(normalizedKey);
+          const pageViews = ga4Match?.views ?? null;
+          
+          // Calculate conversion rate: (purchases / views) * 100
+          const conversionRate = pageViews && pageViews > 0 
+            ? (data.products / pageViews) * 100 
+            : 0;
+
+          return {
+            productName: data.name,
+            pageViews,
+            paidValue: data.value,
+            conversionRate,
+            paidOrders: data.orders,
+            paidProducts: data.products,
+          };
+        })
         .sort((a, b) => b.paidValue - a.paidValue)
         .slice(0, 50);
 

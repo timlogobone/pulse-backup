@@ -224,7 +224,7 @@ export function TrafficProductConversionTable({ data, isLoading }: TrafficProduc
         )}
 
         <p className="text-xs text-muted-foreground mt-4">
-          * Visualizações de página por produto não disponíveis. Configure o sync do GA4 para coletar esses dados.
+          * Visualizações e Taxa de Conversão requerem dados do GA4 Enhanced Ecommerce. Execute um sync do GA4 para popular essas colunas.
         </p>
       </CardContent>
     </Card>
