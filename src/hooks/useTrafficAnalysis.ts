@@ -380,11 +380,33 @@ export function useTrafficAnalysis(
         .gte("date", formatDate(startDate))
         .lte("date", formatDate(endDate));
 
-      // Aggregate sessions by region
+      // Map GA4 region names to Brazilian UF codes
+      const regionToUF: Record<string, string> = {
+        "state of sao paulo": "SP", "state of minas gerais": "MG", "state of rio de janeiro": "RJ",
+        "state of bahia": "BA", "state of parana": "PR", "state of rio grande do sul": "RS",
+        "state of pernambuco": "PE", "state of ceara": "CE", "state of para": "PA",
+        "state of santa catarina": "SC", "state of maranhao": "MA", "state of goias": "GO",
+        "state of amazonas": "AM", "state of espirito santo": "ES", "state of paraiba": "PB",
+        "state of rio grande do norte": "RN", "state of mato grosso": "MT", "state of alagoas": "AL",
+        "state of piaui": "PI", "state of mato grosso do sul": "MS", "state of sergipe": "SE",
+        "state of rondonia": "RO", "state of tocantins": "TO", "state of acre": "AC",
+        "state of amapa": "AP", "state of roraima": "RR", "federal district": "DF",
+        // Direct UF codes
+        "sp": "SP", "mg": "MG", "rj": "RJ", "ba": "BA", "pr": "PR", "rs": "RS",
+        "pe": "PE", "ce": "CE", "pa": "PA", "sc": "SC", "ma": "MA", "go": "GO",
+        "am": "AM", "es": "ES", "pb": "PB", "rn": "RN", "mt": "MT", "al": "AL",
+        "pi": "PI", "ms": "MS", "se": "SE", "ro": "RO", "to": "TO", "ac": "AC",
+        "ap": "AP", "rr": "RR", "df": "DF"
+      };
+
+      // Aggregate sessions by UF
       const sessionsByRegion = new Map<string, number>();
       (regionalKpi || []).forEach(row => {
-        const region = row.region?.toUpperCase() || "";
-        sessionsByRegion.set(region, (sessionsByRegion.get(region) || 0) + (Number(row.sessions) || 0));
+        const regionLower = (row.region || "").toLowerCase().trim();
+        const uf = regionToUF[regionLower] || row.region?.toUpperCase() || "";
+        if (uf) {
+          sessionsByRegion.set(uf, (sessionsByRegion.get(uf) || 0) + (Number(row.sessions) || 0));
+        }
       });
 
       const stateConversion: StateConversionItem[] = Array.from(stateMap.entries())
