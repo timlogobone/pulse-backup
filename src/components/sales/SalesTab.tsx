@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useState, useMemo } from "react";
 import { useSalesAnalysis } from "@/hooks/useSalesAnalysis";
+import { SalesFilters } from "./SalesFilters";
 import { SalesSummaryCards } from "./SalesSummaryCards";
 import { SalesMainCharts } from "./SalesMainCharts";
 import { SalesBreakdownCharts } from "./SalesBreakdownCharts";
@@ -31,10 +32,44 @@ export function SalesTab({
   compEndDate,
   comparisonLabel,
 }: SalesTabProps) {
-  const { data, isLoading } = useSalesAnalysis(startDate, endDate, compStartDate, compEndDate);
+  // Filter state
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string | null>(null);
+
+  // Fetch data without filters first to get available options
+  const { data: unfilteredData } = useSalesAnalysis(startDate, endDate, compStartDate, compEndDate);
+  
+  // Fetch filtered data
+  const { data, isLoading } = useSalesAnalysis(
+    startDate, 
+    endDate, 
+    compStartDate, 
+    compEndDate,
+    { category: selectedCategory, paymentMethod: selectedPaymentMethod }
+  );
+
+  // Extract unique categories and payment methods from unfiltered data
+  const availableCategories = useMemo(() => {
+    return (unfilteredData?.byCategory || []).map(c => c.name).filter(Boolean);
+  }, [unfilteredData?.byCategory]);
+
+  const availablePaymentMethods = useMemo(() => {
+    return (unfilteredData?.byPaymentMethod || []).map(p => p.name).filter(Boolean);
+  }, [unfilteredData?.byPaymentMethod]);
 
   return (
     <div className="space-y-6">
+      {/* Filters */}
+      <SalesFilters
+        categories={availableCategories}
+        paymentMethods={availablePaymentMethods}
+        selectedCategory={selectedCategory}
+        selectedPaymentMethod={selectedPaymentMethod}
+        onCategoryChange={setSelectedCategory}
+        onPaymentMethodChange={setSelectedPaymentMethod}
+        isLoading={isLoading}
+      />
+
       {/* Summary Cards */}
       <SalesSummaryCards
         totalRevenue={data?.totalRevenue || 0}

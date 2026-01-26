@@ -172,7 +172,18 @@ const WEEKDAY_NAMES = [
   "Quinta-Feira", "Sexta-Feira", "Sábado"
 ];
 
-export function useSalesAnalysis(startDate: Date, endDate: Date, compStartDate?: Date, compEndDate?: Date) {
+export interface SalesFilters {
+  category: string | null;
+  paymentMethod: string | null;
+}
+
+export function useSalesAnalysis(
+  startDate: Date, 
+  endDate: Date, 
+  compStartDate?: Date, 
+  compEndDate?: Date,
+  filters?: SalesFilters
+) {
   const { currentAccount } = useApp();
 
   const startStr = format(startDate, "yyyy-MM-dd'T'00:00:00");
@@ -182,7 +193,7 @@ export function useSalesAnalysis(startDate: Date, endDate: Date, compStartDate?:
   const compEndStr = compEndDate ? format(compEndDate, "yyyy-MM-dd'T'23:59:59") : null;
 
   return useQuery({
-    queryKey: ["sales-analysis", currentAccount?.id, startStr, endStr, compStartStr, compEndStr],
+    queryKey: ["sales-analysis", currentAccount?.id, startStr, endStr, compStartStr, compEndStr, filters?.category, filters?.paymentMethod],
     queryFn: async (): Promise<SalesAnalysisData> => {
       if (!currentAccount?.id) {
         return getEmptyData();
@@ -227,9 +238,40 @@ export function useSalesAnalysis(startDate: Date, endDate: Date, compStartDate?:
         .eq("is_paid", true)
         .gte("order_date", last12Start);
 
-      return processOrders(orders || [], compOrders, monthlyOrders || [], kpiDaily || [], startDate, endDate);
+      // Apply filters to orders
+      const filteredOrders = applyFilters(orders || [], filters);
+      const filteredCompOrders = applyFilters(compOrders, filters);
+
+      return processOrders(filteredOrders, filteredCompOrders, monthlyOrders || [], kpiDaily || [], startDate, endDate, orders || []);
     },
     enabled: !!currentAccount?.id,
+  });
+}
+
+// Helper function to apply filters
+function applyFilters(orders: any[], filters?: SalesFilters): any[] {
+  if (!filters) return orders;
+  
+  return orders.filter(order => {
+    const rawData = order.raw_data as any;
+    
+    // Filter by payment method
+    if (filters.paymentMethod) {
+      const payment = rawData?.pagamento?.tipo || rawData?.payment_method || "Outros";
+      if (payment !== filters.paymentMethod) return false;
+    }
+    
+    // Filter by category (check if any product matches)
+    if (filters.category) {
+      const produtos = rawData?.produtos || [];
+      const hasCategory = produtos.some((p: any) => {
+        const category = p.categoria || p.site_category || "Outros";
+        return category === filters.category;
+      });
+      if (!hasCategory) return false;
+    }
+    
+    return true;
   });
 }
 
@@ -270,7 +312,8 @@ function processOrders(
   monthlyOrders: any[],
   kpiDaily: any[],
   startDate: Date,
-  endDate: Date
+  endDate: Date,
+  allOrders?: any[]
 ): SalesAnalysisData {
   const paidOrders = orders.filter(o => o.is_paid);
   const pendingOrders = orders.filter(o => !o.is_paid);
