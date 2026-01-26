@@ -110,21 +110,28 @@ Deno.serve(async (req) => {
       });
     }
 
-    const supabaseUser = createClient(
-      SUPABASE_URL,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: authHeader } } }
-    );
+    // Extract token and check if it's SERVICE_ROLE_KEY (for cron/queue calls)
+    const token = authHeader.replace("Bearer ", "");
+    const isServiceRoleKey = token === SUPABASE_SERVICE_ROLE_KEY;
 
-    const { data: { user }, error: authError } = await supabaseUser.auth.getUser();
-    if (authError || !user) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    // If NOT service role, validate user authentication
+    if (!isServiceRoleKey) {
+      const supabaseUser = createClient(
+        SUPABASE_URL,
+        Deno.env.get("SUPABASE_ANON_KEY")!,
+        { global: { headers: { Authorization: authHeader } } }
+      );
+
+      const { data: { user }, error: authError } = await supabaseUser.auth.getUser();
+      if (authError || !user) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
     }
 
-    const { account_id, date_from, date_to } = await req.json();
+    const { account_id, date_from, date_to, triggeredBy } = await req.json();
 
     if (!account_id) {
       return new Response(JSON.stringify({ error: "Missing account_id" }), {
@@ -273,6 +280,7 @@ Deno.serve(async (req) => {
     }
 
     // Log sync
+    const syncTriggeredBy = triggeredBy || (isServiceRoleKey ? "cron" : "manual");
     await supabase.from("sync_logs").insert([{
       account_id,
       provider: "google_ads",
@@ -280,7 +288,7 @@ Deno.serve(async (req) => {
       records_synced: recordsSynced,
       date_range: { from: startDate, to: endDate },
       duration_ms: Date.now() - startTime,
-      triggered_by: "manual",
+      triggered_by: syncTriggeredBy,
     }]);
 
     return new Response(JSON.stringify({ 

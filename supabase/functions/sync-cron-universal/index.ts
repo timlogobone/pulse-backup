@@ -85,6 +85,86 @@ function getDaysAgo(days: number): string {
   return formatDate(date);
 }
 
+// Build a set of dates that have already been synced (from completed jobs)
+async function getSyncedDatesSet(
+  supabaseAdmin: any,
+  accountId: string,
+  provider: string
+): Promise<Set<string>> {
+  const syncedDates = new Set<string>();
+  
+  const { data: completedJobs, error } = await supabaseAdmin
+    .from("sync_queue")
+    .select("date_from, date_to")
+    .eq("account_id", accountId)
+    .eq("provider", provider)
+    .eq("status", "completed")
+    .order("date_from", { ascending: true });
+
+  if (error) {
+    console.error("Error fetching completed jobs:", error.message);
+    return syncedDates;
+  }
+
+  for (const job of completedJobs || []) {
+    const start = new Date(job.date_from);
+    const end = new Date(job.date_to);
+    while (start <= end) {
+      syncedDates.add(formatDate(start));
+      start.setDate(start.getDate() + 1);
+    }
+  }
+
+  return syncedDates;
+}
+
+// Find contiguous date ranges that are missing from the synced dates
+function findMissingDateRanges(
+  startDate: string,
+  endDate: string,
+  syncedDates: Set<string>
+): { date_from: string; date_to: string }[] {
+  const ranges: { date_from: string; date_to: string }[] = [];
+  let current = new Date(startDate);
+  const end = new Date(endDate);
+  
+  let rangeStart: Date | null = null;
+  
+  while (current <= end) {
+    const dateStr = formatDate(current);
+    
+    if (!syncedDates.has(dateStr)) {
+      // Date is missing - start or continue range
+      if (!rangeStart) {
+        rangeStart = new Date(current);
+      }
+    } else {
+      // Date is synced - close current range if any
+      if (rangeStart) {
+        const rangeEnd = new Date(current);
+        rangeEnd.setDate(rangeEnd.getDate() - 1);
+        ranges.push({
+          date_from: formatDate(rangeStart),
+          date_to: formatDate(rangeEnd),
+        });
+        rangeStart = null;
+      }
+    }
+    
+    current.setDate(current.getDate() + 1);
+  }
+  
+  // Close final range if still open
+  if (rangeStart) {
+    ranges.push({
+      date_from: formatDate(rangeStart),
+      date_to: endDate,
+    });
+  }
+  
+  return ranges;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -174,9 +254,7 @@ Deno.serve(async (req) => {
               details: `${pendingJobs.length} jobs in queue`,
             });
           } else {
-            // No pending jobs - check if we need to create chunks or mark as complete
-            
-            // Calculate date range for backfill
+            // No pending jobs - check what dates are already synced
             const today = getToday();
             let startDate: string;
             
@@ -214,37 +292,69 @@ Deno.serve(async (req) => {
                 details: "All historical data synced",
               });
             } else {
-              // Create chunks for the remaining period
-              const chunks = createBackfillChunks(startDate, today);
-              console.log(`Creating ${chunks.length} backfill chunks from ${startDate} to ${today}`);
-
-              // Insert chunks into queue with priorities
-              const { error: insertError } = await supabaseAdmin
-                .from("sync_queue")
-                .insert(
-                  chunks.map((chunk, index) => ({
-                    account_id,
-                    provider,
-                    date_from: chunk.date_from,
-                    date_to: chunk.date_to,
-                    status: "pending",
-                    priority: chunks.length - index, // Higher priority for earlier chunks
-                  }))
-                );
-
-              if (insertError) {
-                throw new Error(`Failed to queue backfill jobs: ${insertError.message}`);
-              }
-
-              console.log(`Successfully queued ${chunks.length} backfill jobs`);
+              // Get already synced dates to avoid duplicates
+              const syncedDates = await getSyncedDatesSet(supabaseAdmin, account_id, provider);
+              console.log(`Found ${syncedDates.size} days already synced`);
               
-              results.push({
-                provider,
-                account_id,
-                action: "backfill_queued",
-                success: true,
-                details: `${chunks.length} jobs queued for ${startDate} to ${today}`,
-              });
+              // Find missing date ranges
+              const missingRanges = findMissingDateRanges(startDate, today, syncedDates);
+              
+              if (missingRanges.length === 0) {
+                // All dates are already synced!
+                console.log("All dates already synced! Marking as complete.");
+                await supabaseAdmin
+                  .from("account_integrations")
+                  .update({ 
+                    initial_sync_complete: true,
+                    last_backfill_date: today,
+                  })
+                  .eq("id", integrationId);
+                
+                results.push({
+                  provider,
+                  account_id,
+                  action: "backfill_complete",
+                  success: true,
+                  details: "All historical data already synced",
+                });
+              } else {
+                // Create chunks only for missing date ranges
+                const allChunks: { date_from: string; date_to: string }[] = [];
+                for (const range of missingRanges) {
+                  const chunks = createBackfillChunks(range.date_from, range.date_to);
+                  allChunks.push(...chunks);
+                }
+                
+                console.log(`Creating ${allChunks.length} backfill chunks for ${missingRanges.length} missing ranges`);
+
+                // Insert chunks into queue with priorities
+                const { error: insertError } = await supabaseAdmin
+                  .from("sync_queue")
+                  .insert(
+                    allChunks.map((chunk, index) => ({
+                      account_id,
+                      provider,
+                      date_from: chunk.date_from,
+                      date_to: chunk.date_to,
+                      status: "pending",
+                      priority: allChunks.length - index, // Higher priority for earlier chunks
+                    }))
+                  );
+
+                if (insertError) {
+                  throw new Error(`Failed to queue backfill jobs: ${insertError.message}`);
+                }
+
+                console.log(`Successfully queued ${allChunks.length} backfill jobs`);
+                
+                results.push({
+                  provider,
+                  account_id,
+                  action: "backfill_queued",
+                  success: true,
+                  details: `${allChunks.length} jobs queued for missing dates`,
+                });
+              }
             }
           }
         }

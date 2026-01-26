@@ -92,7 +92,37 @@ Deno.serve(async (req) => {
   let provider = "meta_ads";
 
   try {
-    const { account_id, date_from, date_to } = await req.json();
+    // Validate authorization
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader?.startsWith("Bearer ")) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Extract token and check if it's SERVICE_ROLE_KEY (for cron/queue calls)
+    const token = authHeader.replace("Bearer ", "");
+    const isServiceRoleKey = token === SUPABASE_SERVICE_ROLE_KEY;
+
+    // If NOT service role, validate user authentication
+    if (!isServiceRoleKey) {
+      const supabaseUser = createClient(
+        SUPABASE_URL,
+        Deno.env.get("SUPABASE_ANON_KEY")!,
+        { global: { headers: { Authorization: authHeader } } }
+      );
+
+      const { data: { user }, error: authError } = await supabaseUser.auth.getUser();
+      if (authError || !user) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
+    const { account_id, date_from, date_to, triggeredBy } = await req.json();
     accountId = account_id;
 
     if (!account_id) {
@@ -244,6 +274,7 @@ Deno.serve(async (req) => {
 
     // Log sync
     const duration = Date.now() - startTime;
+    const syncTriggeredBy = triggeredBy || (isServiceRoleKey ? "cron" : "manual");
     await supabase.from("sync_logs").insert({
       account_id,
       provider,
@@ -251,7 +282,7 @@ Deno.serve(async (req) => {
       records_synced: recordsUpdated,
       date_range: { from: syncFromDate, to: syncToDate },
       duration_ms: duration,
-      triggered_by: "manual",
+      triggered_by: syncTriggeredBy,
     });
 
     console.log("=== SYNC-META-ADS COMPLETED ===");
