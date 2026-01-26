@@ -18,23 +18,23 @@ function formatNumber(value: number): string {
   return new Intl.NumberFormat("pt-BR").format(Math.round(value));
 }
 
-function VariationCell({ current, previous }: { current: number; previous: number }) {
-  if (previous === 0) return <span className="text-muted-foreground">—</span>;
+function MoMVariation({ current, previous }: { current: number; previous: number | null }) {
+  if (previous === null || previous === 0) return null;
   
   const delta = current - previous;
-  const deltaType = delta > 0 ? "positive" : delta < 0 ? "negative" : "neutral";
-  const Icon = deltaType === "positive" ? TrendingUp : deltaType === "negative" ? TrendingDown : Minus;
+  if (delta === 0) return null;
+  
+  const isPositive = delta > 0;
+  const Icon = isPositive ? TrendingUp : TrendingDown;
   
   return (
-    <div className={cn(
-      "flex items-center gap-1 text-xs",
-      deltaType === "positive" && "text-success",
-      deltaType === "negative" && "text-destructive",
-      deltaType === "neutral" && "text-muted-foreground",
+    <span className={cn(
+      "inline-flex items-center gap-0.5 text-[10px] ml-1",
+      isPositive ? "text-success" : "text-destructive"
     )}>
-      <Icon className="h-3 w-3" />
-      <span>{delta > 0 ? "+" : ""}{delta.toFixed(2)}pp</span>
-    </div>
+      <Icon className="h-2.5 w-2.5" />
+      {isPositive ? "+" : ""}{delta.toFixed(1)}pp
+    </span>
   );
 }
 
@@ -46,7 +46,7 @@ export function TrafficFunnelHistoryTable({ data, isLoading }: TrafficFunnelHist
           <CardTitle className="text-base">Histórico do Funil por Mês</CardTitle>
         </CardHeader>
         <CardContent>
-          <Skeleton className="h-[400px] w-full" />
+          <Skeleton className="h-[300px] w-full" />
         </CardContent>
       </Card>
     );
@@ -67,18 +67,23 @@ export function TrafficFunnelHistoryTable({ data, isLoading }: TrafficFunnelHist
     );
   }
 
-  const metrics = [
-    { key: "viewPage", label: "page_view" },
-    { key: "addToCart", label: "add_to_cart" },
-    { key: "checkout", label: "begin_checkout" },
-    { key: "purchase", label: "purchase" },
-  ];
-
-  const rates = [
-    { key: "viewToCart", label: "page_view → add_to_cart" },
-    { key: "cartToCheckout", label: "add_to_cart → checkout" },
-    { key: "checkoutToPurchase", label: "checkout → purchase" },
-  ];
+  // Filter out months with no data
+  const validData = data.filter(m => m.sessions > 0 || m.addToCart > 0);
+  
+  if (validData.length === 0) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Histórico do Funil por Mês</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-center h-[200px] text-muted-foreground">
+            Sem dados históricos disponíveis para o período.
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card>
@@ -86,89 +91,47 @@ export function TrafficFunnelHistoryTable({ data, isLoading }: TrafficFunnelHist
         <CardTitle className="text-base">Histórico do Funil por Mês</CardTitle>
       </CardHeader>
       <CardContent className="overflow-x-auto">
-        {/* Absolute Values Section */}
-        <div className="mb-6">
-          <h4 className="text-sm font-medium text-muted-foreground mb-3">Usuários Ativos (valores absolutos)</h4>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[150px]">Métrica</TableHead>
-                {data.map((month) => (
-                  <TableHead key={month.month} className="text-center">{month.monthLabel}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {metrics.map((metric) => (
-                <TableRow key={metric.key}>
-                  <TableCell className="font-medium text-xs">{metric.label}</TableCell>
-                  {data.map((month) => (
-                    <TableCell key={month.month} className="text-center tabular-nums">
-                      {formatNumber(month[metric.key as keyof MonthlyFunnelData] as number)}
-                    </TableCell>
-                  ))}
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-[100px]">Mês</TableHead>
+              <TableHead className="text-right">Sessões</TableHead>
+              <TableHead className="text-right">Carrinho</TableHead>
+              <TableHead className="text-right">Checkout</TableHead>
+              <TableHead className="text-right">Compras</TableHead>
+              <TableHead className="text-right">Sessão→Cart</TableHead>
+              <TableHead className="text-right">Cart→Check</TableHead>
+              <TableHead className="text-right">Check→Compra</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {validData.map((month, idx) => {
+              const prevMonth = idx > 0 ? validData[idx - 1] : null;
+              
+              return (
+                <TableRow key={month.month}>
+                  <TableCell className="font-medium">{month.monthLabel}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatNumber(month.sessions)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatNumber(month.addToCart)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatNumber(month.checkout)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatNumber(month.purchase)}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    <span>{month.sessionToCart.toFixed(2)}%</span>
+                    <MoMVariation current={month.sessionToCart} previous={prevMonth?.sessionToCart ?? null} />
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    <span>{month.cartToCheckout.toFixed(2)}%</span>
+                    <MoMVariation current={month.cartToCheckout} previous={prevMonth?.cartToCheckout ?? null} />
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    <span>{month.checkoutToPurchase.toFixed(2)}%</span>
+                    <MoMVariation current={month.checkoutToPurchase} previous={prevMonth?.checkoutToPurchase ?? null} />
+                  </TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-
-        {/* Completion Rates Section */}
-        <div className="mb-6">
-          <h4 className="text-sm font-medium text-muted-foreground mb-3">Taxa de Conclusão (%)</h4>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[200px]">Etapa</TableHead>
-                {data.map((month) => (
-                  <TableHead key={month.month} className="text-center">{month.monthLabel}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rates.map((rate) => (
-                <TableRow key={rate.key}>
-                  <TableCell className="font-medium text-xs">{rate.label}</TableCell>
-                  {data.map((month) => (
-                    <TableCell key={month.month} className="text-center tabular-nums">
-                      {(month[rate.key as keyof MonthlyFunnelData] as number).toFixed(2)}%
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-
-        {/* MoM Variation Section */}
-        <div>
-          <h4 className="text-sm font-medium text-muted-foreground mb-3">Variação MoM (pp)</h4>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[200px]">Etapa</TableHead>
-                {data.slice(1).map((month) => (
-                  <TableHead key={month.month} className="text-center">{month.monthLabel}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rates.map((rate) => (
-                <TableRow key={rate.key}>
-                  <TableCell className="font-medium text-xs">{rate.label}</TableCell>
-                  {data.slice(1).map((month, idx) => (
-                    <TableCell key={month.month} className="text-center">
-                      <VariationCell 
-                        current={month[rate.key as keyof MonthlyFunnelData] as number} 
-                        previous={data[idx][rate.key as keyof MonthlyFunnelData] as number} 
-                      />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              );
+            })}
+          </TableBody>
+        </Table>
       </CardContent>
     </Card>
   );

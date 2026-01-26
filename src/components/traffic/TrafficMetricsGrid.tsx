@@ -22,7 +22,7 @@ interface MetricCardProps {
 }
 
 function formatValue(value: number | null, format: "number" | "percent" | "duration" = "number"): string {
-  if (value === null) return "—";
+  if (value === null || value === 0) return "—";
   
   switch (format) {
     case "percent":
@@ -49,6 +49,7 @@ function MetricCard({
   format = "number",
 }: MetricCardProps) {
   const DeltaIcon = deltaType === "positive" ? TrendingUp : deltaType === "negative" ? TrendingDown : Minus;
+  const hasData = value !== null && value !== 0;
 
   return (
     <Card className="bg-card/50 border-border/50 hover:bg-card/80 transition-colors">
@@ -57,7 +58,7 @@ function MetricCard({
         <p className="text-lg font-semibold tabular-nums truncate">
           {formatValue(value, format)}
         </p>
-        {value !== null && delta !== undefined && (
+        {hasData && delta !== undefined && delta !== 0 && (
           <div className="flex items-center gap-1 mt-1 flex-wrap">
             <div
               className={cn(
@@ -70,7 +71,7 @@ function MetricCard({
               <DeltaIcon className="h-3 w-3" />
               <span>{delta > 0 ? "+" : ""}{delta.toFixed(2)}%</span>
             </div>
-            {comparisonLabel && previousValue !== null && previousValue !== undefined && (
+            {comparisonLabel && previousValue !== null && previousValue !== undefined && previousValue !== 0 && (
               <span className="text-[10px] text-muted-foreground truncate">
                 {comparisonLabel} ({formatValue(previousValue, format)})
               </span>
@@ -101,7 +102,17 @@ export function TrafficMetricsGrid({ metrics, isLoading, comparisonLabel = "VS M
     );
   }
 
-  const rows = [
+  interface RowItem {
+    key: string;
+    title: string;
+    value: number;
+    delta: number;
+    deltaType: "positive" | "negative" | "neutral";
+    previousValue: number;
+    format?: "number" | "percent" | "duration";
+  }
+
+  const rows: RowItem[][] = [
     // Row 1 - GA4 Base Metrics
     [
       { key: "sessions", title: "Sessões", ...metrics.sessions },
@@ -127,7 +138,7 @@ export function TrafficMetricsGrid({ metrics, isLoading, comparisonLabel = "VS M
       { key: "sessionsWithCheckout", title: "Sessões c/ Begin Checkout", ...metrics.sessionsWithCheckout },
       { key: "conversionRate", title: "Taxa de Conversão (pagos)", ...metrics.conversionRate, format: "percent" as const },
       { key: "sessionsDirect", title: "Sessões Diretas", ...metrics.sessionsDirect },
-      { key: "placeholder", title: "—", value: null, delta: 0, deltaType: "neutral" as const, previousValue: null },
+      { key: "placeholder", title: "—", value: 0, delta: 0, deltaType: "neutral" as const, previousValue: 0 },
     ],
   ];
 

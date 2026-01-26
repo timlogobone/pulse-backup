@@ -2,14 +2,15 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { format, eachMonthOfInterval, startOfMonth, endOfMonth } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 export interface TrafficMetrics {
   sessions: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
   pageViews: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
-  users: { value: number | null; delta: number; deltaType: "neutral"; previousValue: number | null };
-  newUsers: { value: number | null; delta: number; deltaType: "neutral"; previousValue: number | null };
-  avgSessionDuration: { value: number | null; delta: number; deltaType: "neutral"; previousValue: number | null };
-  bounceRate: { value: number | null; delta: number; deltaType: "neutral"; previousValue: number | null };
+  users: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
+  newUsers: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
+  avgSessionDuration: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
+  bounceRate: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
   
   // Sessions by channel
   sessionsPaidMedia: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
@@ -17,7 +18,7 @@ export interface TrafficMetrics {
   sessionsFacebook: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
   sessionsGoogle: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
   sessionsTiktok: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
-  sessionsDirect: { value: number | null; delta: number; deltaType: "neutral"; previousValue: number | null };
+  sessionsDirect: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
   
   // Funnel metrics
   sessionsWithView: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
@@ -33,8 +34,8 @@ export interface SessionsChartData {
 }
 
 export interface FunnelData {
+  users: number;
   sessions: number;
-  viewPage: number;
   addToCart: number;
   checkout: number;
   purchase: number;
@@ -43,18 +44,24 @@ export interface FunnelData {
 export interface MonthlyFunnelData {
   month: string;
   monthLabel: string;
-  viewPage: number;
+  sessions: number;
   addToCart: number;
   checkout: number;
   purchase: number;
-  viewToCart: number;
+  sessionToCart: number;
   cartToCheckout: number;
   checkoutToPurchase: number;
 }
 
+export interface ChannelDistribution {
+  name: string;
+  value: number;
+  color: string;
+}
+
 export interface ProductConversionItem {
   productName: string;
-  pageViews: number | null; // Not available yet
+  pageViews: number | null;
   paidValue: number;
   conversionRate: number;
   paidOrders: number;
@@ -64,7 +71,7 @@ export interface ProductConversionItem {
 export interface StateConversionItem {
   state: string;
   conversionRate: number;
-  sessions: number | null; // Not available yet
+  sessions: number | null;
   orders: number;
 }
 
@@ -73,6 +80,7 @@ export interface TrafficAnalysisData {
   sessionsChart: SessionsChartData[];
   funnel: FunnelData;
   monthlyFunnel: MonthlyFunnelData[];
+  channelDistribution: ChannelDistribution[];
   productConversion: ProductConversionItem[];
   stateConversion: StateConversionItem[];
 }
@@ -84,6 +92,13 @@ function calculateDelta(current: number, previous: number): { delta: number; del
     delta,
     deltaType: delta > 0 ? "positive" : delta < 0 ? "negative" : "neutral"
   };
+}
+
+function weightedAverage(values: number[], weights: number[]): number {
+  const totalWeight = weights.reduce((a, b) => a + b, 0);
+  if (totalWeight === 0) return 0;
+  const weightedSum = values.reduce((acc, val, i) => acc + val * weights[i], 0);
+  return weightedSum / totalWeight;
 }
 
 export function useTrafficAnalysis(
@@ -136,6 +151,8 @@ export function useTrafficAnalysis(
       const currentAgg = (currentKpi || []).reduce(
         (acc, row) => ({
           sessions: acc.sessions + (Number(row.sessions) || 0),
+          users: acc.users + (Number(row.users) || 0),
+          newUsers: acc.newUsers + (Number(row.new_users) || 0),
           viewPage: acc.viewPage + (Number(row.view_page) || 0),
           addToCart: acc.addToCart + (Number(row.add_to_cart) || 0),
           checkout: acc.checkout + (Number(row.initiate_checkout) || 0),
@@ -144,15 +161,25 @@ export function useTrafficAnalysis(
           sessionsGoogle: acc.sessionsGoogle + (Number(row.sessions_google) || 0),
           sessionsOrganic: acc.sessionsOrganic + (Number(row.sessions_organic) || 0),
           sessionsTiktok: acc.sessionsTiktok + (Number(row.sessions_tiktok) || 0),
+          sessionsDirect: acc.sessionsDirect + (Number(row.sessions_direct) || 0),
           ordersPaid: acc.ordersPaid + (Number(row.orders_paid) || 0),
+          bounceRates: [...acc.bounceRates, Number(row.bounce_rate) || 0],
+          avgDurations: [...acc.avgDurations, Number(row.avg_session_duration) || 0],
+          sessionWeights: [...acc.sessionWeights, Number(row.sessions) || 0],
         }),
-        { sessions: 0, viewPage: 0, addToCart: 0, checkout: 0, purchase: 0, sessionsFacebook: 0, sessionsGoogle: 0, sessionsOrganic: 0, sessionsTiktok: 0, ordersPaid: 0 }
+        { 
+          sessions: 0, users: 0, newUsers: 0, viewPage: 0, addToCart: 0, checkout: 0, purchase: 0, 
+          sessionsFacebook: 0, sessionsGoogle: 0, sessionsOrganic: 0, sessionsTiktok: 0, sessionsDirect: 0, 
+          ordersPaid: 0, bounceRates: [] as number[], avgDurations: [] as number[], sessionWeights: [] as number[]
+        }
       );
 
       // Aggregate comparison period
       const compAgg = (compKpi || []).reduce(
         (acc, row) => ({
           sessions: acc.sessions + (Number(row.sessions) || 0),
+          users: acc.users + (Number(row.users) || 0),
+          newUsers: acc.newUsers + (Number(row.new_users) || 0),
           viewPage: acc.viewPage + (Number(row.view_page) || 0),
           addToCart: acc.addToCart + (Number(row.add_to_cart) || 0),
           checkout: acc.checkout + (Number(row.initiate_checkout) || 0),
@@ -161,31 +188,45 @@ export function useTrafficAnalysis(
           sessionsGoogle: acc.sessionsGoogle + (Number(row.sessions_google) || 0),
           sessionsOrganic: acc.sessionsOrganic + (Number(row.sessions_organic) || 0),
           sessionsTiktok: acc.sessionsTiktok + (Number(row.sessions_tiktok) || 0),
+          sessionsDirect: acc.sessionsDirect + (Number(row.sessions_direct) || 0),
           ordersPaid: acc.ordersPaid + (Number(row.orders_paid) || 0),
+          bounceRates: [...acc.bounceRates, Number(row.bounce_rate) || 0],
+          avgDurations: [...acc.avgDurations, Number(row.avg_session_duration) || 0],
+          sessionWeights: [...acc.sessionWeights, Number(row.sessions) || 0],
         }),
-        { sessions: 0, viewPage: 0, addToCart: 0, checkout: 0, purchase: 0, sessionsFacebook: 0, sessionsGoogle: 0, sessionsOrganic: 0, sessionsTiktok: 0, ordersPaid: 0 }
+        { 
+          sessions: 0, users: 0, newUsers: 0, viewPage: 0, addToCart: 0, checkout: 0, purchase: 0, 
+          sessionsFacebook: 0, sessionsGoogle: 0, sessionsOrganic: 0, sessionsTiktok: 0, sessionsDirect: 0, 
+          ordersPaid: 0, bounceRates: [] as number[], avgDurations: [] as number[], sessionWeights: [] as number[]
+        }
       );
 
       const sessionsPaidMedia = currentAgg.sessionsFacebook + currentAgg.sessionsGoogle + currentAgg.sessionsTiktok;
       const compSessionsPaidMedia = compAgg.sessionsFacebook + compAgg.sessionsGoogle + compAgg.sessionsTiktok;
-      const convRate = currentAgg.sessions > 0 ? (currentAgg.ordersPaid / currentAgg.sessions) * 100 : 0;
-      const compConvRate = compAgg.sessions > 0 ? (compAgg.ordersPaid / compAgg.sessions) * 100 : 0;
+      const convRate = sessionsPaidMedia > 0 ? (currentAgg.ordersPaid / sessionsPaidMedia) * 100 : 0;
+      const compConvRate = compSessionsPaidMedia > 0 ? (compAgg.ordersPaid / compSessionsPaidMedia) * 100 : 0;
+      
+      // Weighted averages for bounce rate and session duration
+      const currentBounceRate = weightedAverage(currentAgg.bounceRates, currentAgg.sessionWeights);
+      const compBounceRate = weightedAverage(compAgg.bounceRates, compAgg.sessionWeights);
+      const currentAvgDuration = weightedAverage(currentAgg.avgDurations, currentAgg.sessionWeights);
+      const compAvgDuration = weightedAverage(compAgg.avgDurations, compAgg.sessionWeights);
 
       // Build metrics
       const metrics: TrafficMetrics = {
         sessions: { value: currentAgg.sessions, ...calculateDelta(currentAgg.sessions, compAgg.sessions), previousValue: compAgg.sessions },
         pageViews: { value: currentAgg.viewPage, ...calculateDelta(currentAgg.viewPage, compAgg.viewPage), previousValue: compAgg.viewPage },
-        users: { value: null, delta: 0, deltaType: "neutral", previousValue: null },
-        newUsers: { value: null, delta: 0, deltaType: "neutral", previousValue: null },
-        avgSessionDuration: { value: null, delta: 0, deltaType: "neutral", previousValue: null },
-        bounceRate: { value: null, delta: 0, deltaType: "neutral", previousValue: null },
+        users: { value: currentAgg.users, ...calculateDelta(currentAgg.users, compAgg.users), previousValue: compAgg.users },
+        newUsers: { value: currentAgg.newUsers, ...calculateDelta(currentAgg.newUsers, compAgg.newUsers), previousValue: compAgg.newUsers },
+        avgSessionDuration: { value: currentAvgDuration, ...calculateDelta(currentAvgDuration, compAvgDuration), previousValue: compAvgDuration },
+        bounceRate: { value: currentBounceRate, ...calculateDelta(currentBounceRate, compBounceRate), previousValue: compBounceRate },
         
         sessionsPaidMedia: { value: sessionsPaidMedia, ...calculateDelta(sessionsPaidMedia, compSessionsPaidMedia), previousValue: compSessionsPaidMedia },
         sessionsOrganic: { value: currentAgg.sessionsOrganic, ...calculateDelta(currentAgg.sessionsOrganic, compAgg.sessionsOrganic), previousValue: compAgg.sessionsOrganic },
         sessionsFacebook: { value: currentAgg.sessionsFacebook, ...calculateDelta(currentAgg.sessionsFacebook, compAgg.sessionsFacebook), previousValue: compAgg.sessionsFacebook },
         sessionsGoogle: { value: currentAgg.sessionsGoogle, ...calculateDelta(currentAgg.sessionsGoogle, compAgg.sessionsGoogle), previousValue: compAgg.sessionsGoogle },
         sessionsTiktok: { value: currentAgg.sessionsTiktok, ...calculateDelta(currentAgg.sessionsTiktok, compAgg.sessionsTiktok), previousValue: compAgg.sessionsTiktok },
-        sessionsDirect: { value: null, delta: 0, deltaType: "neutral", previousValue: null },
+        sessionsDirect: { value: currentAgg.sessionsDirect, ...calculateDelta(currentAgg.sessionsDirect, compAgg.sessionsDirect), previousValue: compAgg.sessionsDirect },
         
         sessionsWithView: { value: currentAgg.viewPage, ...calculateDelta(currentAgg.viewPage, compAgg.viewPage), previousValue: compAgg.viewPage },
         sessionsWithAddToCart: { value: currentAgg.addToCart, ...calculateDelta(currentAgg.addToCart, compAgg.addToCart), previousValue: compAgg.addToCart },
@@ -200,26 +241,42 @@ export function useTrafficAnalysis(
         engagedSessions: (Number(row.add_to_cart) || 0) + (Number(row.initiate_checkout) || 0) + (Number(row.purchase) || 0),
       }));
 
-      // Funnel data
+      // Funnel data - Use users at top, then sessions with events
       const funnel: FunnelData = {
+        users: currentAgg.users || currentAgg.sessions, // Fallback to sessions if users not synced
         sessions: currentAgg.sessions,
-        viewPage: currentAgg.viewPage,
         addToCart: currentAgg.addToCart,
         checkout: currentAgg.checkout,
         purchase: currentAgg.purchase,
       };
 
-      // Monthly funnel data (last 6 months)
-      const sixMonthsAgo = new Date();
-      sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
-      const months = eachMonthOfInterval({ start: startOfMonth(sixMonthsAgo), end: endOfMonth(new Date()) });
+      // Channel distribution for pie chart
+      const channelDistribution: ChannelDistribution[] = [
+        { name: "Meta Ads", value: currentAgg.sessionsFacebook, color: "hsl(var(--chart-1))" },
+        { name: "Google Ads", value: currentAgg.sessionsGoogle, color: "hsl(var(--chart-2))" },
+        { name: "Orgânico", value: currentAgg.sessionsOrganic, color: "hsl(var(--chart-3))" },
+        { name: "Direto", value: currentAgg.sessionsDirect, color: "hsl(var(--chart-4))" },
+        { name: "TikTok", value: currentAgg.sessionsTiktok, color: "hsl(var(--chart-5))" },
+      ].filter(c => c.value > 0);
+
+      // Calculate "Outros" from remaining sessions
+      const knownSessions = currentAgg.sessionsFacebook + currentAgg.sessionsGoogle + currentAgg.sessionsOrganic + currentAgg.sessionsDirect + currentAgg.sessionsTiktok;
+      const otherSessions = currentAgg.sessions - knownSessions;
+      if (otherSessions > 0) {
+        channelDistribution.push({ name: "Outros", value: otherSessions, color: "hsl(var(--muted-foreground))" });
+      }
+
+      // Monthly funnel data based on the selected period
+      const monthStart = startOfMonth(startDate);
+      const monthEnd = endOfMonth(endDate);
+      const months = eachMonthOfInterval({ start: monthStart, end: monthEnd });
 
       const { data: monthlyKpi } = await supabase
         .from("kpi_daily")
         .select("*")
         .eq("account_id", currentAccount.id)
-        .gte("date", format(months[0], "yyyy-MM-dd"))
-        .lte("date", format(endOfMonth(new Date()), "yyyy-MM-dd"));
+        .gte("date", format(monthStart, "yyyy-MM-dd"))
+        .lte("date", format(monthEnd, "yyyy-MM-dd"));
 
       const monthlyFunnel: MonthlyFunnelData[] = months.map(month => {
         const monthStr = format(month, "yyyy-MM");
@@ -227,22 +284,22 @@ export function useTrafficAnalysis(
         
         const agg = monthData.reduce(
           (acc, row) => ({
-            viewPage: acc.viewPage + (Number(row.view_page) || 0),
+            sessions: acc.sessions + (Number(row.sessions) || 0),
             addToCart: acc.addToCart + (Number(row.add_to_cart) || 0),
             checkout: acc.checkout + (Number(row.initiate_checkout) || 0),
             purchase: acc.purchase + (Number(row.purchase) || 0),
           }),
-          { viewPage: 0, addToCart: 0, checkout: 0, purchase: 0 }
+          { sessions: 0, addToCart: 0, checkout: 0, purchase: 0 }
         );
 
         return {
           month: monthStr,
-          monthLabel: format(month, "MMM/yy"),
-          viewPage: agg.viewPage,
+          monthLabel: format(month, "MMM/yy", { locale: ptBR }),
+          sessions: agg.sessions,
           addToCart: agg.addToCart,
           checkout: agg.checkout,
           purchase: agg.purchase,
-          viewToCart: agg.viewPage > 0 ? (agg.addToCart / agg.viewPage) * 100 : 0,
+          sessionToCart: agg.sessions > 0 ? (agg.addToCart / agg.sessions) * 100 : 0,
           cartToCheckout: agg.addToCart > 0 ? (agg.checkout / agg.addToCart) * 100 : 0,
           checkoutToPurchase: agg.checkout > 0 ? (agg.purchase / agg.checkout) * 100 : 0,
         };
@@ -298,6 +355,7 @@ export function useTrafficAnalysis(
         sessionsChart,
         funnel,
         monthlyFunnel,
+        channelDistribution,
         productConversion,
         stateConversion,
       };
