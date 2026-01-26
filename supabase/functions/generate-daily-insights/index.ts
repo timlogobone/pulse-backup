@@ -230,13 +230,55 @@ Retorne exatamente 3 insights usando a função daily_insights.`;
 
     const result = await response.json();
 
-    // Extract tool call result
+    // Extract tool call result - handle multiple response formats
+    let insights;
+    
+    // Try tool_calls first (expected format)
     const toolCall = result.choices?.[0]?.message?.tool_calls?.[0];
-    if (!toolCall?.function?.arguments) {
-      throw new Error("Invalid AI response format");
+    if (toolCall?.function?.arguments) {
+      try {
+        insights = JSON.parse(toolCall.function.arguments);
+      } catch (parseError) {
+        console.error("Failed to parse tool call arguments:", parseError);
+      }
     }
-
-    const insights = JSON.parse(toolCall.function.arguments);
+    
+    // Fallback: try parsing from content if tool_calls not present
+    if (!insights) {
+      const content = result.choices?.[0]?.message?.content;
+      if (content) {
+        try {
+          // Try to extract JSON from content
+          const jsonMatch = content.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            insights = JSON.parse(jsonMatch[0]);
+          }
+        } catch (parseError) {
+          console.error("Failed to parse content as JSON:", parseError);
+        }
+      }
+    }
+    
+    // Validate insights structure
+    if (!insights || !insights.diagnosis || !insights.risk || !insights.priority) {
+      console.error("Invalid insights structure:", JSON.stringify(result, null, 2));
+      
+      // Return fallback insights
+      insights = {
+        diagnosis: {
+          message: "Análise em processamento. Verifique os dados e tente novamente.",
+          severity: "medium" as const,
+        },
+        risk: {
+          message: "Não foi possível calcular riscos. Aguarde e tente novamente.",
+          severity: "low" as const,
+        },
+        priority: {
+          message: "Continue monitorando a performance e tente atualizar em alguns minutos.",
+          severity: "low" as const,
+        },
+      };
+    }
 
     return new Response(JSON.stringify(insights), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
