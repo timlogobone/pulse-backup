@@ -39,12 +39,14 @@ function getSyncFunctionUrl(provider: string): string {
 }
 // Get chunk size based on provider
 // WBUY: 14 days (rate limit of 100 req/min)
-// GA4/Google Ads/Meta Ads: 90 days (APIs support larger periods)
+// GA4: 30 days (reduced to avoid CPU time exceeded errors)
+// Google Ads/Meta Ads: 90 days (APIs support larger periods)
 function getChunkSizeByProvider(provider: string): number {
   switch (provider) {
     case "wbuy":
       return 14;     // Keep 14 days due to API rate limits
     case "ga4":
+      return 30;     // Reduced from 90 to avoid CPU time exceeded
     case "google_ads":
     case "meta_ads":
       return 90;     // 90 days per chunk - APIs support large periods
