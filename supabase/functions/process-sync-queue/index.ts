@@ -98,6 +98,13 @@ Deno.serve(async (req) => {
         _error: null,
       });
 
+      // WBUY rate limit: wait 60 seconds before allowing next job
+      // This makes WBUY jobs run every ~2 minutes (1 min cron + 1 min delay)
+      if (job.provider === "wbuy") {
+        console.log("WBUY job completed - waiting 60s for rate limit reset...");
+        await new Promise(resolve => setTimeout(resolve, 60000));
+      }
+
       // Update last_backfill_date on the integration
       await supabaseAdmin
         .from("account_integrations")

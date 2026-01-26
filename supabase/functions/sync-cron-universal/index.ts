@@ -37,8 +37,23 @@ function getSyncFunctionUrl(provider: string): string {
   
   return `${SUPABASE_URL}/functions/v1/${functionName}`;
 }
+// Get chunk size based on provider
+// WBUY: 14 days (rate limit of 100 req/min)
+// GA4/Google Ads/Meta Ads: 60 days (APIs support larger periods)
+function getChunkSizeByProvider(provider: string): number {
+  switch (provider) {
+    case "wbuy":
+      return 14;     // Keep 14 days due to API rate limits
+    case "ga4":
+    case "google_ads":
+    case "meta_ads":
+      return 60;     // 60 days per chunk - APIs support large periods
+    default:
+      return 14;
+  }
+}
 
-// Create chunks for backfill (14 days each)
+// Create chunks for backfill
 function createBackfillChunks(
   startDate: string, 
   endDate: string, 
@@ -329,10 +344,13 @@ Deno.serve(async (req) => {
                   details: "All historical data already synced",
                 });
               } else {
-                // Create chunks only for missing date ranges
+              // Create chunks only for missing date ranges (using provider-specific chunk size)
+                const chunkSize = getChunkSizeByProvider(provider);
+                console.log(`Using chunk size of ${chunkSize} days for ${provider}`);
+                
                 const allChunks: { date_from: string; date_to: string }[] = [];
                 for (const range of missingRanges) {
-                  const chunks = createBackfillChunks(range.date_from, range.date_to);
+                  const chunks = createBackfillChunks(range.date_from, range.date_to, chunkSize);
                   allChunks.push(...chunks);
                 }
                 
