@@ -11,7 +11,7 @@ interface TrafficFunnelChartProps {
 }
 
 const BENCHMARKS = {
-  viewToCart: { min: 4, max: 8, label: "Visualização → Add to Cart" },
+  sessionToCart: { min: 4, max: 8, label: "Sessão → Add to Cart" },
   cartToCheckout: { min: 38, max: 56, label: "Add to Cart → Checkout" },
   checkoutToPurchase: { min: 55, max: 82, label: "Checkout → Compra" },
 };
@@ -64,36 +64,39 @@ export function TrafficFunnelChart({ data, isLoading }: TrafficFunnelChartProps)
     );
   }
 
-  const maxValue = data.sessions || 1;
+  // Use users as top level, fallback to sessions if users not available
+  const topValue = data.users > 0 ? data.users : data.sessions;
+  const topLabel = data.users > 0 ? "Usuários" : "Sessões";
+  const maxValue = topValue || 1;
   
   const stages = [
     { 
-      label: "Sessões", 
-      value: data.sessions, 
+      label: topLabel, 
+      value: topValue, 
       pct: 100,
       width: 100,
     },
     { 
-      label: "Itens no Carrinho", 
+      label: "Sessões c/ Add to Cart", 
       value: data.addToCart, 
-      pct: data.sessions > 0 ? (data.addToCart / data.sessions) * 100 : 0,
-      width: data.sessions > 0 ? Math.max(20, (data.addToCart / maxValue) * 100) : 20,
-      rate: data.sessions > 0 ? (data.addToCart / data.sessions) * 100 : 0,
-      benchmark: BENCHMARKS.viewToCart,
+      pct: topValue > 0 ? (data.addToCart / topValue) * 100 : 0,
+      width: topValue > 0 ? Math.max(20, (data.addToCart / maxValue) * 100) : 20,
+      rate: topValue > 0 ? (data.addToCart / topValue) * 100 : 0,
+      benchmark: BENCHMARKS.sessionToCart,
     },
     { 
-      label: "Início de Checkout", 
+      label: "Sessões c/ Checkout", 
       value: data.checkout, 
       pct: data.addToCart > 0 ? (data.checkout / data.addToCart) * 100 : 0,
-      width: data.sessions > 0 ? Math.max(15, (data.checkout / maxValue) * 100) : 15,
+      width: topValue > 0 ? Math.max(15, (data.checkout / maxValue) * 100) : 15,
       rate: data.addToCart > 0 ? (data.checkout / data.addToCart) * 100 : 0,
       benchmark: BENCHMARKS.cartToCheckout,
     },
     { 
-      label: "Compra Concluída", 
+      label: "Compras Concluídas", 
       value: data.purchase, 
       pct: data.checkout > 0 ? (data.purchase / data.checkout) * 100 : 0,
-      width: data.sessions > 0 ? Math.max(10, (data.purchase / maxValue) * 100) : 10,
+      width: topValue > 0 ? Math.max(10, (data.purchase / maxValue) * 100) : 10,
       rate: data.checkout > 0 ? (data.purchase / data.checkout) * 100 : 0,
       benchmark: BENCHMARKS.checkoutToPurchase,
     },

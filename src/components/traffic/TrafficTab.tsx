@@ -6,6 +6,7 @@ import { TrafficFunnelChart } from "./TrafficFunnelChart";
 import { TrafficFunnelHistoryTable } from "./TrafficFunnelHistoryTable";
 import { TrafficProductConversionTable } from "./TrafficProductConversionTable";
 import { TrafficStateConversionTable } from "./TrafficStateConversionTable";
+import { TrafficChannelPieChart } from "./TrafficChannelPieChart";
 
 interface TrafficTabProps {
   startDate: Date;
@@ -33,11 +34,20 @@ export function TrafficTab({
         comparisonLabel={comparisonLabel}
       />
 
-      {/* Sessions Chart */}
-      <TrafficSessionsChart
-        data={data?.sessionsChart || []}
-        isLoading={isLoading}
-      />
+      {/* Charts row - Sessions and Pie Chart side by side */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Sessions Chart */}
+        <TrafficSessionsChart
+          data={data?.sessionsChart || []}
+          isLoading={isLoading}
+        />
+
+        {/* Channel Distribution Pie Chart */}
+        <TrafficChannelPieChart
+          data={data?.channelDistribution || []}
+          isLoading={isLoading}
+        />
+      </div>
 
       {/* Funnel Chart with Benchmarks */}
       <TrafficFunnelChart

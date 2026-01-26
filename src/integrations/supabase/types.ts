@@ -411,6 +411,8 @@ export type Database = {
           add_to_cart: number | null
           alcance: number | null
           approval_rate: number | null
+          avg_session_duration: number | null
+          bounce_rate: number | null
           conv_rate: number | null
           conversoes_google: number | null
           conversoes_meta: number | null
@@ -421,6 +423,7 @@ export type Database = {
           discount_amount: number | null
           id: string
           initiate_checkout: number | null
+          new_users: number | null
           orders_approved: number | null
           orders_captured: number | null
           orders_invoiced: number | null
@@ -432,6 +435,7 @@ export type Database = {
           revenue_products_captured: number | null
           roas: number | null
           sessions: number | null
+          sessions_direct: number | null
           sessions_facebook: number | null
           sessions_google: number | null
           sessions_organic: number | null
@@ -442,6 +446,7 @@ export type Database = {
           spend_google: number | null
           spend_tiktok: number | null
           ticket: number | null
+          users: number | null
           view_page: number | null
         }
         Insert: {
@@ -449,6 +454,8 @@ export type Database = {
           add_to_cart?: number | null
           alcance?: number | null
           approval_rate?: number | null
+          avg_session_duration?: number | null
+          bounce_rate?: number | null
           conv_rate?: number | null
           conversoes_google?: number | null
           conversoes_meta?: number | null
@@ -459,6 +466,7 @@ export type Database = {
           discount_amount?: number | null
           id?: string
           initiate_checkout?: number | null
+          new_users?: number | null
           orders_approved?: number | null
           orders_captured?: number | null
           orders_invoiced?: number | null
@@ -470,6 +478,7 @@ export type Database = {
           revenue_products_captured?: number | null
           roas?: number | null
           sessions?: number | null
+          sessions_direct?: number | null
           sessions_facebook?: number | null
           sessions_google?: number | null
           sessions_organic?: number | null
@@ -480,6 +489,7 @@ export type Database = {
           spend_google?: number | null
           spend_tiktok?: number | null
           ticket?: number | null
+          users?: number | null
           view_page?: number | null
         }
         Update: {
@@ -487,6 +497,8 @@ export type Database = {
           add_to_cart?: number | null
           alcance?: number | null
           approval_rate?: number | null
+          avg_session_duration?: number | null
+          bounce_rate?: number | null
           conv_rate?: number | null
           conversoes_google?: number | null
           conversoes_meta?: number | null
@@ -497,6 +509,7 @@ export type Database = {
           discount_amount?: number | null
           id?: string
           initiate_checkout?: number | null
+          new_users?: number | null
           orders_approved?: number | null
           orders_captured?: number | null
           orders_invoiced?: number | null
@@ -508,6 +521,7 @@ export type Database = {
           revenue_products_captured?: number | null
           roas?: number | null
           sessions?: number | null
+          sessions_direct?: number | null
           sessions_facebook?: number | null
           sessions_google?: number | null
           sessions_organic?: number | null
@@ -518,6 +532,7 @@ export type Database = {
           spend_google?: number | null
           spend_tiktok?: number | null
           ticket?: number | null
+          users?: number | null
           view_page?: number | null
         }
         Relationships: [

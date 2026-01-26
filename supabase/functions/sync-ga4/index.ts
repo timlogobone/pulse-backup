@@ -63,6 +63,10 @@ async function fetchGA4Data(
         ],
         metrics: [
           { name: "sessions" },
+          { name: "totalUsers" },
+          { name: "newUsers" },
+          { name: "bounceRate" },
+          { name: "averageSessionDuration" },
           { name: "screenPageViews" },
           { name: "addToCarts" },
           { name: "checkouts" },
@@ -109,6 +113,11 @@ function classifyChannel(
     if (sourceMatch && mediumMatch) {
       return mapping.channel;
     }
+  }
+
+  // Check for direct traffic
+  if (sourceLower === "(direct)" || sourceLower === "direct" || mediumLower === "(none)") {
+    return "direct";
   }
 
   return "other";
@@ -221,9 +230,17 @@ Deno.serve(async (req) => {
     // Process and aggregate data by date
     const dailyData: Record<string, {
       sessions: number;
+      users: number;
+      new_users: number;
+      bounce_rate_sum: number;
+      bounce_rate_count: number;
+      avg_session_duration_sum: number;
+      avg_session_duration_count: number;
       sessions_facebook: number;
       sessions_google: number;
       sessions_organic: number;
+      sessions_direct: number;
+      sessions_tiktok: number;
       view_page: number;
       add_to_cart: number;
       initiate_checkout: number;
@@ -238,11 +255,15 @@ Deno.serve(async (req) => {
         const medium = row.dimensionValues[2].value;
         
         const sessions = parseInt(row.metricValues[0].value) || 0;
-        const pageViews = parseInt(row.metricValues[1].value) || 0;
-        const addToCarts = parseInt(row.metricValues[2].value) || 0;
-        const checkouts = parseInt(row.metricValues[3].value) || 0;
-        const purchases = parseInt(row.metricValues[4].value) || 0;
-        const revenue = parseFloat(row.metricValues[5].value) || 0;
+        const users = parseInt(row.metricValues[1].value) || 0;
+        const newUsers = parseInt(row.metricValues[2].value) || 0;
+        const bounceRate = parseFloat(row.metricValues[3].value) || 0;
+        const avgSessionDuration = parseFloat(row.metricValues[4].value) || 0;
+        const pageViews = parseInt(row.metricValues[5].value) || 0;
+        const addToCarts = parseInt(row.metricValues[6].value) || 0;
+        const checkouts = parseInt(row.metricValues[7].value) || 0;
+        const purchases = parseInt(row.metricValues[8].value) || 0;
+        const revenue = parseFloat(row.metricValues[9].value) || 0;
 
         // Format date to YYYY-MM-DD
         const formattedDate = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
@@ -250,9 +271,17 @@ Deno.serve(async (req) => {
         if (!dailyData[formattedDate]) {
           dailyData[formattedDate] = {
             sessions: 0,
+            users: 0,
+            new_users: 0,
+            bounce_rate_sum: 0,
+            bounce_rate_count: 0,
+            avg_session_duration_sum: 0,
+            avg_session_duration_count: 0,
             sessions_facebook: 0,
             sessions_google: 0,
             sessions_organic: 0,
+            sessions_direct: 0,
+            sessions_tiktok: 0,
             view_page: 0,
             add_to_cart: 0,
             initiate_checkout: 0,
@@ -264,6 +293,15 @@ Deno.serve(async (req) => {
         const channel = classifyChannel(source, medium, utmMappings || []);
         
         dailyData[formattedDate].sessions += sessions;
+        dailyData[formattedDate].users += users;
+        dailyData[formattedDate].new_users += newUsers;
+        // Weighted average for bounce rate and session duration
+        if (sessions > 0) {
+          dailyData[formattedDate].bounce_rate_sum += bounceRate * sessions;
+          dailyData[formattedDate].bounce_rate_count += sessions;
+          dailyData[formattedDate].avg_session_duration_sum += avgSessionDuration * sessions;
+          dailyData[formattedDate].avg_session_duration_count += sessions;
+        }
         dailyData[formattedDate].view_page += pageViews;
         dailyData[formattedDate].add_to_cart += addToCarts;
         dailyData[formattedDate].initiate_checkout += checkouts;
@@ -277,21 +315,39 @@ Deno.serve(async (req) => {
           dailyData[formattedDate].sessions_google += sessions;
         } else if (channel === "organic") {
           dailyData[formattedDate].sessions_organic += sessions;
+        } else if (channel === "direct") {
+          dailyData[formattedDate].sessions_direct += sessions;
+        } else if (channel === "tiktok") {
+          dailyData[formattedDate].sessions_tiktok += sessions;
         }
       }
     }
 
     // Upsert data to kpi_daily
     for (const [date, data] of Object.entries(dailyData)) {
+      // Calculate weighted averages
+      const bounceRate = data.bounce_rate_count > 0 
+        ? (data.bounce_rate_sum / data.bounce_rate_count) * 100 // Convert to percentage
+        : 0;
+      const avgSessionDuration = data.avg_session_duration_count > 0
+        ? data.avg_session_duration_sum / data.avg_session_duration_count
+        : 0;
+
       const { error: upsertError } = await supabase
         .from("kpi_daily")
         .upsert({
           account_id,
           date,
           sessions: data.sessions,
+          users: data.users,
+          new_users: data.new_users,
+          bounce_rate: bounceRate,
+          avg_session_duration: avgSessionDuration,
           sessions_facebook: data.sessions_facebook,
           sessions_google: data.sessions_google,
           sessions_organic: data.sessions_organic,
+          sessions_direct: data.sessions_direct,
+          sessions_tiktok: data.sessions_tiktok,
           view_page: data.view_page,
           add_to_cart: data.add_to_cart,
           initiate_checkout: data.initiate_checkout,
