@@ -97,7 +97,7 @@ export function GA4ConfigDialog({
       });
       
       if (isNewConnection) {
-        toast.success("GA4 conectado! Sincronização iniciando automaticamente...", { duration: 5000 });
+        toast.success("GA4 conectado! Clique em 'Iniciar Primeira Sincronização' para importar o histórico.", { duration: 6000 });
       } else {
         toast.success("Configurações salvas");
       }
