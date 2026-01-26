@@ -3,11 +3,16 @@ import { useSalesAnalysis } from "@/hooks/useSalesAnalysis";
 import { SalesSummaryCards } from "./SalesSummaryCards";
 import { SalesMainCharts } from "./SalesMainCharts";
 import { SalesBreakdownCharts } from "./SalesBreakdownCharts";
-import { SalesMonthlyBarChart } from "./SalesMonthlyBarChart";
+import { SalesOrdersByDayChart } from "./SalesOrdersByDayChart";
 import { SalesTicketChart } from "./SalesTicketChart";
-import { SalesProductTables } from "./SalesProductTables";
-import { SalesCouponBarChart } from "./SalesCouponBarChart";
+import { SalesRegionStateTables } from "./SalesRegionStateTables";
+import { SalesProfitableDaysChart } from "./SalesProfitableDaysChart";
 import { SalesMonthlyTable } from "./SalesMonthlyTable";
+import { SalesDailyTable } from "./SalesDailyTable";
+import { SalesConversionChart } from "./SalesConversionChart";
+import { SalesCategoryTable } from "./SalesCategoryTable";
+import { SalesCityTable } from "./SalesCityTable";
+import { SalesWeekdayConversionChart } from "./SalesWeekdayConversionChart";
 import { SalesTicketEvolutionChart } from "./SalesTicketEvolutionChart";
 import { SalesStateComparisonSection } from "./SalesStateComparisonSection";
 
@@ -40,53 +45,83 @@ export function SalesTab({
         isLoading={isLoading}
       />
 
-      {/* Main Charts - Revenue by Day + Orders by Value Range */}
+      {/* Main Charts - Revenue by Day + Products Sold by Day */}
       <SalesMainCharts
         dailyData={data?.dailyData || []}
         isLoading={isLoading}
       />
 
-      {/* Breakdown Pie Charts - UF, Payment, Coupons */}
+      {/* Breakdown Pie Charts - UF, Payment, Category */}
       <SalesBreakdownCharts
         byState={data?.byState || []}
         byPaymentMethod={data?.byPaymentMethod || []}
-        byCouponType={data?.byCouponType || []}
+        byCategory={data?.byCategory || []}
         isLoading={isLoading}
       />
 
-      {/* Monthly Revenue Bar Chart */}
-      <SalesMonthlyBarChart
-        data={data?.monthlyChartData || []}
+      {/* Orders by Day Bar Chart */}
+      <SalesOrdersByDayChart
+        dailyData={data?.dailyData || []}
         isLoading={isLoading}
       />
 
-      {/* Ticket Chart with MA */}
+      {/* Ticket Médio por dia */}
       <SalesTicketChart
         dailyData={data?.dailyData || []}
         comparisonLabel={comparisonLabel}
         isLoading={isLoading}
       />
 
-      {/* Product Tables - Top Qty + Top Ticket */}
-      <SalesProductTables
-        topProductsByQty={data?.topProductsByQty || []}
-        topProductsByTicket={data?.topProductsByTicket || []}
+      {/* Vendas por Região + Vendas por Estado */}
+      <SalesRegionStateTables
+        byRegion={data?.byRegion || []}
+        byStateDetailed={data?.byStateDetailed || []}
         isLoading={isLoading}
       />
 
-      {/* Coupon Bar Chart */}
-      <SalesCouponBarChart
-        data={data?.couponsByQty || []}
+      {/* Dias mais lucrativos */}
+      <SalesProfitableDaysChart
+        byWeekday={data?.byWeekday || []}
         isLoading={isLoading}
       />
 
-      {/* Monthly Sales Table */}
+      {/* Tabela Vendas por mês */}
       <SalesMonthlyTable
         data={data?.monthlyData || []}
         isLoading={isLoading}
       />
 
-      {/* Ticket Evolution Chart */}
+      {/* Tabela Vendas por dia */}
+      <SalesDailyTable
+        dailyTableData={data?.dailyTableData || []}
+        isLoading={isLoading}
+      />
+
+      {/* Taxa de Conversão por dia */}
+      <SalesConversionChart
+        dailyConversionData={data?.dailyConversionData || []}
+        isLoading={isLoading}
+      />
+
+      {/* Faturamento por categoria (tabela) */}
+      <SalesCategoryTable
+        categoryTable={data?.categoryTable || []}
+        isLoading={isLoading}
+      />
+
+      {/* Vendas por cidade (tabela) */}
+      <SalesCityTable
+        byCity={data?.byCity || []}
+        isLoading={isLoading}
+      />
+
+      {/* Taxa de Conversão por dia da Semana */}
+      <SalesWeekdayConversionChart
+        weekdayConversionData={data?.weekdayConversionData || []}
+        isLoading={isLoading}
+      />
+
+      {/* Ticket Evolution */}
       <SalesTicketEvolutionChart
         dailyData={data?.dailyData || []}
         isLoading={isLoading}

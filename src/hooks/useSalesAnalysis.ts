@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
-import { format, startOfMonth, endOfMonth, eachMonthOfInterval, subMonths } from "date-fns";
+import { format, startOfMonth, endOfMonth, eachMonthOfInterval, subMonths, getDay, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
 export interface DailySalesData {
@@ -10,6 +10,16 @@ export interface DailySalesData {
   orders: number;
   products: number;
   ticket: number;
+}
+
+export interface DailyTableData {
+  date: string;
+  paidOrders: number;
+  itemsRevenue: number;
+  billedRevenue: number;
+  shippingValue: number;
+  capturedRevenue: number;
+  createdOrders: number;
 }
 
 export interface MonthlySalesData {
@@ -45,6 +55,52 @@ export interface CouponItem {
   value: number;
 }
 
+export interface RegionItem {
+  region: string;
+  revenue: number;
+  orders: number;
+  avgShipping: number;
+}
+
+export interface StateItem {
+  state: string;
+  revenue: number;
+  orders: number;
+  avgShipping: number;
+  totalRevenue: number;
+}
+
+export interface CityItem {
+  city: string;
+  orders: number;
+}
+
+export interface CategoryItem {
+  category: string;
+  revenue: number;
+}
+
+export interface WeekdayItem {
+  weekday: string;
+  weekdayIndex: number;
+  revenue: number;
+}
+
+export interface ConversionData {
+  date: string;
+  convRate: number;
+  orders: number;
+  sessions: number;
+}
+
+export interface WeekdayConversionData {
+  weekday: string;
+  weekdayIndex: number;
+  convRate: number;
+  orders: number;
+  sessions: number;
+}
+
 export interface SalesAnalysisData {
   // Summary cards
   totalRevenue: number;
@@ -56,6 +112,9 @@ export interface SalesAnalysisData {
   // Daily data for charts
   dailyData: DailySalesData[];
   
+  // Daily table data
+  dailyTableData: DailyTableData[];
+  
   // Monthly data for table
   monthlyData: MonthlySalesData[];
   
@@ -65,13 +124,30 @@ export interface SalesAnalysisData {
   // Breakdowns
   byState: BreakdownItem[];
   byPaymentMethod: BreakdownItem[];
-  byCouponType: BreakdownItem[];
+  byCategory: BreakdownItem[];
   
-  // Products
+  // Region & State detailed
+  byRegion: RegionItem[];
+  byStateDetailed: StateItem[];
+  
+  // City
+  byCity: CityItem[];
+  
+  // Category table
+  categoryTable: CategoryItem[];
+  
+  // Weekday revenue (profitable days)
+  byWeekday: WeekdayItem[];
+  
+  // Conversion data
+  dailyConversionData: ConversionData[];
+  weekdayConversionData: WeekdayConversionData[];
+  
+  // Products (legacy)
   topProductsByQty: ProductItem[];
   topProductsByTicket: ProductItem[];
   
-  // Coupons
+  // Coupons (legacy)
   couponsByQty: CouponItem[];
   
   // Comparison data
@@ -80,6 +156,21 @@ export interface SalesAnalysisData {
     previous: { revenue: number; orders: number; ticket: number };
   };
 }
+
+// UF to Region mapping
+const UF_TO_REGION: Record<string, string> = {
+  "AC": "Norte", "AM": "Norte", "AP": "Norte", "PA": "Norte", "RO": "Norte", "RR": "Norte", "TO": "Norte",
+  "AL": "Nordeste", "BA": "Nordeste", "CE": "Nordeste", "MA": "Nordeste", "PB": "Nordeste", 
+  "PE": "Nordeste", "PI": "Nordeste", "RN": "Nordeste", "SE": "Nordeste",
+  "DF": "Centro Oeste", "GO": "Centro Oeste", "MS": "Centro Oeste", "MT": "Centro Oeste",
+  "ES": "Sudeste", "MG": "Sudeste", "RJ": "Sudeste", "SP": "Sudeste",
+  "PR": "Sul", "RS": "Sul", "SC": "Sul"
+};
+
+const WEEKDAY_NAMES = [
+  "Domingo", "Segunda-Feira", "Terça-Feira", "Quarta-Feira", 
+  "Quinta-Feira", "Sexta-Feira", "Sábado"
+];
 
 export function useSalesAnalysis(startDate: Date, endDate: Date, compStartDate?: Date, compEndDate?: Date) {
   const { currentAccount } = useApp();
@@ -107,6 +198,14 @@ export function useSalesAnalysis(startDate: Date, endDate: Date, compStartDate?:
 
       if (error) throw error;
 
+      // Fetch KPI daily for sessions (conversion rate)
+      const { data: kpiDaily } = await supabase
+        .from("kpi_daily")
+        .select("date, sessions, orders_paid")
+        .eq("account_id", currentAccount.id)
+        .gte("date", format(startDate, "yyyy-MM-dd"))
+        .lte("date", format(endDate, "yyyy-MM-dd"));
+
       // Fetch comparison period orders
       let compOrders: any[] = [];
       if (compStartStr && compEndStr) {
@@ -128,7 +227,7 @@ export function useSalesAnalysis(startDate: Date, endDate: Date, compStartDate?:
         .eq("is_paid", true)
         .gte("order_date", last12Start);
 
-      return processOrders(orders || [], compOrders, monthlyOrders || [], startDate, endDate);
+      return processOrders(orders || [], compOrders, monthlyOrders || [], kpiDaily || [], startDate, endDate);
     },
     enabled: !!currentAccount?.id,
   });
@@ -142,11 +241,19 @@ function getEmptyData(): SalesAnalysisData {
     avgTicket: 0,
     pendingOrders: 0,
     dailyData: [],
+    dailyTableData: [],
     monthlyData: [],
     monthlyChartData: [],
     byState: [],
     byPaymentMethod: [],
-    byCouponType: [],
+    byCategory: [],
+    byRegion: [],
+    byStateDetailed: [],
+    byCity: [],
+    categoryTable: [],
+    byWeekday: [],
+    dailyConversionData: [],
+    weekdayConversionData: [],
     topProductsByQty: [],
     topProductsByTicket: [],
     couponsByQty: [],
@@ -161,6 +268,7 @@ function processOrders(
   orders: any[], 
   compOrders: any[], 
   monthlyOrders: any[],
+  kpiDaily: any[],
   startDate: Date,
   endDate: Date
 ): SalesAnalysisData {
@@ -173,13 +281,19 @@ function processOrders(
   const totalOrders = paidOrders.length;
   const avgTicket = totalOrders > 0 ? totalRevenue / totalOrders : 0;
 
-  // Count products from raw_data
+  // Maps for aggregation
   let totalProducts = 0;
   const productMap = new Map<string, { qty: number; revenue: number }>();
   const stateMap = new Map<string, number>();
   const paymentMap = new Map<string, number>();
+  const categoryMap = new Map<string, number>();
   const couponTypeMap = new Map<string, number>();
   const couponCodeMap = new Map<string, { count: number; value: number }>();
+  
+  // Detailed state/region/city maps
+  const stateDetailedMap = new Map<string, { revenue: number; orders: number; shipping: number; totalRevenue: number }>();
+  const regionMap = new Map<string, { revenue: number; orders: number; shipping: number }>();
+  const cityMap = new Map<string, number>();
 
   paidOrders.forEach(order => {
     const rawData = order.raw_data as any;
@@ -193,11 +307,35 @@ function processOrders(
       const name = p.nome || "Sem nome";
       const existing = productMap.get(name) || { qty: 0, revenue: 0 };
       productMap.set(name, { qty: existing.qty + qty, revenue: existing.revenue + value });
+      
+      // Category breakdown
+      const category = p.categoria || p.site_category || "Outros";
+      categoryMap.set(category, (categoryMap.get(category) || 0) + value);
     });
 
     // State breakdown
     const state = rawData?.cliente?.uf || rawData?.shipping_address?.state || "Outros";
     stateMap.set(state, (stateMap.get(state) || 0) + (order.subtotal || 0));
+    
+    // State detailed
+    const stateDetail = stateDetailedMap.get(state) || { revenue: 0, orders: 0, shipping: 0, totalRevenue: 0 };
+    stateDetail.revenue += (order.subtotal || 0);
+    stateDetail.orders += 1;
+    stateDetail.shipping += (order.shipping || 0);
+    stateDetail.totalRevenue += (order.total || order.subtotal || 0);
+    stateDetailedMap.set(state, stateDetail);
+    
+    // Region
+    const region = UF_TO_REGION[state] || "Outros";
+    const regionDetail = regionMap.get(region) || { revenue: 0, orders: 0, shipping: 0 };
+    regionDetail.revenue += (order.subtotal || 0);
+    regionDetail.orders += 1;
+    regionDetail.shipping += (order.shipping || 0);
+    regionMap.set(region, regionDetail);
+    
+    // City
+    const city = rawData?.cliente?.cidade || rawData?.shipping_address?.city || "Outros";
+    cityMap.set(city, (cityMap.get(city) || 0) + 1);
 
     // Payment method
     const payment = rawData?.pagamento?.tipo || rawData?.payment_method || "Outros";
@@ -214,24 +352,109 @@ function processOrders(
     }
   });
 
-  // Daily aggregation
-  const dailyMap = new Map<string, DailySalesData>();
-  paidOrders.forEach(order => {
+  // Daily aggregation (for all orders - captured & paid)
+  const dailyMap = new Map<string, { paid: DailySalesData; all: { orders: number; revenue: number; shipping: number } }>();
+  
+  orders.forEach(order => {
     const date = format(new Date(order.order_date), "yyyy-MM-dd");
-    const existing = dailyMap.get(date) || { date, revenue: 0, orders: 0, products: 0, ticket: 0 };
+    const existing = dailyMap.get(date) || { 
+      paid: { date, revenue: 0, orders: 0, products: 0, ticket: 0 },
+      all: { orders: 0, revenue: 0, shipping: 0 }
+    };
+    
     const rawData = order.raw_data as any;
     const produtos = rawData?.produtos || [];
     const productCount = produtos.reduce((sum: number, p: any) => sum + (p.qtd || 1), 0);
     
-    existing.revenue += order.subtotal || 0;
-    existing.orders += 1;
-    existing.products += productCount;
+    // All orders (captured)
+    existing.all.orders += 1;
+    existing.all.revenue += (order.total || order.subtotal || 0);
+    existing.all.shipping += (order.shipping || 0);
+    
+    // Paid orders only
+    if (order.is_paid) {
+      existing.paid.revenue += order.subtotal || 0;
+      existing.paid.orders += 1;
+      existing.paid.products += productCount;
+    }
+    
     dailyMap.set(date, existing);
   });
 
-  const dailyData = Array.from(dailyMap.values())
-    .map(d => ({ ...d, ticket: d.orders > 0 ? d.revenue / d.orders : 0 }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const dailyData: DailySalesData[] = [];
+  const dailyTableData: DailyTableData[] = [];
+  
+  dailyMap.forEach((data, date) => {
+    dailyData.push({
+      ...data.paid,
+      ticket: data.paid.orders > 0 ? data.paid.revenue / data.paid.orders : 0
+    });
+    
+    dailyTableData.push({
+      date,
+      paidOrders: data.paid.orders,
+      itemsRevenue: data.paid.revenue,
+      billedRevenue: data.paid.revenue,
+      shippingValue: data.all.shipping,
+      capturedRevenue: data.all.revenue,
+      createdOrders: data.all.orders,
+    });
+  });
+  
+  dailyData.sort((a, b) => a.date.localeCompare(b.date));
+  dailyTableData.sort((a, b) => a.date.localeCompare(b.date));
+
+  // Weekday revenue aggregation (profitable days)
+  const weekdayMap = new Map<number, number>();
+  paidOrders.forEach(order => {
+    const dayOfWeek = getDay(new Date(order.order_date));
+    weekdayMap.set(dayOfWeek, (weekdayMap.get(dayOfWeek) || 0) + (order.subtotal || 0));
+  });
+  
+  const byWeekday: WeekdayItem[] = WEEKDAY_NAMES.map((name, index) => ({
+    weekday: name,
+    weekdayIndex: index,
+    revenue: weekdayMap.get(index) || 0,
+  }));
+
+  // Conversion data from kpi_daily
+  const kpiMap = new Map<string, { sessions: number; orders: number }>();
+  (kpiDaily || []).forEach(kpi => {
+    kpiMap.set(kpi.date, { sessions: kpi.sessions || 0, orders: kpi.orders_paid || 0 });
+  });
+
+  const dailyConversionData: ConversionData[] = dailyData.map(d => {
+    const kpi = kpiMap.get(d.date);
+    const sessions = kpi?.sessions || 0;
+    const ordersFromKpi = kpi?.orders || d.orders;
+    return {
+      date: d.date,
+      convRate: sessions > 0 ? (ordersFromKpi / sessions) * 100 : 0,
+      orders: ordersFromKpi,
+      sessions,
+    };
+  });
+
+  // Weekday conversion data
+  const weekdayConvMap = new Map<number, { orders: number; sessions: number }>();
+  dailyConversionData.forEach(d => {
+    const dayOfWeek = getDay(parseISO(d.date));
+    const existing = weekdayConvMap.get(dayOfWeek) || { orders: 0, sessions: 0 };
+    existing.orders += d.orders;
+    existing.sessions += d.sessions;
+    weekdayConvMap.set(dayOfWeek, existing);
+  });
+
+  const weekdayConversionData: WeekdayConversionData[] = WEEKDAY_NAMES.map((name, index) => {
+    const data = weekdayConvMap.get(index) || { orders: 0, sessions: 0 };
+    return {
+      weekday: name,
+      weekdayIndex: index,
+      convRate: data.sessions > 0 ? (data.orders / data.sessions) * 100 : 0,
+      orders: data.orders,
+      sessions: data.sessions,
+    };
+  });
 
   // Monthly aggregation for table (last 12 months)
   const months = eachMonthOfInterval({
@@ -286,7 +509,7 @@ function processOrders(
   }));
 
   // Breakdowns
-  const mapToBreakdown = (map: Map<string, number>): BreakdownItem[] => {
+  const mapToBreakdown = (map: Map<string, number>, limit = 15): BreakdownItem[] => {
     const total = Array.from(map.values()).reduce((sum, v) => sum + v, 0);
     return Array.from(map.entries())
       .map(([name, value]) => ({
@@ -295,8 +518,39 @@ function processOrders(
         percentage: total > 0 ? (value / total) * 100 : 0,
       }))
       .sort((a, b) => b.value - a.value)
-      .slice(0, 10);
+      .slice(0, limit);
   };
+
+  // Region data
+  const byRegion: RegionItem[] = Array.from(regionMap.entries())
+    .map(([region, data]) => ({
+      region,
+      revenue: data.revenue,
+      orders: data.orders,
+      avgShipping: data.orders > 0 ? data.shipping / data.orders : 0,
+    }))
+    .sort((a, b) => b.revenue - a.revenue);
+
+  // State detailed data
+  const byStateDetailed: StateItem[] = Array.from(stateDetailedMap.entries())
+    .map(([state, data]) => ({
+      state,
+      revenue: data.revenue,
+      orders: data.orders,
+      avgShipping: data.orders > 0 ? data.shipping / data.orders : 0,
+      totalRevenue: data.totalRevenue,
+    }))
+    .sort((a, b) => b.revenue - a.revenue);
+
+  // City data
+  const byCity: CityItem[] = Array.from(cityMap.entries())
+    .map(([city, orders]) => ({ city, orders }))
+    .sort((a, b) => b.orders - a.orders);
+
+  // Category table
+  const categoryTable: CategoryItem[] = Array.from(categoryMap.entries())
+    .map(([category, revenue]) => ({ category, revenue }))
+    .sort((a, b) => b.revenue - a.revenue);
 
   // Products
   const daysDiff = Math.max(1, Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)));
@@ -340,11 +594,19 @@ function processOrders(
     avgTicket,
     pendingOrders: pendingOrders.length,
     dailyData,
+    dailyTableData,
     monthlyData,
     monthlyChartData,
-    byState: mapToBreakdown(stateMap),
-    byPaymentMethod: mapToBreakdown(paymentMap),
-    byCouponType: mapToBreakdown(couponTypeMap),
+    byState: mapToBreakdown(stateMap, 15),
+    byPaymentMethod: mapToBreakdown(paymentMap, 10),
+    byCategory: mapToBreakdown(categoryMap, 10),
+    byRegion,
+    byStateDetailed,
+    byCity,
+    categoryTable,
+    byWeekday,
+    dailyConversionData,
+    weekdayConversionData,
     topProductsByQty,
     topProductsByTicket,
     couponsByQty,

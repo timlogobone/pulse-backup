@@ -1,10 +1,11 @@
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList } from "recharts";
+import { WeekdayItem } from "@/hooks/useSalesAnalysis";
 
-interface SalesMonthlyBarChartProps {
-  data: { month: string; revenue: number }[];
+interface SalesProfitableDaysChartProps {
+  byWeekday: WeekdayItem[];
   isLoading: boolean;
 }
 
@@ -21,7 +22,34 @@ const formatFullCurrency = (value: number) => {
   }).format(value);
 };
 
-export function SalesMonthlyBarChart({ data, isLoading }: SalesMonthlyBarChartProps) {
+const formatShortWeekday = (weekday: string) => {
+  const map: Record<string, string> = {
+    "Domingo": "Dom",
+    "Segunda-Feira": "Seg",
+    "Terça-Feira": "Ter",
+    "Quarta-Feira": "Qua",
+    "Quinta-Feira": "Qui",
+    "Sexta-Feira": "Sex",
+    "Sábado": "Sáb",
+  };
+  return map[weekday] || weekday;
+};
+
+export function SalesProfitableDaysChart({ byWeekday, isLoading }: SalesProfitableDaysChartProps) {
+  // Reorder to start from Monday (index 1)
+  const chartData = React.useMemo(() => {
+    const sorted = [...byWeekday].sort((a, b) => {
+      // Monday = 1 -> 0, Tuesday = 2 -> 1, ..., Sunday = 0 -> 6
+      const orderA = a.weekdayIndex === 0 ? 6 : a.weekdayIndex - 1;
+      const orderB = b.weekdayIndex === 0 ? 6 : b.weekdayIndex - 1;
+      return orderA - orderB;
+    });
+    return sorted.map(d => ({
+      ...d,
+      shortName: formatShortWeekday(d.weekday),
+    }));
+  }, [byWeekday]);
+
   if (isLoading) {
     return (
       <Card className="bg-card/50">
@@ -38,15 +66,15 @@ export function SalesMonthlyBarChart({ data, isLoading }: SalesMonthlyBarChartPr
   return (
     <Card className="bg-card/50 border-border/50">
       <CardHeader className="pb-2">
-        <CardTitle className="text-base font-medium">Faturamento por mês</CardTitle>
+        <CardTitle className="text-base font-medium">Dias mais lucrativos</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="h-[300px]">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+            <BarChart data={chartData} margin={{ top: 30, right: 10, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.3} vertical={false} />
               <XAxis
-                dataKey="month"
+                dataKey="shortName"
                 stroke="hsl(var(--muted-foreground))"
                 fontSize={11}
                 tickLine={false}
@@ -62,13 +90,14 @@ export function SalesMonthlyBarChart({ data, isLoading }: SalesMonthlyBarChartPr
               />
               <Tooltip
                 cursor={{ fill: "hsl(var(--muted))", opacity: 0.3 }}
-                content={({ active, payload, label }) => {
+                content={({ active, payload }) => {
                   if (active && payload && payload.length) {
+                    const data = payload[0].payload;
                     return (
                       <div className="bg-popover border border-border rounded-lg p-3 shadow-lg">
-                        <p className="text-sm font-medium mb-1">{label}</p>
+                        <p className="text-sm font-medium">{data.weekday}</p>
                         <p className="text-sm text-primary">
-                          {formatFullCurrency(payload[0].value as number)}
+                          Lucro: {formatFullCurrency(data.revenue)}
                         </p>
                       </div>
                     );
@@ -78,10 +107,17 @@ export function SalesMonthlyBarChart({ data, isLoading }: SalesMonthlyBarChartPr
               />
               <Bar
                 dataKey="revenue"
-                fill="hsl(var(--primary))"
+                fill="hsl(220, 60%, 35%)"
                 radius={[4, 4, 0, 0]}
-                maxBarSize={50}
-              />
+                maxBarSize={60}
+              >
+                <LabelList
+                  dataKey="revenue"
+                  position="top"
+                  formatter={(value: number) => formatCurrency(value)}
+                  className="text-[10px] fill-muted-foreground"
+                />
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>

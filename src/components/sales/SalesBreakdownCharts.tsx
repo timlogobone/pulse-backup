@@ -7,7 +7,7 @@ import { BreakdownItem } from "@/hooks/useSalesAnalysis";
 interface SalesBreakdownChartsProps {
   byState: BreakdownItem[];
   byPaymentMethod: BreakdownItem[];
-  byCouponType: BreakdownItem[];
+  byCategory: BreakdownItem[];
   isLoading: boolean;
 }
 
@@ -20,6 +20,10 @@ const COLORS = [
   "hsl(220, 70%, 50%)",
   "hsl(280, 65%, 60%)",
   "hsl(340, 75%, 55%)",
+  "hsl(160, 60%, 45%)",
+  "hsl(40, 70%, 50%)",
+  "hsl(200, 70%, 55%)",
+  "hsl(300, 60%, 50%)",
 ];
 
 const formatCurrency = (value: number) => {
@@ -35,9 +39,10 @@ interface DonutChartCardProps {
   title: string;
   data: BreakdownItem[];
   isLoading: boolean;
+  legendLimit?: number;
 }
 
-function DonutChartCard({ title, data, isLoading }: DonutChartCardProps) {
+function DonutChartCard({ title, data, isLoading, legendLimit = 6 }: DonutChartCardProps) {
   if (isLoading) {
     return (
       <Card className="bg-card/50">
@@ -45,13 +50,13 @@ function DonutChartCard({ title, data, isLoading }: DonutChartCardProps) {
           <Skeleton className="h-5 w-32" />
         </CardHeader>
         <CardContent>
-          <Skeleton className="h-[240px] w-full" />
+          <Skeleton className="h-[260px] w-full" />
         </CardContent>
       </Card>
     );
   }
 
-  const chartData = data.slice(0, 6);
+  const chartData = data.slice(0, 12);
 
   return (
     <Card className="bg-card/50 border-border/50">
@@ -59,7 +64,7 @@ function DonutChartCard({ title, data, isLoading }: DonutChartCardProps) {
         <CardTitle className="text-base font-medium">{title}</CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="h-[240px]">
+        <div className="h-[260px]">
           {chartData.length === 0 ? (
             <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
               Sem dados disponíveis
@@ -70,9 +75,9 @@ function DonutChartCard({ title, data, isLoading }: DonutChartCardProps) {
                 <Pie
                   data={chartData}
                   cx="50%"
-                  cy="45%"
-                  innerRadius={50}
-                  outerRadius={80}
+                  cy="40%"
+                  innerRadius={45}
+                  outerRadius={75}
                   paddingAngle={2}
                   dataKey="value"
                   nameKey="name"
@@ -83,20 +88,25 @@ function DonutChartCard({ title, data, isLoading }: DonutChartCardProps) {
                 </Pie>
                 <Legend
                   verticalAlign="bottom"
-                  height={50}
+                  height={60}
                   content={({ payload }) => (
-                    <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 mt-2">
-                      {payload?.slice(0, 4).map((entry, index) => (
+                    <div className="flex flex-wrap justify-center gap-x-2 gap-y-1 mt-2 max-h-[55px] overflow-hidden">
+                      {payload?.slice(0, legendLimit).map((entry, index) => (
                         <div key={`legend-${index}`} className="flex items-center gap-1">
                           <div
-                            className="w-2 h-2 rounded-full"
+                            className="w-2 h-2 rounded-full flex-shrink-0"
                             style={{ backgroundColor: entry.color }}
                           />
-                          <span className="text-xs text-muted-foreground truncate max-w-[80px]">
+                          <span className="text-xs text-muted-foreground truncate max-w-[70px]">
                             {entry.value}
                           </span>
                         </div>
                       ))}
+                      {(payload?.length || 0) > legendLimit && (
+                        <span className="text-xs text-muted-foreground">
+                          +{(payload?.length || 0) - legendLimit}
+                        </span>
+                      )}
                     </div>
                   )}
                 />
@@ -127,14 +137,14 @@ function DonutChartCard({ title, data, isLoading }: DonutChartCardProps) {
 export function SalesBreakdownCharts({
   byState,
   byPaymentMethod,
-  byCouponType,
+  byCategory,
   isLoading,
 }: SalesBreakdownChartsProps) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <DonutChartCard title="UF que mais compram" data={byState} isLoading={isLoading} />
-      <DonutChartCard title="Método de pagamento" data={byPaymentMethod} isLoading={isLoading} />
-      <DonutChartCard title="Cupons por tipo" data={byCouponType} isLoading={isLoading} />
+      <DonutChartCard title="UF que mais compram" data={byState} isLoading={isLoading} legendLimit={10} />
+      <DonutChartCard title="Método de pagamento" data={byPaymentMethod} isLoading={isLoading} legendLimit={5} />
+      <DonutChartCard title="Faturamento por Categoria" data={byCategory} isLoading={isLoading} legendLimit={6} />
     </div>
   );
 }
