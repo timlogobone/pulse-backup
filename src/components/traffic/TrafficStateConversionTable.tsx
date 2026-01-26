@@ -12,7 +12,7 @@ interface TrafficStateConversionTableProps {
   isLoading: boolean;
 }
 
-type SortKey = "state" | "orders" | "conversionRate";
+type SortKey = "state" | "sessions" | "orders" | "conversionRate";
 type SortDirection = "asc" | "desc";
 
 export function TrafficStateConversionTable({ data, isLoading }: TrafficStateConversionTableProps) {
@@ -104,6 +104,14 @@ export function TrafficStateConversionTable({ data, isLoading }: TrafficStateCon
                 </TableHead>
                 <TableHead 
                   className="text-right cursor-pointer hover:text-foreground sticky top-0 bg-background"
+                  onClick={() => handleSort("sessions")}
+                >
+                  <div className="flex items-center justify-end gap-1">
+                    Sessões <SortIcon column="sessions" />
+                  </div>
+                </TableHead>
+                <TableHead 
+                  className="text-right cursor-pointer hover:text-foreground sticky top-0 bg-background"
                   onClick={() => handleSort("orders")}
                 >
                   <div className="flex items-center justify-end gap-1">
@@ -123,7 +131,7 @@ export function TrafficStateConversionTable({ data, isLoading }: TrafficStateCon
             <TableBody>
               {filteredData.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={3} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">
                     Nenhum estado encontrado.
                   </TableCell>
                 </TableRow>
@@ -131,6 +139,9 @@ export function TrafficStateConversionTable({ data, isLoading }: TrafficStateCon
                 filteredData.map((item, idx) => (
                   <TableRow key={idx}>
                     <TableCell className="font-medium">{item.state}</TableCell>
+                    <TableCell className="text-right tabular-nums text-muted-foreground">
+                      {item.sessions !== null ? item.sessions.toLocaleString("pt-BR") : "—"}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {item.orders.toLocaleString("pt-BR")}
                     </TableCell>
