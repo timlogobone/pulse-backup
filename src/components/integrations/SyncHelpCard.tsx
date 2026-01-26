@@ -54,8 +54,8 @@ export function SyncHelpCard() {
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
               Configure a data "Sincronizar desde" para importar até <strong>13 meses</strong> de histórico. 
-              Períodos longos são <strong>automaticamente divididos</strong> em blocos de 14 dias 
-              e processados em segundo plano — você não precisa fazer nada, basta salvar!
+              Períodos longos são <strong>automaticamente divididos</strong> em blocos de 60 dias 
+              (14 dias para Wbuy) e processados em segundo plano.
             </p>
           </div>
 
