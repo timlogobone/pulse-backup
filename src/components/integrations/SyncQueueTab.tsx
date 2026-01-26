@@ -29,6 +29,14 @@ const PROVIDER_NAMES: Record<string, string> = {
   meta_ads: "Meta Ads",
 };
 
+// Chunk sizes by provider (must match sync-cron-universal logic)
+const PROVIDER_CHUNK_SIZES: Record<string, number> = {
+  wbuy: 14,
+  ga4: 90,
+  google_ads: 90,
+  meta_ads: 90,
+};
+
 const STATUS_CONFIG: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline"; icon: React.ReactNode }> = {
   pending: { label: "Pendente", variant: "secondary", icon: <Clock className="h-3 w-3" /> },
   processing: { label: "Processando", variant: "default", icon: <Loader2 className="h-3 w-3 animate-spin" /> },
@@ -185,11 +193,16 @@ export function SyncQueueTab({ queuedJobs }: SyncQueueTabProps) {
                   {jobs.map((job) => {
                     const statusConfig = STATUS_CONFIG[job.status] || STATUS_CONFIG.pending;
                     
-                    return (
-                      <TableRow key={job.id}>
-                        <TableCell className="font-medium">
-                          {PROVIDER_NAMES[job.provider] || job.provider}
-                        </TableCell>
+                      const chunkSize = PROVIDER_CHUNK_SIZES[job.provider] || 14;
+                      
+                      return (
+                        <TableRow key={job.id}>
+                          <TableCell className="font-medium">
+                            <div className="flex flex-col">
+                              <span>{PROVIDER_NAMES[job.provider] || job.provider}</span>
+                              <span className="text-xs text-muted-foreground">{chunkSize} dias/chunk</span>
+                            </div>
+                          </TableCell>
                         <TableCell className="text-sm">
                           {format(new Date(job.date_from), "dd/MM/yy", { locale: ptBR })}
                           {" → "}
