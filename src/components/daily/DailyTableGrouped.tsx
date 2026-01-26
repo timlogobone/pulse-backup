@@ -553,7 +553,9 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
   const formatValue = (value: number | null, type?: string, decimals = 2): string => {
     if (value === null || value === undefined) return "-";
 
-    // Always use 2 decimals for all metrics
+    // Use decimals parameter for proper formatting
+    // Integer types (Vendas, Sessões) use 0 decimals
+    // Currency/percent/multiplier use 2 decimals
     switch (type) {
       case "currency":
         return `R$ ${value.toLocaleString("pt-BR", {
@@ -571,10 +573,15 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
           maximumFractionDigits: 2,
         })}x`;
       case "number":
+        // Use decimals param: 0 for integers (Vendas, Sessões), 2 for averages
+        return value.toLocaleString("pt-BR", {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals,
+        });
       default:
         return value.toLocaleString("pt-BR", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals,
         });
     }
   };
@@ -636,10 +643,10 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
         <CardTitle className="text-lg">Dados Diários</CardTitle>
       </CardHeader>
       <CardContent className="p-0">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto max-h-[70vh]">
           <TooltipProvider delayDuration={200}>
             <Table>
-              <TableHeader>
+              <TableHeader className="sticky top-0 z-30 bg-background shadow-sm">
                 {/* Group Headers */}
                 <TableRow className="border-b-0">
                   <TableHead className="w-16 sticky left-0 bg-background z-20" rowSpan={2}>
