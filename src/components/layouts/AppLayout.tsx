@@ -44,6 +44,7 @@ import {
   ShoppingBag,
   Target,
   TrendingUp,
+  Upload,
   Users,
   Zap,
   X,
@@ -69,6 +70,7 @@ const accountNavItems = [
   { path: "tasks", label: "Tarefas", icon: ListTodo },
   { path: "orders", label: "Pedidos", icon: ShoppingBag },
   { path: "integrations", label: "Integrações", icon: Plug },
+  { path: "import-data", label: "Importar Dados", icon: Upload },
   { path: "settings", label: "Configurações", icon: Settings },
 ];
 
