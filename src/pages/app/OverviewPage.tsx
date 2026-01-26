@@ -10,6 +10,7 @@ import { BreakdownPieCharts } from "@/components/overview/BreakdownPieCharts";
 import { ProductTables } from "@/components/overview/ProductTables";
 import { MonthlyTrendsSection } from "@/components/overview/MonthlyTrendsSection";
 import { OrdersAboveValueTable } from "@/components/overview/OrdersAboveValueTable";
+import { SalesTab } from "@/components/sales";
 import { useOverviewMetrics } from "@/hooks/useOverviewMetrics";
 import { useMonthlyTrends } from "@/hooks/useMonthlyTrends";
 import { useOverviewCharts } from "@/hooks/useOverviewCharts";
@@ -30,8 +31,8 @@ import { DateRange } from "react-day-picker";
 const TABS = [
   { value: "analises-gerais", label: "Análises Gerais", enabled: true },
   { value: "resumo-12m", label: "Resumo 12 Meses", enabled: true },
+  { value: "vendas", label: "Vendas", enabled: true },
   { value: "arvore-kpi", label: "Árvore do KPI", enabled: false },
-  { value: "vendas", label: "Vendas", enabled: false },
   { value: "trafego", label: "Tráfego do Site", enabled: false },
   { value: "frete", label: "Frete", enabled: false },
   { value: "ads", label: "ADS", enabled: false },
@@ -337,10 +338,14 @@ export default function OverviewPage() {
           </div>
         </TabsContent>
         
-        <TabsContent value="vendas">
-          <div className="flex items-center justify-center h-64 text-muted-foreground">
-            Em breve: Análise de Vendas
-          </div>
+        <TabsContent value="vendas" className="space-y-6">
+          <SalesTab
+            startDate={startDate}
+            endDate={endDate}
+            compStartDate={comparisonPeriod.start}
+            compEndDate={comparisonPeriod.end}
+            comparisonLabel={comparisonPeriod.label}
+          />
         </TabsContent>
         
         <TabsContent value="trafego">
