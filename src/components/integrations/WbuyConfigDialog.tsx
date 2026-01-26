@@ -158,6 +158,8 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
         credentials.api_password = integration.credentials.api_password;
       }
 
+      const isNewConnection = !integration;
+      
       await upsertIntegration.mutateAsync({
         provider: "wbuy",
         status: "connected",
@@ -171,7 +173,11 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
         auto_sync_frequency: autoSyncFrequency,
       });
 
-      toast.success("Configurações da Wbuy salvas com sucesso!");
+      if (isNewConnection) {
+        toast.success("Wbuy conectada! Sincronização iniciando automaticamente...", { duration: 5000 });
+      } else {
+        toast.success("Configurações da Wbuy salvas com sucesso!");
+      }
       onOpenChange(false);
     } catch (error) {
       console.error("Error saving Wbuy config:", error);

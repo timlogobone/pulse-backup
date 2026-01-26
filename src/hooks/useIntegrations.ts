@@ -221,54 +221,79 @@ export function useIntegrations() {
       // Check if integration exists
       const { data: existing } = await supabase
         .from("account_integrations")
-        .select("id")
+        .select("id, initial_sync_complete")
         .eq("account_id", accountId)
         .eq("provider", data.provider)
         .maybeSingle();
       
+      const isNewConnection = !existing && data.status === "connected";
+      
+      let result: AccountIntegration;
+      
       if (existing) {
         // Update existing
-        const { data: result, error } = await supabase
+        const { data: updateResult, error } = await supabase
           .from("account_integrations")
-      .update({
-        status: data.status,
-        credentials: data.credentials as unknown as undefined,
-        settings: data.settings as unknown as undefined,
-        sync_from_date: data.sync_from_date,
-        last_sync_at: data.last_sync_at,
-        last_error: data.last_error,
-        incremental_sync_days: data.incremental_sync_days,
-        auto_sync_frequency: data.auto_sync_frequency,
-      })
+          .update({
+            status: data.status,
+            credentials: data.credentials as unknown as undefined,
+            settings: data.settings as unknown as undefined,
+            sync_from_date: data.sync_from_date,
+            last_sync_at: data.last_sync_at,
+            last_error: data.last_error,
+            incremental_sync_days: data.incremental_sync_days,
+            auto_sync_frequency: data.auto_sync_frequency,
+          })
           .eq("id", existing.id)
           .select()
           .single();
         
         if (error) throw error;
-        return result as unknown as AccountIntegration;
+        result = updateResult as unknown as AccountIntegration;
       } else {
         // Insert new
-        const { data: result, error } = await supabase
+        const { data: insertResult, error } = await supabase
           .from("account_integrations")
-      .insert([{
-        account_id: accountId,
-        provider: data.provider,
-        status: data.status || "pending",
-        credentials: (data.credentials || {}) as unknown as undefined,
-        settings: (data.settings || {}) as unknown as undefined,
-        sync_from_date: data.sync_from_date,
-        incremental_sync_days: data.incremental_sync_days || 3,
-        auto_sync_frequency: data.auto_sync_frequency ?? 15,
-      }])
+          .insert([{
+            account_id: accountId,
+            provider: data.provider,
+            status: data.status || "pending",
+            credentials: (data.credentials || {}) as unknown as undefined,
+            settings: (data.settings || {}) as unknown as undefined,
+            sync_from_date: data.sync_from_date,
+            incremental_sync_days: data.incremental_sync_days || 3,
+            auto_sync_frequency: data.auto_sync_frequency ?? 15,
+          }])
           .select()
           .single();
         
         if (error) throw error;
-        return result as unknown as AccountIntegration;
+        result = insertResult as unknown as AccountIntegration;
       }
+      
+      // If this is a new connection or an existing one without initial sync,
+      // trigger the backfill immediately (don't wait for cron)
+      const shouldTriggerBackfill = isNewConnection || 
+        (existing && !existing.initial_sync_complete && data.status === "connected");
+      
+      if (shouldTriggerBackfill) {
+        console.log("Triggering immediate backfill for new connection...");
+        // Fire-and-forget: trigger sync-cron-universal to create queue jobs
+        supabase.functions.invoke('sync-cron-universal', {
+          body: { mode: 'backfill', accountId: accountId }
+        }).then(() => {
+          console.log("Backfill triggered successfully");
+        }).catch(err => {
+          console.error("Failed to trigger initial backfill:", err);
+          // Don't fail the main operation - jobs will be created by next cron cycle
+        });
+      }
+      
+      return result;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["integrations", accountId] });
+      queryClient.invalidateQueries({ queryKey: ["sync_queue", accountId] });
     },
     onError: (error) => {
       toast.error("Erro ao salvar integração: " + error.message);

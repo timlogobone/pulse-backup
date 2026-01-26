@@ -59,6 +59,8 @@ export function GoogleAdsConfigDialog({
 
   const handleSave = async () => {
     try {
+      const isNewConnection = !integration;
+      
       await upsertIntegration.mutateAsync({
         provider: "google_ads",
         settings: {
@@ -68,7 +70,12 @@ export function GoogleAdsConfigDialog({
         incremental_sync_days: incrementalDays,
         auto_sync_frequency: autoSyncFrequency,
       });
-      toast.success("Configurações salvas");
+      
+      if (isNewConnection) {
+        toast.success("Google Ads conectado! Sincronização iniciando automaticamente...", { duration: 5000 });
+      } else {
+        toast.success("Configurações salvas");
+      }
       onOpenChange(false);
     } catch (error) {
       // Error handled by mutation

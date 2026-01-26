@@ -83,6 +83,8 @@ export function GA4ConfigDialog({
 
   const handleSaveSettings = async () => {
     try {
+      const isNewConnection = !integration;
+      
       await upsertIntegration.mutateAsync({
         provider: "ga4",
         settings: {
@@ -93,7 +95,12 @@ export function GA4ConfigDialog({
         incremental_sync_days: incrementalDays,
         auto_sync_frequency: autoSyncFrequency,
       });
-      toast.success("Configurações salvas");
+      
+      if (isNewConnection) {
+        toast.success("GA4 conectado! Sincronização iniciando automaticamente...", { duration: 5000 });
+      } else {
+        toast.success("Configurações salvas");
+      }
     } catch (error) {
       // Error handled by mutation
     }
