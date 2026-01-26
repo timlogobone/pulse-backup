@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Trash2, Clock, CheckCircle, XCircle, Loader2, RefreshCw } from "lucide-react";
+import { Trash2, Clock, CheckCircle, XCircle, Loader2, RefreshCw, Timer } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { SyncQueueJob } from "@/hooks/useIntegrations";
@@ -43,6 +43,46 @@ const STATUS_CONFIG: Record<string, { label: string; variant: "default" | "secon
   completed: { label: "Concluído", variant: "outline", icon: <CheckCircle className="h-3 w-3 text-green-500" /> },
   failed: { label: "Falhou", variant: "destructive", icon: <XCircle className="h-3 w-3" /> },
 };
+
+// Calculate estimated completion time
+function calculateEstimatedCompletion(jobs: SyncQueueJob[]): { 
+  estimatedMinutes: number | null; 
+  avgProcessingTime: number | null;
+  pendingJobs: number;
+} {
+  const completedJobs = jobs.filter(j => 
+    j.status === "completed" && j.started_at && j.completed_at
+  );
+  const pendingJobs = jobs.filter(j => j.status === "pending" || j.status === "processing").length;
+
+  if (completedJobs.length === 0 || pendingJobs === 0) {
+    return { estimatedMinutes: null, avgProcessingTime: null, pendingJobs };
+  }
+
+  // Calculate average processing time in minutes
+  const processingTimes = completedJobs.map(job => {
+    const start = new Date(job.started_at!).getTime();
+    const end = new Date(job.completed_at!).getTime();
+    return (end - start) / 1000 / 60; // minutes
+  });
+
+  const avgProcessingTime = processingTimes.reduce((a, b) => a + b, 0) / processingTimes.length;
+  
+  // Add 2 minutes interval between jobs (cron interval)
+  const intervalMinutes = 2;
+  const estimatedMinutes = pendingJobs * (avgProcessingTime + intervalMinutes);
+
+  return { estimatedMinutes, avgProcessingTime, pendingJobs };
+}
+
+function formatDuration(minutes: number): string {
+  if (minutes < 1) return "< 1 minuto";
+  if (minutes < 60) return `${Math.round(minutes)} minutos`;
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = Math.round(minutes % 60);
+  if (remainingMinutes === 0) return `${hours}h`;
+  return `${hours}h ${remainingMinutes}min`;
+}
 
 export function SyncQueueTab({ queuedJobs }: SyncQueueTabProps) {
   const { currentAccount } = useApp();
@@ -98,8 +138,36 @@ export function SyncQueueTab({ queuedJobs }: SyncQueueTabProps) {
   const completedCount = jobs.filter(j => j.status === "completed").length;
   const failedCount = jobs.filter(j => j.status === "failed").length;
 
+  // Calculate estimated completion
+  const estimatedCompletion = useMemo(() => calculateEstimatedCompletion(jobs), [jobs]);
+
   return (
     <div className="space-y-4">
+      {/* Estimated Completion Card */}
+      {estimatedCompletion.estimatedMinutes !== null && estimatedCompletion.pendingJobs > 0 && (
+        <Card className="border-primary/20 bg-primary/5">
+          <CardContent className="pt-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-full bg-primary/10">
+                <Timer className="h-5 w-5 text-primary" />
+              </div>
+              <div className="flex-1">
+                <p className="text-sm font-medium">Tempo estimado para conclusão</p>
+                <p className="text-2xl font-bold text-primary">
+                  {formatDuration(estimatedCompletion.estimatedMinutes)}
+                </p>
+              </div>
+              <div className="text-right text-xs text-muted-foreground">
+                <p>{estimatedCompletion.pendingJobs} jobs restantes</p>
+                {estimatedCompletion.avgProcessingTime && (
+                  <p>~{estimatedCompletion.avgProcessingTime.toFixed(1)} min/job</p>
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card>
