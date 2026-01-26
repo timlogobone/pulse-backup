@@ -1,8 +1,8 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
-import { AreaChart, Area, XAxis, YAxis, ResponsiveContainer, CartesianGrid } from "recharts";
+import { AreaChart, Area, XAxis, YAxis, ResponsiveContainer, CartesianGrid, Line, ComposedChart } from "recharts";
 import { MonthlyTrendData } from "@/hooks/useMonthlyTrends";
 
 interface MonthlyTrendsSectionProps {
@@ -14,6 +14,7 @@ interface ChartCardProps {
   title: string;
   dataKey: keyof MonthlyTrendData;
   data: MonthlyTrendData[];
+  dataWithMA: (MonthlyTrendData & { movingAvg?: number })[];
   formatter?: (value: number) => string;
   color?: string;
 }
@@ -43,22 +44,54 @@ const CHART_CONFIGS = [
   { title: "Custo de Mídia", key: "spend" as const, formatter: formatCurrency, color: "hsl(var(--chart-5))" },
 ];
 
-function ChartCard({ title, dataKey, data, formatter = formatNumber, color = "hsl(var(--chart-1))" }: ChartCardProps) {
+// Calculate 3-month moving average
+function calculateMovingAverage(data: MonthlyTrendData[], key: keyof MonthlyTrendData, windowSize: number = 3) {
+  return data.map((item, index) => {
+    if (index < windowSize - 1) {
+      return { ...item, movingAvg: undefined };
+    }
+    
+    let sum = 0;
+    for (let i = 0; i < windowSize; i++) {
+      sum += Number(data[index - i][key]) || 0;
+    }
+    
+    return { ...item, movingAvg: sum / windowSize };
+  });
+}
+
+function ChartCard({ title, dataKey, data, dataWithMA, formatter = formatNumber, color = "hsl(var(--chart-1))" }: ChartCardProps) {
   const chartConfig = {
     [dataKey]: {
       label: title,
       color: color,
+    },
+    movingAvg: {
+      label: "Média Móvel (3m)",
+      color: "hsl(var(--primary))",
     },
   };
 
   return (
     <Card className="bg-card/50">
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium text-foreground/80">{title}</CardTitle>
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-sm font-medium text-foreground/80">{title}</CardTitle>
+          <div className="flex items-center gap-4 text-xs text-muted-foreground">
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-0.5 rounded" style={{ backgroundColor: color }} />
+              <span>Valor</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-0.5 rounded bg-primary" style={{ borderStyle: 'dashed' }} />
+              <span>MM 3m</span>
+            </div>
+          </div>
+        </div>
       </CardHeader>
       <CardContent className="pb-4">
         <ChartContainer config={chartConfig} className="h-[180px] w-full">
-          <AreaChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+          <ComposedChart data={dataWithMA} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id={`gradient-${dataKey}`} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor={color} stopOpacity={0.3} />
@@ -87,7 +120,10 @@ function ChartCard({ title, dataKey, data, formatter = formatNumber, color = "hs
             <ChartTooltip
               content={
                 <ChartTooltipContent
-                  formatter={(value) => formatter(Number(value))}
+                  formatter={(value, name) => {
+                    if (name === "movingAvg") return `MM 3m: ${formatter(Number(value))}`;
+                    return formatter(Number(value));
+                  }}
                 />
               }
             />
@@ -98,7 +134,16 @@ function ChartCard({ title, dataKey, data, formatter = formatNumber, color = "hs
               strokeWidth={2}
               fill={`url(#gradient-${dataKey})`}
             />
-          </AreaChart>
+            <Line
+              type="monotone"
+              dataKey="movingAvg"
+              stroke="hsl(var(--primary))"
+              strokeWidth={2}
+              strokeDasharray="5 5"
+              dot={false}
+              connectNulls={false}
+            />
+          </ComposedChart>
         </ChartContainer>
       </CardContent>
     </Card>
@@ -119,6 +164,19 @@ function ChartSkeleton() {
 }
 
 export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionProps) {
+  // Memoize moving averages for all metrics
+  const dataWithMovingAverages = useMemo(() => {
+    if (!data || data.length === 0) return {};
+    
+    const result: Record<string, (MonthlyTrendData & { movingAvg?: number })[]> = {};
+    
+    CHART_CONFIGS.forEach(({ key }) => {
+      result[key] = calculateMovingAverage(data, key, 3);
+    });
+    
+    return result;
+  }, [data]);
+
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -147,6 +205,7 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
           title={title}
           dataKey={key}
           data={data}
+          dataWithMA={dataWithMovingAverages[key] || data}
           formatter={formatter}
           color={color}
         />
