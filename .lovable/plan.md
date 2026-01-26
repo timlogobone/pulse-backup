@@ -1,155 +1,193 @@
 
+## Plano: Simplificar Fluxo de Sincronização de Integrações
 
-## Plano: Otimizar sync-ga4 para Evitar "CPU Time Exceeded"
+### Problema Atual
 
-### Diagnóstico
+O fluxo de sincronização está confuso:
+1. Ao configurar, o usuário define o período histórico E isso já dispara a primeira sync
+2. Não há separação clara entre "Primeira Sincronização" e "Syncs Incrementais"
+3. O botão "Refazer histórico" existe mas sua relação com o fluxo inicial não está clara
+4. Os syncs automáticos ESTÃO funcionando (a cada ~30 min), mas a API Wbuy pode ter delay na indexação
 
-O erro **"WORKER_LIMIT" / "CPU Time exceeded"** ocorre porque a Edge Function está:
+### Investigação: Por que os novos pedidos não aparecem?
 
-1. Processando 3 APIs em paralelo (main + regional + product)
-2. Executando **upserts individuais** em loop para cada registro
-3. Com períodos grandes (90 dias de backfill), gera milhares de registros
+Analisando os logs:
+- Wbuy syncs automáticos a cada ~30 minutos: 20:45, 21:15, 21:45, 22:15, 22:45
+- Cada sync retorna apenas 2 registros
+- O último pedido sincronizado: 18:41 (capturado no sync de 21:45)
+- Pedidos posteriores (após 15:41 da tela) podem estar com status ainda não finalizado
 
-O limite de CPU time em Edge Functions é muito baixo (~50ms), e o código atual faz operações O(n) para cada registro.
+**Hipótese**: A API Wbuy pode ter delay na disponibilização de pedidos recém-criados, ou os pedidos mais novos ainda estão em status que não são capturados.
 
 ---
 
-### Solução: Batch Upserts
+### Solução Proposta: UX Mais Clara com 3 Estados
 
-Substituir upserts individuais por **upserts em batch** usando arrays de registros.
+#### 1. Estado "Não Conectado" → Botão "Conectar"
+- Abre dialog de credenciais
+- Usuário informa API User + Password
+- **Salva credenciais e configura período histórico**
+- Não dispara sync ainda
+
+#### 2. Estado "Conectado (Pendente)" → Botão "Iniciar Primeira Sincronização"
+- Novo estado intermediário após conectar credenciais
+- Mostra card amarelo: "Aguardando primeira sincronização"
+- Botão primário: **"Sincronizar Histórico"**
+- Ao clicar: cria jobs na fila para todo o período configurado
+
+#### 3. Estado "Conectado (Sincronizado)" → Botões "Sync Manual" + "Refazer Histórico"
+- Histórico completo (`initial_sync_complete = true`)
+- Syncs incrementais automáticos conforme frequência configurada
+- Botão **"Sync Manual"**: atualiza últimos N dias
+- Botão **"Refazer Histórico"**: reprocessa todo o período (já existe)
 
 ---
 
 ### Mudanças Técnicas
 
-**Arquivo**: `supabase/functions/sync-ga4/index.ts`
+#### 1. Novo campo `credentials_saved` no estado
 
-#### 1. Batch upsert para kpi_daily (linhas 515-548)
+Diferenciar:
+- `status = "pending"`: Não conectado
+- `status = "connected" + initial_sync_complete = false + credentials_saved = true`: Aguardando primeira sync
+- `status = "connected" + initial_sync_complete = true`: Totalmente sincronizado
 
-**Antes**:
+**Alternativa sem novo campo**: Usar `sync_from_date` como indicador:
+- Se `sync_from_date` existe mas `initial_sync_complete = false` → aguardando primeira sync
+
+#### 2. Modificar `WbuyConfigDialog.tsx`
+
+**Antes**: Ao salvar, define `status: "connected"` e dispara backfill
+
+**Depois**: Ao salvar credenciais:
 ```typescript
-for (const [date, data] of Object.entries(dailyData)) {
-  const { error: upsertError } = await supabase
-    .from("kpi_daily")
-    .upsert({ ... }, { onConflict: "account_id,date" });
-  if (!upsertError) recordsSynced++;
-}
-```
-
-**Depois**:
-```typescript
-// Prepare all records first
-const kpiDailyRecords = Object.entries(dailyData).map(([date, data]) => {
-  const bounceRate = data.bounce_rate_count > 0 
-    ? (data.bounce_rate_sum / data.bounce_rate_count) * 100 : 0;
-  const avgSessionDuration = data.avg_session_duration_count > 0
-    ? data.avg_session_duration_sum / data.avg_session_duration_count : 0;
-  return {
-    account_id, date,
-    sessions: data.sessions, users: data.users, new_users: data.new_users,
-    bounce_rate: bounceRate, avg_session_duration: avgSessionDuration,
-    sessions_facebook: data.sessions_facebook, sessions_google: data.sessions_google,
-    sessions_organic: data.sessions_organic, sessions_direct: data.sessions_direct,
-    sessions_tiktok: data.sessions_tiktok, view_page: data.view_page,
-    add_to_cart: data.add_to_cart, initiate_checkout: data.initiate_checkout,
-    purchase: data.purchase,
-  };
+await upsertIntegration.mutateAsync({
+  provider: "wbuy",
+  status: "connected",
+  // ...outras configs
+  // NÃO dispara backfill aqui - apenas salva
 });
-
-// Batch upsert in chunks of 100
-for (let i = 0; i < kpiDailyRecords.length; i += 100) {
-  const chunk = kpiDailyRecords.slice(i, i + 100);
-  const { error } = await supabase
-    .from("kpi_daily")
-    .upsert(chunk, { onConflict: "account_id,date" });
-  if (!error) recordsSynced += chunk.length;
-}
 ```
 
-#### 2. Batch upsert para kpi_daily_by_region (linhas 550-572)
+Remover o trigger automático de `sync-cron-universal` no `upsertIntegration`.
 
-**Depois**:
+#### 3. Modificar `IntegrationCard.tsx`
+
+Adicionar novo estado visual:
+
 ```typescript
-const regionalRecords: any[] = [];
-for (const [date, regions] of Object.entries(regionalDailyData)) {
-  for (const [region, data] of Object.entries(regions)) {
-    regionalRecords.push({
-      account_id, date, region, country: "BR",
-      sessions: data.sessions, users: data.users, new_users: data.new_users,
-      page_views: data.page_views, add_to_cart: data.add_to_cart,
-      initiate_checkout: data.initiate_checkout,
-    });
-  }
-}
+// Estado: credenciais OK, mas histórico não iniciado
+const awaitingFirstSync = isConnected && 
+  !initialSyncComplete && 
+  pendingJobs === 0 && 
+  !hasBackfillInProgress &&
+  integration?.sync_from_date; // tem data configurada
 
-for (let i = 0; i < regionalRecords.length; i += 100) {
-  const chunk = regionalRecords.slice(i, i + 100);
-  const { error } = await supabase
-    .from("kpi_daily_by_region")
-    .upsert(chunk, { onConflict: "account_id,date,region" });
-  if (!error) regionalRecordsSynced += chunk.length;
-}
+{awaitingFirstSync && (
+  <div className="mb-3 p-3 rounded-lg bg-amber-50 border border-amber-200">
+    <div className="flex items-center justify-between">
+      <span className="text-sm font-medium text-amber-800">
+        Pronto para sincronizar
+      </span>
+      <Button size="sm" onClick={onStartFirstSync}>
+        Iniciar Primeira Sincronização
+      </Button>
+    </div>
+    <p className="text-xs text-amber-600 mt-1">
+      Período configurado: {sync_from_date} até hoje
+    </p>
+  </div>
+)}
 ```
 
-#### 3. Batch upsert para kpi_daily_by_product (linhas 626-648)
+#### 4. Nova função `startFirstSync` em `useIntegrations.ts`
 
-**Depois**:
 ```typescript
-const productRecords: any[] = [];
-for (const [date, products] of Object.entries(productDailyData)) {
-  for (const [itemId, data] of Object.entries(products)) {
-    productRecords.push({
-      account_id, date, item_id: itemId,
-      item_name: data.item_name, item_category: data.item_category,
-      view_item: data.view_item, add_to_cart: data.add_to_cart,
-      begin_checkout: data.begin_checkout, purchase: data.purchase,
-      revenue: data.revenue,
+const startFirstSync = useMutation({
+  mutationFn: async (provider: IntegrationProvider) => {
+    // Dispara o backfill agora
+    await supabase.functions.invoke('sync-cron-universal', {
+      body: { mode: 'backfill', accountId: accountId }
     });
+  },
+  onSuccess: () => {
+    toast.success("Sincronização iniciada! Acompanhe o progresso na aba Fila.");
+    queryClient.invalidateQueries({ queryKey: ["sync_queue", accountId] });
   }
-}
-
-for (let i = 0; i < productRecords.length; i += 100) {
-  const chunk = productRecords.slice(i, i + 100);
-  const { error } = await supabase
-    .from("kpi_daily_by_product")
-    .upsert(chunk, { onConflict: "account_id,date,item_id" });
-  if (!error) productRecordsSynced += chunk.length;
-}
+});
 ```
 
----
+#### 5. Atualizar labels e tooltips
 
-### Otimização Adicional: Reduzir Chunk Size do Backfill
-
-**Arquivo**: `supabase/functions/sync-cron-universal/index.ts`
-
-Reduzir o chunk size do GA4 de 90 dias para **30 dias** para diminuir a quantidade de dados processados por invocação.
-
----
-
-### Resumo das Mudanças
-
-| Aspecto | Antes | Depois |
-|---------|-------|--------|
-| Upserts kpi_daily | 1 query por registro | 1 query por 100 registros |
-| Upserts kpi_daily_by_region | 1 query por registro | 1 query por 100 registros |
-| Upserts kpi_daily_by_product | 1 query por registro | 1 query por 100 registros |
-| GA4 chunk size (backfill) | 90 dias | 30 dias |
+| Botão | Texto Atual | Texto Proposto |
+|-------|-------------|----------------|
+| Sync (ícone) | - | "Atualizar (últimos X dias)" |
+| History (ícone) | "Refazer histórico completo (13 meses)" | "Reimportar todo o histórico" |
+| - | - | "Iniciar Primeira Sincronização" (novo) |
 
 ---
 
-### Resultado Esperado
+### Fluxo Visual Final
 
-- Redução de **90%+ no número de queries** ao banco
-- Menor consumo de CPU time
-- Syncs GA4 devem completar sem erro "WORKER_LIMIT"
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│  Estado 1: NÃO CONECTADO                                        │
+│  [Conectar] → Abre dialog de credenciais                        │
+└─────────────────────────────────────────────────────────────────┘
+                              ↓
+┌─────────────────────────────────────────────────────────────────┐
+│  Estado 2: AGUARDANDO PRIMEIRA SYNC                             │
+│  ⚠️ Pronto para sincronizar                                     │
+│  Período: 01/01/2025 até hoje                                   │
+│  [Configurar] [Iniciar Primeira Sincronização]                  │
+└─────────────────────────────────────────────────────────────────┘
+                              ↓
+┌─────────────────────────────────────────────────────────────────┐
+│  Estado 3: IMPORTANDO HISTÓRICO                                 │
+│  📊 Importando histórico: 45% (23/50 jobs)                      │
+│  Tempo restante: ~15 min                                        │
+│  [Configurar] [Cancelar]                                        │
+└─────────────────────────────────────────────────────────────────┘
+                              ↓
+┌─────────────────────────────────────────────────────────────────┐
+│  Estado 4: SINCRONIZADO                                         │
+│  ✅ Histórico completo • Atualização a cada 15 min              │
+│  Manual: há 5 min • Automático: há 12 min                       │
+│  [Configurar] [🔄 Sync] [📜 Refazer Histórico] [🔌 Desconectar] │
+└─────────────────────────────────────────────────────────────────┘
+```
 
 ---
 
 ### Arquivos a Modificar
 
-| Arquivo | Tipo |
-|---------|------|
-| `supabase/functions/sync-ga4/index.ts` | Modificar |
-| `supabase/functions/sync-cron-universal/index.ts` | Modificar (chunk size) |
+| Arquivo | Tipo | Descrição |
+|---------|------|-----------|
+| `src/hooks/useIntegrations.ts` | Modificar | Remover auto-trigger no upsert, adicionar `startFirstSync` |
+| `src/components/integrations/IntegrationCard.tsx` | Modificar | Adicionar estado "aguardando primeira sync" |
+| `src/components/integrations/WbuyConfigDialog.tsx` | Modificar | Remover trigger automático após salvar |
+| `src/components/integrations/GA4ConfigDialog.tsx` | Modificar | Mesma lógica |
+| `src/components/integrations/GoogleAdsConfigDialog.tsx` | Modificar | Mesma lógica |
+| `src/components/integrations/MetaAdsConfigDialog.tsx` | Modificar | Mesma lógica |
+| `src/pages/app/IntegrationsPage.tsx` | Modificar | Passar nova prop `onStartFirstSync` |
 
+---
+
+### Resultado Esperado
+
+1. **Fluxo mais claro**: Separação entre "configurar credenciais" e "iniciar sync"
+2. **Controle explícito**: Usuário decide quando iniciar a importação
+3. **Transparência**: Estados visuais claros para cada etapa
+4. **Mantém funcionalidade**: "Refazer histórico" continua disponível para reimportações
+
+---
+
+### Sobre os Pedidos Não Aparecendo
+
+O sync automático ESTÁ funcionando (logs confirmam). O problema pode ser:
+
+1. **Delay da API Wbuy**: Pedidos recém-criados podem levar alguns minutos para aparecer na API
+2. **Sync incremental de 1 dia**: A config atual busca apenas "último dia" - se um pedido foi feito agora (16h) e o sync rodou às 15:45, ele não será capturado até o próximo sync
+3. **Horário de corte**: O sync usa datas (não timestamps), então pedidos de "hoje" podem estar sendo buscados corretamente
+
+**Recomendação adicional**: Aumentar o `incremental_sync_days` de 1 para 3 para garantir que pedidos com delay de indexação sejam capturados.
