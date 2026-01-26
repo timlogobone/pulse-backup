@@ -8,7 +8,6 @@ import { SalesOrdersByDayChart } from "./SalesOrdersByDayChart";
 import { SalesTicketChart } from "./SalesTicketChart";
 import { SalesRegionStateTables } from "./SalesRegionStateTables";
 import { SalesProfitableDaysChart } from "./SalesProfitableDaysChart";
-import { SalesMonthlyTable } from "./SalesMonthlyTable";
 import { SalesDailyTable } from "./SalesDailyTable";
 import { SalesConversionChart } from "./SalesConversionChart";
 import { SalesCategoryTable } from "./SalesCategoryTable";
@@ -115,12 +114,6 @@ export function SalesTab({
       {/* Dias mais lucrativos */}
       <SalesProfitableDaysChart
         byWeekday={data?.byWeekday || []}
-        isLoading={isLoading}
-      />
-
-      {/* Tabela Vendas por mês */}
-      <SalesMonthlyTable
-        data={data?.monthlyData || []}
         isLoading={isLoading}
       />
 
