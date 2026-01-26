@@ -642,14 +642,14 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
       <CardHeader className="pb-3">
         <CardTitle className="text-lg">Dados Diários</CardTitle>
       </CardHeader>
-      <CardContent className="p-0">
-        <div className="overflow-auto max-h-[70vh]">
+      <CardContent className="p-0 relative">
+        <div className="overflow-auto max-h-[70vh] relative">
           <TooltipProvider delayDuration={200}>
             <Table>
-              <TableHeader className="sticky top-0 z-30">
+              <TableHeader className="sticky top-0 z-30 bg-background after:absolute after:bottom-0 after:left-0 after:right-0 after:h-px after:bg-border">
                 {/* Group Headers */}
                 <TableRow className="border-b-0 bg-background">
-                  <TableHead className="w-16 sticky left-0 bg-background z-40" rowSpan={2}>
+                  <TableHead className="w-16 sticky left-0 bg-background z-40 border-r" rowSpan={2}>
                     Dia
                   </TableHead>
                   {visibleGroups.map((group) => {
