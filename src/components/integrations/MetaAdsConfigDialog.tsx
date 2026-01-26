@@ -105,7 +105,7 @@ export function MetaAdsConfigDialog({
       });
       
       if (isNewConnection) {
-        toast.success("Meta Ads conectado! Sincronização iniciando automaticamente...", { duration: 5000 });
+        toast.success("Meta Ads conectado! Clique em 'Iniciar Primeira Sincronização' para importar o histórico.", { duration: 6000 });
       } else {
         toast.success("Configurações salvas");
       }

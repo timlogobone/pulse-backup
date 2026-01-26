@@ -213,7 +213,7 @@ export function useIntegrations() {
     return integrationsQuery.data?.find((i) => i.provider === provider);
   };
 
-  // Upsert integration
+  // Upsert integration (saves config only - does NOT trigger backfill automatically)
   const upsertIntegration = useMutation({
     mutationFn: async (data: Partial<AccountIntegration> & { provider: IntegrationProvider }) => {
       if (!accountId) throw new Error("No account selected");
@@ -225,8 +225,6 @@ export function useIntegrations() {
         .eq("account_id", accountId)
         .eq("provider", data.provider)
         .maybeSingle();
-      
-      const isNewConnection = !existing && data.status === "connected";
       
       let result: AccountIntegration;
       
@@ -271,23 +269,8 @@ export function useIntegrations() {
         result = insertResult as unknown as AccountIntegration;
       }
       
-      // If this is a new connection or an existing one without initial sync,
-      // trigger the backfill immediately (don't wait for cron)
-      const shouldTriggerBackfill = isNewConnection || 
-        (existing && !existing.initial_sync_complete && data.status === "connected");
-      
-      if (shouldTriggerBackfill) {
-        console.log("Triggering immediate backfill for new connection...");
-        // Fire-and-forget: trigger sync-cron-universal to create queue jobs
-        supabase.functions.invoke('sync-cron-universal', {
-          body: { mode: 'backfill', accountId: accountId }
-        }).then(() => {
-          console.log("Backfill triggered successfully");
-        }).catch(err => {
-          console.error("Failed to trigger initial backfill:", err);
-          // Don't fail the main operation - jobs will be created by next cron cycle
-        });
-      }
+      // NOTE: We no longer auto-trigger backfill here.
+      // User must explicitly click "Iniciar Primeira Sincronização" button.
       
       return result;
     },
@@ -297,6 +280,35 @@ export function useIntegrations() {
     },
     onError: (error) => {
       toast.error("Erro ao salvar integração: " + error.message);
+    },
+  });
+
+  // Start first sync - called explicitly by user after saving credentials
+  const startFirstSync = useMutation({
+    mutationFn: async (provider: IntegrationProvider) => {
+      if (!accountId) throw new Error("No account selected");
+      
+      console.log("Starting first sync for", provider);
+      
+      // Trigger sync-cron-universal to create queue jobs for this provider
+      const { error } = await supabase.functions.invoke('sync-cron-universal', {
+        body: { mode: 'backfill', accountId: accountId }
+      });
+      
+      if (error) throw error;
+      
+      return provider;
+    },
+    onSuccess: (provider) => {
+      queryClient.invalidateQueries({ queryKey: ["integrations", accountId] });
+      queryClient.invalidateQueries({ queryKey: ["sync_queue", accountId] });
+      toast.success(
+        `Sincronização de ${provider.toUpperCase()} iniciada! Acompanhe o progresso na aba "Fila de Sync".`,
+        { duration: 5000 }
+      );
+    },
+    onError: (error) => {
+      toast.error("Erro ao iniciar sincronização: " + error.message);
     },
   });
 
@@ -736,6 +748,7 @@ export function useIntegrations() {
     queueLongSync,
     cancelQueuedJobs,
     forceFullBackfill,
+    startFirstSync,
     calculateSyncDays,
     createSyncChunks,
     MAX_SYNC_DAYS,

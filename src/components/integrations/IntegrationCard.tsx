@@ -75,14 +75,18 @@ interface IntegrationCardProps {
   lastManualSyncAt?: string | null;
   lastAutoSyncAt?: string | null;
   autoSyncFrequency?: number;
+  // Sync from date for display
+  syncFromDate?: string | null;
   onConnect: () => void;
   onConfigure: () => void;
   onSync: () => void;
   onDisconnect: () => void;
   onCancelSync?: () => void;
   onForceBackfill?: () => void;
+  onStartFirstSync?: () => void;
   isSyncing?: boolean;
   isForceBackfillLoading?: boolean;
+  isStartFirstSyncLoading?: boolean;
 }
 
 const statusConfig: Record<IntegrationStatus, { 
@@ -126,14 +130,17 @@ export function IntegrationCard({
   lastManualSyncAt,
   lastAutoSyncAt,
   autoSyncFrequency,
+  syncFromDate,
   onConnect,
   onConfigure,
   onSync,
   onDisconnect,
   onCancelSync,
   onForceBackfill,
+  onStartFirstSync,
   isSyncing = false,
   isForceBackfillLoading = false,
+  isStartFirstSyncLoading = false,
 }: IntegrationCardProps) {
   const config = statusConfig[status];
   const isConnected = status === "connected" || status === "syncing";
@@ -143,7 +150,9 @@ export function IntegrationCard({
   const totalJobs = pendingJobs + completedJobs;
   const hasBackfillInProgress = isConnected && !initialSyncComplete && pendingJobs > 0;
   const backfillProgressPercent = totalJobs > 0 ? Math.round((completedJobs / totalJobs) * 100) : 0;
-  const needsBackfill = isConnected && !initialSyncComplete && pendingJobs === 0;
+  
+  // NEW STATE: Awaiting first sync (credentials saved, but no jobs created yet)
+  const awaitingFirstSync = isConnected && !initialSyncComplete && pendingJobs === 0 && syncFromDate;
 
   // Calculate estimated time to completion
   const estimatedTime = useMemo(() => 
@@ -221,15 +230,33 @@ export function IntegrationCard({
           </div>
         )}
 
-        {/* Waiting for backfill to start */}
-        {needsBackfill && (
-          <div className="mb-3 p-2 rounded-lg bg-yellow-50 dark:bg-yellow-950/30 border border-yellow-200 dark:border-yellow-900">
-            <div className="flex items-center gap-2">
-              <Clock className="h-3 w-3 text-yellow-600 dark:text-yellow-400" />
-              <span className="text-xs text-yellow-700 dark:text-yellow-300">
-                Aguardando início da importação de histórico (até 15 min)
-              </span>
+        {/* Awaiting First Sync - User must click to start */}
+        {awaitingFirstSync && (
+          <div className="mb-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <Zap className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                <span className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                  Pronto para sincronizar
+                </span>
+              </div>
             </div>
+            <p className="text-xs text-amber-700 dark:text-amber-400 mb-2">
+              Período: {syncFromDate} até hoje
+            </p>
+            <Button 
+              size="sm" 
+              onClick={onStartFirstSync}
+              disabled={isStartFirstSyncLoading}
+              className="w-full"
+            >
+              {isStartFirstSyncLoading ? (
+                <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+              ) : (
+                <Zap className="h-3 w-3 mr-1" />
+              )}
+              Iniciar Primeira Sincronização
+            </Button>
           </div>
         )}
 

@@ -41,6 +41,7 @@ export default function IntegrationsPage() {
     cancelSync,
     recoverStuckSyncs,
     forceFullBackfill,
+    startFirstSync,
     refetch
   } = useIntegrations();
 
@@ -167,14 +168,17 @@ export default function IntegrationsPage() {
               lastManualSyncAt={ga4SyncTimes.lastManualSyncAt}
               lastAutoSyncAt={ga4SyncTimes.lastAutoSyncAt}
               autoSyncFrequency={ga4?.auto_sync_frequency ?? 15}
+              syncFromDate={ga4?.sync_from_date}
               onConnect={() => setConnectDialog("ga4")}
               onConfigure={() => setConfigDialog("ga4")}
               onSync={() => triggerSync.mutate({ provider: "ga4" })}
               onDisconnect={() => setDisconnectDialog("ga4")}
               onCancelSync={() => cancelSync.mutate("ga4")}
               onForceBackfill={() => forceFullBackfill.mutate("ga4")}
+              onStartFirstSync={() => startFirstSync.mutate("ga4")}
               isSyncing={triggerSync.isPending}
               isForceBackfillLoading={forceFullBackfill.isPending && forceFullBackfill.variables === "ga4"}
+              isStartFirstSyncLoading={startFirstSync.isPending && startFirstSync.variables === "ga4"}
             />
 
             <IntegrationCard
@@ -191,14 +195,17 @@ export default function IntegrationsPage() {
               lastManualSyncAt={googleAdsSyncTimes.lastManualSyncAt}
               lastAutoSyncAt={googleAdsSyncTimes.lastAutoSyncAt}
               autoSyncFrequency={googleAds?.auto_sync_frequency ?? 15}
+              syncFromDate={googleAds?.sync_from_date}
               onConnect={() => setConnectDialog("google_ads")}
               onConfigure={() => setConfigDialog("google_ads")}
               onSync={() => triggerSync.mutate({ provider: "google_ads" })}
               onDisconnect={() => setDisconnectDialog("google_ads")}
               onCancelSync={() => cancelSync.mutate("google_ads")}
               onForceBackfill={() => forceFullBackfill.mutate("google_ads")}
+              onStartFirstSync={() => startFirstSync.mutate("google_ads")}
               isSyncing={triggerSync.isPending}
               isForceBackfillLoading={forceFullBackfill.isPending && forceFullBackfill.variables === "google_ads"}
+              isStartFirstSyncLoading={startFirstSync.isPending && startFirstSync.variables === "google_ads"}
             />
 
             <IntegrationCard
@@ -215,14 +222,17 @@ export default function IntegrationsPage() {
               lastManualSyncAt={metaAdsSyncTimes.lastManualSyncAt}
               lastAutoSyncAt={metaAdsSyncTimes.lastAutoSyncAt}
               autoSyncFrequency={metaAds?.auto_sync_frequency ?? 15}
+              syncFromDate={metaAds?.sync_from_date}
               onConnect={() => setConnectDialog("meta_ads")}
               onConfigure={() => setConfigDialog("meta_ads")}
               onSync={() => triggerSync.mutate({ provider: "meta_ads" })}
               onDisconnect={() => setDisconnectDialog("meta_ads")}
               onCancelSync={() => cancelSync.mutate("meta_ads")}
               onForceBackfill={() => forceFullBackfill.mutate("meta_ads")}
+              onStartFirstSync={() => startFirstSync.mutate("meta_ads")}
               isSyncing={triggerSync.isPending}
               isForceBackfillLoading={forceFullBackfill.isPending && forceFullBackfill.variables === "meta_ads"}
+              isStartFirstSyncLoading={startFirstSync.isPending && startFirstSync.variables === "meta_ads"}
             />
             <IntegrationCard
               name="Wbuy"
@@ -238,14 +248,17 @@ export default function IntegrationsPage() {
               lastManualSyncAt={wbuySyncTimes.lastManualSyncAt}
               lastAutoSyncAt={wbuySyncTimes.lastAutoSyncAt}
               autoSyncFrequency={wbuy?.auto_sync_frequency ?? 15}
+              syncFromDate={wbuy?.sync_from_date}
               onConnect={handleWbuyConnect}
               onConfigure={() => setConfigDialog("wbuy")}
               onSync={() => triggerSync.mutate({ provider: "wbuy" })}
               onDisconnect={() => setDisconnectDialog("wbuy")}
               onCancelSync={() => cancelSync.mutate("wbuy")}
               onForceBackfill={() => forceFullBackfill.mutate("wbuy")}
+              onStartFirstSync={() => startFirstSync.mutate("wbuy")}
               isSyncing={triggerSync.isPending}
               isForceBackfillLoading={forceFullBackfill.isPending && forceFullBackfill.variables === "wbuy"}
+              isStartFirstSyncLoading={startFirstSync.isPending && startFirstSync.variables === "wbuy"}
             />
           </div>
 

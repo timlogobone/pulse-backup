@@ -174,7 +174,7 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
       });
 
       if (isNewConnection) {
-        toast.success("Wbuy conectada! Sincronização iniciando automaticamente...", { duration: 5000 });
+        toast.success("Wbuy conectada! Clique em 'Iniciar Primeira Sincronização' para importar o histórico.", { duration: 6000 });
       } else {
         toast.success("Configurações da Wbuy salvas com sucesso!");
       }
