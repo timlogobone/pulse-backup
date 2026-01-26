@@ -6,14 +6,16 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ArrowUpDown, ArrowUp, ArrowDown, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { CityItem } from "@/hooks/useSalesAnalysis";
+import { VariationBadge } from "@/components/shared/VariationBadge";
 
 interface SalesCityTableProps {
   byCity: CityItem[];
+  compByCity?: Map<string, number>;
   isLoading: boolean;
 }
 
 type SortDirection = "asc" | "desc" | null;
-type SortKey = "city" | "orders";
+type SortKey = "city" | "orders" | "pctTotal" | "variation";
 
 const ITEMS_PER_PAGE = 20;
 
@@ -29,7 +31,7 @@ function SortIcon({ direction }: { direction: SortDirection }) {
   return <ArrowUpDown className="h-3 w-3 ml-1 opacity-50" />;
 }
 
-export function SalesCityTable({ byCity, isLoading }: SalesCityTableProps) {
+export function SalesCityTable({ byCity, compByCity, isLoading }: SalesCityTableProps) {
   const [currentPage, setCurrentPage] = useState(1);
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
@@ -48,17 +50,44 @@ export function SalesCityTable({ byCity, isLoading }: SalesCityTableProps) {
 
   // Filter and sort data
   const filteredData = useMemo(() => {
-    let data = [...byCity];
+    let data = byCity.map(c => {
+      const compOrders = compByCity?.get(c.city) || 0;
+      return {
+        ...c,
+        pctTotal: 0, // Will be calculated after total is known
+        variation: compOrders > 0 ? ((c.orders - compOrders) / compOrders) * 100 : null,
+        compOrders
+      };
+    });
     
     if (search) {
       const searchLower = search.toLowerCase();
       data = data.filter(c => c.city.toLowerCase().includes(searchLower));
     }
     
+    // Calculate total and percentages
+    const total = data.reduce((acc, c) => acc + c.orders, 0);
+    data = data.map(c => ({
+      ...c,
+      pctTotal: total > 0 ? (c.orders / total) * 100 : 0
+    }));
+    
     if (sortKey && sortDir) {
       data.sort((a, b) => {
-        const aVal = a[sortKey];
-        const bVal = b[sortKey];
+        let aVal: any, bVal: any;
+        if (sortKey === "city") {
+          aVal = a.city;
+          bVal = b.city;
+        } else if (sortKey === "orders") {
+          aVal = a.orders;
+          bVal = b.orders;
+        } else if (sortKey === "pctTotal") {
+          aVal = a.pctTotal;
+          bVal = b.pctTotal;
+        } else if (sortKey === "variation") {
+          aVal = a.variation ?? -Infinity;
+          bVal = b.variation ?? -Infinity;
+        }
         if (typeof aVal === "string") {
           return sortDir === "asc" 
             ? aVal.localeCompare(bVal as string) 
@@ -71,7 +100,7 @@ export function SalesCityTable({ byCity, isLoading }: SalesCityTableProps) {
     }
     
     return data;
-  }, [byCity, search, sortKey, sortDir]);
+  }, [byCity, compByCity, search, sortKey, sortDir]);
 
   // Reset page when search changes
   React.useEffect(() => {
@@ -145,12 +174,30 @@ export function SalesCityTable({ byCity, isLoading }: SalesCityTableProps) {
                     <SortIcon direction={sortKey === "orders" ? sortDir : null} />
                   </div>
                 </TableHead>
+                <TableHead 
+                  className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                  onClick={() => handleSort("pctTotal")}
+                >
+                  <div className="flex items-center justify-end">
+                    % Total
+                    <SortIcon direction={sortKey === "pctTotal" ? sortDir : null} />
+                  </div>
+                </TableHead>
+                <TableHead 
+                  className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                  onClick={() => handleSort("variation")}
+                >
+                  <div className="flex items-center justify-end">
+                    Variação
+                    <SortIcon direction={sortKey === "variation" ? sortDir : null} />
+                  </div>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {paginatedData.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={2} className="text-center text-muted-foreground py-8">
+                  <TableCell colSpan={4} className="text-center text-muted-foreground py-8">
                     {search ? "Nenhuma cidade encontrada" : "Sem dados disponíveis"}
                   </TableCell>
                 </TableRow>
@@ -161,6 +208,12 @@ export function SalesCityTable({ byCity, isLoading }: SalesCityTableProps) {
                       <TableCell className="text-sm font-medium">{city.city}</TableCell>
                       <TableCell className="text-sm text-right tabular-nums">
                         {formatNumber(city.orders)}
+                      </TableCell>
+                      <TableCell className="text-sm text-right tabular-nums text-muted-foreground">
+                        {city.pctTotal.toFixed(1)}%
+                      </TableCell>
+                      <TableCell className="text-sm text-right">
+                        <VariationBadge current={city.orders} previous={city.compOrders} />
                       </TableCell>
                     </TableRow>
                   ))}

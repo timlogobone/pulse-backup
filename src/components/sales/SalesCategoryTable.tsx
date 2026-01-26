@@ -5,14 +5,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input";
 import { ArrowUpDown, ArrowUp, ArrowDown, Search } from "lucide-react";
 import { CategoryItem } from "@/hooks/useSalesAnalysis";
+import { VariationBadge } from "@/components/shared/VariationBadge";
 
 interface SalesCategoryTableProps {
   categoryTable: CategoryItem[];
+  compByCategory?: Map<string, number>;
   isLoading: boolean;
 }
 
 type SortDirection = "asc" | "desc" | null;
-type SortKey = "category" | "revenue";
+type SortKey = "category" | "revenue" | "pctTotal" | "variation";
 
 const formatCurrency = (value: number) => {
   return new Intl.NumberFormat("pt-BR", {
@@ -28,7 +30,7 @@ function SortIcon({ direction }: { direction: SortDirection }) {
   return <ArrowUpDown className="h-3 w-3 ml-1 opacity-50" />;
 }
 
-export function SalesCategoryTable({ categoryTable, isLoading }: SalesCategoryTableProps) {
+export function SalesCategoryTable({ categoryTable, compByCategory, isLoading }: SalesCategoryTableProps) {
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<SortDirection>(null);
@@ -45,17 +47,44 @@ export function SalesCategoryTable({ categoryTable, isLoading }: SalesCategoryTa
   };
 
   const filteredData = useMemo(() => {
-    let data = [...categoryTable];
+    let data = categoryTable.map(c => {
+      const compRevenue = compByCategory?.get(c.category) || 0;
+      return {
+        ...c,
+        pctTotal: 0, // Will be calculated after total is known
+        variation: compRevenue > 0 ? ((c.revenue - compRevenue) / compRevenue) * 100 : null,
+        compRevenue
+      };
+    });
     
     if (search) {
       const searchLower = search.toLowerCase();
       data = data.filter(c => c.category.toLowerCase().includes(searchLower));
     }
     
+    // Calculate total and percentages
+    const total = data.reduce((acc, c) => acc + c.revenue, 0);
+    data = data.map(c => ({
+      ...c,
+      pctTotal: total > 0 ? (c.revenue / total) * 100 : 0
+    }));
+    
     if (sortKey && sortDir) {
       data.sort((a, b) => {
-        const aVal = a[sortKey];
-        const bVal = b[sortKey];
+        let aVal: any, bVal: any;
+        if (sortKey === "category") {
+          aVal = a.category;
+          bVal = b.category;
+        } else if (sortKey === "revenue") {
+          aVal = a.revenue;
+          bVal = b.revenue;
+        } else if (sortKey === "pctTotal") {
+          aVal = a.pctTotal;
+          bVal = b.pctTotal;
+        } else if (sortKey === "variation") {
+          aVal = a.variation ?? -Infinity;
+          bVal = b.variation ?? -Infinity;
+        }
         if (typeof aVal === "string") {
           return sortDir === "asc" 
             ? aVal.localeCompare(bVal as string) 
@@ -68,10 +97,10 @@ export function SalesCategoryTable({ categoryTable, isLoading }: SalesCategoryTa
     }
     
     return data;
-  }, [categoryTable, search, sortKey, sortDir]);
+  }, [categoryTable, compByCategory, search, sortKey, sortDir]);
 
-  // Calculate total from filtered data
-  const total = useMemo(() => {
+  // Calculate grand total from filtered data
+  const grandTotal = useMemo(() => {
     return filteredData.reduce((acc, c) => acc + c.revenue, 0);
   }, [filteredData]);
 
@@ -127,12 +156,30 @@ export function SalesCategoryTable({ categoryTable, isLoading }: SalesCategoryTa
                     <SortIcon direction={sortKey === "revenue" ? sortDir : null} />
                   </div>
                 </TableHead>
+                <TableHead 
+                  className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                  onClick={() => handleSort("pctTotal")}
+                >
+                  <div className="flex items-center justify-end">
+                    % Total
+                    <SortIcon direction={sortKey === "pctTotal" ? sortDir : null} />
+                  </div>
+                </TableHead>
+                <TableHead 
+                  className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                  onClick={() => handleSort("variation")}
+                >
+                  <div className="flex items-center justify-end">
+                    Variação
+                    <SortIcon direction={sortKey === "variation" ? sortDir : null} />
+                  </div>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredData.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={2} className="text-center text-muted-foreground py-8">
+                  <TableCell colSpan={4} className="text-center text-muted-foreground py-8">
                     {search ? "Nenhuma categoria encontrada" : "Sem dados disponíveis"}
                   </TableCell>
                 </TableRow>
@@ -144,14 +191,24 @@ export function SalesCategoryTable({ categoryTable, isLoading }: SalesCategoryTa
                       <TableCell className="text-sm text-right tabular-nums">
                         {formatCurrency(category.revenue)}
                       </TableCell>
+                      <TableCell className="text-sm text-right tabular-nums text-muted-foreground">
+                        {category.pctTotal.toFixed(1)}%
+                      </TableCell>
+                      <TableCell className="text-sm text-right">
+                        <VariationBadge current={category.revenue} previous={category.compRevenue} />
+                      </TableCell>
                     </TableRow>
                   ))}
                   {/* Totals row */}
                   <TableRow className="border-border/50 bg-muted/30 font-medium sticky bottom-0">
                     <TableCell className="text-sm font-semibold">Totais</TableCell>
                     <TableCell className="text-sm text-right tabular-nums font-semibold">
-                      {formatCurrency(total)}
+                      {formatCurrency(grandTotal)}
                     </TableCell>
+                    <TableCell className="text-sm text-right tabular-nums font-semibold">
+                      100%
+                    </TableCell>
+                    <TableCell />
                   </TableRow>
                 </>
               )}
