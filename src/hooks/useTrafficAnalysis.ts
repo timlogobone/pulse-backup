@@ -241,13 +241,16 @@ export function useTrafficAnalysis(
         engagedSessions: (Number(row.add_to_cart) || 0) + (Number(row.initiate_checkout) || 0) + (Number(row.purchase) || 0),
       }));
 
+      // Count paid orders from Wbuy for the current period
+      const paidOrdersCount = (orders || []).filter(o => o.is_paid).length;
+
       // Funnel data - Use users at top, then sessions with events
       const funnel: FunnelData = {
         users: currentAgg.users || currentAgg.sessions, // Fallback to sessions if users not synced
         sessions: currentAgg.sessions,
         addToCart: currentAgg.addToCart,
         checkout: currentAgg.checkout,
-        purchase: currentAgg.purchase,
+        purchase: paidOrdersCount, // Wbuy paid orders instead of GA4 purchase events
       };
 
       // Channel distribution for pie chart
