@@ -80,7 +80,9 @@ interface IntegrationCardProps {
   onSync: () => void;
   onDisconnect: () => void;
   onCancelSync?: () => void;
+  onForceBackfill?: () => void;
   isSyncing?: boolean;
+  isForceBackfillLoading?: boolean;
 }
 
 const statusConfig: Record<IntegrationStatus, { 
@@ -129,7 +131,9 @@ export function IntegrationCard({
   onSync,
   onDisconnect,
   onCancelSync,
+  onForceBackfill,
   isSyncing = false,
+  isForceBackfillLoading = false,
 }: IntegrationCardProps) {
   const config = statusConfig[status];
   const isConnected = status === "connected" || status === "syncing";
@@ -339,6 +343,29 @@ export function IntegrationCard({
                 >
                   <RefreshCw className="h-4 w-4" />
                 </Button>
+              )}
+              {/* Force Backfill Button - only when connected and initial sync complete */}
+              {initialSyncComplete && !hasBackfillInProgress && onForceBackfill && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button 
+                      variant="ghost" 
+                      size="sm"
+                      onClick={onForceBackfill}
+                      disabled={isForceBackfillLoading || isSyncingStatus}
+                      className="text-muted-foreground hover:text-foreground"
+                    >
+                      {isForceBackfillLoading ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <History className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Refazer histórico completo (13 meses)
+                  </TooltipContent>
+                </Tooltip>
               )}
               <Button 
                 variant="ghost" 

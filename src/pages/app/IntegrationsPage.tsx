@@ -40,6 +40,7 @@ export default function IntegrationsPage() {
     triggerSync,
     cancelSync,
     recoverStuckSyncs,
+    forceFullBackfill,
     refetch
   } = useIntegrations();
 
@@ -171,7 +172,9 @@ export default function IntegrationsPage() {
               onSync={() => triggerSync.mutate({ provider: "ga4" })}
               onDisconnect={() => setDisconnectDialog("ga4")}
               onCancelSync={() => cancelSync.mutate("ga4")}
+              onForceBackfill={() => forceFullBackfill.mutate("ga4")}
               isSyncing={triggerSync.isPending}
+              isForceBackfillLoading={forceFullBackfill.isPending && forceFullBackfill.variables === "ga4"}
             />
 
             <IntegrationCard
@@ -193,7 +196,9 @@ export default function IntegrationsPage() {
               onSync={() => triggerSync.mutate({ provider: "google_ads" })}
               onDisconnect={() => setDisconnectDialog("google_ads")}
               onCancelSync={() => cancelSync.mutate("google_ads")}
+              onForceBackfill={() => forceFullBackfill.mutate("google_ads")}
               isSyncing={triggerSync.isPending}
+              isForceBackfillLoading={forceFullBackfill.isPending && forceFullBackfill.variables === "google_ads"}
             />
 
             <IntegrationCard
@@ -215,7 +220,9 @@ export default function IntegrationsPage() {
               onSync={() => triggerSync.mutate({ provider: "meta_ads" })}
               onDisconnect={() => setDisconnectDialog("meta_ads")}
               onCancelSync={() => cancelSync.mutate("meta_ads")}
+              onForceBackfill={() => forceFullBackfill.mutate("meta_ads")}
               isSyncing={triggerSync.isPending}
+              isForceBackfillLoading={forceFullBackfill.isPending && forceFullBackfill.variables === "meta_ads"}
             />
             <IntegrationCard
               name="Wbuy"
@@ -236,7 +243,9 @@ export default function IntegrationsPage() {
               onSync={() => triggerSync.mutate({ provider: "wbuy" })}
               onDisconnect={() => setDisconnectDialog("wbuy")}
               onCancelSync={() => cancelSync.mutate("wbuy")}
+              onForceBackfill={() => forceFullBackfill.mutate("wbuy")}
               isSyncing={triggerSync.isPending}
+              isForceBackfillLoading={forceFullBackfill.isPending && forceFullBackfill.variables === "wbuy"}
             />
           </div>
 
