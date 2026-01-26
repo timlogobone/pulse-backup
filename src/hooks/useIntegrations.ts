@@ -540,6 +540,51 @@ export function useIntegrations() {
     },
   });
 
+  // Force full backfill for a specific provider (re-import all 13 months)
+  const forceFullBackfill = useMutation({
+    mutationFn: async (provider: IntegrationProvider) => {
+      if (!accountId) throw new Error("No account selected");
+      
+      // 1. Delete all existing queue jobs for this provider
+      await supabase
+        .from("sync_queue")
+        .delete()
+        .eq("account_id", accountId)
+        .eq("provider", provider);
+      
+      // 2. Reset backfill flags on the integration
+      await supabase
+        .from("account_integrations")
+        .update({
+          initial_sync_complete: false,
+          last_backfill_date: null,
+          sync_progress: null,
+          last_error: null,
+          status: "connected",
+        })
+        .eq("account_id", accountId)
+        .eq("provider", provider);
+      
+      // 3. Trigger sync-cron-universal to recreate jobs
+      await supabase.functions.invoke("sync-cron-universal", {
+        body: { mode: "backfill", accountId },
+      });
+      
+      return provider;
+    },
+    onSuccess: (provider) => {
+      queryClient.invalidateQueries({ queryKey: ["integrations", accountId] });
+      queryClient.invalidateQueries({ queryKey: ["sync_queue", accountId] });
+      toast.success(
+        `Histórico completo de ${provider.toUpperCase()} será reimportado. Acompanhe na aba "Fila de Sync".`,
+        { duration: 6000 }
+      );
+    },
+    onError: (error) => {
+      toast.error("Erro ao reiniciar histórico: " + error.message);
+    },
+  });
+
   // Trigger sync with improved error handling and safety limits
   const triggerSync = useMutation({
     mutationFn: async ({ 
@@ -690,6 +735,7 @@ export function useIntegrations() {
     recoverStuckSyncs,
     queueLongSync,
     cancelQueuedJobs,
+    forceFullBackfill,
     calculateSyncDays,
     createSyncChunks,
     MAX_SYNC_DAYS,
