@@ -14,8 +14,6 @@ import { SalesConversionChart } from "./SalesConversionChart";
 import { SalesCategoryTable } from "./SalesCategoryTable";
 import { SalesCityTable } from "./SalesCityTable";
 import { SalesWeekdayConversionChart } from "./SalesWeekdayConversionChart";
-import { SalesTicketEvolutionChart } from "./SalesTicketEvolutionChart";
-import { SalesStateComparisonSection } from "./SalesStateComparisonSection";
 
 interface SalesTabProps {
   startDate: Date;
@@ -153,23 +151,6 @@ export function SalesTab({
       {/* Taxa de Conversão por dia da Semana */}
       <SalesWeekdayConversionChart
         weekdayConversionData={data?.weekdayConversionData || []}
-        isLoading={isLoading}
-      />
-
-      {/* Ticket Evolution */}
-      <SalesTicketEvolutionChart
-        dailyData={data?.dailyData || []}
-        isLoading={isLoading}
-      />
-
-      {/* State and Comparison Section */}
-      <SalesStateComparisonSection
-        byState={data?.byState || []}
-        comparisonData={data?.comparisonData || {
-          current: { revenue: 0, orders: 0, ticket: 0 },
-          previous: { revenue: 0, orders: 0, ticket: 0 },
-        }}
-        comparisonLabel={comparisonLabel}
         isLoading={isLoading}
       />
     </div>
