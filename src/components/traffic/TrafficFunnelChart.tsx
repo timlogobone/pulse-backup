@@ -17,9 +17,6 @@ const BENCHMARKS = {
 };
 
 function formatNumber(value: number): string {
-  if (value >= 1000) {
-    return `${(value / 1000).toFixed(2)}k`;
-  }
   return new Intl.NumberFormat("pt-BR").format(Math.round(value));
 }
 
@@ -83,6 +80,7 @@ export function TrafficFunnelChart({ data, isLoading }: TrafficFunnelChartProps)
       width: topValue > 0 ? Math.max(20, (data.addToCart / maxValue) * 100) : 20,
       rate: topValue > 0 ? (data.addToCart / topValue) * 100 : 0,
       benchmark: BENCHMARKS.sessionToCart,
+      conversionLabel: `${topLabel}→Carrinho`,
     },
     { 
       label: "Sessões c/ Checkout", 
@@ -91,6 +89,7 @@ export function TrafficFunnelChart({ data, isLoading }: TrafficFunnelChartProps)
       width: topValue > 0 ? Math.max(15, (data.checkout / maxValue) * 100) : 15,
       rate: data.addToCart > 0 ? (data.checkout / data.addToCart) * 100 : 0,
       benchmark: BENCHMARKS.cartToCheckout,
+      conversionLabel: "Carrinho→Checkout",
     },
     { 
       label: "Compras Concluídas", 
@@ -99,6 +98,7 @@ export function TrafficFunnelChart({ data, isLoading }: TrafficFunnelChartProps)
       width: topValue > 0 ? Math.max(10, (data.purchase / maxValue) * 100) : 10,
       rate: data.checkout > 0 ? (data.purchase / data.checkout) * 100 : 0,
       benchmark: BENCHMARKS.checkoutToPurchase,
+      conversionLabel: "Checkout→Compra",
     },
   ];
 
@@ -143,7 +143,24 @@ export function TrafficFunnelChart({ data, isLoading }: TrafficFunnelChartProps)
                   )}
                 </div>
                 {index < stages.length - 1 && (
-                  <div className="absolute left-1/2 -translate-x-1/2 h-3 w-0.5 bg-border/50" />
+                  <div className="flex flex-col items-center py-1">
+                    <div className="h-2 w-0.5 bg-border/50" />
+                    {stages[index + 1]?.conversionLabel && stages[index + 1]?.rate !== undefined && (
+                      <div className={cn(
+                        "flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium",
+                        stages[index + 1]?.benchmark && getStatusColor(stages[index + 1].rate!, stages[index + 1].benchmark!) === "success" && "bg-success/10 text-success",
+                        stages[index + 1]?.benchmark && getStatusColor(stages[index + 1].rate!, stages[index + 1].benchmark!) === "destructive" && "bg-destructive/10 text-destructive",
+                        stages[index + 1]?.benchmark && getStatusColor(stages[index + 1].rate!, stages[index + 1].benchmark!) === "warning" && "bg-warning/10 text-warning",
+                      )}>
+                        <span>{stages[index + 1].conversionLabel}:</span>
+                        <span className="font-bold tabular-nums">{stages[index + 1].rate!.toFixed(2)}%</span>
+                        {stages[index + 1]?.benchmark && (
+                          <StatusIcon status={getStatusColor(stages[index + 1].rate!, stages[index + 1].benchmark!)} />
+                        )}
+                      </div>
+                    )}
+                    <div className="h-2 w-0.5 bg-border/50" />
+                  </div>
                 )}
               </div>
             ))}
