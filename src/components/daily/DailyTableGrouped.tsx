@@ -643,13 +643,13 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
         <CardTitle className="text-lg">Dados Diários</CardTitle>
       </CardHeader>
       <CardContent className="p-0">
-        <div className="overflow-x-auto max-h-[70vh]">
+        <div className="overflow-auto max-h-[70vh]">
           <TooltipProvider delayDuration={200}>
             <Table>
-              <TableHeader className="sticky top-0 z-30 bg-background shadow-sm">
+              <TableHeader className="sticky top-0 z-30">
                 {/* Group Headers */}
-                <TableRow className="border-b-0">
-                  <TableHead className="w-16 sticky left-0 bg-background z-20" rowSpan={2}>
+                <TableRow className="border-b-0 bg-background">
+                  <TableHead className="w-16 sticky left-0 bg-background z-40" rowSpan={2}>
                     Dia
                   </TableHead>
                   {visibleGroups.map((group) => {
@@ -683,7 +683,7 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                 </TableRow>
 
                 {/* Column Headers */}
-                <TableRow>
+                <TableRow className="bg-background">
                   {visibleGroups.map((group, gi) =>
                     group.visibleColumns.map((col, ci) => (
                       <TableHead
