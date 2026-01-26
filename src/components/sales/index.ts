@@ -1,3 +1,4 @@
+export { SalesFilters } from "./SalesFilters";
 export { SalesTab } from "./SalesTab";
 export { SalesSummaryCards } from "./SalesSummaryCards";
 export { SalesMainCharts } from "./SalesMainCharts";
