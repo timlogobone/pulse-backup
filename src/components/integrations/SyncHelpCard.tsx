@@ -53,8 +53,9 @@ export function SyncHelpCard() {
               <span>Importação de Histórico</span>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Ao conectar, escolha quantos meses de histórico importar (até 13 meses). 
-              O sistema divide em blocos de 14 dias processados em segundo plano.
+              Configure a data "Sincronizar desde" para importar até <strong>13 meses</strong> de histórico. 
+              Períodos longos são <strong>automaticamente divididos</strong> em blocos de 14 dias 
+              e processados em segundo plano — você não precisa fazer nada, basta salvar!
             </p>
           </div>
 
