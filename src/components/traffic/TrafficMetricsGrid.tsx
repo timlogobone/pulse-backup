@@ -32,9 +32,6 @@ function formatValue(value: number | null, format: "number" | "percent" | "durat
       const secs = Math.floor(value % 60);
       return `${mins}m ${secs}s`;
     default:
-      if (value >= 1000) {
-        return `${(value / 1000).toFixed(2)}k`;
-      }
       return new Intl.NumberFormat("pt-BR").format(Math.round(value));
   }
 }
