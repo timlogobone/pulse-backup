@@ -40,8 +40,8 @@ function calculateEstimatedTime(jobs: SyncQueueJob[], pendingCount: number): str
 
   const avgDuration = durations.reduce((a, b) => a + b, 0) / durations.length;
   
-  // Estimate remaining time (considering 2-min interval between jobs)
-  const intervalMs = 2 * 60 * 1000; // 2 minutes
+  // Estimate remaining time (considering 1-min interval between jobs)
+  const intervalMs = 60 * 1000; // 1 minute
   const estimatedMs = pendingCount * (avgDuration + intervalMs);
 
   // Format the time
@@ -198,7 +198,7 @@ export function IntegrationCard({
                       <p className="text-muted-foreground">Calculando com base no histórico...</p>
                     )}
                     <p className="text-[10px] text-muted-foreground">
-                      {completedJobs} jobs concluídos • Fila a cada 2 min
+                      {completedJobs} jobs concluídos • Fila a cada 1 min
                     </p>
                   </div>
                 </TooltipContent>
@@ -211,7 +211,7 @@ export function IntegrationCard({
               </div>
               <Progress value={backfillProgressPercent || 5} className="h-2" />
               <p className="text-[10px] text-muted-foreground mt-1">
-                Processamento automático a cada 2 min
+                Processamento automático a cada 1 min
               </p>
             </div>
           </div>

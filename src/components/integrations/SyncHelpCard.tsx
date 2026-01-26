@@ -66,7 +66,7 @@ export function SyncHelpCard() {
               <span>Fila de Sincronização</span>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Períodos extensos são adicionados à fila e processados automaticamente a cada 5 minutos.
+              Períodos extensos são adicionados à fila e processados automaticamente a cada 1 minuto.
               Acompanhe o progresso na aba <strong>"Fila de Sync"</strong>.
             </p>
           </div>
