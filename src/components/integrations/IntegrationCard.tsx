@@ -129,20 +129,25 @@ export function IntegrationCard({
         {/* Backfill Progress Display */}
         {hasBackfillInProgress && (
           <div className="mb-3 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900">
-            <div className="flex items-center gap-2 mb-2">
-              <History className="h-3 w-3 text-blue-600 dark:text-blue-400 animate-pulse" />
-              <span className="text-xs font-medium text-blue-800 dark:text-blue-300">
-                Importando histórico
-              </span>
-            </div>
-            <div className="space-y-1">
-              <div className="flex justify-between text-xs text-blue-600 dark:text-blue-400">
-                <span>{completedJobs}/{totalJobs} etapas concluídas</span>
-                <span>{backfillProgressPercent}%</span>
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <History className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 animate-pulse" />
+                <span className="text-xs font-medium text-blue-800 dark:text-blue-300">
+                  Importando histórico
+                </span>
               </div>
-              <Progress value={backfillProgressPercent || 5} className="h-1.5" />
-              <p className="text-xs text-muted-foreground mt-1">
-                Processamento automático a cada 5 min
+              <Badge variant="secondary" className="bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 text-[10px] px-1.5 py-0.5">
+                {pendingJobs} {pendingJobs === 1 ? 'job' : 'jobs'} restantes
+              </Badge>
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs text-blue-600 dark:text-blue-400">
+                <span className="tabular-nums">{completedJobs} de {totalJobs} etapas</span>
+                <span className="tabular-nums font-medium">{backfillProgressPercent}%</span>
+              </div>
+              <Progress value={backfillProgressPercent || 5} className="h-2" />
+              <p className="text-[10px] text-muted-foreground mt-1">
+                Processamento automático a cada 2 min
               </p>
             </div>
           </div>
