@@ -512,63 +512,69 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Upsert main kpi_daily data
-    for (const [date, data] of Object.entries(dailyData)) {
+    // Prepare all kpi_daily records for batch upsert
+    const kpiDailyRecords = Object.entries(dailyData).map(([date, data]) => {
       const bounceRate = data.bounce_rate_count > 0 
         ? (data.bounce_rate_sum / data.bounce_rate_count) * 100
         : 0;
       const avgSessionDuration = data.avg_session_duration_count > 0
         ? data.avg_session_duration_sum / data.avg_session_duration_count
         : 0;
+      return {
+        account_id,
+        date,
+        sessions: data.sessions,
+        users: data.users,
+        new_users: data.new_users,
+        bounce_rate: bounceRate,
+        avg_session_duration: avgSessionDuration,
+        sessions_facebook: data.sessions_facebook,
+        sessions_google: data.sessions_google,
+        sessions_organic: data.sessions_organic,
+        sessions_direct: data.sessions_direct,
+        sessions_tiktok: data.sessions_tiktok,
+        view_page: data.view_page,
+        add_to_cart: data.add_to_cart,
+        initiate_checkout: data.initiate_checkout,
+        purchase: data.purchase,
+      };
+    });
 
-      const { error: upsertError } = await supabase
+    // Batch upsert kpi_daily in chunks of 100
+    for (let i = 0; i < kpiDailyRecords.length; i += 100) {
+      const chunk = kpiDailyRecords.slice(i, i + 100);
+      const { error } = await supabase
         .from("kpi_daily")
-        .upsert({
+        .upsert(chunk, { onConflict: "account_id,date" });
+      if (!error) recordsSynced += chunk.length;
+    }
+
+    // Prepare all regional records for batch upsert
+    const regionalRecords: { account_id: string; date: string; region: string; country: string; sessions: number; users: number; new_users: number; page_views: number; add_to_cart: number; initiate_checkout: number }[] = [];
+    for (const [date, regions] of Object.entries(regionalDailyData)) {
+      for (const [region, data] of Object.entries(regions)) {
+        regionalRecords.push({
           account_id,
           date,
+          region,
+          country: "BR",
           sessions: data.sessions,
           users: data.users,
           new_users: data.new_users,
-          bounce_rate: bounceRate,
-          avg_session_duration: avgSessionDuration,
-          sessions_facebook: data.sessions_facebook,
-          sessions_google: data.sessions_google,
-          sessions_organic: data.sessions_organic,
-          sessions_direct: data.sessions_direct,
-          sessions_tiktok: data.sessions_tiktok,
-          view_page: data.view_page,
+          page_views: data.page_views,
           add_to_cart: data.add_to_cart,
           initiate_checkout: data.initiate_checkout,
-          purchase: data.purchase,
-        }, { onConflict: "account_id,date" });
-
-      if (!upsertError) {
-        recordsSynced++;
+        });
       }
     }
 
-    // Upsert regional data
-    for (const [date, regions] of Object.entries(regionalDailyData)) {
-      for (const [region, data] of Object.entries(regions)) {
-        const { error: upsertError } = await supabase
-          .from("kpi_daily_by_region")
-          .upsert({
-            account_id,
-            date,
-            region,
-            country: "BR",
-            sessions: data.sessions,
-            users: data.users,
-            new_users: data.new_users,
-            page_views: data.page_views,
-            add_to_cart: data.add_to_cart,
-            initiate_checkout: data.initiate_checkout,
-          }, { onConflict: "account_id,date,region" });
-
-        if (!upsertError) {
-          regionalRecordsSynced++;
-        }
-      }
+    // Batch upsert regional data in chunks of 100
+    for (let i = 0; i < regionalRecords.length; i += 100) {
+      const chunk = regionalRecords.slice(i, i + 100);
+      const { error } = await supabase
+        .from("kpi_daily_by_region")
+        .upsert(chunk, { onConflict: "account_id,date,region" });
+      if (!error) regionalRecordsSynced += chunk.length;
     }
 
     // Process and upsert product-level data
@@ -623,28 +629,32 @@ Deno.serve(async (req) => {
         if (itemCategory) productDailyData[formattedDate][itemId].item_category = itemCategory;
       }
 
-      // Upsert product data
+      // Prepare all product records for batch upsert
+      const productRecords: { account_id: string; date: string; item_id: string; item_name: string; item_category: string; view_item: number; add_to_cart: number; begin_checkout: number; purchase: number; revenue: number }[] = [];
       for (const [date, products] of Object.entries(productDailyData)) {
         for (const [itemId, data] of Object.entries(products)) {
-          const { error: upsertError } = await supabase
-            .from("kpi_daily_by_product")
-            .upsert({
-              account_id,
-              date,
-              item_id: itemId,
-              item_name: data.item_name,
-              item_category: data.item_category,
-              view_item: data.view_item,
-              add_to_cart: data.add_to_cart,
-              begin_checkout: data.begin_checkout,
-              purchase: data.purchase,
-              revenue: data.revenue,
-            }, { onConflict: "account_id,date,item_id" });
-
-          if (!upsertError) {
-            productRecordsSynced++;
-          }
+          productRecords.push({
+            account_id,
+            date,
+            item_id: itemId,
+            item_name: data.item_name,
+            item_category: data.item_category,
+            view_item: data.view_item,
+            add_to_cart: data.add_to_cart,
+            begin_checkout: data.begin_checkout,
+            purchase: data.purchase,
+            revenue: data.revenue,
+          });
         }
+      }
+
+      // Batch upsert product data in chunks of 100
+      for (let i = 0; i < productRecords.length; i += 100) {
+        const chunk = productRecords.slice(i, i + 100);
+        const { error } = await supabase
+          .from("kpi_daily_by_product")
+          .upsert(chunk, { onConflict: "account_id,date,item_id" });
+        if (!error) productRecordsSynced += chunk.length;
       }
     }
 
