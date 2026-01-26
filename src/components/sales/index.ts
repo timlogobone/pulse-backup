@@ -15,3 +15,5 @@ export { SalesCityTable } from "./SalesCityTable";
 export { SalesWeekdayConversionChart } from "./SalesWeekdayConversionChart";
 export { SalesTicketEvolutionChart } from "./SalesTicketEvolutionChart";
 export { SalesStateComparisonSection } from "./SalesStateComparisonSection";
+export { SalesPaymentApprovalTable } from "./SalesPaymentApprovalTable";
+export { SalesProductScatterChart } from "./SalesProductScatterChart";

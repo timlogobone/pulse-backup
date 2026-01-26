@@ -13,6 +13,8 @@ import { SalesConversionChart } from "./SalesConversionChart";
 import { SalesCategoryTable } from "./SalesCategoryTable";
 import { SalesCityTable } from "./SalesCityTable";
 import { SalesWeekdayConversionChart } from "./SalesWeekdayConversionChart";
+import { SalesPaymentApprovalTable } from "./SalesPaymentApprovalTable";
+import { SalesProductScatterChart } from "./SalesProductScatterChart";
 
 interface SalesTabProps {
   startDate: Date;
@@ -91,6 +93,18 @@ export function SalesTab({
         isLoading={isLoading}
       />
 
+      {/* Payment Approval Table */}
+      <SalesPaymentApprovalTable
+        data={data?.paymentApproval || []}
+        isLoading={isLoading}
+      />
+
+      {/* Product Scatter Chart */}
+      <SalesProductScatterChart
+        data={data?.productScatterData || []}
+        isLoading={isLoading}
+      />
+
       {/* Orders by Day Bar Chart */}
       <SalesOrdersByDayChart
         dailyData={data?.dailyData || []}
@@ -108,6 +122,8 @@ export function SalesTab({
       <SalesRegionStateTables
         byRegion={data?.byRegion || []}
         byStateDetailed={data?.byStateDetailed || []}
+        compByRegion={data?.comparisonAggregates?.byRegion}
+        compByState={data?.comparisonAggregates?.byState}
         isLoading={isLoading}
       />
 
@@ -132,12 +148,14 @@ export function SalesTab({
       {/* Faturamento por categoria (tabela) */}
       <SalesCategoryTable
         categoryTable={data?.categoryTable || []}
+        compByCategory={data?.comparisonAggregates?.byCategory}
         isLoading={isLoading}
       />
 
       {/* Vendas por cidade (tabela) */}
       <SalesCityTable
         byCity={data?.byCity || []}
+        compByCity={data?.comparisonAggregates?.byCity}
         isLoading={isLoading}
       />
 
