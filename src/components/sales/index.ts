@@ -1,0 +1,11 @@
+export { SalesTab } from "./SalesTab";
+export { SalesSummaryCards } from "./SalesSummaryCards";
+export { SalesMainCharts } from "./SalesMainCharts";
+export { SalesBreakdownCharts } from "./SalesBreakdownCharts";
+export { SalesMonthlyBarChart } from "./SalesMonthlyBarChart";
+export { SalesTicketChart } from "./SalesTicketChart";
+export { SalesProductTables } from "./SalesProductTables";
+export { SalesCouponBarChart } from "./SalesCouponBarChart";
+export { SalesMonthlyTable } from "./SalesMonthlyTable";
+export { SalesTicketEvolutionChart } from "./SalesTicketEvolutionChart";
+export { SalesStateComparisonSection } from "./SalesStateComparisonSection";
