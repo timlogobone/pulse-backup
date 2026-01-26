@@ -179,7 +179,7 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="space-y-4">
         {Array.from({ length: 10 }).map((_, i) => (
           <ChartSkeleton key={i} />
         ))}
@@ -198,7 +198,7 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div className="space-y-4">
       {CHART_CONFIGS.map(({ title, key, formatter, color }) => (
         <ChartCard
           key={key}
