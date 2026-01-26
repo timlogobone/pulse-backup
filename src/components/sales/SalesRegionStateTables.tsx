@@ -1,7 +1,9 @@
-import React from "react";
+import React, { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { ArrowUpDown, ArrowUp, ArrowDown, Search } from "lucide-react";
 import { RegionItem, StateItem } from "@/hooks/useSalesAnalysis";
 
 interface SalesRegionStateTablesProps {
@@ -9,6 +11,10 @@ interface SalesRegionStateTablesProps {
   byStateDetailed: StateItem[];
   isLoading: boolean;
 }
+
+type SortDirection = "asc" | "desc" | null;
+type RegionSortKey = "region" | "revenue" | "orders" | "avgShipping";
+type StateSortKey = "state" | "revenue" | "orders" | "avgShipping" | "totalRevenue";
 
 const formatCurrency = (value: number) => {
   return new Intl.NumberFormat("pt-BR", {
@@ -24,14 +30,107 @@ const formatNumber = (value: number) => {
   }).format(value);
 };
 
+function SortIcon({ direction }: { direction: SortDirection }) {
+  if (direction === "asc") return <ArrowUp className="h-3 w-3 ml-1" />;
+  if (direction === "desc") return <ArrowDown className="h-3 w-3 ml-1" />;
+  return <ArrowUpDown className="h-3 w-3 ml-1 opacity-50" />;
+}
+
 export function SalesRegionStateTables({
   byRegion,
   byStateDetailed,
   isLoading,
 }: SalesRegionStateTablesProps) {
-  // Calculate totals
-  const regionTotals = React.useMemo(() => {
-    return byRegion.reduce(
+  // Region table state
+  const [regionSearch, setRegionSearch] = useState("");
+  const [regionSortKey, setRegionSortKey] = useState<RegionSortKey | null>(null);
+  const [regionSortDir, setRegionSortDir] = useState<SortDirection>(null);
+
+  // State table state
+  const [stateSearch, setStateSearch] = useState("");
+  const [stateSortKey, setStateSortKey] = useState<StateSortKey | null>(null);
+  const [stateSortDir, setStateSortDir] = useState<SortDirection>(null);
+
+  // Handle sort toggle
+  const handleRegionSort = (key: RegionSortKey) => {
+    if (regionSortKey === key) {
+      if (regionSortDir === "asc") setRegionSortDir("desc");
+      else if (regionSortDir === "desc") { setRegionSortKey(null); setRegionSortDir(null); }
+      else setRegionSortDir("asc");
+    } else {
+      setRegionSortKey(key);
+      setRegionSortDir("asc");
+    }
+  };
+
+  const handleStateSort = (key: StateSortKey) => {
+    if (stateSortKey === key) {
+      if (stateSortDir === "asc") setStateSortDir("desc");
+      else if (stateSortDir === "desc") { setStateSortKey(null); setStateSortDir(null); }
+      else setStateSortDir("asc");
+    } else {
+      setStateSortKey(key);
+      setStateSortDir("asc");
+    }
+  };
+
+  // Filtered & sorted region data
+  const filteredRegions = useMemo(() => {
+    let data = [...byRegion];
+    
+    if (regionSearch) {
+      const search = regionSearch.toLowerCase();
+      data = data.filter(r => r.region.toLowerCase().includes(search));
+    }
+    
+    if (regionSortKey && regionSortDir) {
+      data.sort((a, b) => {
+        const aVal = a[regionSortKey];
+        const bVal = b[regionSortKey];
+        if (typeof aVal === "string") {
+          return regionSortDir === "asc" 
+            ? aVal.localeCompare(bVal as string) 
+            : (bVal as string).localeCompare(aVal);
+        }
+        return regionSortDir === "asc" 
+          ? (aVal as number) - (bVal as number) 
+          : (bVal as number) - (aVal as number);
+      });
+    }
+    
+    return data;
+  }, [byRegion, regionSearch, regionSortKey, regionSortDir]);
+
+  // Filtered & sorted state data
+  const filteredStates = useMemo(() => {
+    let data = [...byStateDetailed];
+    
+    if (stateSearch) {
+      const search = stateSearch.toLowerCase();
+      data = data.filter(s => s.state.toLowerCase().includes(search));
+    }
+    
+    if (stateSortKey && stateSortDir) {
+      data.sort((a, b) => {
+        const aVal = a[stateSortKey];
+        const bVal = b[stateSortKey];
+        if (typeof aVal === "string") {
+          return stateSortDir === "asc" 
+            ? aVal.localeCompare(bVal as string) 
+            : (bVal as string).localeCompare(aVal);
+        }
+        return stateSortDir === "asc" 
+          ? (aVal as number) - (bVal as number) 
+          : (bVal as number) - (aVal as number);
+      });
+    }
+    
+    return data;
+  }, [byStateDetailed, stateSearch, stateSortKey, stateSortDir]);
+
+  // Calculate totals from filtered data
+  const regionTotals = useMemo(() => {
+    return filteredRegions.reduce(
       (acc, r) => ({
         revenue: acc.revenue + r.revenue,
         orders: acc.orders + r.orders,
@@ -39,10 +138,10 @@ export function SalesRegionStateTables({
       }),
       { revenue: 0, orders: 0, shipping: 0 }
     );
-  }, [byRegion]);
+  }, [filteredRegions]);
 
-  const stateTotals = React.useMemo(() => {
-    return byStateDetailed.reduce(
+  const stateTotals = useMemo(() => {
+    return filteredStates.reduce(
       (acc, s) => ({
         revenue: acc.revenue + s.revenue,
         orders: acc.orders + s.orders,
@@ -51,7 +150,7 @@ export function SalesRegionStateTables({
       }),
       { revenue: 0, orders: 0, shipping: 0, totalRevenue: 0 }
     );
-  }, [byStateDetailed]);
+  }, [filteredStates]);
 
   if (isLoading) {
     return (
@@ -81,29 +180,72 @@ export function SalesRegionStateTables({
       {/* Sales by Region */}
       <Card className="bg-card/50 border-border/50">
         <CardHeader className="pb-2">
-          <CardTitle className="text-base font-medium">Vendas por Região</CardTitle>
+          <div className="flex items-center justify-between gap-4">
+            <CardTitle className="text-base font-medium">Vendas por Região</CardTitle>
+            <div className="relative w-40">
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                placeholder="Buscar região..."
+                value={regionSearch}
+                onChange={(e) => setRegionSearch(e.target.value)}
+                className="h-8 pl-7 text-xs bg-background"
+              />
+            </div>
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto max-h-[350px] overflow-y-auto">
             <Table>
               <TableHeader className="sticky top-0 bg-card z-10">
                 <TableRow className="border-border/50 hover:bg-transparent">
-                  <TableHead className="text-xs font-medium text-muted-foreground">Região</TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground text-right">Lucro Bruto (Pagos)</TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground text-right">Qtd Pedidos</TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground text-right">Frete Médio</TableHead>
+                  <TableHead 
+                    className="text-xs font-medium text-muted-foreground cursor-pointer hover:text-foreground"
+                    onClick={() => handleRegionSort("region")}
+                  >
+                    <div className="flex items-center">
+                      Região
+                      <SortIcon direction={regionSortKey === "region" ? regionSortDir : null} />
+                    </div>
+                  </TableHead>
+                  <TableHead 
+                    className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                    onClick={() => handleRegionSort("revenue")}
+                  >
+                    <div className="flex items-center justify-end">
+                      Lucro Bruto (Pagos)
+                      <SortIcon direction={regionSortKey === "revenue" ? regionSortDir : null} />
+                    </div>
+                  </TableHead>
+                  <TableHead 
+                    className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                    onClick={() => handleRegionSort("orders")}
+                  >
+                    <div className="flex items-center justify-end">
+                      Qtd Pedidos
+                      <SortIcon direction={regionSortKey === "orders" ? regionSortDir : null} />
+                    </div>
+                  </TableHead>
+                  <TableHead 
+                    className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                    onClick={() => handleRegionSort("avgShipping")}
+                  >
+                    <div className="flex items-center justify-end">
+                      Frete Médio
+                      <SortIcon direction={regionSortKey === "avgShipping" ? regionSortDir : null} />
+                    </div>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {byRegion.length === 0 ? (
+                {filteredRegions.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={4} className="text-center text-muted-foreground py-8">
-                      Sem dados disponíveis
+                      {regionSearch ? "Nenhuma região encontrada" : "Sem dados disponíveis"}
                     </TableCell>
                   </TableRow>
                 ) : (
                   <>
-                    {byRegion.map((region, index) => (
+                    {filteredRegions.map((region, index) => (
                       <TableRow key={index} className="border-border/50">
                         <TableCell className="text-sm font-medium">{region.region}</TableCell>
                         <TableCell className="text-sm text-right tabular-nums">
@@ -141,30 +283,81 @@ export function SalesRegionStateTables({
       {/* Sales by State */}
       <Card className="bg-card/50 border-border/50">
         <CardHeader className="pb-2">
-          <CardTitle className="text-base font-medium">Vendas por Estado</CardTitle>
+          <div className="flex items-center justify-between gap-4">
+            <CardTitle className="text-base font-medium">Vendas por Estado</CardTitle>
+            <div className="relative w-40">
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                placeholder="Buscar estado..."
+                value={stateSearch}
+                onChange={(e) => setStateSearch(e.target.value)}
+                className="h-8 pl-7 text-xs bg-background"
+              />
+            </div>
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto max-h-[350px] overflow-y-auto">
             <Table>
               <TableHeader className="sticky top-0 bg-card z-10">
                 <TableRow className="border-border/50 hover:bg-transparent">
-                  <TableHead className="text-xs font-medium text-muted-foreground">Estado</TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground text-right">Lucro Bruto</TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground text-right">Qtd Pedidos</TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground text-right">Frete Médio</TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground text-right">Faturamento</TableHead>
+                  <TableHead 
+                    className="text-xs font-medium text-muted-foreground cursor-pointer hover:text-foreground"
+                    onClick={() => handleStateSort("state")}
+                  >
+                    <div className="flex items-center">
+                      Estado
+                      <SortIcon direction={stateSortKey === "state" ? stateSortDir : null} />
+                    </div>
+                  </TableHead>
+                  <TableHead 
+                    className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                    onClick={() => handleStateSort("revenue")}
+                  >
+                    <div className="flex items-center justify-end">
+                      Lucro Bruto
+                      <SortIcon direction={stateSortKey === "revenue" ? stateSortDir : null} />
+                    </div>
+                  </TableHead>
+                  <TableHead 
+                    className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                    onClick={() => handleStateSort("orders")}
+                  >
+                    <div className="flex items-center justify-end">
+                      Qtd Pedidos
+                      <SortIcon direction={stateSortKey === "orders" ? stateSortDir : null} />
+                    </div>
+                  </TableHead>
+                  <TableHead 
+                    className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                    onClick={() => handleStateSort("avgShipping")}
+                  >
+                    <div className="flex items-center justify-end">
+                      Frete Médio
+                      <SortIcon direction={stateSortKey === "avgShipping" ? stateSortDir : null} />
+                    </div>
+                  </TableHead>
+                  <TableHead 
+                    className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                    onClick={() => handleStateSort("totalRevenue")}
+                  >
+                    <div className="flex items-center justify-end">
+                      Faturamento
+                      <SortIcon direction={stateSortKey === "totalRevenue" ? stateSortDir : null} />
+                    </div>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {byStateDetailed.length === 0 ? (
+                {filteredStates.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
-                      Sem dados disponíveis
+                      {stateSearch ? "Nenhum estado encontrado" : "Sem dados disponíveis"}
                     </TableCell>
                   </TableRow>
                 ) : (
                   <>
-                    {byStateDetailed.map((state, index) => (
+                    {filteredStates.map((state, index) => (
                       <TableRow key={index} className="border-border/50">
                         <TableCell className="text-sm font-medium">{state.state}</TableCell>
                         <TableCell className="text-sm text-right tabular-nums">
