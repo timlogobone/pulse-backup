@@ -645,23 +645,29 @@ Deno.serve(async (req) => {
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
 
-    // User client for auth validation
-    const supabaseUser = createClient(supabaseUrl, supabaseAnonKey, {
-      global: { headers: { Authorization: authHeader } },
-    });
-
     // Service client for data operations
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Validate user
+    // Check if this is a service role call (from queue processor) or user call
     const token = authHeader.replace("Bearer ", "");
-    const { data: claimsData, error: claimsError } = await supabaseUser.auth.getClaims(token);
-    if (claimsError || !claimsData?.claims) {
-      return new Response(
-        JSON.stringify({ error: "Unauthorized" }),
-        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+    const isServiceRoleCall = token === supabaseServiceKey;
+    
+    if (!isServiceRoleCall) {
+      // User client for auth validation
+      const supabaseUser = createClient(supabaseUrl, supabaseAnonKey, {
+        global: { headers: { Authorization: authHeader } },
+      });
+
+      // Validate user token
+      const { data: userData, error: userError } = await supabaseUser.auth.getUser();
+      if (userError || !userData?.user) {
+        return new Response(
+          JSON.stringify({ error: "Unauthorized" }),
+          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
     }
+    // If it's a service role call, we trust it (internal system call)
 
     // Parse request body
     const body = await req.json().catch(() => ({}));
