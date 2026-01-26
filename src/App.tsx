@@ -42,6 +42,7 @@ import InsightsPage from "./pages/app/InsightsPage";
 import TasksPage from "./pages/app/TasksPage";
 import OrdersPage from "./pages/app/OrdersPage";
 import IntegrationsPage from "./pages/app/IntegrationsPage";
+import ImportDataPage from "./pages/app/ImportDataPage";
 import SettingsPage from "./pages/app/SettingsPage";
 
 import NotFound from "./pages/NotFound";
@@ -93,6 +94,7 @@ const App = () => (
               <Route path="/app/org/:orgId/account/:accountId/tasks" element={<ProtectedRoute><TasksPage /></ProtectedRoute>} />
               <Route path="/app/org/:orgId/account/:accountId/orders" element={<ProtectedRoute><OrdersPage /></ProtectedRoute>} />
               <Route path="/app/org/:orgId/account/:accountId/integrations" element={<ProtectedRoute><IntegrationsPage /></ProtectedRoute>} />
+              <Route path="/app/org/:orgId/account/:accountId/import-data" element={<ProtectedRoute><ImportDataPage /></ProtectedRoute>} />
               <Route path="/app/org/:orgId/account/:accountId/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
 
               <Route path="*" element={<NotFound />} />
