@@ -90,6 +90,8 @@ export function MetaAdsConfigDialog({
     }
 
     try {
+      const isNewConnection = !integration?.settings?.ad_account_id;
+      
       await upsertIntegration.mutateAsync({
         provider: "meta_ads",
         settings: {
@@ -101,7 +103,12 @@ export function MetaAdsConfigDialog({
         incremental_sync_days: incrementalDays,
         auto_sync_frequency: autoSyncFrequency,
       });
-      toast.success("Configurações salvas");
+      
+      if (isNewConnection) {
+        toast.success("Meta Ads conectado! Sincronização iniciando automaticamente...", { duration: 5000 });
+      } else {
+        toast.success("Configurações salvas");
+      }
       onOpenChange(false);
     } catch (error) {
       // Error handled by mutation

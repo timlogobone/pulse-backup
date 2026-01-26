@@ -174,25 +174,36 @@ Deno.serve(async (req) => {
   console.log("=== SYNC-CRON-UNIVERSAL STARTED ===");
   console.log("Time:", new Date().toISOString());
 
-  // Parse request body for mode (now always processes both backfill and incremental)
+  // Parse request body for mode and optional account filter
   let mode = "all"; // "all" | "backfill" | "incremental"
+  let filterAccountId: string | null = null;
   try {
     const body = await req.json();
     mode = body.mode || "all";
+    filterAccountId = body.accountId || null;
   } catch {
     // No body, use default mode "all"
   }
 
   console.log("Mode:", mode);
+  if (filterAccountId) {
+    console.log("Filtering by account:", filterAccountId);
+  }
 
   try {
     const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-    // Fetch all connected integrations
-    const { data: integrations, error: fetchError } = await supabaseAdmin
+    // Fetch connected integrations (optionally filtered by account)
+    let query = supabaseAdmin
       .from("account_integrations")
       .select("id, account_id, provider, status, sync_from_date, initial_sync_complete, last_backfill_date, incremental_sync_days, auto_sync_frequency, last_sync_at")
       .eq("status", "connected");
+
+    if (filterAccountId) {
+      query = query.eq("account_id", filterAccountId);
+    }
+
+    const { data: integrations, error: fetchError } = await query;
 
     if (fetchError) {
       throw new Error(`Failed to fetch integrations: ${fetchError.message}`);
