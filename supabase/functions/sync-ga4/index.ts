@@ -35,11 +35,12 @@ async function refreshAccessToken(credentials: Credentials): Promise<Credentials
   const tokens = await response.json();
   return {
     access_token: tokens.access_token,
-    refresh_token: credentials.refresh_token, // Keep original refresh token
+    refresh_token: credentials.refresh_token,
     expires_at: Date.now() + (tokens.expires_in * 1000),
   };
 }
 
+// Fetch main GA4 data (traffic + funnel)
 async function fetchGA4Data(
   accessToken: string,
   propertyId: string,
@@ -85,6 +86,58 @@ async function fetchGA4Data(
   return response.json();
 }
 
+// Fetch regional data (sessions by region/state)
+async function fetchGA4RegionalData(
+  accessToken: string,
+  propertyId: string,
+  startDate: string,
+  endDate: string
+) {
+  const response = await fetch(
+    `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        dateRanges: [{ startDate, endDate }],
+        dimensions: [
+          { name: "date" },
+          { name: "region" },
+          { name: "country" },
+        ],
+        metrics: [
+          { name: "sessions" },
+          { name: "totalUsers" },
+          { name: "newUsers" },
+          { name: "screenPageViews" },
+          { name: "addToCarts" },
+          { name: "checkouts" },
+        ],
+        dimensionFilter: {
+          filter: {
+            fieldName: "country",
+            stringFilter: {
+              matchType: "EXACT",
+              value: "Brazil",
+            },
+          },
+        },
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error(`GA4 Regional API error: ${errorText}`);
+    return null; // Don't fail the entire sync for regional data
+  }
+
+  return response.json();
+}
+
 function classifyChannel(
   source: string,
   medium: string,
@@ -97,8 +150,8 @@ function classifyChannel(
   const sortedMappings = [...utmMappings].sort((a, b) => b.priority - a.priority);
 
   for (const mapping of sortedMappings) {
-    let sourceMatch = !mapping.utm_source; // If no source filter, it matches
-    let mediumMatch = !mapping.utm_medium; // If no medium filter, it matches
+    let sourceMatch = !mapping.utm_source;
+    let mediumMatch = !mapping.utm_medium;
 
     if (mapping.utm_source) {
       const sourcePatterns = mapping.utm_source.split(",").map(s => s.trim().toLowerCase());
@@ -115,12 +168,59 @@ function classifyChannel(
     }
   }
 
-  // Check for direct traffic
   if (sourceLower === "(direct)" || sourceLower === "direct" || mediumLower === "(none)") {
     return "direct";
   }
 
   return "other";
+}
+
+// Map Brazilian state names to UF codes
+function mapRegionToUF(region: string): string {
+  const regionMap: Record<string, string> = {
+    "acre": "AC",
+    "alagoas": "AL",
+    "amapa": "AP",
+    "amazonas": "AM",
+    "bahia": "BA",
+    "ceara": "CE",
+    "distrito federal": "DF",
+    "espirito santo": "ES",
+    "goias": "GO",
+    "maranhao": "MA",
+    "mato grosso": "MT",
+    "mato grosso do sul": "MS",
+    "minas gerais": "MG",
+    "para": "PA",
+    "paraiba": "PB",
+    "parana": "PR",
+    "pernambuco": "PE",
+    "piaui": "PI",
+    "rio de janeiro": "RJ",
+    "rio grande do norte": "RN",
+    "rio grande do sul": "RS",
+    "rondonia": "RO",
+    "roraima": "RR",
+    "santa catarina": "SC",
+    "sao paulo": "SP",
+    "sergipe": "SE",
+    "tocantins": "TO",
+    // Handle accented versions
+    "ceará": "CE",
+    "espírito santo": "ES",
+    "goiás": "GO",
+    "maranhão": "MA",
+    "paraná": "PR",
+    "piauí": "PI",
+    "rondônia": "RO",
+    "são paulo": "SP",
+    "pará": "PA",
+    "paraíba": "PB",
+    "amapá": "AP",
+  };
+
+  const normalized = region.toLowerCase().trim();
+  return regionMap[normalized] || region;
 }
 
 Deno.serve(async (req) => {
@@ -130,9 +230,9 @@ Deno.serve(async (req) => {
 
   const startTime = Date.now();
   let recordsSynced = 0;
+  let regionalRecordsSynced = 0;
 
   try {
-    // Validate authorization
     const authHeader = req.headers.get("Authorization");
     if (!authHeader?.startsWith("Bearer ")) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
@@ -141,11 +241,9 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Extract token and check if it's SERVICE_ROLE_KEY (for cron/queue calls)
     const token = authHeader.replace("Bearer ", "");
     const isServiceRoleKey = token === SUPABASE_SERVICE_ROLE_KEY;
 
-    // If NOT service role, validate user authentication
     if (!isServiceRoleKey) {
       const supabaseUser = createClient(
         SUPABASE_URL,
@@ -171,10 +269,8 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Use service role for database operations
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-    // Get integration credentials
     const { data: integration, error: intError } = await supabase
       .from("account_integrations")
       .select("*")
@@ -199,13 +295,11 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Update status to syncing
     await supabase
       .from("account_integrations")
       .update({ status: "syncing" })
       .eq("id", integration.id);
 
-    // Refresh token if expired
     if (credentials.expires_at < Date.now()) {
       credentials = await refreshAccessToken(credentials);
       await supabase
@@ -214,27 +308,23 @@ Deno.serve(async (req) => {
         .eq("id", integration.id);
     }
 
-    // Get UTM mappings
     const { data: utmMappings } = await supabase
       .from("utm_channel_mappings")
       .select("*")
       .eq("account_id", account_id)
       .eq("is_active", true);
 
-    // Calculate date range
     const endDate = date_to || new Date().toISOString().split("T")[0];
     const startDate = date_from || integration.sync_from_date || 
       new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
-    // Fetch GA4 data
-    const ga4Data = await fetchGA4Data(
-      credentials.access_token,
-      settings.property_id,
-      startDate,
-      endDate
-    );
+    // Fetch main GA4 data and regional data in parallel
+    const [ga4Data, regionalData] = await Promise.all([
+      fetchGA4Data(credentials.access_token, settings.property_id, startDate, endDate),
+      fetchGA4RegionalData(credentials.access_token, settings.property_id, startDate, endDate),
+    ]);
 
-    // Process and aggregate data by date
+    // Process main traffic data
     const dailyData: Record<string, {
       sessions: number;
       users: number;
@@ -257,7 +347,7 @@ Deno.serve(async (req) => {
 
     if (ga4Data.rows) {
       for (const row of ga4Data.rows) {
-        const date = row.dimensionValues[0].value; // YYYYMMDD format
+        const date = row.dimensionValues[0].value;
         const source = row.dimensionValues[1].value;
         const medium = row.dimensionValues[2].value;
         
@@ -272,7 +362,6 @@ Deno.serve(async (req) => {
         const purchases = parseInt(row.metricValues[8].value) || 0;
         const revenue = parseFloat(row.metricValues[9].value) || 0;
 
-        // Format date to YYYY-MM-DD
         const formattedDate = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
 
         if (!dailyData[formattedDate]) {
@@ -302,7 +391,6 @@ Deno.serve(async (req) => {
         dailyData[formattedDate].sessions += sessions;
         dailyData[formattedDate].users += users;
         dailyData[formattedDate].new_users += newUsers;
-        // Weighted average for bounce rate and session duration
         if (sessions > 0) {
           dailyData[formattedDate].bounce_rate_sum += bounceRate * sessions;
           dailyData[formattedDate].bounce_rate_count += sessions;
@@ -315,7 +403,6 @@ Deno.serve(async (req) => {
         dailyData[formattedDate].purchase += purchases;
         dailyData[formattedDate].revenue_ga4 += revenue;
 
-        // Classify sessions by channel
         if (channel === "facebook") {
           dailyData[formattedDate].sessions_facebook += sessions;
         } else if (channel === "google") {
@@ -330,11 +417,60 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Upsert data to kpi_daily
+    // Process regional data
+    const regionalDailyData: Record<string, Record<string, {
+      sessions: number;
+      users: number;
+      new_users: number;
+      page_views: number;
+      add_to_cart: number;
+      initiate_checkout: number;
+    }>> = {};
+
+    if (regionalData?.rows) {
+      for (const row of regionalData.rows) {
+        const date = row.dimensionValues[0].value;
+        const region = row.dimensionValues[1].value;
+        const country = row.dimensionValues[2].value;
+        
+        const sessions = parseInt(row.metricValues[0].value) || 0;
+        const users = parseInt(row.metricValues[1].value) || 0;
+        const newUsers = parseInt(row.metricValues[2].value) || 0;
+        const pageViews = parseInt(row.metricValues[3].value) || 0;
+        const addToCarts = parseInt(row.metricValues[4].value) || 0;
+        const checkouts = parseInt(row.metricValues[5].value) || 0;
+
+        const formattedDate = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
+        const uf = mapRegionToUF(region);
+
+        if (!regionalDailyData[formattedDate]) {
+          regionalDailyData[formattedDate] = {};
+        }
+
+        if (!regionalDailyData[formattedDate][uf]) {
+          regionalDailyData[formattedDate][uf] = {
+            sessions: 0,
+            users: 0,
+            new_users: 0,
+            page_views: 0,
+            add_to_cart: 0,
+            initiate_checkout: 0,
+          };
+        }
+
+        regionalDailyData[formattedDate][uf].sessions += sessions;
+        regionalDailyData[formattedDate][uf].users += users;
+        regionalDailyData[formattedDate][uf].new_users += newUsers;
+        regionalDailyData[formattedDate][uf].page_views += pageViews;
+        regionalDailyData[formattedDate][uf].add_to_cart += addToCarts;
+        regionalDailyData[formattedDate][uf].initiate_checkout += checkouts;
+      }
+    }
+
+    // Upsert main kpi_daily data
     for (const [date, data] of Object.entries(dailyData)) {
-      // Calculate weighted averages
       const bounceRate = data.bounce_rate_count > 0 
-        ? (data.bounce_rate_sum / data.bounce_rate_count) * 100 // Convert to percentage
+        ? (data.bounce_rate_sum / data.bounce_rate_count) * 100
         : 0;
       const avgSessionDuration = data.avg_session_duration_count > 0
         ? data.avg_session_duration_sum / data.avg_session_duration_count
@@ -359,7 +495,6 @@ Deno.serve(async (req) => {
           add_to_cart: data.add_to_cart,
           initiate_checkout: data.initiate_checkout,
           purchase: data.purchase,
-          // Note: We don't override revenue here as it may come from e-commerce platform
         }, { onConflict: "account_id,date" });
 
       if (!upsertError) {
@@ -367,7 +502,30 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Update integration status
+    // Upsert regional data
+    for (const [date, regions] of Object.entries(regionalDailyData)) {
+      for (const [region, data] of Object.entries(regions)) {
+        const { error: upsertError } = await supabase
+          .from("kpi_daily_by_region")
+          .upsert({
+            account_id,
+            date,
+            region,
+            country: "BR",
+            sessions: data.sessions,
+            users: data.users,
+            new_users: data.new_users,
+            page_views: data.page_views,
+            add_to_cart: data.add_to_cart,
+            initiate_checkout: data.initiate_checkout,
+          }, { onConflict: "account_id,date,region" });
+
+        if (!upsertError) {
+          regionalRecordsSynced++;
+        }
+      }
+    }
+
     await supabase
       .from("account_integrations")
       .update({
@@ -377,21 +535,23 @@ Deno.serve(async (req) => {
       })
       .eq("id", integration.id);
 
-    // Log sync
     const syncTriggeredBy = triggeredBy || (isServiceRoleKey ? "cron" : "manual");
     await supabase.from("sync_logs").insert([{
       account_id,
       provider: "ga4",
       status: "success",
-      records_synced: recordsSynced,
+      records_synced: recordsSynced + regionalRecordsSynced,
       date_range: { from: startDate, to: endDate },
       duration_ms: Date.now() - startTime,
       triggered_by: syncTriggeredBy,
     }]);
 
+    console.log(`GA4 sync completed: ${recordsSynced} daily records, ${regionalRecordsSynced} regional records`);
+
     return new Response(JSON.stringify({ 
       success: true, 
       records_synced: recordsSynced,
+      regional_records_synced: regionalRecordsSynced,
       date_range: { from: startDate, to: endDate }
     }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -401,7 +561,6 @@ Deno.serve(async (req) => {
     console.error("Error in sync-ga4:", error);
     const message = error instanceof Error ? error.message : "Unknown error";
 
-    // Try to log the error
     try {
       const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
       const body = await req.clone().json().catch(() => ({}));

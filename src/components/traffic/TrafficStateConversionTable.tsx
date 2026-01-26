@@ -144,9 +144,11 @@ export function TrafficStateConversionTable({ data, isLoading }: TrafficStateCon
           </Table>
         </div>
 
-        <p className="text-xs text-muted-foreground mt-4">
-          * Sessões por estado não disponíveis. Configure o sync do GA4 com dimensão de região para calcular a taxa de conversão.
-        </p>
+        {filteredData.some(d => d.sessions === null) && (
+          <p className="text-xs text-muted-foreground mt-4">
+            * Execute um novo sync do GA4 para obter dados de sessões por região.
+          </p>
+        )}
       </CardContent>
     </Card>
   );
