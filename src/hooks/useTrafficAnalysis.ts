@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
-import { format, eachMonthOfInterval, startOfMonth, endOfMonth } from "date-fns";
+import { format, eachMonthOfInterval, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
 export interface TrafficMetrics {
@@ -266,17 +266,34 @@ export function useTrafficAnalysis(
         channelDistribution.push({ name: "Outros", value: otherSessions, color: "hsl(var(--muted-foreground))" });
       }
 
-      // Monthly funnel data based on the selected period
-      const monthStart = startOfMonth(startDate);
-      const monthEnd = endOfMonth(endDate);
-      const months = eachMonthOfInterval({ start: monthStart, end: monthEnd });
+      // Monthly funnel data - always show last 6 months for comparison
+      const now = new Date();
+      const sixMonthsAgo = subMonths(startOfMonth(now), 5);
+      const monthEnd = endOfMonth(now);
+      const months = eachMonthOfInterval({ start: sixMonthsAgo, end: monthEnd });
 
       const { data: monthlyKpi } = await supabase
         .from("kpi_daily")
         .select("*")
         .eq("account_id", currentAccount.id)
-        .gte("date", format(monthStart, "yyyy-MM-dd"))
+        .gte("date", format(sixMonthsAgo, "yyyy-MM-dd"))
         .lte("date", format(monthEnd, "yyyy-MM-dd"));
+
+      // Fetch paid orders from Wbuy for purchases (last 6 months)
+      const { data: monthlyOrders } = await supabase
+        .from("ecommerce_orders")
+        .select("order_date, is_paid")
+        .eq("account_id", currentAccount.id)
+        .eq("is_paid", true)
+        .gte("order_date", format(sixMonthsAgo, "yyyy-MM-dd"))
+        .lte("order_date", format(monthEnd, "yyyy-MM-dd"));
+
+      // Aggregate purchases by month from Wbuy data
+      const purchasesByMonth = new Map<string, number>();
+      (monthlyOrders || []).forEach(order => {
+        const monthStr = format(new Date(order.order_date), "yyyy-MM");
+        purchasesByMonth.set(monthStr, (purchasesByMonth.get(monthStr) || 0) + 1);
+      });
 
       const monthlyFunnel: MonthlyFunnelData[] = months.map(month => {
         const monthStr = format(month, "yyyy-MM");
@@ -287,10 +304,12 @@ export function useTrafficAnalysis(
             sessions: acc.sessions + (Number(row.sessions) || 0),
             addToCart: acc.addToCart + (Number(row.add_to_cart) || 0),
             checkout: acc.checkout + (Number(row.initiate_checkout) || 0),
-            purchase: acc.purchase + (Number(row.purchase) || 0),
           }),
-          { sessions: 0, addToCart: 0, checkout: 0, purchase: 0 }
+          { sessions: 0, addToCart: 0, checkout: 0 }
         );
+
+        // Use Wbuy purchases instead of GA4
+        const purchaseFromWbuy = purchasesByMonth.get(monthStr) || 0;
 
         return {
           month: monthStr,
@@ -298,10 +317,10 @@ export function useTrafficAnalysis(
           sessions: agg.sessions,
           addToCart: agg.addToCart,
           checkout: agg.checkout,
-          purchase: agg.purchase,
+          purchase: purchaseFromWbuy,
           sessionToCart: agg.sessions > 0 ? (agg.addToCart / agg.sessions) * 100 : 0,
           cartToCheckout: agg.addToCart > 0 ? (agg.checkout / agg.addToCart) * 100 : 0,
-          checkoutToPurchase: agg.checkout > 0 ? (agg.purchase / agg.checkout) * 100 : 0,
+          checkoutToPurchase: agg.checkout > 0 ? (purchaseFromWbuy / agg.checkout) * 100 : 0,
         };
       });
 
