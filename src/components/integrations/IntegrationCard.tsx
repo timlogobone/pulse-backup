@@ -96,7 +96,11 @@ export function IntegrationCard({
   const isConnected = status === "connected" || status === "syncing";
   const isSyncingStatus = status === "syncing" || isSyncing;
   const pendingJobs = queuedJobs.filter(j => j.status === "pending" || j.status === "processing").length;
+  const completedJobs = queuedJobs.filter(j => j.status === "completed").length;
+  const totalJobs = pendingJobs + completedJobs;
   const hasBackfillInProgress = isConnected && !initialSyncComplete && pendingJobs > 0;
+  const backfillProgressPercent = totalJobs > 0 ? Math.round((completedJobs / totalJobs) * 100) : 0;
+  const needsBackfill = isConnected && !initialSyncComplete && pendingJobs === 0;
 
   return (
     <Card className={cn(
@@ -126,22 +130,32 @@ export function IntegrationCard({
         {hasBackfillInProgress && (
           <div className="mb-3 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900">
             <div className="flex items-center gap-2 mb-2">
-              <History className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+              <History className="h-3 w-3 text-blue-600 dark:text-blue-400 animate-pulse" />
               <span className="text-xs font-medium text-blue-800 dark:text-blue-300">
-                Sincronizando histórico
+                Importando histórico
               </span>
             </div>
             <div className="space-y-1">
               <div className="flex justify-between text-xs text-blue-600 dark:text-blue-400">
-                <span>{pendingJobs} etapas restantes</span>
-                {lastBackfillDate && (
-                  <span>Até: {new Date(lastBackfillDate).toLocaleDateString("pt-BR")}</span>
-                )}
+                <span>{completedJobs}/{totalJobs} etapas concluídas</span>
+                <span>{backfillProgressPercent}%</span>
               </div>
-              <Progress value={Math.max(5, 100 - (pendingJobs * 5))} className="h-1.5" />
+              <Progress value={backfillProgressPercent || 5} className="h-1.5" />
               <p className="text-xs text-muted-foreground mt-1">
-                Processamento automático a cada 5 minutos
+                Processamento automático a cada 5 min
               </p>
+            </div>
+          </div>
+        )}
+
+        {/* Waiting for backfill to start */}
+        {needsBackfill && (
+          <div className="mb-3 p-2 rounded-lg bg-yellow-50 dark:bg-yellow-950/30 border border-yellow-200 dark:border-yellow-900">
+            <div className="flex items-center gap-2">
+              <Clock className="h-3 w-3 text-yellow-600 dark:text-yellow-400" />
+              <span className="text-xs text-yellow-700 dark:text-yellow-300">
+                Aguardando início da importação de histórico (até 15 min)
+              </span>
             </div>
           </div>
         )}

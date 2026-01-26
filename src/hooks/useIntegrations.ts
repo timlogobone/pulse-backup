@@ -170,16 +170,20 @@ export function useIntegrations() {
     enabled: !!accountId,
   });
 
-  // Fetch sync queue jobs
+  // Fetch sync queue jobs (including recently completed for progress calculation)
   const syncQueueQuery = useQuery({
     queryKey: ["sync_queue", accountId],
     queryFn: async () => {
       if (!accountId) return [];
+      
+      // Get jobs from last 24 hours to show progress
+      const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      
       const { data, error } = await supabase
         .from("sync_queue")
         .select("*")
         .eq("account_id", accountId)
-        .in("status", ["pending", "processing"])
+        .or(`status.in.(pending,processing),completed_at.gte.${oneDayAgo}`)
         .order("created_at", { ascending: true });
       if (error) throw error;
       return data as SyncQueueJob[];

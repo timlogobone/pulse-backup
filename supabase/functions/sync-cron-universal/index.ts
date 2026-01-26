@@ -94,13 +94,13 @@ Deno.serve(async (req) => {
   console.log("=== SYNC-CRON-UNIVERSAL STARTED ===");
   console.log("Time:", new Date().toISOString());
 
-  // Parse request body for mode
+  // Parse request body for mode (now always processes both backfill and incremental)
   let mode = "all"; // "all" | "backfill" | "incremental"
   try {
     const body = await req.json();
     mode = body.mode || "all";
   } catch {
-    // No body, use default mode
+    // No body, use default mode "all"
   }
 
   console.log("Mode:", mode);
@@ -137,7 +137,7 @@ Deno.serve(async (req) => {
     }[] = [];
 
     for (const integration of integrations as Integration[]) {
-      const { account_id, provider, initial_sync_complete, sync_from_date, last_backfill_date, incremental_sync_days, auto_sync_frequency, last_sync_at } = integration;
+      const { id: integrationId, account_id, provider, initial_sync_complete, sync_from_date, last_backfill_date, incremental_sync_days, auto_sync_frequency, last_sync_at } = integration;
       
       console.log(`\n--- Processing ${provider} for account ${account_id} ---`);
       console.log(`Initial sync complete: ${initial_sync_complete}`);
@@ -146,86 +146,112 @@ Deno.serve(async (req) => {
       console.log(`Auto sync frequency: ${auto_sync_frequency ?? 15} min`);
 
       try {
+        // ============================================
         // BACKFILL MODE: Create queue jobs for historical data
+        // ============================================
         if (!initial_sync_complete && (mode === "all" || mode === "backfill")) {
-          console.log("Integration needs backfill");
+          console.log("Integration needs backfill - checking queue...");
           
-          // Check if there are already pending jobs
-          const { data: pendingJobs } = await supabaseAdmin
+          // Check if there are already pending jobs in the queue
+          const { data: pendingJobs, error: queueCheckError } = await supabaseAdmin
             .from("sync_queue")
-            .select("id")
+            .select("id, status")
             .eq("account_id", account_id)
             .eq("provider", provider)
             .in("status", ["pending", "processing"]);
 
+          if (queueCheckError) {
+            console.error("Error checking queue:", queueCheckError.message);
+          }
+
           if (pendingJobs && pendingJobs.length > 0) {
-            console.log(`Already has ${pendingJobs.length} pending jobs, skipping`);
+            console.log(`Already has ${pendingJobs.length} pending jobs, skipping chunk creation`);
             results.push({
               provider,
               account_id,
-              action: "backfill_skip",
+              action: "backfill_in_progress",
               success: true,
-              details: `${pendingJobs.length} jobs already queued`,
+              details: `${pendingJobs.length} jobs in queue`,
             });
-            continue;
-          }
-
-          // Calculate date range for backfill
-          const today = getToday();
-          const startDate = last_backfill_date 
-            ? formatDate(new Date(new Date(last_backfill_date).getTime() + 86400000)) // Day after last backfill
-            : sync_from_date || getDaysAgo(395); // Default to ~13 months ago
-
-          // If start date is after today, backfill is complete
-          if (new Date(startDate) > new Date(today)) {
-            console.log("Backfill already complete, marking integration");
-            await supabaseAdmin
-              .from("account_integrations")
-              .update({ initial_sync_complete: true })
-              .eq("id", integration.id);
+          } else {
+            // No pending jobs - check if we need to create chunks or mark as complete
             
-            results.push({
-              provider,
-              account_id,
-              action: "backfill_complete",
-              success: true,
-              details: "Marked as complete",
-            });
-            continue;
-          }
+            // Calculate date range for backfill
+            const today = getToday();
+            let startDate: string;
+            
+            if (last_backfill_date) {
+              // Continue from day after last backfill
+              const nextDay = new Date(last_backfill_date);
+              nextDay.setDate(nextDay.getDate() + 1);
+              startDate = formatDate(nextDay);
+            } else if (sync_from_date) {
+              // Start from configured sync_from_date
+              startDate = sync_from_date;
+            } else {
+              // Default to ~13 months ago
+              startDate = getDaysAgo(395);
+            }
 
-          // Create chunks for backfill
-          const chunks = createBackfillChunks(startDate, today);
-          console.log(`Creating ${chunks.length} backfill chunks from ${startDate} to ${today}`);
+            console.log(`Backfill date range: ${startDate} to ${today}`);
 
-          // Insert chunks into queue
-          const { error: insertError } = await supabaseAdmin
-            .from("sync_queue")
-            .insert(
-              chunks.map((chunk, index) => ({
-                account_id,
+            // If start date is after today, backfill is complete
+            if (new Date(startDate) > new Date(today)) {
+              console.log("Backfill complete! Marking integration as done.");
+              await supabaseAdmin
+                .from("account_integrations")
+                .update({ 
+                  initial_sync_complete: true,
+                  last_backfill_date: today,
+                })
+                .eq("id", integrationId);
+              
+              results.push({
                 provider,
-                date_from: chunk.date_from,
-                date_to: chunk.date_to,
-                status: "pending",
-                priority: chunks.length - index, // Higher priority for earlier chunks
-              }))
-            );
+                account_id,
+                action: "backfill_complete",
+                success: true,
+                details: "All historical data synced",
+              });
+            } else {
+              // Create chunks for the remaining period
+              const chunks = createBackfillChunks(startDate, today);
+              console.log(`Creating ${chunks.length} backfill chunks from ${startDate} to ${today}`);
 
-          if (insertError) {
-            throw new Error(`Failed to queue backfill jobs: ${insertError.message}`);
+              // Insert chunks into queue with priorities
+              const { error: insertError } = await supabaseAdmin
+                .from("sync_queue")
+                .insert(
+                  chunks.map((chunk, index) => ({
+                    account_id,
+                    provider,
+                    date_from: chunk.date_from,
+                    date_to: chunk.date_to,
+                    status: "pending",
+                    priority: chunks.length - index, // Higher priority for earlier chunks
+                  }))
+                );
+
+              if (insertError) {
+                throw new Error(`Failed to queue backfill jobs: ${insertError.message}`);
+              }
+
+              console.log(`Successfully queued ${chunks.length} backfill jobs`);
+              
+              results.push({
+                provider,
+                account_id,
+                action: "backfill_queued",
+                success: true,
+                details: `${chunks.length} jobs queued for ${startDate} to ${today}`,
+              });
+            }
           }
-
-          results.push({
-            provider,
-            account_id,
-            action: "backfill_queued",
-            success: true,
-            details: `${chunks.length} jobs queued`,
-          });
         }
 
+        // ============================================
         // INCREMENTAL MODE: Sync recent data directly
+        // ============================================
         else if (initial_sync_complete && (mode === "all" || mode === "incremental")) {
           const frequency = auto_sync_frequency ?? 15;
           
@@ -274,7 +300,7 @@ Deno.serve(async (req) => {
           await supabaseAdmin
             .from("account_integrations")
             .update({ status: "syncing", updated_at: new Date().toISOString() })
-            .eq("id", integration.id);
+            .eq("id", integrationId);
 
           try {
             // Call sync function directly
@@ -304,7 +330,7 @@ Deno.serve(async (req) => {
             const syncResult = await response.json();
             console.log(`Incremental sync completed: ${syncResult.records_synced || 0} records`);
 
-            // Update integration status
+            // Update integration status and last_sync_at
             await supabaseAdmin
               .from("account_integrations")
               .update({
@@ -312,7 +338,7 @@ Deno.serve(async (req) => {
                 last_sync_at: new Date().toISOString(),
                 last_error: null,
               })
-              .eq("id", integration.id);
+              .eq("id", integrationId);
 
             // Log the sync
             await supabaseAdmin.from("sync_logs").insert({
@@ -337,14 +363,14 @@ Deno.serve(async (req) => {
             const errorMessage = syncError instanceof Error ? syncError.message : String(syncError);
             console.error(`Incremental sync failed:`, errorMessage);
 
-            // Revert status
+            // Revert status but don't mark as error for cron failures
             await supabaseAdmin
               .from("account_integrations")
               .update({ 
-                status: "connected", // Don't mark as error for cron failures
+                status: "connected",
                 last_error: `Cron sync failed: ${errorMessage}`,
               })
-              .eq("id", integration.id);
+              .eq("id", integrationId);
 
             results.push({
               provider,
@@ -355,6 +381,7 @@ Deno.serve(async (req) => {
             });
           }
         } else {
+          // Edge case: mode is restricted and integration doesn't match
           console.log("No action needed for this integration in current mode");
           results.push({
             provider,
