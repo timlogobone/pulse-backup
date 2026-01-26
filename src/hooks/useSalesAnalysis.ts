@@ -101,6 +101,30 @@ export interface WeekdayConversionData {
   sessions: number;
 }
 
+export interface PaymentApprovalItem {
+  paymentMethod: string;
+  approvalRateValue: number;
+  approvalRateOrders: number;
+  paidOrders: number;
+  createdOrders: number;
+  paidValue: number;
+  createdValue: number;
+}
+
+export interface ProductScatterItem {
+  name: string;
+  qty: number;
+  ticket: number;
+  revenue: number;
+}
+
+export interface ComparisonAggregates {
+  byRegion: Map<string, { revenue: number; orders: number }>;
+  byState: Map<string, { revenue: number; orders: number }>;
+  byCategory: Map<string, number>;
+  byCity: Map<string, number>;
+}
+
 export interface SalesAnalysisData {
   // Summary cards
   totalRevenue: number;
@@ -147,6 +171,12 @@ export interface SalesAnalysisData {
   topProductsByQty: ProductItem[];
   topProductsByTicket: ProductItem[];
   
+  // Product scatter data
+  productScatterData: ProductScatterItem[];
+  
+  // Payment approval data
+  paymentApproval: PaymentApprovalItem[];
+  
   // Coupons (legacy)
   couponsByQty: CouponItem[];
   
@@ -155,6 +185,9 @@ export interface SalesAnalysisData {
     current: { revenue: number; orders: number; ticket: number };
     previous: { revenue: number; orders: number; ticket: number };
   };
+  
+  // Comparison aggregates for tables
+  comparisonAggregates: ComparisonAggregates;
 }
 
 // UF to Region mapping
@@ -298,10 +331,18 @@ function getEmptyData(): SalesAnalysisData {
     weekdayConversionData: [],
     topProductsByQty: [],
     topProductsByTicket: [],
+    productScatterData: [],
+    paymentApproval: [],
     couponsByQty: [],
     comparisonData: {
       current: { revenue: 0, orders: 0, ticket: 0 },
       previous: { revenue: 0, orders: 0, ticket: 0 },
+    },
+    comparisonAggregates: {
+      byRegion: new Map(),
+      byState: new Map(),
+      byCategory: new Map(),
+      byCity: new Map(),
     },
   };
 }
@@ -337,6 +378,31 @@ function processOrders(
   const stateDetailedMap = new Map<string, { revenue: number; orders: number; shipping: number; totalRevenue: number }>();
   const regionMap = new Map<string, { revenue: number; orders: number; shipping: number }>();
   const cityMap = new Map<string, number>();
+  
+  // Payment approval map (for ALL orders, not just paid)
+  const paymentApprovalMap = new Map<string, {
+    paidOrders: number;
+    createdOrders: number;
+    paidValue: number;
+    createdValue: number;
+  }>();
+
+  // Process ALL orders for payment approval
+  orders.forEach(order => {
+    const rawData = order.raw_data as any;
+    const payment = rawData?.pagamento?.tipo || rawData?.payment_method || "Outros";
+    const existing = paymentApprovalMap.get(payment) || { paidOrders: 0, createdOrders: 0, paidValue: 0, createdValue: 0 };
+    
+    existing.createdOrders += 1;
+    existing.createdValue += (order.total || order.subtotal || 0);
+    
+    if (order.is_paid) {
+      existing.paidOrders += 1;
+      existing.paidValue += (order.subtotal || 0);
+    }
+    
+    paymentApprovalMap.set(payment, existing);
+  });
 
   paidOrders.forEach(order => {
     const rawData = order.raw_data as any;
@@ -393,6 +459,43 @@ function processOrders(
       const existing = couponCodeMap.get(couponCode) || { count: 0, value: 0 };
       couponCodeMap.set(couponCode, { count: existing.count + 1, value: existing.value + (order.discount || 0) });
     }
+  });
+
+  // Comparison aggregates
+  const compRegionMap = new Map<string, { revenue: number; orders: number }>();
+  const compStateMap = new Map<string, { revenue: number; orders: number }>();
+  const compCategoryMap = new Map<string, number>();
+  const compCityMap = new Map<string, number>();
+
+  compPaidOrders.forEach(order => {
+    const rawData = order.raw_data as any;
+    const produtos = rawData?.produtos || [];
+    
+    // Category
+    produtos.forEach((p: any) => {
+      const qty = p.qtd || 1;
+      const value = (p.valor || 0) * qty;
+      const category = p.categoria || p.site_category || "Outros";
+      compCategoryMap.set(category, (compCategoryMap.get(category) || 0) + value);
+    });
+
+    // State
+    const state = rawData?.cliente?.uf || rawData?.shipping_address?.state || "Outros";
+    const existingState = compStateMap.get(state) || { revenue: 0, orders: 0 };
+    existingState.revenue += (order.subtotal || 0);
+    existingState.orders += 1;
+    compStateMap.set(state, existingState);
+    
+    // Region
+    const region = UF_TO_REGION[state] || "Outros";
+    const existingRegion = compRegionMap.get(region) || { revenue: 0, orders: 0 };
+    existingRegion.revenue += (order.subtotal || 0);
+    existingRegion.orders += 1;
+    compRegionMap.set(region, existingRegion);
+    
+    // City
+    const city = rawData?.cliente?.cidade || rawData?.shipping_address?.city || "Outros";
+    compCityMap.set(city, (compCityMap.get(city) || 0) + 1);
   });
 
   // Daily aggregation (for all orders - captured & paid)
@@ -620,6 +723,31 @@ function processOrders(
     .sort((a, b) => b.ticket - a.ticket)
     .slice(0, 10);
 
+  // Product scatter data (all products with qty > 0)
+  const productScatterData: ProductScatterItem[] = Array.from(productMap.entries())
+    .filter(([_, data]) => data.qty > 0)
+    .map(([name, data]) => ({
+      name,
+      qty: data.qty,
+      ticket: data.revenue / data.qty,
+      revenue: data.revenue,
+    }))
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 50); // Limit to top 50 for performance
+
+  // Payment approval data
+  const paymentApproval: PaymentApprovalItem[] = Array.from(paymentApprovalMap.entries())
+    .map(([paymentMethod, data]) => ({
+      paymentMethod,
+      approvalRateValue: data.createdValue > 0 ? (data.paidValue / data.createdValue) * 100 : 0,
+      approvalRateOrders: data.createdOrders > 0 ? (data.paidOrders / data.createdOrders) * 100 : 0,
+      paidOrders: data.paidOrders,
+      createdOrders: data.createdOrders,
+      paidValue: data.paidValue,
+      createdValue: data.createdValue,
+    }))
+    .sort((a, b) => b.createdOrders - a.createdOrders);
+
   // Coupons by quantity
   const couponsByQty = Array.from(couponCodeMap.entries())
     .map(([code, data]) => ({ code, count: data.count, value: data.value }))
@@ -652,6 +780,8 @@ function processOrders(
     weekdayConversionData,
     topProductsByQty,
     topProductsByTicket,
+    productScatterData,
+    paymentApproval,
     couponsByQty,
     comparisonData: {
       current: { revenue: totalRevenue, orders: totalOrders, ticket: avgTicket },
@@ -660,6 +790,12 @@ function processOrders(
         orders: compOrdersCount, 
         ticket: compOrdersCount > 0 ? compRevenue / compOrdersCount : 0 
       },
+    },
+    comparisonAggregates: {
+      byRegion: compRegionMap,
+      byState: compStateMap,
+      byCategory: compCategoryMap,
+      byCity: compCityMap,
     },
   };
 }

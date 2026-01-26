@@ -5,16 +5,19 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input";
 import { ArrowUpDown, ArrowUp, ArrowDown, Search } from "lucide-react";
 import { RegionItem, StateItem } from "@/hooks/useSalesAnalysis";
+import { VariationBadge } from "@/components/shared/VariationBadge";
 
 interface SalesRegionStateTablesProps {
   byRegion: RegionItem[];
   byStateDetailed: StateItem[];
+  compByRegion?: Map<string, { revenue: number; orders: number }>;
+  compByState?: Map<string, { revenue: number; orders: number }>;
   isLoading: boolean;
 }
 
 type SortDirection = "asc" | "desc" | null;
-type RegionSortKey = "region" | "revenue" | "orders" | "avgShipping";
-type StateSortKey = "state" | "revenue" | "orders" | "avgShipping" | "totalRevenue";
+type RegionSortKey = "region" | "revenue" | "orders" | "avgShipping" | "pctTotal";
+type StateSortKey = "state" | "revenue" | "orders" | "avgShipping" | "totalRevenue" | "pctTotal";
 
 const formatCurrency = (value: number) => {
   return new Intl.NumberFormat("pt-BR", {
@@ -30,6 +33,11 @@ const formatNumber = (value: number) => {
   }).format(value);
 };
 
+const formatPercent = (value: number) => {
+  if (isNaN(value) || !isFinite(value)) return "0.0%";
+  return `${value.toFixed(1)}%`;
+};
+
 function SortIcon({ direction }: { direction: SortDirection }) {
   if (direction === "asc") return <ArrowUp className="h-3 w-3 ml-1" />;
   if (direction === "desc") return <ArrowDown className="h-3 w-3 ml-1" />;
@@ -39,6 +47,8 @@ function SortIcon({ direction }: { direction: SortDirection }) {
 export function SalesRegionStateTables({
   byRegion,
   byStateDetailed,
+  compByRegion,
+  compByState,
   isLoading,
 }: SalesRegionStateTablesProps) {
   // Region table state
@@ -50,6 +60,15 @@ export function SalesRegionStateTables({
   const [stateSearch, setStateSearch] = useState("");
   const [stateSortKey, setStateSortKey] = useState<StateSortKey | null>(null);
   const [stateSortDir, setStateSortDir] = useState<SortDirection>(null);
+
+  // Calculate totals for % calculation
+  const regionTotal = useMemo(() => 
+    byRegion.reduce((sum, r) => sum + r.revenue, 0)
+  , [byRegion]);
+  
+  const stateTotal = useMemo(() => 
+    byStateDetailed.reduce((sum, s) => sum + s.revenue, 0)
+  , [byStateDetailed]);
 
   // Handle sort toggle
   const handleRegionSort = (key: RegionSortKey) => {
@@ -74,9 +93,12 @@ export function SalesRegionStateTables({
     }
   };
 
-  // Filtered & sorted region data
+  // Filtered & sorted region data with % total
   const filteredRegions = useMemo(() => {
-    let data = [...byRegion];
+    let data = byRegion.map(r => ({
+      ...r,
+      pctTotal: regionTotal > 0 ? (r.revenue / regionTotal) * 100 : 0,
+    }));
     
     if (regionSearch) {
       const search = regionSearch.toLowerCase();
@@ -99,11 +121,14 @@ export function SalesRegionStateTables({
     }
     
     return data;
-  }, [byRegion, regionSearch, regionSortKey, regionSortDir]);
+  }, [byRegion, regionSearch, regionSortKey, regionSortDir, regionTotal]);
 
-  // Filtered & sorted state data
+  // Filtered & sorted state data with % total
   const filteredStates = useMemo(() => {
-    let data = [...byStateDetailed];
+    let data = byStateDetailed.map(s => ({
+      ...s,
+      pctTotal: stateTotal > 0 ? (s.revenue / stateTotal) * 100 : 0,
+    }));
     
     if (stateSearch) {
       const search = stateSearch.toLowerCase();
@@ -126,7 +151,7 @@ export function SalesRegionStateTables({
     }
     
     return data;
-  }, [byStateDetailed, stateSearch, stateSortKey, stateSortDir]);
+  }, [byStateDetailed, stateSearch, stateSortKey, stateSortDir, stateTotal]);
 
   // Calculate totals from filtered data
   const regionTotals = useMemo(() => {
@@ -212,16 +237,28 @@ export function SalesRegionStateTables({
                     onClick={() => handleRegionSort("revenue")}
                   >
                     <div className="flex items-center justify-end">
-                      Lucro Bruto (Pagos)
+                      Lucro Bruto
                       <SortIcon direction={regionSortKey === "revenue" ? regionSortDir : null} />
                     </div>
+                  </TableHead>
+                  <TableHead 
+                    className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                    onClick={() => handleRegionSort("pctTotal")}
+                  >
+                    <div className="flex items-center justify-end">
+                      % Total
+                      <SortIcon direction={regionSortKey === "pctTotal" ? regionSortDir : null} />
+                    </div>
+                  </TableHead>
+                  <TableHead className="text-xs font-medium text-muted-foreground text-right">
+                    Var.
                   </TableHead>
                   <TableHead 
                     className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
                     onClick={() => handleRegionSort("orders")}
                   >
                     <div className="flex items-center justify-end">
-                      Qtd Pedidos
+                      Pedidos
                       <SortIcon direction={regionSortKey === "orders" ? regionSortDir : null} />
                     </div>
                   </TableHead>
@@ -239,32 +276,48 @@ export function SalesRegionStateTables({
               <TableBody>
                 {filteredRegions.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={4} className="text-center text-muted-foreground py-8">
+                    <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
                       {regionSearch ? "Nenhuma região encontrada" : "Sem dados disponíveis"}
                     </TableCell>
                   </TableRow>
                 ) : (
                   <>
-                    {filteredRegions.map((region, index) => (
-                      <TableRow key={index} className="border-border/50">
-                        <TableCell className="text-sm font-medium">{region.region}</TableCell>
-                        <TableCell className="text-sm text-right tabular-nums">
-                          {formatCurrency(region.revenue)}
-                        </TableCell>
-                        <TableCell className="text-sm text-right tabular-nums">
-                          {formatNumber(region.orders)}
-                        </TableCell>
-                        <TableCell className="text-sm text-right tabular-nums">
-                          {formatCurrency(region.avgShipping)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {filteredRegions.map((region, index) => {
+                      const compData = compByRegion?.get(region.region);
+                      return (
+                        <TableRow key={index} className="border-border/50">
+                          <TableCell className="text-sm font-medium">{region.region}</TableCell>
+                          <TableCell className="text-sm text-right tabular-nums">
+                            {formatCurrency(region.revenue)}
+                          </TableCell>
+                          <TableCell className="text-sm text-right tabular-nums text-muted-foreground">
+                            {formatPercent(region.pctTotal)}
+                          </TableCell>
+                          <TableCell className="text-sm text-right">
+                            <VariationBadge 
+                              current={region.revenue} 
+                              previous={compData?.revenue || 0} 
+                            />
+                          </TableCell>
+                          <TableCell className="text-sm text-right tabular-nums">
+                            {formatNumber(region.orders)}
+                          </TableCell>
+                          <TableCell className="text-sm text-right tabular-nums">
+                            {formatCurrency(region.avgShipping)}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                     {/* Totals row */}
                     <TableRow className="border-border/50 bg-muted/30 font-medium">
                       <TableCell className="text-sm font-semibold">Totais</TableCell>
                       <TableCell className="text-sm text-right tabular-nums font-semibold">
                         {formatCurrency(regionTotals.revenue)}
                       </TableCell>
+                      <TableCell className="text-sm text-right tabular-nums font-semibold text-muted-foreground">
+                        100%
+                      </TableCell>
+                      <TableCell className="text-sm text-right">—</TableCell>
                       <TableCell className="text-sm text-right tabular-nums font-semibold">
                         {formatNumber(regionTotals.orders)}
                       </TableCell>
@@ -321,10 +374,22 @@ export function SalesRegionStateTables({
                   </TableHead>
                   <TableHead 
                     className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
+                    onClick={() => handleStateSort("pctTotal")}
+                  >
+                    <div className="flex items-center justify-end">
+                      % Total
+                      <SortIcon direction={stateSortKey === "pctTotal" ? stateSortDir : null} />
+                    </div>
+                  </TableHead>
+                  <TableHead className="text-xs font-medium text-muted-foreground text-right">
+                    Var.
+                  </TableHead>
+                  <TableHead 
+                    className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
                     onClick={() => handleStateSort("orders")}
                   >
                     <div className="flex items-center justify-end">
-                      Qtd Pedidos
+                      Pedidos
                       <SortIcon direction={stateSortKey === "orders" ? stateSortDir : null} />
                     </div>
                   </TableHead>
@@ -337,57 +402,58 @@ export function SalesRegionStateTables({
                       <SortIcon direction={stateSortKey === "avgShipping" ? stateSortDir : null} />
                     </div>
                   </TableHead>
-                  <TableHead 
-                    className="text-xs font-medium text-muted-foreground text-right cursor-pointer hover:text-foreground"
-                    onClick={() => handleStateSort("totalRevenue")}
-                  >
-                    <div className="flex items-center justify-end">
-                      Faturamento
-                      <SortIcon direction={stateSortKey === "totalRevenue" ? stateSortDir : null} />
-                    </div>
-                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredStates.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                    <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
                       {stateSearch ? "Nenhum estado encontrado" : "Sem dados disponíveis"}
                     </TableCell>
                   </TableRow>
                 ) : (
                   <>
-                    {filteredStates.map((state, index) => (
-                      <TableRow key={index} className="border-border/50">
-                        <TableCell className="text-sm font-medium">{state.state}</TableCell>
-                        <TableCell className="text-sm text-right tabular-nums">
-                          {formatCurrency(state.revenue)}
-                        </TableCell>
-                        <TableCell className="text-sm text-right tabular-nums">
-                          {formatNumber(state.orders)}
-                        </TableCell>
-                        <TableCell className="text-sm text-right tabular-nums">
-                          {formatCurrency(state.avgShipping)}
-                        </TableCell>
-                        <TableCell className="text-sm text-right tabular-nums">
-                          {formatCurrency(state.totalRevenue)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {filteredStates.map((state, index) => {
+                      const compData = compByState?.get(state.state);
+                      return (
+                        <TableRow key={index} className="border-border/50">
+                          <TableCell className="text-sm font-medium">{state.state}</TableCell>
+                          <TableCell className="text-sm text-right tabular-nums">
+                            {formatCurrency(state.revenue)}
+                          </TableCell>
+                          <TableCell className="text-sm text-right tabular-nums text-muted-foreground">
+                            {formatPercent(state.pctTotal)}
+                          </TableCell>
+                          <TableCell className="text-sm text-right">
+                            <VariationBadge 
+                              current={state.revenue} 
+                              previous={compData?.revenue || 0} 
+                            />
+                          </TableCell>
+                          <TableCell className="text-sm text-right tabular-nums">
+                            {formatNumber(state.orders)}
+                          </TableCell>
+                          <TableCell className="text-sm text-right tabular-nums">
+                            {formatCurrency(state.avgShipping)}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                     {/* Totals row */}
                     <TableRow className="border-border/50 bg-muted/30 font-medium">
                       <TableCell className="text-sm font-semibold">Totais</TableCell>
                       <TableCell className="text-sm text-right tabular-nums font-semibold">
                         {formatCurrency(stateTotals.revenue)}
                       </TableCell>
+                      <TableCell className="text-sm text-right tabular-nums font-semibold text-muted-foreground">
+                        100%
+                      </TableCell>
+                      <TableCell className="text-sm text-right">—</TableCell>
                       <TableCell className="text-sm text-right tabular-nums font-semibold">
                         {formatNumber(stateTotals.orders)}
                       </TableCell>
                       <TableCell className="text-sm text-right tabular-nums font-semibold">
                         {formatCurrency(stateTotals.orders > 0 ? stateTotals.shipping / stateTotals.orders : 0)}
-                      </TableCell>
-                      <TableCell className="text-sm text-right tabular-nums font-semibold">
-                        {formatCurrency(stateTotals.totalRevenue)}
                       </TableCell>
                     </TableRow>
                   </>
