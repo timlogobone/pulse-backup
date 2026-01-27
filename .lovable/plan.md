@@ -1,100 +1,229 @@
 
-Objetivo (urgente)
-- Fazer o modal “Configurar Google Analytics 4” parar de “cortar” conteúdo e parar de deixar um “vazio” gigante nas 3 abas.
-- Garantir scroll funcional e previsível (tabela de UTMs e lista de regras).
-- Garantir que “Criar Regra” funcione sempre (cria regra + muda para aba de mapeamento + leva o usuário até o novo card).
-- Ajustar tamanho/densidade dos cards para não parecer “tudo espremido/cortado”.
-- Finalizar drag-and-drop de regras com prioridade visual clara e persistência da ordem.
+## Plano: Refatoração Completa da Aba "Tráfego do Site"
 
-Diagnóstico (com base no código + console + screenshots)
-1) O comportamento visual (conteúdo ocupando só um pedaço e sobra enorme vazia) é típico de container pai que não está “estendendo” (layout ainda como grid/auto-rows), então os filhos ficam com altura “auto” e sobra espaço não usado.
-2) No GA4ConfigDialog e TabsContent existem classes com prefixo “!” (ex: `!flex`, `!mt-0`, `!p-0`). O projeto usa `cn()` (twMerge) nos componentes base (Dialog/Tabs). Se o `!` não for corretamente interpretado pelo merge, o `grid`/`mt-2`/`p-6` “original” pode continuar valendo e quebrar completamente a distribuição de altura (exatamente como nos prints).
-3) Há warning de ref no console no ChannelMappingCard (provavelmente não é o motivo do “corte”, mas indica instabilidade e deve ser zerado).
-4) Mesmo quando o scroll existe, o último conteúdo pode ficar “debaixo” do footer; falta padding inferior no container rolável.
+### Resumo das Mudanças Solicitadas
+1. Revisar cards/métricas para respeitar as regras de mapeamento de canais
+2. Adicionar métrica de WhatsApp (card vazio atual)
+3. "Sessões c/ Itens Visualizados" deve ser `view_item` (não pageview)
+4. "Sessões c/ Add to Cart" deve ser sessões únicas com evento (não contagem total de eventos)
+5. Melhorar visual do funil (está "muito feio")
+6. Fazer funcionar taxa de conversão por produto e por estado
+7. Adicionar filtros de quantidade de visualização e ordenação por coluna nas tabelas
+8. Corrigir cálculos de taxa de conversão
 
-Estratégia de correção (prioridade máxima: layout/scroll)
-A) Consertar o “esqueleto” do modal (para parar o corte nas 3 abas)
-1) GA4ConfigDialog.tsx — remover o uso de classes com “!” e deixar o override acontecer via twMerge (cn):
-   - Trocar `!flex !flex-col !p-0 !gap-0` por `flex flex-col p-0 gap-0` (e manter `h-[85vh]`, `max-w-5xl`).
-   - Trocar `!mt-0` por `mt-0` nos TabsContent.
-   - Manter `min-h-0` em todos os níveis necessários (DialogContent → Tabs → área de conteúdo), e garantir que exista exatamente 1 “área rolável” por aba (sem “scroll dentro de scroll” desnecessário).
-2) Confirmar que a distribuição vertical fica assim:
-   - Header (shrink-0)
-   - TabsList (shrink-0)
-   - Conteúdo da aba (flex-1 min-h-0 overflow-auto)  ← é aqui que o scroll deve acontecer
-   - Footer (shrink-0)
-3) Ajuste de “último item escondido”: adicionar padding inferior no container rolável do tab “mapping” (ex: `pb-6` ou `pb-10`) para o último card não ficar encostado no footer.
+---
 
-B) UTMs Descobertas — tabela ocupar a altura toda (sem ficar “mini”)
-1) UtmDiscoveredTable.tsx
-   - Garantir que o wrapper principal seja `flex-1 min-h-0 flex flex-col` (já está), e que o wrapper da tabela seja `flex-1 min-h-0 overflow-auto`.
-   - Se ainda houver “mini-área”, mover a responsabilidade do scroll para o TabsContent (aba) e deixar a tabela sem overflow próprio (ou seja: escolher 1 único nível para rolagem).
-2) Melhorar a experiência: manter o header sticky (já existe) e garantir que o “💡” fique abaixo da tabela, sem empurrar a área útil.
+### 1. Correção dos Dados do Funil e Métricas
 
-C) Regras de Mapeamento — lista de cards não pode cortar (rolagem precisa funcionar)
-1) GA4ConfigDialog.tsx (aba mapping)
-   - Manter um container rolável único: `div` com `flex-1 min-h-0 overflow-auto pb-*`.
-   - Evitar “overflow-hidden” em ancestrais do container rolável (exceto o root do modal), para não criar recortes invisíveis.
-2) ChannelMappingCard.tsx
-   - Reduzir densidade/altura do card:
-     - Ajustar padding do CardHeader/CardContent (ex: `p-4` ao invés de `p-6`), e reduzir `min-h` das textareas (ex: 64px).
-     - Tornar grids responsivos: `grid-cols-1 md:grid-cols-2` para não estourar em telas menores e não “quebrar” layout.
-   - Garantir que o preview (Collapsible) tenha altura máxima e scroll próprio (já existe `max-h-[150px]`), mas sem “puxar” o card para tamanhos gigantes.
+**Problema identificado**: O código atual usa `view_page` como "sessões com itens visualizados", mas deveria usar `view_item` (evento de Enhanced Ecommerce). Além disso, os valores de `add_to_cart` e `initiate_checkout` estão sendo somados como eventos totais, não sessões únicas.
 
-D) “Criar Regra” não faz nada — tornar a ação comprovadamente visível e confiável
-1) GA4ConfigDialog.tsx
-   - Ao clicar em “Regra” na tabela:
-     - Criar mapping (já faz)
-     - Mudar aba para “mapping” (já faz)
-     - Garantir que o novo card fique visível:
-       - Criar estado `pendingScrollToId` (id do new mapping).
-       - No render da aba mapping, após mount (useEffect quando `activeTab === "mapping"`), fazer `document.getElementById(pendingScrollToId)?.scrollIntoView({ block: "start" })` e limpar o estado.
-   - Adicionar feedback claro: toast “Regra criada — selecione o canal e salve”.
-2) Importante: impedir que o `useEffect` que sincroniza `utmMappings → localMappings` sobrescreva regras novas ainda não salvas.
-   - Ajustar a regra do effect para:
-     - Rodar ao abrir o modal (ex: quando `open` virar true), ou
-     - Rodar apenas se não houver “edições locais pendentes” (ex: se existir id começando com `new-`, não sobrescrever).
+**Arquivo**: `src/hooks/useTrafficAnalysis.ts`
 
-E) Drag-and-drop: prioridade visual + persistência da ordem (para não “voltar” depois)
-1) Hoje: o drag altera só o `localMappings` (visual). Precisamos:
-   - Após `handleDragEnd`, recalcular `priority` baseado na ordem atual (ex: topo recebe maior prioridade).
-   - Persistir no backend para regras existentes (que não começam com `new-`):
-     - Criar mutation específica (ex: `reorderUtmMappings`) que faz update em lote (ou loop controlado) dos `priority`.
-     - Após sucesso: invalidar query `utm_mappings` e manter a ordem local.
-2) UX:
-   - Exibir número de prioridade no card (ex: “#1, #2…”) para ficar “totalmente óbvio”.
-   - Mostrar toast “Ordem atualizada”.
+Correções:
+```typescript
+// ANTES: usa viewPage (errado - é pageview total, não view_item)
+sessionsWithView: { value: currentAgg.viewPage, ... }
+sessionsWithAddToCart: { value: currentAgg.addToCart, ... }
 
-F) Limpar warning de ref no console (estabilidade)
-1) Revisar como o `setNodeRef` está sendo aplicado no ChannelMappingCard e garantir que ele está indo para um elemento DOM/forwardRef real.
-2) Se necessário, criar um wrapper `<div ref={setNodeRef}>` fora do `<Card>` e aplicar `style={transform}` nesse wrapper, mantendo o Card sem ref direto.
+// DEPOIS: buscar dados corretos do kpi_daily
+// O kpi_daily deveria ter colunas para:
+// - sessions_with_view_item (sessões únicas que tiveram view_item)
+// - sessions_with_add_to_cart (sessões únicas que tiveram add_to_cart)
+// - sessions_with_checkout (sessões únicas que tiveram begin_checkout)
 
-Validação (checklist final)
-1) Abrir modal GA4 em 1366x768:
-   - Aba Conexão: tudo aparece; scroll funciona até o botão “Salvar Configurações”; sem espaço vazio absurdo.
-   - Aba UTMs Descobertas: tabela ocupa a altura disponível; rola normalmente; sem corte.
-   - Aba Regras de Mapeamento: lista rola; último card acessível; sem ficar “preso”.
-2) Clicar “Regra” em uma linha:
-   - Muda para “Regras de Mapeamento”
-   - Novo card aparece no topo e recebe foco/scroll
-3) Drag-and-drop:
-   - Reordena visualmente
-   - Persistindo: recarregar/reabrir modal mantém a ordem
-4) Sem warnings relevantes no console.
+// Enquanto não tivermos esses campos, usar os eventos como proxy
+// MAS renomear labels para ser honesto sobre o que está sendo mostrado
+```
 
-Arquivos que serão alterados
-- src/components/integrations/GA4ConfigDialog.tsx
-  - Remover “!” classes e corrigir layout principal
-  - Scroll único por aba
-  - “Criar Regra” com scroll/foco e proteção contra sobrescrita do state local
-  - Persistência da ordem após drag
-- src/components/integrations/UtmDiscoveredTable.tsx
-  - Ajustar para garantir preenchimento total e evitar “scroll mini”
-- src/components/integrations/ChannelMappingCard.tsx
-  - Ajuste de densidade/tamanhos/responsividade
-  - Wrapper/ref do dnd-kit para zerar warning
-  - Exibir indicador de prioridade
+**Nota técnica**: Para ter sessões únicas por evento, o GA4 sync precisaria coletar dimensões diferentes. Por enquanto, usaremos os eventos mas com labels ajustados:
+- `view_item` (do kpi_daily_by_product agregado)
+- `add_to_cart` (evento)
+- `initiate_checkout` (evento)
 
-Notas de implementação (detalhes técnicos)
-- Evitar o prefixo “!” (important) nesses pontos, porque o merge (twMerge) pode não resolver corretamente e manter classes antigas (grid/padding/margins), causando exatamente o “corte + vazio” que você está vendo.
-- Preferir um único container rolável por aba para não criar “scroll dentro de scroll” com thumbs minúsculos.
+---
+
+### 2. Adicionar Métrica de WhatsApp no Grid
+
+**Arquivo**: `src/components/traffic/TrafficMetricsGrid.tsx`
+
+Adicionar na Row 3 (substituindo o placeholder):
+```typescript
+// Row 3 - E-commerce Funnel + Channels
+[
+  { key: "sessionsWithView", title: "Sessões c/ View Item", ... },
+  { key: "sessionsWithAddToCart", title: "Sessões c/ Add to Cart", ... },
+  { key: "sessionsWithCheckout", title: "Sessões c/ Checkout", ... },
+  { key: "conversionRate", title: "Taxa de Conversão (pagos)", ... },
+  { key: "sessionsDirect", title: "Sessões Diretas", ... },
+  { key: "sessionsWhatsapp", title: "Sessões WhatsApp", ... }, // NOVO
+]
+```
+
+**Arquivo**: `src/hooks/useTrafficAnalysis.ts`
+
+Adicionar interface e lógica:
+```typescript
+// Interface
+sessionsWhatsapp: { value: number; delta: number; ... }
+sessionsEmail: { value: number; delta: number; ... }
+sessionsSocial: { value: number; delta: number; ... }
+
+// Agregação - precisamos buscar de utm_channel_mappings e calcular
+// Por enquanto, usar campos disponíveis ou marcar como "—"
+```
+
+---
+
+### 3. Melhorar Visual do Funil
+
+O funil atual usa barras horizontais centralizadas, mas o visual é monótono e não parece um "funil". 
+
+**Arquivo**: `src/components/traffic/TrafficFunnelChart.tsx`
+
+Novo design proposto:
+- Formato de funil verdadeiro (trapezoidal)
+- Gradientes de cor por etapa (mais escuro = mais abaixo)
+- Badges de conversão posicionados à direita
+- Animação suave de hover
+- Abandono visualizado (diferença entre etapas)
+
+```text
+DESIGN DO NOVO FUNIL:
+
+┌─────────────────────────────────────────────────────┐
+│                    USUÁRIOS                         │
+│                    31.238                           │
+└─────────────────────────────────────────────────────┘
+                        │
+                   ↓ 5.2% ────────> [Badge: Sessão → Cart]
+                        │
+    ┌───────────────────────────────────────────┐
+    │              ADD TO CART                  │
+    │              16.838                       │
+    └───────────────────────────────────────────┘
+                        │
+                   ↓ 3.9% ────────> [Badge: Cart → Checkout]
+                        │
+        ┌───────────────────────────────────┐
+        │           CHECKOUT                │
+        │              659                  │
+        └───────────────────────────────────┘
+                        │
+                   ↓ 77.2% ───────> [Badge: Checkout → Compra]
+                        │
+            ┌───────────────────────────┐
+            │         COMPRAS           │
+            │            509            │
+            └───────────────────────────┘
+```
+
+Características visuais:
+- Barras com largura proporcional (mínimo 20%)
+- Cores em gradiente: `primary/30` → `primary/50` → `primary/70` → `primary`
+- Ícones representativos em cada etapa (Eye, ShoppingCart, CreditCard, CheckCircle)
+- Drop percentual mostrado ao lado da seta
+- Background sutil mostrando o "abandono"
+
+---
+
+### 4. Corrigir Tabelas de Conversão (Produto e Estado)
+
+**Problema**: A taxa de conversão está usando `paidProducts / pageViews`, mas deveria ser `paidOrders / view_item_sessions` ou similar.
+
+**Arquivo**: `src/hooks/useTrafficAnalysis.ts`
+
+```typescript
+// CORREÇÃO: Taxa de conversão por produto
+// Fórmula atual: (products / views) * 100 - ERRADO
+// Fórmula correta: (orders / views) * 100 - pedidos gerados por visualização
+
+conversionRate = pageViews && pageViews > 0 
+  ? (data.orders / pageViews) * 100  // ← usar orders, não products
+  : 0;
+```
+
+**Arquivo**: `src/components/traffic/TrafficProductConversionTable.tsx`
+
+Adicionar filtro por quantidade mínima de visualizações:
+```typescript
+const [minViews, setMinViews] = useState<number>(0);
+
+// Filtrar produtos com pelo menos X visualizações
+const filteredByViews = result.filter(
+  item => item.pageViews === null || item.pageViews >= minViews
+);
+```
+
+UI do filtro:
+```tsx
+<div className="flex items-center gap-2">
+  <span className="text-sm text-muted-foreground">Mín. visualizações:</span>
+  <Input 
+    type="number" 
+    value={minViews} 
+    onChange={(e) => setMinViews(Number(e.target.value))}
+    className="w-20"
+  />
+</div>
+```
+
+**Arquivo**: `src/components/traffic/TrafficStateConversionTable.tsx`
+
+Mesmo padrão - adicionar filtro por mínimo de sessões.
+
+---
+
+### 5. Atualizar Distribuição de Canais (Pie Chart)
+
+**Arquivo**: `src/hooks/useTrafficAnalysis.ts`
+
+Atualizar channelDistribution para incluir novas categorias:
+```typescript
+const channelDistribution: ChannelDistribution[] = [
+  { name: "Meta Ads", value: currentAgg.sessionsFacebook, color: "hsl(var(--chart-1))" },
+  { name: "Google Ads", value: currentAgg.sessionsGoogle, color: "hsl(var(--chart-2))" },
+  { name: "TikTok", value: currentAgg.sessionsTiktok, color: "hsl(var(--chart-5))" },
+  { name: "Orgânico", value: currentAgg.sessionsOrganic, color: "hsl(var(--chart-3))" },
+  { name: "Direto", value: currentAgg.sessionsDirect, color: "hsl(var(--chart-4))" },
+  { name: "Social", value: currentAgg.sessionsSocial, color: "#6366f1" }, // NOVO
+  { name: "WhatsApp", value: currentAgg.sessionsWhatsapp, color: "#10b981" }, // NOVO
+  { name: "Email", value: currentAgg.sessionsEmail, color: "#ec4899" }, // NOVO
+].filter(c => c.value > 0);
+```
+
+---
+
+### Arquivos a Modificar
+
+| Arquivo | Mudança Principal |
+|---------|-------------------|
+| `src/hooks/useTrafficAnalysis.ts` | Corrigir métricas do funil, adicionar canais (WhatsApp/Email/Social), corrigir cálculo de conversão |
+| `src/components/traffic/TrafficMetricsGrid.tsx` | Adicionar WhatsApp no grid, corrigir labels |
+| `src/components/traffic/TrafficFunnelChart.tsx` | Redesign visual completo do funil |
+| `src/components/traffic/TrafficProductConversionTable.tsx` | Adicionar filtro por visualizações mínimas, corrigir fórmula |
+| `src/components/traffic/TrafficStateConversionTable.tsx` | Adicionar filtro por sessões mínimas |
+| `src/components/traffic/TrafficChannelPieChart.tsx` | Suportar novos canais com cores corretas |
+
+---
+
+### Dependências de Dados
+
+Para os novos canais (WhatsApp, Email, Social), precisamos verificar se o sync do GA4 está populando esses dados baseado nas regras de mapeamento UTM. Se não estiver:
+
+1. O sync do GA4 precisa usar as regras de `utm_channel_mappings` para categorizar sessões
+2. Ou criar colunas adicionais em `kpi_daily`: `sessions_whatsapp`, `sessions_email`, `sessions_social`
+
+Por enquanto, implementaremos a UI e mostraremos "—" quando os dados não estiverem disponíveis.
+
+---
+
+### Resultado Esperado
+
+| Antes | Depois |
+|-------|--------|
+| Card vazio no grid | Sessões WhatsApp |
+| "Sessões c/ Itens Visualizados" = pageviews | "Sessões c/ View Item" = view_item events |
+| Funil com barras simples e monótonas | Funil trapezoidal colorido com abandono visível |
+| Taxa de conversão (produtos/views) | Taxa de conversão (pedidos/views) |
+| Sem filtro por visualizações | Filtro "Mín. visualizações: [input]" |
+| Canais limitados no pie chart | Todos os canais mapeados (WhatsApp, Email, Social) |
