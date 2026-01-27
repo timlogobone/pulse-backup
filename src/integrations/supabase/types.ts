@@ -1270,6 +1270,7 @@ export type Database = {
       utm_channel_mappings: {
         Row: {
           account_id: string
+          category: string | null
           channel: string
           created_at: string | null
           id: string
@@ -1282,6 +1283,7 @@ export type Database = {
         }
         Insert: {
           account_id: string
+          category?: string | null
           channel: string
           created_at?: string | null
           id?: string
@@ -1294,6 +1296,7 @@ export type Database = {
         }
         Update: {
           account_id?: string
+          category?: string | null
           channel?: string
           created_at?: string | null
           id?: string
@@ -1305,6 +1308,50 @@ export type Database = {
           utm_source?: string | null
         }
         Relationships: []
+      }
+      utm_discovered: {
+        Row: {
+          account_id: string
+          assigned_channel: string | null
+          created_at: string | null
+          first_seen_at: string | null
+          id: string
+          last_seen_at: string | null
+          sessions_count: number | null
+          utm_medium: string | null
+          utm_source: string | null
+        }
+        Insert: {
+          account_id: string
+          assigned_channel?: string | null
+          created_at?: string | null
+          first_seen_at?: string | null
+          id?: string
+          last_seen_at?: string | null
+          sessions_count?: number | null
+          utm_medium?: string | null
+          utm_source?: string | null
+        }
+        Update: {
+          account_id?: string
+          assigned_channel?: string | null
+          created_at?: string | null
+          first_seen_at?: string | null
+          id?: string
+          last_seen_at?: string | null
+          sessions_count?: number | null
+          utm_medium?: string | null
+          utm_source?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "utm_discovered_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       weekly_share_model: {
         Row: {
