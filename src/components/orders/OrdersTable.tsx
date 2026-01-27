@@ -144,6 +144,7 @@ export function OrdersTable({ orders, isLoading, currentPage, totalPages, totalC
               <TableHead className="text-right">Frete</TableHead>
               <TableHead className="text-right">Desconto</TableHead>
               <TableHead className="text-right">Total</TableHead>
+              <TableHead>Cupom</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -185,6 +186,9 @@ export function OrdersTable({ orders, isLoading, currentPage, totalPages, totalC
                   </TableCell>
                   <TableCell className="text-right font-medium tabular-nums">
                     {formatCurrency(order.total || 0)}
+                  </TableCell>
+                  <TableCell className="text-sm text-muted-foreground">
+                    {order.coupon || "-"}
                   </TableCell>
                 </TableRow>
               );
