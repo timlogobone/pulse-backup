@@ -12,7 +12,7 @@ import { MonthlyTrendsSection } from "@/components/overview/MonthlyTrendsSection
 import { OrdersAboveValueTable } from "@/components/overview/OrdersAboveValueTable";
 import { SalesTab } from "@/components/sales";
 import { TrafficTab } from "@/components/traffic";
-import { DailyInsightsCard } from "@/components/daily/DailyInsightsCard";
+import { ContextualInsightsCard } from "@/components/overview/ContextualInsightsCard";
 import { useOverviewMetrics } from "@/hooks/useOverviewMetrics";
 import { useMonthlyTrends } from "@/hooks/useMonthlyTrends";
 import { useOverviewCharts } from "@/hooks/useOverviewCharts";
@@ -218,10 +218,10 @@ export default function OverviewPage() {
     revenue: metrics?.revenueApproved?.value || 0,
     spend: metrics?.totalSpend?.value || 0,
     sessions: metrics?.sessions?.value || 0,
-    orders_approved: metrics?.ordersInvoiced?.value || 0,
+    orders: metrics?.ordersInvoiced?.value || 0,
     roas: metrics?.roasInvoiced?.value || null,
     cps: metrics?.cps?.value || null,
-    conv_rate: metrics?.conversionRate?.value || null,
+    convRate: metrics?.conversionRate?.value || null,
     ticket: metrics?.avgTicketApproved?.value || null,
   };
 
@@ -319,15 +319,14 @@ export default function OverviewPage() {
         </div>
 
         <TabsContent value="analises-gerais" className="space-y-6">
-          {/* AI Insights Card */}
-          <DailyInsightsCard
+          {/* Contextual AI Insights Card */}
+          <ContextualInsightsCard
+            context="overview"
             year={insightsYear}
             month={insightsMonth}
             currentDay={insightsCurrentDay}
             daysInMonth={insightsDaysInMonth}
-            mtdTotals={mtdTotals}
-            plannedData={null}
-            weeklyMetrics={[]}
+            mtdData={mtdTotals}
           />
           
           {/* Metrics Grid - 4 rows x 6 columns */}

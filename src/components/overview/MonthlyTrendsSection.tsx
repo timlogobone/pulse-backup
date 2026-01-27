@@ -4,6 +4,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { AreaChart, Area, XAxis, YAxis, ResponsiveContainer, CartesianGrid, Line, ComposedChart } from "recharts";
 import { MonthlyTrendData } from "@/hooks/useMonthlyTrends";
+import { ContextualInsightsCard } from "./ContextualInsightsCard";
+import { getDaysInMonth } from "date-fns";
 
 interface MonthlyTrendsSectionProps {
   data: MonthlyTrendData[] | undefined;
@@ -177,6 +179,53 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
     return result;
   }, [data]);
 
+  // Build contextual data for monthly trends
+  const trendsContextData = useMemo(() => {
+    if (!data || data.length === 0) return undefined;
+    
+    // Current month (last in array)
+    const currentMonth = data[data.length - 1];
+    
+    // Average of last 12 months (excluding current)
+    const previousMonths = data.slice(0, -1);
+    const avgRevenue = previousMonths.reduce((sum, m) => sum + m.revenue, 0) / (previousMonths.length || 1);
+    
+    // Current vs average percentage
+    const currentMonthVsAvg = avgRevenue > 0 
+      ? ((currentMonth.revenue - avgRevenue) / avgRevenue) * 100 
+      : 0;
+    
+    // 3-month trend
+    let trend3m = 0;
+    if (data.length >= 3) {
+      const lastThree = data.slice(-3);
+      const changes = [];
+      for (let i = 1; i < lastThree.length; i++) {
+        if (lastThree[i - 1].revenue > 0) {
+          changes.push((lastThree[i].revenue - lastThree[i - 1].revenue) / lastThree[i - 1].revenue * 100);
+        }
+      }
+      trend3m = changes.length > 0 ? changes.reduce((a, b) => a + b, 0) / changes.length : 0;
+    }
+    
+    // Best and worst months
+    const sortedByRevenue = [...previousMonths].sort((a, b) => b.revenue - a.revenue);
+    const bestMonth = sortedByRevenue[0];
+    const worstMonth = sortedByRevenue[sortedByRevenue.length - 1];
+    
+    return {
+      currentMonthVsAvg,
+      trend3m,
+      bestMonth: bestMonth ? { month: bestMonth.month, revenue: bestMonth.revenue } : undefined,
+      worstMonth: worstMonth ? { month: worstMonth.month, revenue: worstMonth.revenue } : undefined,
+    };
+  }, [data]);
+
+  const currentMonth = data?.[data.length - 1];
+  const today = new Date();
+  const currentDay = today.getDate();
+  const daysInMonth = getDaysInMonth(today);
+
   if (isLoading) {
     return (
       <div className="space-y-4">
@@ -199,6 +248,26 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
 
   return (
     <div className="space-y-4">
+      {/* Contextual AI Insights Card */}
+      <ContextualInsightsCard
+        context="monthly-trends"
+        year={currentMonth?.year || today.getFullYear()}
+        month={currentMonth?.monthNum || today.getMonth() + 1}
+        currentDay={currentDay}
+        daysInMonth={daysInMonth}
+        mtdData={{
+          revenue: currentMonth?.revenue || 0,
+          spend: currentMonth?.spend || 0,
+          sessions: currentMonth?.sessions || 0,
+          orders: currentMonth?.orders || 0,
+          roas: currentMonth?.roas || null,
+          cps: currentMonth?.cps || null,
+          convRate: currentMonth?.convRate || null,
+          ticket: currentMonth?.ticket || null,
+        }}
+        contextData={trendsContextData}
+      />
+
       {CHART_CONFIGS.map(({ title, key, formatter, color }) => (
         <ChartCard
           key={key}

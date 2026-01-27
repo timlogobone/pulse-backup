@@ -7,3 +7,4 @@ export { BreakdownPieCharts } from "./BreakdownPieCharts";
 export { ProductTables } from "./ProductTables";
 export { MonthlyTrendsSection } from "./MonthlyTrendsSection";
 export { OrdersAboveValueTable } from "./OrdersAboveValueTable";
+export { ContextualInsightsCard } from "./ContextualInsightsCard";
