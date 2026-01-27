@@ -1,5 +1,5 @@
 import { Card, CardContent } from "@/components/ui/card";
-import { ShoppingBag, CreditCard, TrendingUp, Percent, Truck, Receipt, Gift, Tag } from "lucide-react";
+import { ShoppingBag, CreditCard, TrendingUp, Percent, Truck, Receipt, Gift, Tag, Ticket } from "lucide-react";
 import { OrdersSummary } from "@/hooks/useOrders";
 
 interface OrdersSummaryCardsProps {
@@ -11,8 +11,8 @@ function formatCurrency(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency: "BRL",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(value);
 }
 
@@ -54,9 +54,15 @@ export function OrdersSummaryCards({ summary, isLoading }: OrdersSummaryCardsPro
     },
     {
       label: "% Desconto / Receita",
-      value: `${summary.discountPct.toFixed(1)}%`,
+      value: `${summary.discountPct.toFixed(2)}%`,
       icon: Percent,
       description: "Desconto em relação à receita",
+    },
+    {
+      label: "Pedidos c/ Cupom",
+      value: summary.ordersWithCoupon.toLocaleString("pt-BR"),
+      icon: Ticket,
+      description: "Pedidos que usaram cupom",
     },
   ];
 
@@ -89,7 +95,7 @@ export function OrdersSummaryCards({ summary, isLoading }: OrdersSummaryCardsPro
 
   return (
     <div className="space-y-4 mb-6">
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
         {primaryCards.map((card) => {
           const Icon = card.icon;
           return (

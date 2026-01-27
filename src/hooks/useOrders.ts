@@ -20,6 +20,7 @@ export interface OrdersSummary {
   freeShippingCount: number;
   totalDiscount: number;
   discountPct: number;
+  ordersWithCoupon: number;
 }
 
 export interface EcommerceOrder {
@@ -39,6 +40,7 @@ export interface EcommerceOrder {
   customer_email: string | null;
   provider: string;
   created_at: string;
+  coupon: string | null;
 }
 
 export function calculateDateRange(period: PeriodOption): DateRange {
@@ -81,13 +83,13 @@ export function useOrders(filters: OrdersFilters) {
     queryKey: ["orders", currentAccount?.id, dateRange.from.toISOString(), dateRange.to.toISOString(), search, status, page, pageSize],
     queryFn: async () => {
       if (!currentAccount?.id) {
-        return { orders: [], summary: { totalCaptured: 0, totalPaid: 0, revenueCaptured: 0, revenuePaid: 0, totalShipping: 0, totalFees: 0, freeShippingCount: 0, totalDiscount: 0, discountPct: 0 }, totalCount: 0 };
+        return { orders: [], summary: { totalCaptured: 0, totalPaid: 0, revenueCaptured: 0, revenuePaid: 0, totalShipping: 0, totalFees: 0, freeShippingCount: 0, totalDiscount: 0, discountPct: 0, ordersWithCoupon: 0 }, totalCount: 0 };
       }
 
       // Build query for filtered orders
       let query = supabase
         .from("ecommerce_orders")
-        .select("*", { count: "exact" })
+        .select("id, account_id, external_id, order_number, order_date, status, status_raw, is_paid, total, subtotal, shipping, discount, customer_name, customer_email, provider, created_at, raw_data", { count: "exact" })
         .eq("account_id", currentAccount.id)
         .gte("order_date", dateRange.from.toISOString())
         .lte("order_date", dateRange.to.toISOString());
@@ -117,13 +119,36 @@ export function useOrders(filters: OrdersFilters) {
 
       if (error) throw error;
 
-      const orders = (data || []) as EcommerceOrder[];
+      // Map orders and extract coupon from raw_data
+      const orders: EcommerceOrder[] = (data || []).map((order: any) => {
+        const rawData = order.raw_data as Record<string, any> | null;
+        const coupon = rawData?.cupom?.cupom || null;
+        return {
+          id: order.id,
+          account_id: order.account_id,
+          external_id: order.external_id,
+          order_number: order.order_number,
+          order_date: order.order_date,
+          status: order.status,
+          status_raw: order.status_raw,
+          is_paid: order.is_paid,
+          total: order.total,
+          subtotal: order.subtotal,
+          shipping: order.shipping,
+          discount: order.discount,
+          customer_name: order.customer_name,
+          customer_email: order.customer_email,
+          provider: order.provider,
+          created_at: order.created_at,
+          coupon,
+        };
+      });
       const totalCount = count || 0;
 
       // Fetch summary without pagination for totals
       let summaryQuery = supabase
         .from("ecommerce_orders")
-        .select("subtotal, is_paid, status, shipping, total, discount")
+        .select("subtotal, is_paid, status, shipping, total, discount, raw_data")
         .eq("account_id", currentAccount.id)
         .gte("order_date", dateRange.from.toISOString())
         .lte("order_date", dateRange.to.toISOString());
@@ -147,6 +172,10 @@ export function useOrders(filters: OrdersFilters) {
       const revenueCaptured = allOrders.reduce((sum, o) => sum + (o.subtotal || 0), 0);
       const totalDiscount = allOrders.reduce((sum, o) => sum + (o.discount || 0), 0);
       const discountPct = revenueCaptured > 0 ? (totalDiscount / revenueCaptured) * 100 : 0;
+      const ordersWithCoupon = allOrders.filter((o: any) => {
+        const rawData = o.raw_data as Record<string, any> | null;
+        return rawData?.cupom?.cupom;
+      }).length;
       
       const summary: OrdersSummary = {
         totalCaptured: allOrders.length,
@@ -161,6 +190,7 @@ export function useOrders(filters: OrdersFilters) {
         freeShippingCount: allOrders.filter((o) => (o.shipping || 0) === 0).length,
         totalDiscount,
         discountPct,
+        ordersWithCoupon,
       };
 
       return { orders, summary, totalCount };
@@ -170,7 +200,7 @@ export function useOrders(filters: OrdersFilters) {
 
   return {
     orders: query.data?.orders || [],
-    summary: query.data?.summary || { totalCaptured: 0, totalPaid: 0, revenueCaptured: 0, revenuePaid: 0, totalShipping: 0, totalFees: 0, freeShippingCount: 0, totalDiscount: 0, discountPct: 0 },
+    summary: query.data?.summary || { totalCaptured: 0, totalPaid: 0, revenueCaptured: 0, revenuePaid: 0, totalShipping: 0, totalFees: 0, freeShippingCount: 0, totalDiscount: 0, discountPct: 0, ordersWithCoupon: 0 },
     totalCount: query.data?.totalCount || 0,
     isLoading: query.isLoading,
     error: query.error,
