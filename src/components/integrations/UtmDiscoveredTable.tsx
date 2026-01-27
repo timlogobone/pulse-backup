@@ -55,7 +55,7 @@ export function UtmDiscoveredTable({
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-12 text-muted-foreground h-full">
+      <div className="flex flex-1 items-center justify-center py-12 text-muted-foreground">
         Carregando UTMs descobertas...
       </div>
     );
@@ -63,7 +63,7 @@ export function UtmDiscoveredTable({
 
   if (data.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-12 text-muted-foreground space-y-2 h-full">
+      <div className="flex flex-1 flex-col items-center justify-center py-12 text-muted-foreground space-y-2">
         <Search className="h-8 w-8 opacity-50" />
         <p>Nenhuma UTM descoberta ainda.</p>
         <p className="text-xs">Execute uma sincronização do GA4 para descobrir as UTMs da sua conta.</p>
@@ -72,7 +72,7 @@ export function UtmDiscoveredTable({
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-1 flex-col min-h-0">
       <div className="flex items-center gap-2 mb-4 flex-shrink-0">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -88,7 +88,7 @@ export function UtmDiscoveredTable({
         </Badge>
       </div>
 
-      <div className="flex-1 border rounded-lg overflow-auto">
+      <div className="flex-1 min-h-0 border rounded-lg overflow-auto">
         <Table>
           <TableHeader className="sticky top-0 bg-background z-10">
             <TableRow>
