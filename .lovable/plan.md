@@ -1,196 +1,199 @@
 
 
-## Plano: Correções e Melhorias na Aba Vendas
+## Plano: Insights de IA Contextuais por Aba
 
-### Problemas Identificados
+### Problema Principal
 
-| # | Problema | Causa Raiz |
-|---|----------|------------|
-| 1 | "Produtos Vendidos" mostra ∞ | Bug de tipagem: `p.qtd` é string no JSONB, cálculo `Number(string)` falha sem conversão explícita |
-| 2 | Gráfico "Quantidade de produtos vendidos por dia" com valores incorretos | Mesma causa: soma de strings em vez de números |
-| 3 | Gráficos de pizza pequenos e mal organizados | Layout 3 colunas, tamanho h-40 w-40, legendas cortadas |
-| 4 | "Ticket Médio vs Quantidade por Produto" não funciona | Dados incorretos vindos do hook (mesmo bug de tipagem) |
-| 5 | Tabelas Região/Estado cortando linhas | max-h-[350px] insuficiente para 8 linhas |
-| 6 | Taxa de conversão sem valores nos pontos | Gráfico não exibe labels de dados |
-| 7 | Tabelas Categoria e Cidade mostram poucas linhas | max-h-[350px] insuficiente para 10 linhas |
-| 8 | Falta card de IA Cognitiva | Componente não está integrado na SalesTab |
+O card de "Insight da I.A" atualmente:
+1. Mostra "Risco da Meta" sem buscar dados de planejamento (`plannedData={null}` em todas as abas)
+2. Usa o mesmo prompt genérico para todas as abas (focado em métricas diárias)
+3. Não está implementado nas abas "Resumo 12 Meses" e "Tráfego do Site"
+
+### Solução Proposta
+
+Criar um sistema de insights contextuais onde cada aba recebe análises específicas baseadas nos dados que estão sendo visualizados.
 
 ---
 
-### Solução Técnica por Item
+### Arquitetura da Solução
 
-#### 1 e 2. Corrigir Contagem de Produtos (useSalesAnalysis.ts)
-
-**Linhas 411-414 e 513-524**: O campo `qtd` está armazenado como STRING no JSONB. Verificação no banco confirmou: `"qtd":1` sem aspas no JSON original, mas o Supabase interpreta como string em algumas operações.
-
-```typescript
-// ANTES (linha 412):
-produtos.forEach((p: any) => {
-  const qty = p.qtd || 1;
-  // ...
-});
-
-// DEPOIS:
-produtos.forEach((p: any) => {
-  const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
-  const value = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
-  // ...
-});
-```
-
-**Mesma correção nas linhas 513, 621-624 e 701-735** para garantir que todos os cálculos de produtos usem Number().
-
----
-
-#### 3. Melhorar Gráficos de Pizza (SalesBreakdownCharts.tsx)
-
-**Mudanças**:
-1. Layout 2 colunas (2 gráficos por linha)
-2. Adicionar 4º gráfico: "Faturamento por Dia da Semana"
-3. Aumentar tamanho dos gráficos (h-72)
-4. Legendas laterais com explicação completa
-
-```typescript
-// DEPOIS - Grid 2 colunas
-<div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-  <DonutChartCard title="UF que mais compram" data={byState} legendLimit={10} />
-  <DonutChartCard title="Método de pagamento" data={byPaymentMethod} legendLimit={5} />
-  <DonutChartCard title="Faturamento por Categoria" data={byCategory} legendLimit={8} />
-  <DonutChartCard title="Faturamento por Dia da Semana" data={byWeekday} legendLimit={7} />
-</div>
-
-// Novo componente interno DonutChartCard com:
-// - Height aumentado para h-[320px]
-// - innerRadius: 55, outerRadius: 90
-// - Legenda lateral com valor + porcentagem
-```
-
-Para o 4º gráfico, precisamos passar `byWeekday` já existente no hook e convertê-lo para formato BreakdownItem.
-
----
-
-#### 4. Corrigir Scatter Chart (SalesProductScatterChart.tsx + useSalesAnalysis.ts)
-
-O problema está na origem dos dados (linhas 726-736). Após aplicar a correção do Number(), os dados do scatter chart estarão corretos.
-
----
-
-#### 5. Aumentar Altura das Tabelas Região/Estado (SalesRegionStateTables.tsx)
-
-```typescript
-// ANTES (linha 222):
-<div className="overflow-x-auto max-h-[350px] overflow-y-auto">
-
-// DEPOIS (para 8 linhas visíveis + header):
-<div className="overflow-x-auto max-h-[420px] overflow-y-auto">
-```
-
-Mesma alteração na linha 353 para a tabela de Estados.
-
----
-
-#### 6. Adicionar Labels nos Pontos do Gráfico de Conversão (SalesConversionChart.tsx)
-
-```typescript
-// ADICIONAR LabelList no componente Area
-<Area
-  type="monotone"
-  dataKey="convRate"
-  // ...
->
-  <LabelList 
-    dataKey="convRate" 
-    position="top" 
-    formatter={(value: number) => `${value.toFixed(2)}%`}
-    fill="hsl(var(--foreground))"
-    fontSize={10}
-    offset={8}
-  />
-</Area>
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│                        Edge Function                            │
+│              generate-contextual-insights                       │
+├─────────────────────────────────────────────────────────────────┤
+│  Recebe: context ("sales"|"traffic"|"overview"|"monthly")       │
+│  + dados MTD + dados de planejamento + dados específicos        │
+│                                                                 │
+│  Retorna: Diagnóstico + Risco + Prioridade contextualizados     │
+└─────────────────────────────────────────────────────────────────┘
+                              ▲
+                              │
+        ┌─────────────────────┼─────────────────────┐
+        │                     │                     │
+   ┌────┴────┐          ┌────┴────┐          ┌────┴────┐
+   │ Vendas  │          │ Tráfego │          │ Resumo  │
+   │  Tab    │          │  Tab    │          │ 12M Tab │
+   └─────────┘          └─────────┘          └─────────┘
 ```
 
 ---
 
-#### 7. Aumentar Altura das Tabelas Categoria e Cidade
+### Mudanças por Componente
 
-**SalesCategoryTable.tsx (linha 137)**:
+#### 1. Nova Edge Function: `generate-contextual-insights`
+
+Criar uma nova Edge Function que aceita um parâmetro `context` para gerar insights específicos:
+
 ```typescript
-// ANTES:
-<div className="overflow-x-auto max-h-[350px] overflow-y-auto">
-
-// DEPOIS (para 10 linhas):
-<div className="overflow-x-auto max-h-[480px] overflow-y-auto">
+interface ContextualInsightRequest {
+  context: "sales" | "traffic" | "overview" | "monthly-trends";
+  year: number;
+  month: number;
+  currentDay: number;
+  daysInMonth: number;
+  // Dados comuns
+  mtd: { revenue, spend, sessions, orders, roas, ticket, convRate };
+  // Planejamento (buscado do plan_month_drivers)
+  planned: { revenue, spend, orders, sessions, roas } | null;
+  // Dados específicos por contexto
+  contextData: {
+    // Para "sales": topProducts, topCategories, avgProductPrice
+    // Para "traffic": funnelRates, channelDistribution, bounceRate
+    // Para "monthly-trends": currentMonthVsAvg, trend3m, bestMonth
+  };
+}
 ```
 
-**SalesCityTable.tsx (linha 155)**:
-```typescript
-// ANTES:
-<div className="overflow-x-auto max-h-[350px] overflow-y-auto">
+**Prompts diferenciados por contexto:**
 
-// DEPOIS:
-<div className="overflow-x-auto max-h-[480px] overflow-y-auto">
+| Contexto | Foco do Diagnóstico | Foco do Risco | Foco da Prioridade |
+|----------|---------------------|---------------|---------------------|
+| **sales** | Performance de vendas (receita, ticket, produtos) | Gap vs meta de vendas | Otimização de categorias/produtos |
+| **traffic** | Qualidade do tráfego (sessões, conversão, funil) | Gargalos no funil de conversão | Melhoria de taxa de conversão |
+| **overview** | Visão geral de performance | Risco consolidado (todos KPIs) | Ação prioritária global |
+| **monthly-trends** | Mês atual vs histórico | Tendência negativa vs positivo | Oportunidade baseada em sazonalidade |
+
+---
+
+#### 2. Hook: `useContextualInsights`
+
+Novo hook que:
+- Busca dados de planejamento do mês atual (`plan_month_drivers`)
+- Calcula métricas derivadas usando `calculateMetricsFromDrivers`
+- Envia dados para a Edge Function com o contexto apropriado
+
+```typescript
+export function useContextualInsights({
+  context: "sales" | "traffic" | "overview" | "monthly-trends",
+  year: number,
+  month: number,
+  mtdData: MtdData,
+  contextData?: ContextSpecificData
+}) {
+  // Buscar planejamento do mês
+  const { data: drivers } = useMonthDrivers(year);
+  const monthDriver = drivers?.find(d => d.month === month);
+  
+  // Calcular metas
+  const plannedData = monthDriver 
+    ? calculateMetricsFromDrivers(monthDriver)
+    : null;
+  
+  // Chamar edge function com contexto
+  return useQuery({
+    queryKey: ["contextual-insights", context, year, month, dataHash],
+    queryFn: () => invokeContextualInsights({ context, planned: plannedData, ... })
+  });
+}
 ```
 
 ---
 
-#### 8. Adicionar Card de IA Cognitiva (SalesTab.tsx)
+#### 3. Componente: `ContextualInsightsCard`
 
+Novo componente ou extensão do `DailyInsightsCard` que:
+- Aceita `context` como prop
+- Exibe títulos e ícones adequados ao contexto
+- Mostra tooltip explicando o contexto da análise
+
+**Props:**
 ```typescript
-// Adicionar import
-import { DailyInsightsCard } from "@/components/daily/DailyInsightsCard";
-import { getDaysInMonth } from "date-fns";
-
-// No início do componente, após buscar os dados:
-const currentDay = endDate.getDate();
-const daysInMonth = getDaysInMonth(endDate);
-
-// Adicionar no topo do return (antes dos Filters):
-<DailyInsightsCard
-  year={endDate.getFullYear()}
-  month={endDate.getMonth() + 1}
-  currentDay={currentDay}
-  daysInMonth={daysInMonth}
-  mtdTotals={{
-    revenue: data?.totalRevenue || 0,
-    spend: 0, // Não temos spend na aba de vendas
-    sessions: 0,
-    orders_approved: data?.totalOrders || 0,
-    roas: null,
-    cps: null,
-    conv_rate: null,
-    ticket: data?.avgTicket || null,
-  }}
-  plannedData={null}
-  weeklyMetrics={[]}
-/>
+interface ContextualInsightsCardProps {
+  context: "sales" | "traffic" | "overview" | "monthly-trends";
+  year: number;
+  month: number;
+  currentDay: number;
+  daysInMonth: number;
+  mtdData: MtdData;
+  contextData?: ContextSpecificData;
+}
 ```
 
 ---
 
-### Resumo das Mudanças
+#### 4. Integração por Aba
+
+##### Aba "Análises Gerais" (OverviewPage.tsx)
+- Mudar de `DailyInsightsCard` para `ContextualInsightsCard`
+- Passar `context="overview"`
+- Incluir dados de planejamento buscados via `useMonthDrivers`
+
+##### Aba "Vendas" (SalesTab.tsx)
+- Passar `context="sales"`
+- Adicionar `contextData` com: top 5 produtos, top 5 categorias, média de produtos por pedido
+
+##### Aba "Resumo 12 Meses" (MonthlyTrendsSection.tsx)
+- Adicionar `ContextualInsightsCard` no topo
+- Passar `context="monthly-trends"`
+- Adicionar `contextData` com: performance mês atual vs média 12m, tendência 3 meses
+
+##### Aba "Tráfego do Site" (TrafficTab.tsx)
+- Adicionar `ContextualInsightsCard` no topo
+- Passar `context="traffic"`
+- Adicionar `contextData` com: taxas do funil, distribuição de canais, taxa de rejeição
+
+---
+
+### Arquivos a Criar/Modificar
 
 | Arquivo | Tipo | Descrição |
 |---------|------|-----------|
-| `src/hooks/useSalesAnalysis.ts` | Modificar | Adicionar Number() em todas as extrações de `qtd` e `valor` |
-| `src/components/sales/SalesBreakdownCharts.tsx` | Modificar | Layout 2 colunas, gráficos maiores, legendas laterais, 4º gráfico |
-| `src/components/sales/SalesRegionStateTables.tsx` | Modificar | Aumentar max-h para 420px (8 linhas) |
-| `src/components/sales/SalesConversionChart.tsx` | Modificar | Adicionar LabelList com valores nos pontos |
-| `src/components/sales/SalesCategoryTable.tsx` | Modificar | Aumentar max-h para 480px (10 linhas) |
-| `src/components/sales/SalesCityTable.tsx` | Modificar | Aumentar max-h para 480px (10 linhas) |
-| `src/components/sales/SalesTab.tsx` | Modificar | Integrar DailyInsightsCard no topo |
+| `supabase/functions/generate-contextual-insights/index.ts` | **Criar** | Nova Edge Function com prompts contextuais |
+| `src/hooks/useContextualInsights.ts` | **Criar** | Hook que busca planejamento e chama a função |
+| `src/components/overview/ContextualInsightsCard.tsx` | **Criar** | Componente genérico para insights contextuais |
+| `src/pages/app/OverviewPage.tsx` | Modificar | Usar novo componente na aba "Análises Gerais" |
+| `src/components/sales/SalesTab.tsx` | Modificar | Usar novo componente com context="sales" |
+| `src/components/overview/MonthlyTrendsSection.tsx` | Modificar | Adicionar insights com context="monthly-trends" |
+| `src/components/traffic/TrafficTab.tsx` | Modificar | Adicionar insights com context="traffic" |
+
+---
+
+### Exemplos de Insights por Contexto
+
+#### Vendas (sales)
+- **Diagnóstico**: "Ticket médio de R$ 652 está 15% acima da meta planejada (R$ 567). A categoria 'Blusas' representa 45% do faturamento."
+- **Risco**: "6 dias restantes. Faturamento MTD 8% abaixo da meta pro-rata. Necessário R$ 12.500/dia para fechar no target."
+- **Prioridade**: "Aumentar conversão em 'Vestidos' (2.1% vs média 3.5%) pode gerar +R$ 8.000 até fim do mês."
+
+#### Tráfego (traffic)
+- **Diagnóstico**: "Taxa de conversão geral de 2.8% está na média de mercado (2.5%-3.5%). Funil perde 65% entre carrinho e checkout."
+- **Risco**: "Tráfego orgânico caiu 12% vs mês anterior. Dependência de mídia paga aumentou para 78% das sessões."
+- **Prioridade**: "Otimizar checkout mobile (62% das desistências) pode aumentar pedidos em até 15%."
+
+#### Resumo 12 Meses (monthly-trends)
+- **Diagnóstico**: "Janeiro 2026 está 5% acima da média dos últimos 12 meses. Melhor mês foi Novembro 2025 (Black Friday)."
+- **Risco**: "Tendência de queda nos últimos 3 meses: -3% ao mês. Fevereiro historicamente é 18% mais fraco."
+- **Prioridade**: "Preparar campanhas para Carnaval (pico histórico de +22% na semana) pode compensar tendência negativa."
 
 ---
 
 ### Resultado Esperado
 
-| Item | Antes | Depois |
-|------|-------|--------|
-| Produtos Vendidos | ∞ | 1.423 (número real) |
-| Gráfico Produtos/Dia | 300.000+ | 50-100 (valores reais) |
-| Gráficos de pizza | 3 pequenos em linha | 4 grandes em grid 2x2 |
-| Scatter Chart | Pontos zerados | Distribuição correta de produtos |
-| Tabelas Região/Estado | 5 linhas visíveis | 8 linhas visíveis |
-| Taxa de Conversão | Sem labels | Labels em cada ponto |
-| Tabelas Categoria/Cidade | 6-7 linhas | 10 linhas visíveis |
-| Card IA | Não existe | Diagnóstico/Risco/Prioridade |
+| Aba | Antes | Depois |
+|-----|-------|--------|
+| Vendas | Risco genérico sem meta | Risco calculado vs planejamento + insights de produtos |
+| Análises Gerais | Insights genéricos | Visão consolidada com meta do mês |
+| Resumo 12 Meses | Sem insights | Análise de tendências e sazonalidade |
+| Tráfego do Site | Sem insights | Análise de funil e qualidade do tráfego |
 
