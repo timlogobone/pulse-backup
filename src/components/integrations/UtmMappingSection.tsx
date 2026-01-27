@@ -251,7 +251,7 @@ export function UtmMappingSection() {
               </TabsList>
 
               <TabsContent value="discovered" className="mt-0">
-                <div className="h-[400px] flex flex-col">
+                <div className="h-[500px] flex flex-col">
                   <UtmDiscoveredTable
                     data={utmDiscovered}
                     isLoading={isLoadingUtmDiscovered}
@@ -282,7 +282,7 @@ export function UtmMappingSection() {
 
                 <div 
                   ref={mappingListRef}
-                  className="max-h-[500px] overflow-auto pb-4"
+                  className="max-h-[550px] overflow-auto pb-4"
                 >
                   {localMappings.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
