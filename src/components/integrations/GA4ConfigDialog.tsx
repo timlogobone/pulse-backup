@@ -125,7 +125,7 @@ export function GA4ConfigDialog({
       is_active: true,
       priority: 10,
     };
-    setLocalMappings([newMapping, ...localMappings]);
+    setLocalMappings((prev) => [newMapping, ...prev]);
     setActiveTab("mapping"); // Switch to mapping tab
   };
 
@@ -207,7 +207,8 @@ export function GA4ConfigDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl h-[85vh] flex flex-col p-0">
+      {/* DialogContent base component uses `grid` by default; force flex to avoid layout breaks */}
+      <DialogContent className="max-w-5xl h-[85vh] !flex !flex-col !p-0 !gap-0 overflow-hidden">
         <DialogHeader className="px-6 pt-6 pb-4 border-b flex-shrink-0">
           <DialogTitle>Configurar Google Analytics 4</DialogTitle>
           <DialogDescription>
@@ -215,7 +216,7 @@ export function GA4ConfigDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0 overflow-hidden">
           <TabsList className="grid w-full grid-cols-3 mx-6 mt-4 flex-shrink-0" style={{ width: "calc(100% - 48px)" }}>
             <TabsTrigger value="connection" className="gap-2">
               <Settings className="h-4 w-4" />
@@ -236,7 +237,7 @@ export function GA4ConfigDialog({
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="connection" className="flex-1 overflow-auto px-6 py-4 space-y-4">
+          <TabsContent value="connection" className="!mt-0 flex-1 overflow-auto px-6 py-4 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="property-id">Property ID</Label>
               <Input
@@ -316,7 +317,7 @@ export function GA4ConfigDialog({
             </Button>
           </TabsContent>
 
-          <TabsContent value="discovered" className="flex-1 flex flex-col min-h-0 px-6 py-4">
+          <TabsContent value="discovered" className="!mt-0 flex-1 flex flex-col min-h-0 px-6 py-4">
             <UtmDiscoveredTable
               data={utmDiscovered}
               isLoading={isLoadingUtmDiscovered}
@@ -324,7 +325,7 @@ export function GA4ConfigDialog({
             />
           </TabsContent>
 
-          <TabsContent value="mapping" className="flex-1 flex flex-col min-h-0 px-6 py-4">
+          <TabsContent value="mapping" className="!mt-0 flex-1 flex flex-col min-h-0 px-6 py-4">
             <div className="flex items-center justify-between mb-4 flex-shrink-0">
               <div>
                 <h4 className="font-medium">Regras de Mapeamento</h4>
@@ -345,7 +346,7 @@ export function GA4ConfigDialog({
               </div>
             </div>
 
-            <div className="flex-1 overflow-auto -mx-2 px-2">
+            <div className="flex-1 min-h-0 overflow-auto -mx-2 px-2">
               {localMappings.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
                   <Layers className="h-12 w-12 opacity-30 mb-4" />
