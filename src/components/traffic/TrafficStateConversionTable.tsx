@@ -4,7 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input";
 import { StateConversionItem } from "@/hooks/useTrafficAnalysis";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, ChevronUp, ChevronDown } from "lucide-react";
+import { Search, ChevronUp, ChevronDown, Filter } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface TrafficStateConversionTableProps {
@@ -19,11 +19,19 @@ export function TrafficStateConversionTable({ data, isLoading }: TrafficStateCon
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("orders");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+  const [minSessions, setMinSessions] = useState<number>(0);
 
   const filteredData = useMemo(() => {
     let result = data.filter((item) =>
       item.state.toLowerCase().includes(search.toLowerCase())
     );
+
+    // Filter by minimum sessions
+    if (minSessions > 0) {
+      result = result.filter(item => 
+        item.sessions !== null && item.sessions >= minSessions
+      );
+    }
 
     result.sort((a, b) => {
       const aValue = a[sortKey] ?? 0;
@@ -41,7 +49,7 @@ export function TrafficStateConversionTable({ data, isLoading }: TrafficStateCon
     });
 
     return result;
-  }, [data, search, sortKey, sortDirection]);
+  }, [data, search, sortKey, sortDirection, minSessions]);
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -73,19 +81,33 @@ export function TrafficStateConversionTable({ data, isLoading }: TrafficStateCon
   return (
     <Card>
       <CardHeader>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col gap-4">
           <div>
             <CardTitle className="text-base">Conversão por Estado</CardTitle>
-            <CardDescription>Taxa de conversão por unidade federativa</CardDescription>
+            <CardDescription>Taxa de conversão por unidade federativa (Sessões GA4 → Pedidos Wbuy)</CardDescription>
           </div>
-          <div className="relative w-full sm:w-48">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Buscar estado..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
-            />
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1 max-w-xs">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Buscar estado..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Filter className="h-4 w-4 text-muted-foreground" />
+              <span className="text-sm text-muted-foreground whitespace-nowrap">Mín. sessões:</span>
+              <Input
+                type="number"
+                min={0}
+                value={minSessions || ""}
+                onChange={(e) => setMinSessions(Number(e.target.value) || 0)}
+                placeholder="0"
+                className="w-20"
+              />
+            </div>
           </div>
         </div>
       </CardHeader>
@@ -107,7 +129,7 @@ export function TrafficStateConversionTable({ data, isLoading }: TrafficStateCon
                   onClick={() => handleSort("sessions")}
                 >
                   <div className="flex items-center justify-end gap-1">
-                    Sessões <SortIcon column="sessions" />
+                    Sessões (GA4) <SortIcon column="sessions" />
                   </div>
                 </TableHead>
                 <TableHead 
@@ -123,7 +145,7 @@ export function TrafficStateConversionTable({ data, isLoading }: TrafficStateCon
                   onClick={() => handleSort("conversionRate")}
                 >
                   <div className="flex items-center justify-end gap-1">
-                    Taxa de Conversão <SortIcon column="conversionRate" />
+                    Taxa Conv. <SortIcon column="conversionRate" />
                   </div>
                 </TableHead>
               </TableRow>
@@ -132,7 +154,10 @@ export function TrafficStateConversionTable({ data, isLoading }: TrafficStateCon
               {filteredData.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">
-                    Nenhum estado encontrado.
+                    {minSessions > 0 
+                      ? `Nenhum estado com ${minSessions}+ sessões encontrado.`
+                      : "Nenhum estado encontrado."
+                    }
                   </TableCell>
                 </TableRow>
               ) : (
@@ -145,8 +170,18 @@ export function TrafficStateConversionTable({ data, isLoading }: TrafficStateCon
                     <TableCell className="text-right tabular-nums">
                       {item.orders.toLocaleString("pt-BR")}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums text-muted-foreground">
-                      {item.sessions !== null ? `${item.conversionRate.toFixed(2)}%` : "—"}
+                    <TableCell className="text-right tabular-nums">
+                      {item.sessions !== null && item.sessions > 0 ? (
+                        <span className={cn(
+                          "font-medium",
+                          item.conversionRate >= 2 && "text-success",
+                          item.conversionRate < 0.5 && item.conversionRate > 0 && "text-destructive"
+                        )}>
+                          {item.conversionRate.toFixed(2)}%
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))
@@ -157,7 +192,7 @@ export function TrafficStateConversionTable({ data, isLoading }: TrafficStateCon
 
         {filteredData.some(d => d.sessions === null) && (
           <p className="text-xs text-muted-foreground mt-4">
-            * Execute um novo sync do GA4 para obter dados de sessões por região.
+            * Sessões por região requerem dados do GA4 com dimensão region. Execute um sync do GA4 para popular.
           </p>
         )}
       </CardContent>

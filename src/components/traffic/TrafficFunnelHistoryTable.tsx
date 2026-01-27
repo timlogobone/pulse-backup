@@ -1,10 +1,10 @@
 import React from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MonthlyFunnelData } from "@/hooks/useTrafficAnalysis";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { TrendingUp, TrendingDown } from "lucide-react";
 
 interface TrafficFunnelHistoryTableProps {
   data: MonthlyFunnelData[];
@@ -40,7 +40,7 @@ export function TrafficFunnelHistoryTable({ data, isLoading }: TrafficFunnelHist
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Histórico do Funil por Mês</CardTitle>
+          <CardTitle className="text-base">Histórico do Funil (6 meses)</CardTitle>
         </CardHeader>
         <CardContent>
           <Skeleton className="h-[300px] w-full" />
@@ -53,7 +53,7 @@ export function TrafficFunnelHistoryTable({ data, isLoading }: TrafficFunnelHist
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Histórico do Funil por Mês</CardTitle>
+          <CardTitle className="text-base">Histórico do Funil (6 meses)</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="flex items-center justify-center h-[200px] text-muted-foreground">
@@ -64,14 +64,14 @@ export function TrafficFunnelHistoryTable({ data, isLoading }: TrafficFunnelHist
     );
   }
 
-  // Filter out months with no data
-  const validData = data.filter(m => m.sessions > 0 || m.addToCart > 0);
+  // Filter out months with no data - use users or addToCart as indicators
+  const validData = data.filter(m => m.users > 0 || m.addToCart > 0);
   
   if (validData.length === 0) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Histórico do Funil por Mês</CardTitle>
+          <CardTitle className="text-base">Histórico do Funil (6 meses)</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="flex items-center justify-center h-[200px] text-muted-foreground">
@@ -85,18 +85,20 @@ export function TrafficFunnelHistoryTable({ data, isLoading }: TrafficFunnelHist
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Histórico do Funil por Mês</CardTitle>
+        <CardTitle className="text-base">Histórico do Funil (6 meses)</CardTitle>
+        <CardDescription>Evolução mensal das taxas de conversão</CardDescription>
       </CardHeader>
       <CardContent className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead className="w-[100px]">Mês</TableHead>
-              <TableHead className="text-right">Sessões</TableHead>
+              <TableHead className="text-right">Usuários</TableHead>
+              <TableHead className="text-right">View Item</TableHead>
               <TableHead className="text-right">Carrinho</TableHead>
               <TableHead className="text-right">Checkout</TableHead>
               <TableHead className="text-right">Compras</TableHead>
-              <TableHead className="text-right">Sessão→Cart</TableHead>
+              <TableHead className="text-right">User→Cart</TableHead>
               <TableHead className="text-right">Cart→Check</TableHead>
               <TableHead className="text-right">Check→Compra</TableHead>
             </TableRow>
@@ -108,13 +110,14 @@ export function TrafficFunnelHistoryTable({ data, isLoading }: TrafficFunnelHist
               return (
                 <TableRow key={month.month}>
                   <TableCell className="font-medium">{month.monthLabel}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatNumber(month.sessions)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatNumber(month.addToCart)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatNumber(month.checkout)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatNumber(month.purchase)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{formatNumber(month.users)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{formatNumber(month.viewItem)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{formatNumber(month.addToCart)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{formatNumber(month.checkout)}</TableCell>
+                  <TableCell className="text-right tabular-nums font-medium">{formatNumber(month.purchase)}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    <span>{month.sessionToCart.toFixed(2)}%</span>
-                    <MoMVariation current={month.sessionToCart} previous={prevMonth?.sessionToCart ?? null} />
+                    <span>{month.userToCart.toFixed(2)}%</span>
+                    <MoMVariation current={month.userToCart} previous={prevMonth?.userToCart ?? null} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     <span>{month.cartToCheckout.toFixed(2)}%</span>

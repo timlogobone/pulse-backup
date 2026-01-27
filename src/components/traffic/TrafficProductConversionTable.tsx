@@ -4,7 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input";
 import { ProductConversionItem } from "@/hooks/useTrafficAnalysis";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, ChevronUp, ChevronDown } from "lucide-react";
+import { Search, ChevronUp, ChevronDown, Filter } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface TrafficProductConversionTableProps {
@@ -27,12 +27,20 @@ export function TrafficProductConversionTable({ data, isLoading }: TrafficProduc
   const [sortKey, setSortKey] = useState<SortKey>("paidValue");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [page, setPage] = useState(1);
+  const [minViews, setMinViews] = useState<number>(0);
   const pageSize = 15;
 
   const filteredData = useMemo(() => {
     let result = data.filter((item) =>
       item.productName.toLowerCase().includes(search.toLowerCase())
     );
+
+    // Filter by minimum views
+    if (minViews > 0) {
+      result = result.filter(item => 
+        item.pageViews !== null && item.pageViews >= minViews
+      );
+    }
 
     result.sort((a, b) => {
       const aValue = a[sortKey] ?? 0;
@@ -50,7 +58,7 @@ export function TrafficProductConversionTable({ data, isLoading }: TrafficProduc
     });
 
     return result;
-  }, [data, search, sortKey, sortDirection]);
+  }, [data, search, sortKey, sortDirection, minViews]);
 
   const paginatedData = filteredData.slice((page - 1) * pageSize, page * pageSize);
   const totalPages = Math.ceil(filteredData.length / pageSize);
@@ -85,19 +93,36 @@ export function TrafficProductConversionTable({ data, isLoading }: TrafficProduc
   return (
     <Card>
       <CardHeader>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col gap-4">
           <div>
             <CardTitle className="text-base">Taxa de Conversão por Produto</CardTitle>
-            <CardDescription>Desempenho de vendas por produto</CardDescription>
+            <CardDescription>Pedidos gerados por visualização de produto (GA4 → Wbuy)</CardDescription>
           </div>
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Buscar produto..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
-            />
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1 max-w-xs">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Buscar produto..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Filter className="h-4 w-4 text-muted-foreground" />
+              <span className="text-sm text-muted-foreground whitespace-nowrap">Mín. views:</span>
+              <Input
+                type="number"
+                min={0}
+                value={minViews || ""}
+                onChange={(e) => {
+                  setMinViews(Number(e.target.value) || 0);
+                  setPage(1);
+                }}
+                placeholder="0"
+                className="w-20"
+              />
+            </div>
           </div>
         </div>
       </CardHeader>
@@ -119,7 +144,23 @@ export function TrafficProductConversionTable({ data, isLoading }: TrafficProduc
                   onClick={() => handleSort("pageViews")}
                 >
                   <div className="flex items-center justify-end gap-1">
-                    Visualizações <SortIcon column="pageViews" />
+                    Views (GA4) <SortIcon column="pageViews" />
+                  </div>
+                </TableHead>
+                <TableHead 
+                  className="text-right cursor-pointer hover:text-foreground"
+                  onClick={() => handleSort("paidOrders")}
+                >
+                  <div className="flex items-center justify-end gap-1">
+                    Pedidos <SortIcon column="paidOrders" />
+                  </div>
+                </TableHead>
+                <TableHead 
+                  className="text-right cursor-pointer hover:text-foreground"
+                  onClick={() => handleSort("conversionRate")}
+                >
+                  <div className="flex items-center justify-end gap-1">
+                    Taxa Conv. <SortIcon column="conversionRate" />
                   </div>
                 </TableHead>
                 <TableHead 
@@ -132,26 +173,10 @@ export function TrafficProductConversionTable({ data, isLoading }: TrafficProduc
                 </TableHead>
                 <TableHead 
                   className="text-right cursor-pointer hover:text-foreground"
-                  onClick={() => handleSort("conversionRate")}
-                >
-                  <div className="flex items-center justify-end gap-1">
-                    Taxa de Conversão <SortIcon column="conversionRate" />
-                  </div>
-                </TableHead>
-                <TableHead 
-                  className="text-right cursor-pointer hover:text-foreground"
-                  onClick={() => handleSort("paidOrders")}
-                >
-                  <div className="flex items-center justify-end gap-1">
-                    Pedidos (Pagos) <SortIcon column="paidOrders" />
-                  </div>
-                </TableHead>
-                <TableHead 
-                  className="text-right cursor-pointer hover:text-foreground"
                   onClick={() => handleSort("paidProducts")}
                 >
                   <div className="flex items-center justify-end gap-1">
-                    Produtos (Pagos) <SortIcon column="paidProducts" />
+                    Qtd Vendida <SortIcon column="paidProducts" />
                   </div>
                 </TableHead>
               </TableRow>
@@ -160,7 +185,10 @@ export function TrafficProductConversionTable({ data, isLoading }: TrafficProduc
               {paginatedData.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                    Nenhum produto encontrado.
+                    {minViews > 0 
+                      ? `Nenhum produto com ${minViews}+ visualizações encontrado.`
+                      : "Nenhum produto encontrado."
+                    }
                   </TableCell>
                 </TableRow>
               ) : (
@@ -173,13 +201,23 @@ export function TrafficProductConversionTable({ data, isLoading }: TrafficProduc
                       {item.pageViews !== null ? item.pageViews.toLocaleString("pt-BR") : "—"}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {formatCurrency(item.paidValue)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums text-muted-foreground">
-                      {item.pageViews !== null ? `${item.conversionRate.toFixed(2)}%` : "—"}
+                      {item.paidOrders.toLocaleString("pt-BR")}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {item.paidOrders.toLocaleString("pt-BR")}
+                      {item.pageViews !== null && item.pageViews > 0 ? (
+                        <span className={cn(
+                          "font-medium",
+                          item.conversionRate >= 5 && "text-success",
+                          item.conversionRate < 2 && item.conversionRate > 0 && "text-destructive"
+                        )}>
+                          {item.conversionRate.toFixed(2)}%
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums font-medium">
+                      {formatCurrency(item.paidValue)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {item.paidProducts.toLocaleString("pt-BR")}
@@ -224,7 +262,8 @@ export function TrafficProductConversionTable({ data, isLoading }: TrafficProduc
         )}
 
         <p className="text-xs text-muted-foreground mt-4">
-          * Visualizações e Taxa de Conversão requerem dados do GA4 Enhanced Ecommerce. Execute um sync do GA4 para popular essas colunas.
+          * Taxa de Conversão = (Pedidos / Views) × 100. Views vêm do GA4 Enhanced Ecommerce (view_item). 
+          Execute um sync do GA4 para popular os dados de visualização.
         </p>
       </CardContent>
     </Card>

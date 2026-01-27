@@ -128,14 +128,14 @@ export function TrafficMetricsGrid({ metrics, isLoading, comparisonLabel = "VS M
       { key: "sessionsGoogle", title: "Sessões Google", ...metrics.sessionsGoogle },
       { key: "sessionsTiktok", title: "Sessões TikTok", ...metrics.sessionsTiktok },
     ],
-    // Row 3 - E-commerce Funnel
+    // Row 3 - E-commerce Funnel + Additional Channels
     [
-      { key: "sessionsWithView", title: "Sessões c/ Itens Visualizados", ...metrics.sessionsWithView },
-      { key: "sessionsWithAddToCart", title: "Sessões c/ Add to Cart", ...metrics.sessionsWithAddToCart },
-      { key: "sessionsWithCheckout", title: "Sessões c/ Begin Checkout", ...metrics.sessionsWithCheckout },
+      { key: "viewItemEvents", title: "Eventos View Item", ...metrics.viewItemEvents },
+      { key: "addToCartEvents", title: "Eventos Add to Cart", ...metrics.addToCartEvents },
+      { key: "checkoutEvents", title: "Eventos Checkout", ...metrics.checkoutEvents },
       { key: "conversionRate", title: "Taxa de Conversão (pagos)", ...metrics.conversionRate, format: "percent" as const },
       { key: "sessionsDirect", title: "Sessões Diretas", ...metrics.sessionsDirect },
-      { key: "placeholder", title: "—", value: 0, delta: 0, deltaType: "neutral" as const, previousValue: 0 },
+      { key: "sessionsWhatsapp", title: "Sessões WhatsApp", ...metrics.sessionsWhatsapp },
     ],
   ];
 
