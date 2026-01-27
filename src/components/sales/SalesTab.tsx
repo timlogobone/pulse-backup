@@ -15,7 +15,7 @@ import { SalesCityTable } from "./SalesCityTable";
 import { SalesWeekdayConversionChart } from "./SalesWeekdayConversionChart";
 import { SalesPaymentApprovalTable } from "./SalesPaymentApprovalTable";
 import { SalesProductScatterChart } from "./SalesProductScatterChart";
-import { DailyInsightsCard } from "@/components/daily/DailyInsightsCard";
+import { ContextualInsightsCard } from "@/components/overview/ContextualInsightsCard";
 import { getDaysInMonth } from "date-fns";
 
 interface SalesTabProps {
@@ -62,26 +62,61 @@ export function SalesTab({
   const currentDay = endDate.getDate();
   const daysInMonth = getDaysInMonth(endDate);
 
+  // Build contextual data for sales
+  const salesContextData = useMemo(() => {
+    if (!data) return undefined;
+    
+    // Top categories with percentage
+    const totalRev = data.totalRevenue || 0;
+    const topCategories = (data.byCategory || []).slice(0, 5).map(c => ({
+      name: c.name,
+      revenue: c.value,
+      pct: totalRev > 0 ? (c.value / totalRev) * 100 : 0,
+    }));
+    
+    // Top products
+    const topProducts = (data.productScatterData || [])
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 5)
+      .map(p => ({
+        name: p.name,
+        revenue: p.revenue,
+        qty: p.qty,
+      }));
+    
+    // Average product price
+    const avgProductPrice = data.totalProducts > 0 
+      ? data.totalRevenue / data.totalProducts 
+      : 0;
+    
+    return {
+      topProducts,
+      topCategories,
+      avgProductPrice,
+      pendingOrders: data.pendingOrders || 0,
+    };
+  }, [data]);
+
   return (
     <div className="space-y-6">
-      {/* AI Insights Card */}
-      <DailyInsightsCard
+      {/* Contextual AI Insights Card */}
+      <ContextualInsightsCard
+        context="sales"
         year={endDate.getFullYear()}
         month={endDate.getMonth() + 1}
         currentDay={currentDay}
         daysInMonth={daysInMonth}
-        mtdTotals={{
+        mtdData={{
           revenue: data?.totalRevenue || 0,
           spend: 0,
           sessions: 0,
-          orders_approved: data?.totalOrders || 0,
+          orders: data?.totalOrders || 0,
           roas: null,
           cps: null,
-          conv_rate: null,
+          convRate: null,
           ticket: data?.avgTicket || null,
         }}
-        plannedData={null}
-        weeklyMetrics={[]}
+        contextData={salesContextData}
       />
 
       {/* Filters */}

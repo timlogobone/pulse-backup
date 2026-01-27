@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { useTrafficAnalysis } from "@/hooks/useTrafficAnalysis";
 import { TrafficMetricsGrid } from "./TrafficMetricsGrid";
 import { TrafficSessionsChart } from "./TrafficSessionsChart";
@@ -7,6 +7,8 @@ import { TrafficFunnelHistoryTable } from "./TrafficFunnelHistoryTable";
 import { TrafficProductConversionTable } from "./TrafficProductConversionTable";
 import { TrafficStateConversionTable } from "./TrafficStateConversionTable";
 import { TrafficChannelPieChart } from "./TrafficChannelPieChart";
+import { ContextualInsightsCard } from "@/components/overview/ContextualInsightsCard";
+import { getDaysInMonth } from "date-fns";
 
 interface TrafficTabProps {
   startDate: Date;
@@ -25,8 +27,61 @@ export function TrafficTab({
 }: TrafficTabProps) {
   const { data, isLoading } = useTrafficAnalysis(startDate, endDate, compStartDate, compEndDate);
 
+  // AI Insights data
+  const currentDay = endDate.getDate();
+  const daysInMonth = getDaysInMonth(endDate);
+
+  // Build contextual data for traffic
+  const trafficContextData = useMemo(() => {
+    if (!data) return undefined;
+    
+    const funnel = data.funnel;
+    const totalSessions = data.metrics.sessions.value || 0;
+    
+    // Funnel rates
+    const funnelRates = {
+      viewToCart: funnel.sessions > 0 ? (funnel.addToCart / funnel.sessions) * 100 : 0,
+      cartToCheckout: funnel.addToCart > 0 ? (funnel.checkout / funnel.addToCart) * 100 : 0,
+      checkoutToPurchase: funnel.checkout > 0 ? (funnel.purchase / funnel.checkout) * 100 : 0,
+      overallConversion: totalSessions > 0 ? (funnel.purchase / totalSessions) * 100 : 0,
+    };
+    
+    // Channel distribution
+    const channelDistribution = (data.channelDistribution || []).map(c => ({
+      channel: c.name,
+      sessions: c.value,
+      pct: totalSessions > 0 ? (c.value / totalSessions) * 100 : 0,
+    }));
+    
+    return {
+      funnelRates,
+      channelDistribution,
+      bounceRate: data.metrics.bounceRate.value || 0,
+    };
+  }, [data]);
+
   return (
     <div className="space-y-6">
+      {/* Contextual AI Insights Card */}
+      <ContextualInsightsCard
+        context="traffic"
+        year={endDate.getFullYear()}
+        month={endDate.getMonth() + 1}
+        currentDay={currentDay}
+        daysInMonth={daysInMonth}
+        mtdData={{
+          revenue: 0,
+          spend: 0,
+          sessions: data?.metrics.sessions.value || 0,
+          orders: data?.funnel.purchase || 0,
+          roas: null,
+          cps: null,
+          convRate: data?.metrics.conversionRate.value || null,
+          ticket: null,
+        }}
+        contextData={trafficContextData}
+      />
+
       {/* Metrics Grid - 3 rows x 6 columns */}
       <TrafficMetricsGrid
         metrics={data?.metrics || null}
