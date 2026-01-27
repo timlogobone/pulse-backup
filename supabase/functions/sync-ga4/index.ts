@@ -181,11 +181,16 @@ async function fetchGA4RegionalData(
   return response.json();
 }
 
+interface ChannelClassification {
+  channel: string;
+  category: string;
+}
+
 function classifyChannel(
   source: string,
   medium: string,
-  utmMappings: Array<{ channel: string; utm_source: string | null; utm_medium: string | null; priority: number }>
-): string {
+  utmMappings: Array<{ channel: string; category?: string | null; utm_source: string | null; utm_medium: string | null; priority: number }>
+): ChannelClassification {
   const sourceLower = source?.toLowerCase() || "";
   const mediumLower = medium?.toLowerCase() || "";
 
@@ -207,15 +212,15 @@ function classifyChannel(
     }
 
     if (sourceMatch && mediumMatch) {
-      return mapping.channel;
+      return { channel: mapping.channel, category: mapping.category || "other" };
     }
   }
 
   if (sourceLower === "(direct)" || sourceLower === "direct" || mediumLower === "(none)") {
-    return "direct";
+    return { channel: "direct", category: "direct" };
   }
 
-  return "other";
+  return { channel: "other", category: "other" };
 }
 
 // Track discovered UTM combinations
@@ -395,6 +400,9 @@ Deno.serve(async (req) => {
       sessions_organic: number;
       sessions_direct: number;
       sessions_tiktok: number;
+      sessions_whatsapp: number;
+      sessions_email: number;
+      sessions_social: number;
       view_page: number;
       add_to_cart: number;
       initiate_checkout: number;
@@ -435,6 +443,9 @@ Deno.serve(async (req) => {
             sessions_organic: 0,
             sessions_direct: 0,
             sessions_tiktok: 0,
+            sessions_whatsapp: 0,
+            sessions_email: 0,
+            sessions_social: 0,
             view_page: 0,
             add_to_cart: 0,
             initiate_checkout: 0,
@@ -443,7 +454,7 @@ Deno.serve(async (req) => {
           };
         }
 
-        const channel = classifyChannel(source, medium, utmMappings || []);
+        const classification = classifyChannel(source, medium, utmMappings || []);
         
         // Track UTM combination for discovery
         const utmKey = `${source || "(not set)"}|${medium || "(not set)"}`;
@@ -476,16 +487,28 @@ Deno.serve(async (req) => {
         dailyData[formattedDate].purchase += purchases;
         dailyData[formattedDate].revenue_ga4 += revenue;
 
-        if (channel === "facebook") {
+        // Classify by channel
+        const channelName = classification.channel;
+        if (channelName === "facebook") {
           dailyData[formattedDate].sessions_facebook += sessions;
-        } else if (channel === "google") {
+        } else if (channelName === "google") {
           dailyData[formattedDate].sessions_google += sessions;
-        } else if (channel === "organic") {
+        } else if (channelName === "organic") {
           dailyData[formattedDate].sessions_organic += sessions;
-        } else if (channel === "direct") {
+        } else if (channelName === "direct") {
           dailyData[formattedDate].sessions_direct += sessions;
-        } else if (channel === "tiktok") {
+        } else if (channelName === "tiktok") {
           dailyData[formattedDate].sessions_tiktok += sessions;
+        }
+
+        // Classify by category (WhatsApp, Email, Social)
+        const category = classification.category;
+        if (category === "whatsapp") {
+          dailyData[formattedDate].sessions_whatsapp += sessions;
+        } else if (category === "email") {
+          dailyData[formattedDate].sessions_email += sessions;
+        } else if (category === "social") {
+          dailyData[formattedDate].sessions_social += sessions;
         }
       }
     }
@@ -561,6 +584,9 @@ Deno.serve(async (req) => {
         sessions_organic: data.sessions_organic,
         sessions_direct: data.sessions_direct,
         sessions_tiktok: data.sessions_tiktok,
+        sessions_whatsapp: data.sessions_whatsapp,
+        sessions_email: data.sessions_email,
+        sessions_social: data.sessions_social,
         view_page: data.view_page,
         add_to_cart: data.add_to_cart,
         initiate_checkout: data.initiate_checkout,
@@ -688,15 +714,18 @@ Deno.serve(async (req) => {
 
     // Upsert discovered UTM combinations
     if (utmCombinations.size > 0) {
-      const utmRecords = Array.from(utmCombinations.values()).map(data => ({
-        account_id,
-        utm_source: data.source,
-        utm_medium: data.medium,
-        sessions_count: data.sessions,
-        first_seen_at: data.firstSeen,
-        last_seen_at: data.lastSeen,
-        assigned_channel: classifyChannel(data.source, data.medium, utmMappings || []),
-      }));
+      const utmRecords = Array.from(utmCombinations.values()).map(data => {
+        const classification = classifyChannel(data.source, data.medium, utmMappings || []);
+        return {
+          account_id,
+          utm_source: data.source,
+          utm_medium: data.medium,
+          sessions_count: data.sessions,
+          first_seen_at: data.firstSeen,
+          last_seen_at: data.lastSeen,
+          assigned_channel: classification.channel,
+        };
+      });
 
       // Batch upsert in chunks of 100
       for (let i = 0; i < utmRecords.length; i += 100) {
