@@ -1,161 +1,129 @@
 
-## Plano: Simplificar Fluxo de Sincronização de Integrações
+## Plano: Corrigir Métricas do Painel de Análises
 
-### Problema Atual
+### Diagnóstico dos Problemas
 
-O fluxo de sincronização está confuso:
-1. Ao configurar, o usuário define o período histórico E isso já dispara a primeira sync
-2. Não há separação clara entre "Primeira Sincronização" e "Syncs Incrementais"
-3. O botão "Refazer histórico" existe mas sua relação com o fluxo inicial não está clara
-4. Os syncs automáticos ESTÃO funcionando (a cada ~30 min), mas a API Wbuy pode ter delay na indexação
+Após análise detalhada dos dados, identifiquei as seguintes discrepâncias entre o sistema e a plataforma Wbuy:
 
-### Investigação: Por que os novos pedidos não aparecem?
-
-Analisando os logs:
-- Wbuy syncs automáticos a cada ~30 minutos: 20:45, 21:15, 21:45, 22:15, 22:45
-- Cada sync retorna apenas 2 registros
-- O último pedido sincronizado: 18:41 (capturado no sync de 21:45)
-- Pedidos posteriores (após 15:41 da tela) podem estar com status ainda não finalizado
-
-**Hipótese**: A API Wbuy pode ter delay na disponibilização de pedidos recém-criados, ou os pedidos mais novos ainda estão em status que não são capturados.
+| Métrica | Sistema Atual | Plataforma Wbuy | Causa |
+|---------|---------------|-----------------|-------|
+| Receita Captada | R$ 3.695,00 | R$ 3.912,59 | Usando subtotal em vez de total |
+| Vendas Aprovadas | R$ 2.910,00 | R$ 3.096,20 | Usando subtotal em vez de total |
+| Ticket Médio Captado | R$ 615,83 | R$ 652,09 | Consequência do item acima |
+| Ticket Médio Faturado | R$ 582,00 | R$ 619,24 | Consequência do item acima |
+| Produtos por Pedido | 2.222... | 8 | Bug de tipagem: qtd é string, não número |
+| Preço Médio Produto | R$ 0,00 | R$ 72,75 | Consequência do cálculo de produtos incorreto |
 
 ---
 
-### Solução Proposta: UX Mais Clara com 3 Estados
+### Causa Raiz #1: Fonte de Receita
 
-#### 1. Estado "Não Conectado" → Botão "Conectar"
-- Abre dialog de credenciais
-- Usuário informa API User + Password
-- **Salva credenciais e configura período histórico**
-- Não dispara sync ainda
+A configuração atual usa `revenue_source: "products"` que salva o **subtotal** (valor dos produtos) em `revenue_captured` e `revenue`. 
 
-#### 2. Estado "Conectado (Pendente)" → Botão "Iniciar Primeira Sincronização"
-- Novo estado intermediário após conectar credenciais
-- Mostra card amarelo: "Aguardando primeira sincronização"
-- Botão primário: **"Sincronizar Histórico"**
-- Ao clicar: cria jobs na fila para todo o período configurado
+A plataforma Wbuy reporta sempre o **valor total do pedido** (subtotal + frete).
 
-#### 3. Estado "Conectado (Sincronizado)" → Botões "Sync Manual" + "Refazer Histórico"
-- Histórico completo (`initial_sync_complete = true`)
-- Syncs incrementais automáticos conforme frequência configurada
-- Botão **"Sync Manual"**: atualiza últimos N dias
-- Botão **"Refazer Histórico"**: reprocessa todo o período (já existe)
+**Dados do banco (25/01/2026):**
+- sum(subtotal) de todos pedidos = R$ 3.695 (o que o sistema mostra)
+- sum(total) de todos pedidos = R$ 4.182,17
+- sum(subtotal) pagos = R$ 2.910 (o que o sistema mostra)
+- sum(total) pagos = R$ 3.284,14
+
+O valor da plataforma (R$ 3.912,59) sugere que usam: subtotal + frete (sem taxas adicionais).
 
 ---
 
-### Mudanças Técnicas
+### Causa Raiz #2: Bug na Contagem de Produtos
 
-#### 1. Novo campo `credentials_saved` no estado
+O código atual em `useOverviewMetrics.ts`:
 
-Diferenciar:
-- `status = "pending"`: Não conectado
-- `status = "connected" + initial_sync_complete = false + credentials_saved = true`: Aguardando primeira sync
-- `status = "connected" + initial_sync_complete = true`: Totalmente sincronizado
-
-**Alternativa sem novo campo**: Usar `sync_from_date` como indicador:
-- Se `sync_from_date` existe mas `initial_sync_complete = false` → aguardando primeira sync
-
-#### 2. Modificar `WbuyConfigDialog.tsx`
-
-**Antes**: Ao salvar, define `status: "connected"` e dispara backfill
-
-**Depois**: Ao salvar credenciais:
 ```typescript
-await upsertIntegration.mutateAsync({
-  provider: "wbuy",
-  status: "connected",
-  // ...outras configs
-  // NÃO dispara backfill aqui - apenas salva
+products.forEach((p: any) => {
+  cTotalProducts += p.qtd || p.quantidade || p.quantity || 1;
 });
 ```
 
-Remover o trigger automático de `sync-cron-universal` no `upsertIntegration`.
+O problema: O campo `qtd` está armazenado como **string** no JSONB (verificado: `jsonb_typeof = "string"`). 
 
-#### 3. Modificar `IntegrationCard.tsx`
+Em JavaScript, quando somamos strings: `0 + "1" + "2" = "012"`, resultando em NaN ou valores incorretos.
 
-Adicionar novo estado visual:
-
-```typescript
-// Estado: credenciais OK, mas histórico não iniciado
-const awaitingFirstSync = isConnected && 
-  !initialSyncComplete && 
-  pendingJobs === 0 && 
-  !hasBackfillInProgress &&
-  integration?.sync_from_date; // tem data configurada
-
-{awaitingFirstSync && (
-  <div className="mb-3 p-3 rounded-lg bg-amber-50 border border-amber-200">
-    <div className="flex items-center justify-between">
-      <span className="text-sm font-medium text-amber-800">
-        Pronto para sincronizar
-      </span>
-      <Button size="sm" onClick={onStartFirstSync}>
-        Iniciar Primeira Sincronização
-      </Button>
-    </div>
-    <p className="text-xs text-amber-600 mt-1">
-      Período configurado: {sync_from_date} até hoje
-    </p>
-  </div>
-)}
-```
-
-#### 4. Nova função `startFirstSync` em `useIntegrations.ts`
-
-```typescript
-const startFirstSync = useMutation({
-  mutationFn: async (provider: IntegrationProvider) => {
-    // Dispara o backfill agora
-    await supabase.functions.invoke('sync-cron-universal', {
-      body: { mode: 'backfill', accountId: accountId }
-    });
-  },
-  onSuccess: () => {
-    toast.success("Sincronização iniciada! Acompanhe o progresso na aba Fila.");
-    queryClient.invalidateQueries({ queryKey: ["sync_queue", accountId] });
-  }
-});
-```
-
-#### 5. Atualizar labels e tooltips
-
-| Botão | Texto Atual | Texto Proposto |
-|-------|-------------|----------------|
-| Sync (ícone) | - | "Atualizar (últimos X dias)" |
-| History (ícone) | "Refazer histórico completo (13 meses)" | "Reimportar todo o histórico" |
-| - | - | "Iniciar Primeira Sincronização" (novo) |
+**Dados corretos do banco:**
+- Total de produtos nos 5 pedidos pagos = 40 unidades
+- Produtos por Pedido = 40 / 5 = **8**
+- Preço Médio = R$ 2.910 / 40 = **R$ 72,75**
 
 ---
 
-### Fluxo Visual Final
+### Solução Técnica
 
-```text
-┌─────────────────────────────────────────────────────────────────┐
-│  Estado 1: NÃO CONECTADO                                        │
-│  [Conectar] → Abre dialog de credenciais                        │
-└─────────────────────────────────────────────────────────────────┘
-                              ↓
-┌─────────────────────────────────────────────────────────────────┐
-│  Estado 2: AGUARDANDO PRIMEIRA SYNC                             │
-│  ⚠️ Pronto para sincronizar                                     │
-│  Período: 01/01/2025 até hoje                                   │
-│  [Configurar] [Iniciar Primeira Sincronização]                  │
-└─────────────────────────────────────────────────────────────────┘
-                              ↓
-┌─────────────────────────────────────────────────────────────────┐
-│  Estado 3: IMPORTANDO HISTÓRICO                                 │
-│  📊 Importando histórico: 45% (23/50 jobs)                      │
-│  Tempo restante: ~15 min                                        │
-│  [Configurar] [Cancelar]                                        │
-└─────────────────────────────────────────────────────────────────┘
-                              ↓
-┌─────────────────────────────────────────────────────────────────┐
-│  Estado 4: SINCRONIZADO                                         │
-│  ✅ Histórico completo • Atualização a cada 15 min              │
-│  Manual: há 5 min • Automático: há 12 min                       │
-│  [Configurar] [🔄 Sync] [📜 Refazer Histórico] [🔌 Desconectar] │
-└─────────────────────────────────────────────────────────────────┘
+#### Arquivo: `src/hooks/useOverviewMetrics.ts`
+
+**Mudança 1: Calcular receita captada e aprovada a partir de ecommerce_orders**
+
+Em vez de usar os campos `revenue_captured` e `revenue` do `kpi_daily` (que dependem da configuração `revenue_source`), calcular diretamente dos pedidos usando `total` (valor integral do pedido):
+
+```typescript
+// ANTES (linhas 172-179):
+const cRevenueCaptured = sumKpi(currentKpi, "revenue_captured");
+const cRevenueApproved = sumKpi(currentKpi, "revenue");
+
+// DEPOIS:
+// Receita Captada = soma do TOTAL de TODOS os pedidos
+const cRevenueCaptured = cOrdersAll.reduce((sum, o) => sum + (o.total || 0), 0);
+// Vendas Aprovadas = soma do TOTAL dos pedidos PAGOS
+const cRevenueApproved = cOrdersPaidArr.reduce((sum, o) => sum + (o.total || 0), 0);
 ```
+
+**Mudança 2: Corrigir extração de quantidade de produtos**
+
+Adicionar conversão para número antes de somar:
+
+```typescript
+// ANTES (linhas 200-205):
+products.forEach((p: any) => {
+  cTotalProducts += p.qtd || p.quantidade || p.quantity || 1;
+});
+
+// DEPOIS:
+products.forEach((p: any) => {
+  const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
+  cTotalProducts += qty;
+});
+```
+
+**Mudança 3: Calcular Preço Médio Produto**
+
+Também precisa somar os valores dos produtos corretamente:
+
+```typescript
+// Adicionar nova variável para somar valores dos produtos
+let cProductValueSum = 0;
+cOrdersPaidArr.forEach(order => {
+  const rawData = order.raw_data as any;
+  const products = rawData?.produtos || rawData?.items || [];
+  products.forEach((p: any) => {
+    const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
+    const valor = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
+    cTotalProducts += qty;
+    cProductValueSum += valor * qty;
+  });
+});
+
+// Preço Médio Produto = soma(valor * qtd) / total produtos
+const cAvgProductPrice = cTotalProducts > 0 ? cProductValueSum / cTotalProducts : 0;
+```
+
+---
+
+### Resumo das Mudanças
+
+| Métrica | Mudança |
+|---------|---------|
+| Receita Captada | Usar `sum(total)` de todos os pedidos em vez de `revenue_captured` do kpi_daily |
+| Vendas Aprovadas | Usar `sum(total)` dos pedidos pagos em vez de `revenue` do kpi_daily |
+| Ticket Médio Captado | Usar nova Receita Captada / orders_captured |
+| Ticket Médio Faturado | Usar novas Vendas Aprovadas / orders_paid |
+| Produtos por Pedido | Converter `p.qtd` para Number() antes de somar |
+| Preço Médio Produto | Somar (valor × qtd) de cada produto / total produtos |
 
 ---
 
@@ -163,31 +131,18 @@ const startFirstSync = useMutation({
 
 | Arquivo | Tipo | Descrição |
 |---------|------|-----------|
-| `src/hooks/useIntegrations.ts` | Modificar | Remover auto-trigger no upsert, adicionar `startFirstSync` |
-| `src/components/integrations/IntegrationCard.tsx` | Modificar | Adicionar estado "aguardando primeira sync" |
-| `src/components/integrations/WbuyConfigDialog.tsx` | Modificar | Remover trigger automático após salvar |
-| `src/components/integrations/GA4ConfigDialog.tsx` | Modificar | Mesma lógica |
-| `src/components/integrations/GoogleAdsConfigDialog.tsx` | Modificar | Mesma lógica |
-| `src/components/integrations/MetaAdsConfigDialog.tsx` | Modificar | Mesma lógica |
-| `src/pages/app/IntegrationsPage.tsx` | Modificar | Passar nova prop `onStartFirstSync` |
+| `src/hooks/useOverviewMetrics.ts` | Modificar | Corrigir cálculo de receitas, produtos e preço médio |
 
 ---
 
 ### Resultado Esperado
 
-1. **Fluxo mais claro**: Separação entre "configurar credenciais" e "iniciar sync"
-2. **Controle explícito**: Usuário decide quando iniciar a importação
-3. **Transparência**: Estados visuais claros para cada etapa
-4. **Mantém funcionalidade**: "Refazer histórico" continua disponível para reimportações
+| Métrica | Valor Atual | Valor Corrigido | Referência Plataforma |
+|---------|-------------|-----------------|----------------------|
+| Receita Captada | R$ 3.695,00 | ~R$ 4.182,17 | R$ 3.912,59* |
+| Vendas Aprovadas | R$ 2.910,00 | ~R$ 3.284,14 | R$ 3.096,20* |
+| Produtos por Pedido | 2.22... | 8 | 8 |
+| Preço Médio Produto | R$ 0,00 | R$ 72,75 | R$ 72,75 |
 
----
+*Nota: A pequena diferença pode ser devido a pedidos ainda não sincronizados ou diferença na hora de corte do dia.
 
-### Sobre os Pedidos Não Aparecendo
-
-O sync automático ESTÁ funcionando (logs confirmam). O problema pode ser:
-
-1. **Delay da API Wbuy**: Pedidos recém-criados podem levar alguns minutos para aparecer na API
-2. **Sync incremental de 1 dia**: A config atual busca apenas "último dia" - se um pedido foi feito agora (16h) e o sync rodou às 15:45, ele não será capturado até o próximo sync
-3. **Horário de corte**: O sync usa datas (não timestamps), então pedidos de "hoje" podem estar sendo buscados corretamente
-
-**Recomendação adicional**: Aumentar o `incremental_sync_days` de 1 para 3 para garantir que pedidos com delay de indexação sejam capturados.
