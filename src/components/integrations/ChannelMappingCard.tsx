@@ -35,7 +35,9 @@ export interface ChannelMappingData {
 }
 
 interface ChannelMappingCardProps {
+  id?: string;
   mapping: ChannelMappingData;
+  position: number;
   matchingUtms: UtmDiscoveredRow[];
   onChange: (data: Partial<ChannelMappingData>) => void;
   onSave: () => void;
@@ -45,7 +47,9 @@ interface ChannelMappingCardProps {
 }
 
 export function ChannelMappingCard({
+  id,
   mapping,
+  position,
   matchingUtms,
   onChange,
   onSave,
@@ -76,171 +80,181 @@ export function ChannelMappingCard({
   };
 
   return (
-    <Card 
+    <div 
       ref={setNodeRef} 
       style={style}
+      id={id}
       className={cn(
-        "transition-all",
-        !mapping.is_active && "opacity-60",
-        isNew && "border-primary/50 bg-primary/5",
-        isDragging && "opacity-50 shadow-lg"
+        "transition-opacity",
+        isDragging && "opacity-50"
       )}
     >
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <button
-              {...attributes}
-              {...listeners}
-              className="cursor-grab active:cursor-grabbing touch-none p-1 -ml-1 hover:bg-muted rounded"
-            >
-              <GripVertical className="h-4 w-4 text-muted-foreground" />
-            </button>
-            <span className="text-lg">{channelInfo?.icon || "❓"}</span>
-            <CardTitle className="text-base">
-              {channelInfo?.label || "Novo Canal"}
-            </CardTitle>
-            {matchingUtms.length > 0 && (
-              <Badge variant="secondary" className="ml-2">
-                {matchingUtms.length} UTMs • {formatNumber(totalMatchedSessions)} sessões
-              </Badge>
-            )}
-          </div>
-          <div className="flex items-center gap-3">
+      <Card 
+        className={cn(
+          "transition-all",
+          !mapping.is_active && "opacity-60",
+          isNew && "border-primary/50 bg-primary/5"
+        )}
+      >
+        <CardHeader className="p-4 pb-3">
+          <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Label htmlFor={`active-${mapping.id}`} className="text-xs text-muted-foreground">
-                Ativo
-              </Label>
-              <Switch
-                id={`active-${mapping.id}`}
-                checked={mapping.is_active}
-                onCheckedChange={(v) => onChange({ is_active: v })}
+              <button
+                {...attributes}
+                {...listeners}
+                className="cursor-grab active:cursor-grabbing touch-none p-1 -ml-1 hover:bg-muted rounded"
+              >
+                <GripVertical className="h-4 w-4 text-muted-foreground" />
+              </button>
+              <Badge variant="outline" className="text-xs font-mono">
+                #{position}
+              </Badge>
+              <span className="text-lg">{channelInfo?.icon || "❓"}</span>
+              <CardTitle className="text-base">
+                {channelInfo?.label || "Novo Canal"}
+              </CardTitle>
+              {matchingUtms.length > 0 && (
+                <Badge variant="secondary" className="ml-2 text-xs">
+                  {matchingUtms.length} UTMs • {formatNumber(totalMatchedSessions)} sessões
+                </Badge>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
+                <Label htmlFor={`active-${mapping.id}`} className="text-xs text-muted-foreground">
+                  Ativo
+                </Label>
+                <Switch
+                  id={`active-${mapping.id}`}
+                  checked={mapping.is_active}
+                  onCheckedChange={(v) => onChange({ is_active: v })}
+                />
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                onClick={onDelete}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="p-4 pt-0 space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Canal</Label>
+              <Select
+                value={mapping.channel}
+                onValueChange={(v) => {
+                  const newChannel = CHANNEL_OPTIONS.find((c) => c.value === v);
+                  onChange({ 
+                    channel: v, 
+                    category: newChannel?.defaultCategory || mapping.category 
+                  });
+                }}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CHANNEL_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.icon} {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Categoria de Agregação</Label>
+              <Select
+                value={mapping.category}
+                onValueChange={(v) => onChange({ category: v })}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CHANNEL_CATEGORIES.map((cat) => (
+                    <SelectItem key={cat.value} value={cat.value}>
+                      <div className="flex items-center gap-2">
+                        <div className={cn("h-2 w-2 rounded-full", cat.color)} />
+                        {cat.label}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {categoryInfo?.description}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs">utm_source contém (separar por vírgula)</Label>
+              <Textarea
+                placeholder="fb, facebook, ig, instagram, meta"
+                value={mapping.utm_source}
+                onChange={(e) => onChange({ utm_source: e.target.value })}
+                className="min-h-[60px] font-mono text-sm resize-none"
               />
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-              onClick={onDelete}
-            >
-              <Trash2 className="h-4 w-4" />
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">utm_medium contém (separar por vírgula)</Label>
+              <Textarea
+                placeholder="cpc, paid, pago, ads"
+                value={mapping.utm_medium}
+                onChange={(e) => onChange({ utm_medium: e.target.value })}
+                className="min-h-[60px] font-mono text-sm resize-none"
+              />
+            </div>
+          </div>
+
+          {matchingUtms.length > 0 && (
+            <Collapsible open={showPreview} onOpenChange={setShowPreview}>
+              <CollapsibleTrigger asChild>
+                <Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground hover:text-foreground h-8">
+                  <Eye className="h-4 w-4 mr-2" />
+                  {showPreview ? "Ocultar" : "Visualizar"} {matchingUtms.length} UTMs que serão capturadas
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="mt-2">
+                <div className="bg-muted/50 rounded-lg p-3 max-h-[120px] overflow-auto">
+                  <div className="grid grid-cols-3 gap-2 text-xs font-medium text-muted-foreground mb-2">
+                    <span>Source</span>
+                    <span>Medium</span>
+                    <span className="text-right">Sessões</span>
+                  </div>
+                  {matchingUtms.slice(0, 10).map((utm) => (
+                    <div key={utm.id} className="grid grid-cols-3 gap-2 text-sm py-1 border-t border-border/50">
+                      <span className="font-mono truncate">{utm.utm_source || "(not set)"}</span>
+                      <span className="font-mono truncate">{utm.utm_medium || "(not set)"}</span>
+                      <span className="text-right tabular-nums">{formatNumber(utm.sessions_count)}</span>
+                    </div>
+                  ))}
+                  {matchingUtms.length > 10 && (
+                    <p className="text-xs text-muted-foreground mt-2 text-center">
+                      + {matchingUtms.length - 10} outras UTMs
+                    </p>
+                  )}
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+          )}
+
+          <div className="flex justify-end pt-1">
+            <Button onClick={onSave} disabled={isSaving} size="sm" className="h-8">
+              <Save className="h-4 w-4 mr-1" />
+              {isSaving ? "Salvando..." : "Salvar Regra"}
             </Button>
           </div>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label>Canal</Label>
-            <Select
-              value={mapping.channel}
-              onValueChange={(v) => {
-                const newChannel = CHANNEL_OPTIONS.find((c) => c.value === v);
-                onChange({ 
-                  channel: v, 
-                  category: newChannel?.defaultCategory || mapping.category 
-                });
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {CHANNEL_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.icon} {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label>Categoria de Agregação</Label>
-            <Select
-              value={mapping.category}
-              onValueChange={(v) => onChange({ category: v })}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {CHANNEL_CATEGORIES.map((cat) => (
-                  <SelectItem key={cat.value} value={cat.value}>
-                    <div className="flex items-center gap-2">
-                      <div className={cn("h-2 w-2 rounded-full", cat.color)} />
-                      {cat.label}
-                    </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              {categoryInfo?.description}
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label>utm_source contém (separar por vírgula)</Label>
-            <Textarea
-              placeholder="fb, facebook, ig, instagram, meta"
-              value={mapping.utm_source}
-              onChange={(e) => onChange({ utm_source: e.target.value })}
-              className="min-h-[80px] font-mono text-sm resize-none"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label>utm_medium contém (separar por vírgula)</Label>
-            <Textarea
-              placeholder="cpc, paid, pago, ads"
-              value={mapping.utm_medium}
-              onChange={(e) => onChange({ utm_medium: e.target.value })}
-              className="min-h-[80px] font-mono text-sm resize-none"
-            />
-          </div>
-        </div>
-
-        {matchingUtms.length > 0 && (
-          <Collapsible open={showPreview} onOpenChange={setShowPreview}>
-            <CollapsibleTrigger asChild>
-              <Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground hover:text-foreground">
-                <Eye className="h-4 w-4 mr-2" />
-                {showPreview ? "Ocultar" : "Visualizar"} {matchingUtms.length} UTMs que serão capturadas
-              </Button>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="mt-2">
-              <div className="bg-muted/50 rounded-lg p-3 max-h-[150px] overflow-auto">
-                <div className="grid grid-cols-3 gap-2 text-xs font-medium text-muted-foreground mb-2">
-                  <span>Source</span>
-                  <span>Medium</span>
-                  <span className="text-right">Sessões</span>
-                </div>
-                {matchingUtms.slice(0, 10).map((utm) => (
-                  <div key={utm.id} className="grid grid-cols-3 gap-2 text-sm py-1 border-t border-border/50">
-                    <span className="font-mono truncate">{utm.utm_source || "(not set)"}</span>
-                    <span className="font-mono truncate">{utm.utm_medium || "(not set)"}</span>
-                    <span className="text-right tabular-nums">{formatNumber(utm.sessions_count)}</span>
-                  </div>
-                ))}
-                {matchingUtms.length > 10 && (
-                  <p className="text-xs text-muted-foreground mt-2 text-center">
-                    + {matchingUtms.length - 10} outras UTMs
-                  </p>
-                )}
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
-        )}
-
-        <div className="flex justify-end">
-          <Button onClick={onSave} disabled={isSaving} size="sm">
-            <Save className="h-4 w-4 mr-1" />
-            {isSaving ? "Salvando..." : "Salvar Regra"}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+        </CardContent>
+      </Card>
+    </div>
   );
 }
