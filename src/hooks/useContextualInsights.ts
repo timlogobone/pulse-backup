@@ -10,10 +10,26 @@ export interface InsightSeverity {
   severity: "low" | "medium" | "high";
 }
 
+export interface PlannedMetrics {
+  revenue: number;
+  spend: number;
+  orders: number;
+  sessions: number;
+  roas: number;
+}
+
 export interface ContextualInsights {
   diagnosis: InsightSeverity;
   risk: InsightSeverity;
   priority: InsightSeverity;
+}
+
+export interface ContextualInsightsResult {
+  insights: ContextualInsights | undefined;
+  plannedData: PlannedMetrics | null;
+  isLoading: boolean;
+  isError: boolean;
+  refetch: () => void;
 }
 
 interface MtdData {
@@ -119,7 +135,7 @@ export function useContextualInsights({
     plannedData,
   });
   
-  return useQuery<ContextualInsights>({
+  const query = useQuery<ContextualInsights>({
     queryKey: ["contextual-insights", currentAccount?.id, context, year, month, dataHash],
     queryFn: async () => {
       // Ensure we have meaningful data
@@ -162,6 +178,14 @@ export function useContextualInsights({
     refetchOnWindowFocus: false,
     retry: 1,
   });
+
+  return {
+    insights: query.data,
+    plannedData,
+    isLoading: query.isLoading,
+    isError: query.isError,
+    refetch: query.refetch,
+  };
 }
 
 function getEmptyInsights(context: InsightContext): ContextualInsights {
