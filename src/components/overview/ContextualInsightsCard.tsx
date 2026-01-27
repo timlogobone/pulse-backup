@@ -3,6 +3,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { 
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { 
   Sparkles, 
   RefreshCw, 
   Brain, 
@@ -11,9 +17,10 @@ import {
   ShoppingCart,
   TrendingUp,
   BarChart3,
-  LineChart
+  LineChart,
+  Info
 } from "lucide-react";
-import { useContextualInsights, InsightContext, InsightSeverity } from "@/hooks/useContextualInsights";
+import { useContextualInsights, InsightContext, InsightSeverity, PlannedMetrics } from "@/hooks/useContextualInsights";
 import { MONTHS_PT } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
@@ -55,11 +62,102 @@ function InsightsSkeleton() {
   );
 }
 
+interface PlanningTooltipProps {
+  plannedData: PlannedMetrics | null;
+  mtdData: MtdData;
+  currentDay: number;
+  daysInMonth: number;
+  context: InsightContext;
+}
+
+function PlanningTooltip({ plannedData, mtdData, currentDay, daysInMonth, context }: PlanningTooltipProps) {
+  if (!plannedData) {
+    return (
+      <div className="text-xs space-y-1">
+        <p className="font-medium text-amber-400">⚠️ Sem dados de planejamento</p>
+        <p className="text-muted-foreground">Configure metas na aba Planejamento Anual para ver comparações.</p>
+      </div>
+    );
+  }
+
+  const progressPct = (currentDay / daysInMonth) * 100;
+  const proRataRevenue = (plannedData.revenue * currentDay) / daysInMonth;
+  const proRataOrders = (plannedData.orders * currentDay) / daysInMonth;
+  const proRataSpend = (plannedData.spend * currentDay) / daysInMonth;
+  
+  const revenueGap = mtdData.revenue - proRataRevenue;
+  const ordersGap = mtdData.orders - proRataOrders;
+  const spendGap = mtdData.spend - proRataSpend;
+
+  const formatCurrency = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+  const formatNumber = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+
+  return (
+    <div className="text-xs space-y-3 min-w-[280px]">
+      <div className="flex items-center gap-2 pb-2 border-b border-border/50">
+        <Target className="h-4 w-4 text-primary" />
+        <span className="font-medium">Dados do Planejamento</span>
+      </div>
+      
+      <div className="space-y-2">
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">Progresso do mês:</span>
+          <span className="font-medium">{currentDay}/{daysInMonth} dias ({progressPct.toFixed(0)}%)</span>
+        </div>
+        
+        <div className="pt-2 border-t border-border/30">
+          <p className="text-muted-foreground mb-1">Meta Mensal:</p>
+          <div className="grid grid-cols-2 gap-1">
+            <span>Receita:</span>
+            <span className="text-right font-medium">{formatCurrency(plannedData.revenue)}</span>
+            <span>Pedidos:</span>
+            <span className="text-right font-medium">{formatNumber(plannedData.orders)}</span>
+            <span>Investimento:</span>
+            <span className="text-right font-medium">{formatCurrency(plannedData.spend)}</span>
+          </div>
+        </div>
+
+        <div className="pt-2 border-t border-border/30">
+          <p className="text-muted-foreground mb-1">Meta Pro-Rata ({currentDay} dias):</p>
+          <div className="grid grid-cols-2 gap-1">
+            <span>Receita:</span>
+            <span className="text-right font-medium">{formatCurrency(proRataRevenue)}</span>
+            <span>Pedidos:</span>
+            <span className="text-right font-medium">{formatNumber(proRataOrders)}</span>
+            <span>Investimento:</span>
+            <span className="text-right font-medium">{formatCurrency(proRataSpend)}</span>
+          </div>
+        </div>
+
+        <div className="pt-2 border-t border-border/30">
+          <p className="text-muted-foreground mb-1">Realizado MTD:</p>
+          <div className="grid grid-cols-2 gap-1">
+            <span>Receita:</span>
+            <span className={cn("text-right font-medium", revenueGap >= 0 ? "text-green-400" : "text-red-400")}>
+              {formatCurrency(mtdData.revenue)} ({revenueGap >= 0 ? "+" : ""}{formatCurrency(revenueGap)})
+            </span>
+            <span>Pedidos:</span>
+            <span className={cn("text-right font-medium", ordersGap >= 0 ? "text-green-400" : "text-red-400")}>
+              {formatNumber(mtdData.orders)} ({ordersGap >= 0 ? "+" : ""}{formatNumber(ordersGap)})
+            </span>
+            <span>Investimento:</span>
+            <span className={cn("text-right font-medium", spendGap <= 0 ? "text-green-400" : "text-amber-400")}>
+              {formatCurrency(mtdData.spend)} ({spendGap >= 0 ? "+" : ""}{formatCurrency(spendGap)})
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const InsightItem = React.forwardRef<HTMLDivElement, { 
   icon: React.ElementType; 
   title: string; 
   insight: InsightSeverity;
-}>(({ icon: Icon, title, insight }, ref) => {
+  showPlanningTooltip?: boolean;
+  planningTooltipContent?: React.ReactNode;
+}>(({ icon: Icon, title, insight, showPlanningTooltip, planningTooltipContent }, ref) => {
   const severityColors = {
     low: "text-green-500 bg-green-500/10 border-green-500/20",
     medium: "text-amber-500 bg-amber-500/10 border-amber-500/20",
@@ -84,6 +182,20 @@ const InsightItem = React.forwardRef<HTMLDivElement, {
         <div className="flex items-center gap-2">
           <Icon className="h-4 w-4" />
           <span className="text-sm font-medium">{title}</span>
+          {showPlanningTooltip && planningTooltipContent && (
+            <TooltipProvider delayDuration={0}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button className="text-muted-foreground hover:text-foreground transition-colors">
+                    <Info className="h-3.5 w-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="p-3 max-w-sm">
+                  {planningTooltipContent}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )}
         </div>
         <span className={cn(
           "text-xs px-2 py-0.5 rounded-full font-medium",
@@ -139,7 +251,7 @@ export function ContextualInsightsCard({
   mtdData,
   contextData,
 }: ContextualInsightsCardProps) {
-  const { data: insights, isLoading, refetch, isError } = useContextualInsights({
+  const { insights, plannedData, isLoading, isError, refetch } = useContextualInsights({
     context,
     year,
     month,
@@ -151,6 +263,16 @@ export function ContextualInsightsCard({
 
   const config = contextConfig[context];
   const hasData = mtdData.revenue > 0 || mtdData.spend > 0 || mtdData.sessions > 0 || mtdData.orders > 0;
+
+  const planningTooltipContent = (
+    <PlanningTooltip 
+      plannedData={plannedData} 
+      mtdData={mtdData} 
+      currentDay={currentDay} 
+      daysInMonth={daysInMonth}
+      context={context}
+    />
+  );
 
   if (!hasData) {
     return (
@@ -210,6 +332,8 @@ export function ContextualInsightsCard({
               icon={AlertTriangle}
               title="Risco"
               insight={insights.risk}
+              showPlanningTooltip
+              planningTooltipContent={planningTooltipContent}
             />
             <InsightItem
               icon={Target}
