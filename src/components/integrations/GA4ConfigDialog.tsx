@@ -201,7 +201,7 @@ export function GA4ConfigDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs defaultValue="connection" className="flex-1 flex flex-col overflow-hidden">
+        <Tabs defaultValue="connection" className="flex-1 flex flex-col overflow-hidden min-h-0">
           <TabsList className="grid w-full grid-cols-3 mx-6 mt-4" style={{ width: "calc(100% - 48px)" }}>
             <TabsTrigger value="connection" className="gap-2">
               <Settings className="h-4 w-4" />
@@ -222,7 +222,7 @@ export function GA4ConfigDialog({
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="connection" className="flex-1 overflow-auto px-6 py-4 space-y-4">
+          <TabsContent value="connection" className="flex-1 min-h-0 overflow-auto px-6 py-4 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="property-id">Property ID</Label>
               <Input
@@ -302,7 +302,7 @@ export function GA4ConfigDialog({
             </Button>
           </TabsContent>
 
-          <TabsContent value="discovered" className="flex-1 overflow-hidden px-6 py-4">
+          <TabsContent value="discovered" className="flex-1 min-h-0 overflow-hidden px-6 py-4 flex flex-col">
             <UtmDiscoveredTable
               data={utmDiscovered}
               isLoading={isLoadingUtmDiscovered}
@@ -310,7 +310,7 @@ export function GA4ConfigDialog({
             />
           </TabsContent>
 
-          <TabsContent value="mapping" className="flex-1 overflow-hidden px-6 py-4 flex flex-col">
+          <TabsContent value="mapping" className="flex-1 min-h-0 overflow-hidden px-6 py-4 flex flex-col">
             <div className="flex items-center justify-between mb-4 flex-shrink-0">
               <div>
                 <h4 className="font-medium">Regras de Mapeamento</h4>
