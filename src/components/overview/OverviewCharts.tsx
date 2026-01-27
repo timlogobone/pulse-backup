@@ -1,5 +1,6 @@
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardHeaderWithTooltip } from "@/components/shared/CardHeaderWithTooltip";
 import {
   ChartContainer,
   ChartTooltip,
@@ -18,7 +19,8 @@ import {
 } from "recharts";
 import { OverviewChartData } from "@/hooks/useOverviewCharts";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CreditCard, TrendingUp } from "lucide-react";
+import { CreditCard, TrendingUp, HelpCircle } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 
 interface OverviewChartsProps {
   data: OverviewChartData | undefined;
@@ -31,6 +33,15 @@ const chartConfig = {
   sessions: { label: "Sessões", color: "hsl(var(--chart-2))" },
   orders: { label: "Pedidos", color: "hsl(var(--chart-3))" },
   products: { label: "Produtos", color: "hsl(var(--chart-4))" },
+};
+
+const CHART_TOOLTIPS = {
+  revenueByDay: "Evolução diária do faturamento (receita faturada) ao longo do período selecionado. Representa o valor dos pedidos pagos/confirmados.",
+  sessionsByDay: "Quantidade de sessões (visitas) ao site por dia. Cada sessão representa uma visita única de um usuário.",
+  productsByDay: "Quantidade de produtos vendidos por dia. Contabiliza o total de itens nos pedidos pagos.",
+  ordersByDay: "Quantidade de pedidos faturados (pagos/confirmados) por dia ao longo do período.",
+  cardPaymentValue: "Valor total faturado via pagamentos com cartão de crédito/débito no período.",
+  cardPaymentProfit: "Lucro bruto estimado dos produtos vendidos via cartão, antes de descontos e taxas.",
 };
 
 function formatCurrency(value: number): string {
@@ -83,14 +94,17 @@ export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewCha
   }
 
   return (
-    <div className="space-y-4">
-      {/* First row: Revenue Chart + Highlight Cards + Sessions */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Revenue Chart - Area */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-medium">Faturamento por Dia</CardTitle>
-          </CardHeader>
+    <TooltipProvider>
+      <div className="space-y-4">
+        {/* First row: Revenue Chart + Highlight Cards + Sessions */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Revenue Chart - Area */}
+          <Card>
+            <CardHeaderWithTooltip 
+              title="Faturamento por Dia" 
+              tooltip={CHART_TOOLTIPS.revenueByDay}
+              className="pb-2"
+            />
           <CardContent>
             <ChartContainer config={chartConfig} className="h-48 w-full">
               <AreaChart data={data.revenueByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
@@ -136,18 +150,38 @@ export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewCha
           <div className="grid grid-cols-2 gap-4">
             <Card className="bg-primary/5 border-primary/20">
               <CardContent className="p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <CreditCard className="h-4 w-4 text-primary" />
-                  <span className="text-xs text-muted-foreground">Valor Faturado Cartão</span>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2">
+                    <CreditCard className="h-4 w-4 text-primary" />
+                    <span className="text-xs text-muted-foreground">Valor Faturado Cartão</span>
+                  </div>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <HelpCircle className="h-3 w-3 text-muted-foreground/50 hover:text-muted-foreground cursor-help" />
+                    </TooltipTrigger>
+                    <TooltipContent side="top" className="max-w-xs">
+                      <p className="text-sm">{CHART_TOOLTIPS.cardPaymentValue}</p>
+                    </TooltipContent>
+                  </Tooltip>
                 </div>
                 <p className="text-xl font-bold tabular-nums">{formatCurrencyFull(data.cardPaymentValue)}</p>
               </CardContent>
             </Card>
             <Card className="bg-chart-3/10 border-chart-3/20">
               <CardContent className="p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <TrendingUp className="h-4 w-4 text-chart-3" />
-                  <span className="text-xs text-muted-foreground">Lucro Produtos Cartão</span>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2">
+                    <TrendingUp className="h-4 w-4 text-chart-3" />
+                    <span className="text-xs text-muted-foreground">Lucro Produtos Cartão</span>
+                  </div>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <HelpCircle className="h-3 w-3 text-muted-foreground/50 hover:text-muted-foreground cursor-help" />
+                    </TooltipTrigger>
+                    <TooltipContent side="top" className="max-w-xs">
+                      <p className="text-sm">{CHART_TOOLTIPS.cardPaymentProfit}</p>
+                    </TooltipContent>
+                  </Tooltip>
                 </div>
                 <p className="text-xl font-bold tabular-nums">{formatCurrencyFull(data.cardPaymentProfit)}</p>
               </CardContent>
@@ -156,9 +190,11 @@ export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewCha
 
           {/* Sessions Chart - Bar */}
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base font-medium">Sessões por Dia</CardTitle>
-            </CardHeader>
+            <CardHeaderWithTooltip 
+              title="Sessões por Dia" 
+              tooltip={CHART_TOOLTIPS.sessionsByDay}
+              className="pb-2"
+            />
             <CardContent>
               <ChartContainer config={chartConfig} className="h-32 w-full">
                 <BarChart data={data.sessionsByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
@@ -196,9 +232,11 @@ export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewCha
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Products Chart - Bar */}
         <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-medium">Produtos Vendidos por Dia</CardTitle>
-          </CardHeader>
+          <CardHeaderWithTooltip 
+            title="Produtos Vendidos por Dia" 
+            tooltip={CHART_TOOLTIPS.productsByDay}
+            className="pb-2"
+          />
           <CardContent>
             <ChartContainer config={chartConfig} className="h-48 w-full">
               <BarChart data={data.productsByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
@@ -232,9 +270,11 @@ export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewCha
 
         {/* Orders Chart - Line */}
         <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-medium">Pedidos Faturados por Dia</CardTitle>
-          </CardHeader>
+          <CardHeaderWithTooltip 
+            title="Pedidos Faturados por Dia" 
+            tooltip={CHART_TOOLTIPS.ordersByDay}
+            className="pb-2"
+          />
           <CardContent>
             <ChartContainer config={chartConfig} className="h-48 w-full">
               <LineChart data={data.ordersByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
@@ -270,5 +310,6 @@ export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewCha
         </Card>
       </div>
     </div>
+    </TooltipProvider>
   );
 }

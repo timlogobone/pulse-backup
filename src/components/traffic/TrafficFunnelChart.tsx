@@ -165,12 +165,26 @@ export function TrafficFunnelChart({ data, isLoading }: TrafficFunnelChartProps)
     return Math.max(25, (value / topValue) * 100);
   };
 
+  const FUNNEL_TOOLTIP = "Visualiza a jornada do usuário desde a entrada no site até a compra. Cada etapa mostra a taxa de conversão com benchmark do mercado (verde = acima, amarelo = na média, vermelho = abaixo).";
+
   return (
     <TooltipProvider>
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Funil de Conversão</CardTitle>
-          <CardDescription>Jornada do usuário do site até a compra paga</CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="text-base">Funil de Conversão</CardTitle>
+              <CardDescription>Jornada do usuário do site até a compra paga</CardDescription>
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Info className="h-4 w-4 text-muted-foreground/50 hover:text-muted-foreground cursor-help" />
+              </TooltipTrigger>
+              <TooltipContent side="left" className="max-w-xs">
+                <p className="text-sm">{FUNNEL_TOOLTIP}</p>
+              </TooltipContent>
+            </Tooltip>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           {/* Global Conversion Summary */}

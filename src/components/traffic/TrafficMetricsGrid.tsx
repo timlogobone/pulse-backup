@@ -3,7 +3,8 @@ import { TrafficMetrics } from "@/hooks/useTrafficAnalysis";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { TrendingUp, TrendingDown, Minus, HelpCircle } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 
 interface TrafficMetricsGridProps {
   metrics: TrafficMetrics | null;
@@ -19,7 +20,29 @@ interface MetricCardProps {
   previousValue?: number | null;
   comparisonLabel?: string;
   format?: "number" | "percent" | "duration";
+  tooltip?: string;
 }
+
+const METRIC_TOOLTIPS: Record<string, string> = {
+  sessions: "Total de sessões (visitas) registradas no site durante o período selecionado.",
+  pageViews: "Número total de páginas visualizadas pelos usuários durante as sessões.",
+  users: "Quantidade de usuários únicos que visitaram o site no período.",
+  newUsers: "Quantidade de usuários que visitaram o site pela primeira vez no período.",
+  avgSessionDuration: "Tempo médio que os usuários permanecem no site por sessão.",
+  bounceRate: "Percentual de sessões em que o usuário saiu sem interagir com a página.",
+  sessionsTotal: "Total geral de sessões de todas as fontes de tráfego.",
+  sessionsPaidMedia: "Sessões originadas de campanhas de mídia paga (Meta Ads + Google Ads).",
+  sessionsOrganic: "Sessões originadas de busca orgânica (SEO) sem custo de mídia.",
+  sessionsFacebook: "Sessões originadas especificamente de campanhas do Meta Ads (Facebook/Instagram).",
+  sessionsGoogle: "Sessões originadas especificamente de campanhas do Google Ads.",
+  sessionsTiktok: "Sessões originadas especificamente de campanhas do TikTok Ads.",
+  viewItemEvents: "Quantidade de eventos de visualização de produto (usuário abriu página de produto).",
+  addToCartEvents: "Quantidade de eventos de adição ao carrinho (usuário clicou em adicionar).",
+  checkoutEvents: "Quantidade de eventos de início de checkout (usuário iniciou processo de compra).",
+  conversionRate: "Taxa de conversão baseada em pedidos pagos. Calculado como: (Pedidos Pagos / Sessões) × 100.",
+  sessionsDirect: "Sessões de tráfego direto (usuário digitou URL ou usou favorito).",
+  sessionsWhatsapp: "Sessões originadas de links compartilhados via WhatsApp.",
+};
 
 function formatValue(value: number | null, format: "number" | "percent" | "duration" = "number"): string {
   if (value === null || value === 0) return "—";
@@ -44,6 +67,7 @@ function MetricCard({
   previousValue,
   comparisonLabel,
   format = "number",
+  tooltip,
 }: MetricCardProps) {
   const DeltaIcon = deltaType === "positive" ? TrendingUp : deltaType === "negative" ? TrendingDown : Minus;
   const hasData = value !== null && value !== 0;
@@ -51,7 +75,19 @@ function MetricCard({
   return (
     <Card className="bg-card/50 border-border/50 hover:bg-card/80 transition-colors">
       <CardContent className="p-3">
-        <p className="text-xs text-muted-foreground truncate mb-1">{title}</p>
+        <div className="flex items-center justify-between gap-1 mb-1">
+          <p className="text-xs text-muted-foreground truncate">{title}</p>
+          {tooltip && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <HelpCircle className="h-3 w-3 text-muted-foreground/50 hover:text-muted-foreground cursor-help shrink-0" />
+              </TooltipTrigger>
+              <TooltipContent side="top" className="max-w-xs">
+                <p className="text-sm">{tooltip}</p>
+              </TooltipContent>
+            </Tooltip>
+          )}
+        </div>
         <p className="text-lg font-semibold tabular-nums truncate">
           {formatValue(value, format)}
         </p>
@@ -140,23 +176,26 @@ export function TrafficMetricsGrid({ metrics, isLoading, comparisonLabel = "VS M
   ];
 
   return (
-    <div className="space-y-3">
-      {rows.map((row, rowIndex) => (
-        <div key={rowIndex} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {row.map((item) => (
-            <MetricCard
-              key={item.key}
-              title={item.title}
-              value={item.value}
-              delta={item.delta}
-              deltaType={item.deltaType}
-              previousValue={item.previousValue}
-              comparisonLabel={comparisonLabel}
-              format={item.format}
-            />
-          ))}
-        </div>
-      ))}
-    </div>
+    <TooltipProvider>
+      <div className="space-y-3">
+        {rows.map((row, rowIndex) => (
+          <div key={rowIndex} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {row.map((item) => (
+              <MetricCard
+                key={item.key}
+                title={item.title}
+                value={item.value}
+                delta={item.delta}
+                deltaType={item.deltaType}
+                previousValue={item.previousValue}
+                comparisonLabel={comparisonLabel}
+                format={item.format}
+                tooltip={METRIC_TOOLTIPS[item.key]}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    </TooltipProvider>
   );
 }

@@ -1,5 +1,6 @@
 import React from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { CardHeaderWithTooltip } from "@/components/shared/CardHeaderWithTooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from "recharts";
 import { BarChart3 } from "lucide-react";
@@ -31,6 +32,8 @@ const CHANNEL_COLORS = {
   organic: "hsl(142, 71%, 45%)", // Green
   email: "hsl(199, 89%, 48%)", // Cyan
 };
+
+const CHART_TOOLTIP = "Distribuição estimada da receita por canal de aquisição (Meta Ads, Google Ads, Orgânico e Email/CRM). Inclui ROAS por canal quando há investimento associado.";
 
 export function DailySalesChannels({ mtdTotals }: DailySalesChannelsProps) {
   const totalRevenue = mtdTotals.revenue;
@@ -155,12 +158,11 @@ export function DailySalesChannels({ mtdTotals }: DailySalesChannelsProps) {
   if (totalRevenue === 0) {
     return (
       <Card className="glass-card">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <BarChart3 className="h-5 w-5 text-primary" />
-            Breakdown por Canal
-          </CardTitle>
-        </CardHeader>
+        <CardHeaderWithTooltip 
+          title="Breakdown por Canal" 
+          tooltip={CHART_TOOLTIP}
+          icon={<BarChart3 className="h-5 w-5 text-primary" />}
+        />
         <CardContent>
           <div className="text-center text-muted-foreground py-8">
             Sem dados de receita para exibir breakdown.
@@ -172,12 +174,11 @@ export function DailySalesChannels({ mtdTotals }: DailySalesChannelsProps) {
 
   return (
     <Card className="glass-card">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-lg flex items-center gap-2">
-          <BarChart3 className="h-5 w-5 text-primary" />
-          Breakdown por Canal
-        </CardTitle>
-      </CardHeader>
+      <CardHeaderWithTooltip 
+        title="Breakdown por Canal" 
+        tooltip={CHART_TOOLTIP}
+        icon={<BarChart3 className="h-5 w-5 text-primary" />}
+      />
       <CardContent>
         <div className="grid md:grid-cols-2 gap-6">
           {/* Pie Chart */}
