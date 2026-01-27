@@ -7,12 +7,29 @@ const corsHeaders = {
 
 type InsightContext = "sales" | "traffic" | "overview" | "monthly-trends";
 
+// Segment labels mapping
+const SEGMENT_LABELS: Record<string, string> = {
+  fashion: "Moda e Acessórios",
+  beauty: "Beleza e Cosméticos",
+  electronics: "Eletrônicos",
+  home: "Casa e Decoração",
+  food: "Alimentos e Bebidas",
+  health: "Saúde e Suplementos",
+  sports: "Esportes e Fitness",
+  kids: "Infantil e Bebê",
+  pet: "Pet Shop",
+  books: "Livros e Papelaria",
+  auto: "Automotivo",
+  other: "E-commerce Geral",
+};
+
 interface ContextualInsightRequest {
   context: InsightContext;
   year: number;
   month: number;
   currentDay: number;
   daysInMonth: number;
+  segment?: string;
   mtd: {
     revenue: number;
     spend: number;
@@ -63,7 +80,8 @@ const formatCurrency = (value: number) =>
   `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function buildContextPrompt(payload: ContextualInsightRequest): { system: string; user: string } {
-  const { context, year, month, currentDay, daysInMonth, mtd, planned, contextData } = payload;
+  const { context, year, month, currentDay, daysInMonth, mtd, planned, contextData, segment } = payload;
+  const segmentLabel = SEGMENT_LABELS[segment || "fashion"] || SEGMENT_LABELS.fashion;
   
   const daysRemaining = daysInMonth - currentDay;
   const pctMonthComplete = (currentDay / daysInMonth) * 100;
@@ -189,8 +207,9 @@ ${dailyRevenueNeeded > 0 ? `- Receita diária necessária: ${formatCurrency(dail
       break;
   }
 
-  const systemPrompt = `Você é um analista de performance de e-commerce brasileiro especializado em análise contextual.
-Você está analisando dados do contexto "${context}" e deve fornecer insights ESPECÍFICOS para esse contexto.
+  const systemPrompt = `Você é um analista de performance de e-commerce brasileiro especializado no segmento de ${segmentLabel}.
+Você está analisando dados do contexto "${context}" para um e-commerce do segmento ${segmentLabel}.
+Considere os benchmarks típicos do segmento ${segmentLabel} ao fazer suas análises.
 Seja direto, específico e quantitativo. Use linguagem profissional em português brasileiro.
 Limite cada insight a no máximo 180 caracteres.
 

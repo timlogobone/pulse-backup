@@ -327,6 +327,7 @@ export default function OverviewPage() {
             currentDay={insightsCurrentDay}
             daysInMonth={insightsDaysInMonth}
             mtdData={mtdTotals}
+            segment={(currentAccount as any)?.segment}
           />
           
           {/* Metrics Grid - 4 rows x 6 columns */}
