@@ -439,10 +439,13 @@ export type Database = {
           roas: number | null
           sessions: number | null
           sessions_direct: number | null
+          sessions_email: number | null
           sessions_facebook: number | null
           sessions_google: number | null
           sessions_organic: number | null
+          sessions_social: number | null
           sessions_tiktok: number | null
+          sessions_whatsapp: number | null
           shipping_cost: number | null
           spend: number | null
           spend_facebook: number | null
@@ -482,10 +485,13 @@ export type Database = {
           roas?: number | null
           sessions?: number | null
           sessions_direct?: number | null
+          sessions_email?: number | null
           sessions_facebook?: number | null
           sessions_google?: number | null
           sessions_organic?: number | null
+          sessions_social?: number | null
           sessions_tiktok?: number | null
+          sessions_whatsapp?: number | null
           shipping_cost?: number | null
           spend?: number | null
           spend_facebook?: number | null
@@ -525,10 +531,13 @@ export type Database = {
           roas?: number | null
           sessions?: number | null
           sessions_direct?: number | null
+          sessions_email?: number | null
           sessions_facebook?: number | null
           sessions_google?: number | null
           sessions_organic?: number | null
+          sessions_social?: number | null
           sessions_tiktok?: number | null
+          sessions_whatsapp?: number | null
           shipping_cost?: number | null
           spend?: number | null
           spend_facebook?: number | null

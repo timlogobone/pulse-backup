@@ -188,6 +188,9 @@ export function useTrafficAnalysis(
           sessionsOrganic: acc.sessionsOrganic + (Number(row.sessions_organic) || 0),
           sessionsTiktok: acc.sessionsTiktok + (Number(row.sessions_tiktok) || 0),
           sessionsDirect: acc.sessionsDirect + (Number(row.sessions_direct) || 0),
+          sessionsWhatsapp: acc.sessionsWhatsapp + (Number((row as Record<string, unknown>).sessions_whatsapp) || 0),
+          sessionsEmail: acc.sessionsEmail + (Number((row as Record<string, unknown>).sessions_email) || 0),
+          sessionsSocial: acc.sessionsSocial + (Number((row as Record<string, unknown>).sessions_social) || 0),
           ordersPaid: acc.ordersPaid + (Number(row.orders_paid) || 0),
           bounceRates: [...acc.bounceRates, Number(row.bounce_rate) || 0],
           avgDurations: [...acc.avgDurations, Number(row.avg_session_duration) || 0],
@@ -196,6 +199,7 @@ export function useTrafficAnalysis(
         { 
           sessions: 0, users: 0, newUsers: 0, viewPage: 0, addToCart: 0, checkout: 0, purchase: 0, 
           sessionsFacebook: 0, sessionsGoogle: 0, sessionsOrganic: 0, sessionsTiktok: 0, sessionsDirect: 0, 
+          sessionsWhatsapp: 0, sessionsEmail: 0, sessionsSocial: 0,
           ordersPaid: 0, bounceRates: [] as number[], avgDurations: [] as number[], sessionWeights: [] as number[]
         }
       );
@@ -215,6 +219,9 @@ export function useTrafficAnalysis(
           sessionsOrganic: acc.sessionsOrganic + (Number(row.sessions_organic) || 0),
           sessionsTiktok: acc.sessionsTiktok + (Number(row.sessions_tiktok) || 0),
           sessionsDirect: acc.sessionsDirect + (Number(row.sessions_direct) || 0),
+          sessionsWhatsapp: acc.sessionsWhatsapp + (Number((row as Record<string, unknown>).sessions_whatsapp) || 0),
+          sessionsEmail: acc.sessionsEmail + (Number((row as Record<string, unknown>).sessions_email) || 0),
+          sessionsSocial: acc.sessionsSocial + (Number((row as Record<string, unknown>).sessions_social) || 0),
           ordersPaid: acc.ordersPaid + (Number(row.orders_paid) || 0),
           bounceRates: [...acc.bounceRates, Number(row.bounce_rate) || 0],
           avgDurations: [...acc.avgDurations, Number(row.avg_session_duration) || 0],
@@ -223,6 +230,7 @@ export function useTrafficAnalysis(
         { 
           sessions: 0, users: 0, newUsers: 0, viewPage: 0, addToCart: 0, checkout: 0, purchase: 0, 
           sessionsFacebook: 0, sessionsGoogle: 0, sessionsOrganic: 0, sessionsTiktok: 0, sessionsDirect: 0, 
+          sessionsWhatsapp: 0, sessionsEmail: 0, sessionsSocial: 0,
           ordersPaid: 0, bounceRates: [] as number[], avgDurations: [] as number[], sessionWeights: [] as number[]
         }
       );
@@ -238,21 +246,23 @@ export function useTrafficAnalysis(
       const currentAvgDuration = weightedAverage(currentAgg.avgDurations, currentAgg.sessionWeights);
       const compAvgDuration = weightedAverage(compAgg.avgDurations, compAgg.sessionWeights);
 
-      // Calculate "Other" sessions that could be WhatsApp, Email, Social
-      // For now, these are included in "Outros" - in the future, GA4 sync should categorize by UTM rules
-      const knownSessions = currentAgg.sessionsFacebook + currentAgg.sessionsGoogle + currentAgg.sessionsOrganic + currentAgg.sessionsDirect + currentAgg.sessionsTiktok;
+      // Calculate "Other" sessions (excluding all categorized sessions)
+      const knownSessions = currentAgg.sessionsFacebook + currentAgg.sessionsGoogle + currentAgg.sessionsOrganic + 
+        currentAgg.sessionsDirect + currentAgg.sessionsTiktok + currentAgg.sessionsWhatsapp + 
+        currentAgg.sessionsEmail + currentAgg.sessionsSocial;
       const otherSessions = Math.max(0, currentAgg.sessions - knownSessions);
-      const compKnownSessions = compAgg.sessionsFacebook + compAgg.sessionsGoogle + compAgg.sessionsOrganic + compAgg.sessionsDirect + compAgg.sessionsTiktok;
+      const compKnownSessions = compAgg.sessionsFacebook + compAgg.sessionsGoogle + compAgg.sessionsOrganic + 
+        compAgg.sessionsDirect + compAgg.sessionsTiktok + compAgg.sessionsWhatsapp + 
+        compAgg.sessionsEmail + compAgg.sessionsSocial;
       const compOtherSessions = Math.max(0, compAgg.sessions - compKnownSessions);
 
-      // Placeholder values for new channels (will be 0 until GA4 sync categorizes by UTM)
-      // In a future iteration, sync-ga4 should read utm_channel_mappings and populate these
-      const sessionsWhatsapp = 0;
-      const sessionsEmail = 0;
-      const sessionsSocial = 0;
-      const compSessionsWhatsapp = 0;
-      const compSessionsEmail = 0;
-      const compSessionsSocial = 0;
+      // Use values from database (now populated by sync-ga4)
+      const sessionsWhatsapp = currentAgg.sessionsWhatsapp;
+      const sessionsEmail = currentAgg.sessionsEmail;
+      const sessionsSocial = currentAgg.sessionsSocial;
+      const compSessionsWhatsapp = compAgg.sessionsWhatsapp;
+      const compSessionsEmail = compAgg.sessionsEmail;
+      const compSessionsSocial = compAgg.sessionsSocial;
 
       // Build metrics
       const metrics: TrafficMetrics = {
