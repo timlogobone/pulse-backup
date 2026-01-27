@@ -20,10 +20,15 @@ export interface TrafficMetrics {
   sessionsTiktok: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
   sessionsDirect: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
   
-  // Funnel metrics
-  sessionsWithView: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
-  sessionsWithAddToCart: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
-  sessionsWithCheckout: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
+  // New channels
+  sessionsWhatsapp: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
+  sessionsEmail: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
+  sessionsSocial: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
+  
+  // Funnel metrics - renamed for clarity
+  viewItemEvents: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
+  addToCartEvents: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
+  checkoutEvents: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
   conversionRate: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
 }
 
@@ -36,6 +41,7 @@ export interface SessionsChartData {
 export interface FunnelData {
   users: number;
   sessions: number;
+  viewItem: number;
   addToCart: number;
   checkout: number;
   purchase: number;
@@ -44,11 +50,12 @@ export interface FunnelData {
 export interface MonthlyFunnelData {
   month: string;
   monthLabel: string;
-  sessions: number;
+  users: number;
+  viewItem: number;
   addToCart: number;
   checkout: number;
   purchase: number;
-  sessionToCart: number;
+  userToCart: number;
   cartToCheckout: number;
   checkoutToPurchase: number;
 }
@@ -147,6 +154,25 @@ export function useTrafficAnalysis(
 
       if (ordersError) throw ordersError;
 
+      // Fetch GA4 product-level data for view_item events (aggregated for funnel)
+      const { data: productKpiCurrent } = await supabase
+        .from("kpi_daily_by_product")
+        .select("view_item, add_to_cart, begin_checkout")
+        .eq("account_id", currentAccount.id)
+        .gte("date", formatDate(startDate))
+        .lte("date", formatDate(endDate));
+
+      const { data: productKpiComp } = await supabase
+        .from("kpi_daily_by_product")
+        .select("view_item, add_to_cart, begin_checkout")
+        .eq("account_id", currentAccount.id)
+        .gte("date", formatDate(compStartDate))
+        .lte("date", formatDate(compEndDate));
+
+      // Aggregate view_item events from product table
+      const currentViewItem = (productKpiCurrent || []).reduce((acc, row) => acc + (Number(row.view_item) || 0), 0);
+      const compViewItem = (productKpiComp || []).reduce((acc, row) => acc + (Number(row.view_item) || 0), 0);
+
       // Aggregate current period
       const currentAgg = (currentKpi || []).reduce(
         (acc, row) => ({
@@ -212,6 +238,22 @@ export function useTrafficAnalysis(
       const currentAvgDuration = weightedAverage(currentAgg.avgDurations, currentAgg.sessionWeights);
       const compAvgDuration = weightedAverage(compAgg.avgDurations, compAgg.sessionWeights);
 
+      // Calculate "Other" sessions that could be WhatsApp, Email, Social
+      // For now, these are included in "Outros" - in the future, GA4 sync should categorize by UTM rules
+      const knownSessions = currentAgg.sessionsFacebook + currentAgg.sessionsGoogle + currentAgg.sessionsOrganic + currentAgg.sessionsDirect + currentAgg.sessionsTiktok;
+      const otherSessions = Math.max(0, currentAgg.sessions - knownSessions);
+      const compKnownSessions = compAgg.sessionsFacebook + compAgg.sessionsGoogle + compAgg.sessionsOrganic + compAgg.sessionsDirect + compAgg.sessionsTiktok;
+      const compOtherSessions = Math.max(0, compAgg.sessions - compKnownSessions);
+
+      // Placeholder values for new channels (will be 0 until GA4 sync categorizes by UTM)
+      // In a future iteration, sync-ga4 should read utm_channel_mappings and populate these
+      const sessionsWhatsapp = 0;
+      const sessionsEmail = 0;
+      const sessionsSocial = 0;
+      const compSessionsWhatsapp = 0;
+      const compSessionsEmail = 0;
+      const compSessionsSocial = 0;
+
       // Build metrics
       const metrics: TrafficMetrics = {
         sessions: { value: currentAgg.sessions, ...calculateDelta(currentAgg.sessions, compAgg.sessions), previousValue: compAgg.sessions },
@@ -228,9 +270,15 @@ export function useTrafficAnalysis(
         sessionsTiktok: { value: currentAgg.sessionsTiktok, ...calculateDelta(currentAgg.sessionsTiktok, compAgg.sessionsTiktok), previousValue: compAgg.sessionsTiktok },
         sessionsDirect: { value: currentAgg.sessionsDirect, ...calculateDelta(currentAgg.sessionsDirect, compAgg.sessionsDirect), previousValue: compAgg.sessionsDirect },
         
-        sessionsWithView: { value: currentAgg.viewPage, ...calculateDelta(currentAgg.viewPage, compAgg.viewPage), previousValue: compAgg.viewPage },
-        sessionsWithAddToCart: { value: currentAgg.addToCart, ...calculateDelta(currentAgg.addToCart, compAgg.addToCart), previousValue: compAgg.addToCart },
-        sessionsWithCheckout: { value: currentAgg.checkout, ...calculateDelta(currentAgg.checkout, compAgg.checkout), previousValue: compAgg.checkout },
+        // New channels
+        sessionsWhatsapp: { value: sessionsWhatsapp, ...calculateDelta(sessionsWhatsapp, compSessionsWhatsapp), previousValue: compSessionsWhatsapp },
+        sessionsEmail: { value: sessionsEmail, ...calculateDelta(sessionsEmail, compSessionsEmail), previousValue: compSessionsEmail },
+        sessionsSocial: { value: sessionsSocial, ...calculateDelta(sessionsSocial, compSessionsSocial), previousValue: compSessionsSocial },
+        
+        // Funnel metrics - use view_item from product table, not pageviews
+        viewItemEvents: { value: currentViewItem, ...calculateDelta(currentViewItem, compViewItem), previousValue: compViewItem },
+        addToCartEvents: { value: currentAgg.addToCart, ...calculateDelta(currentAgg.addToCart, compAgg.addToCart), previousValue: compAgg.addToCart },
+        checkoutEvents: { value: currentAgg.checkout, ...calculateDelta(currentAgg.checkout, compAgg.checkout), previousValue: compAgg.checkout },
         conversionRate: { value: convRate, ...calculateDelta(convRate, compConvRate), previousValue: compConvRate },
       };
 
@@ -244,27 +292,30 @@ export function useTrafficAnalysis(
       // Count paid orders from Wbuy for the current period
       const paidOrdersCount = (orders || []).filter(o => o.is_paid).length;
 
-      // Funnel data - Use users at top, then sessions with events
+      // Funnel data - Use users at top, then view_item events from product table
       const funnel: FunnelData = {
-        users: currentAgg.users || currentAgg.sessions, // Fallback to sessions if users not synced
+        users: currentAgg.users || currentAgg.sessions,
         sessions: currentAgg.sessions,
+        viewItem: currentViewItem,
         addToCart: currentAgg.addToCart,
         checkout: currentAgg.checkout,
-        purchase: paidOrdersCount, // Wbuy paid orders instead of GA4 purchase events
+        purchase: paidOrdersCount,
       };
 
-      // Channel distribution for pie chart
+      // Channel distribution for pie chart - include all available channels
       const channelDistribution: ChannelDistribution[] = [
         { name: "Meta Ads", value: currentAgg.sessionsFacebook, color: "hsl(var(--chart-1))" },
         { name: "Google Ads", value: currentAgg.sessionsGoogle, color: "hsl(var(--chart-2))" },
         { name: "Orgânico", value: currentAgg.sessionsOrganic, color: "hsl(var(--chart-3))" },
         { name: "Direto", value: currentAgg.sessionsDirect, color: "hsl(var(--chart-4))" },
         { name: "TikTok", value: currentAgg.sessionsTiktok, color: "hsl(var(--chart-5))" },
+        // New channels - show when data is available
+        { name: "Social", value: sessionsSocial, color: "#6366f1" },
+        { name: "WhatsApp", value: sessionsWhatsapp, color: "#22c55e" },
+        { name: "Email", value: sessionsEmail, color: "#ec4899" },
       ].filter(c => c.value > 0);
 
-      // Calculate "Outros" from remaining sessions
-      const knownSessions = currentAgg.sessionsFacebook + currentAgg.sessionsGoogle + currentAgg.sessionsOrganic + currentAgg.sessionsDirect + currentAgg.sessionsTiktok;
-      const otherSessions = currentAgg.sessions - knownSessions;
+      // Add "Outros" for remaining sessions
       if (otherSessions > 0) {
         channelDistribution.push({ name: "Outros", value: otherSessions, color: "hsl(var(--muted-foreground))" });
       }
@@ -291,11 +342,26 @@ export function useTrafficAnalysis(
         .gte("order_date", format(sixMonthsAgo, "yyyy-MM-dd"))
         .lte("order_date", format(monthEnd, "yyyy-MM-dd"));
 
+      // Fetch product data for monthly view_item
+      const { data: monthlyProductKpi } = await supabase
+        .from("kpi_daily_by_product")
+        .select("date, view_item")
+        .eq("account_id", currentAccount.id)
+        .gte("date", format(sixMonthsAgo, "yyyy-MM-dd"))
+        .lte("date", format(monthEnd, "yyyy-MM-dd"));
+
       // Aggregate purchases by month from Wbuy data
       const purchasesByMonth = new Map<string, number>();
       (monthlyOrders || []).forEach(order => {
         const monthStr = format(new Date(order.order_date), "yyyy-MM");
         purchasesByMonth.set(monthStr, (purchasesByMonth.get(monthStr) || 0) + 1);
+      });
+
+      // Aggregate view_item by month
+      const viewItemByMonth = new Map<string, number>();
+      (monthlyProductKpi || []).forEach(row => {
+        const monthStr = row.date.substring(0, 7); // yyyy-MM
+        viewItemByMonth.set(monthStr, (viewItemByMonth.get(monthStr) || 0) + (Number(row.view_item) || 0));
       });
 
       const monthlyFunnel: MonthlyFunnelData[] = months.map(month => {
@@ -304,30 +370,32 @@ export function useTrafficAnalysis(
         
         const agg = monthData.reduce(
           (acc, row) => ({
-            sessions: acc.sessions + (Number(row.sessions) || 0),
+            users: acc.users + (Number(row.users) || 0),
             addToCart: acc.addToCart + (Number(row.add_to_cart) || 0),
             checkout: acc.checkout + (Number(row.initiate_checkout) || 0),
           }),
-          { sessions: 0, addToCart: 0, checkout: 0 }
+          { users: 0, addToCart: 0, checkout: 0 }
         );
 
         // Use Wbuy purchases instead of GA4
         const purchaseFromWbuy = purchasesByMonth.get(monthStr) || 0;
+        const viewItemFromGA4 = viewItemByMonth.get(monthStr) || 0;
 
         return {
           month: monthStr,
           monthLabel: format(month, "MMM/yy", { locale: ptBR }),
-          sessions: agg.sessions,
+          users: agg.users,
+          viewItem: viewItemFromGA4,
           addToCart: agg.addToCart,
           checkout: agg.checkout,
           purchase: purchaseFromWbuy,
-          sessionToCart: agg.sessions > 0 ? (agg.addToCart / agg.sessions) * 100 : 0,
+          userToCart: agg.users > 0 ? (agg.addToCart / agg.users) * 100 : 0,
           cartToCheckout: agg.addToCart > 0 ? (agg.checkout / agg.addToCart) * 100 : 0,
           checkoutToPurchase: agg.checkout > 0 ? (purchaseFromWbuy / agg.checkout) * 100 : 0,
         };
       });
 
-      // Fetch GA4 product-level data (view_item events)
+      // Fetch GA4 product-level data (view_item events) for product conversion table
       const { data: productKpi } = await supabase
         .from("kpi_daily_by_product")
         .select("item_id, item_name, view_item, add_to_cart, purchase, revenue")
@@ -382,9 +450,9 @@ export function useTrafficAnalysis(
           const ga4Match = ga4ProductViews.get(normalizedKey);
           const pageViews = ga4Match?.views ?? null;
           
-          // Calculate conversion rate: (purchases / views) * 100
+          // Calculate conversion rate: (orders / views) * 100 - NOT products/views
           const conversionRate = pageViews && pageViews > 0 
-            ? (data.products / pageViews) * 100 
+            ? (data.orders / pageViews) * 100 
             : 0;
 
           return {
@@ -397,7 +465,7 @@ export function useTrafficAnalysis(
           };
         })
         .sort((a, b) => b.paidValue - a.paidValue)
-        .slice(0, 50);
+        .slice(0, 100); // Increased limit for filtering
 
       // State conversion (from orders)
       const stateMap = new Map<string, number>();
