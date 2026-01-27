@@ -11,9 +11,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Trash2, Save, GripVertical } from "lucide-react";
-import { CHANNEL_OPTIONS, CHANNEL_CATEGORIES } from "@/lib/constants";
+import { Badge } from "@/components/ui/badge";
+import { Trash2, Save, GripVertical, Eye } from "lucide-react";
+import { CHANNEL_OPTIONS, CHANNEL_CATEGORIES, formatNumber } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { UtmDiscoveredRow } from "./UtmDiscoveredTable";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 
 export interface ChannelMappingData {
   id?: string;
@@ -27,6 +34,7 @@ export interface ChannelMappingData {
 
 interface ChannelMappingCardProps {
   mapping: ChannelMappingData;
+  matchingUtms: UtmDiscoveredRow[];
   onChange: (data: Partial<ChannelMappingData>) => void;
   onSave: () => void;
   onDelete: () => void;
@@ -36,14 +44,18 @@ interface ChannelMappingCardProps {
 
 export function ChannelMappingCard({
   mapping,
+  matchingUtms,
   onChange,
   onSave,
   onDelete,
   isSaving,
   isNew,
 }: ChannelMappingCardProps) {
+  const [showPreview, setShowPreview] = React.useState(false);
   const channelInfo = CHANNEL_OPTIONS.find((c) => c.value === mapping.channel);
   const categoryInfo = CHANNEL_CATEGORIES.find((c) => c.value === mapping.category);
+
+  const totalMatchedSessions = matchingUtms.reduce((sum, u) => sum + u.sessions_count, 0);
 
   return (
     <Card className={cn(
@@ -59,6 +71,11 @@ export function ChannelMappingCard({
             <CardTitle className="text-base">
               {channelInfo?.label || "Novo Canal"}
             </CardTitle>
+            {matchingUtms.length > 0 && (
+              <Badge variant="secondary" className="ml-2">
+                {matchingUtms.length} UTMs • {formatNumber(totalMatchedSessions)} sessões
+              </Badge>
+            )}
           </div>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
@@ -134,25 +151,59 @@ export function ChannelMappingCard({
           </div>
         </div>
 
-        <div className="space-y-2">
-          <Label>utm_source contém (separar por vírgula)</Label>
-          <Textarea
-            placeholder="fb, facebook, ig, instagram, meta"
-            value={mapping.utm_source}
-            onChange={(e) => onChange({ utm_source: e.target.value })}
-            className="min-h-[60px] font-mono text-sm"
-          />
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label>utm_source contém (separar por vírgula)</Label>
+            <Textarea
+              placeholder="fb, facebook, ig, instagram, meta"
+              value={mapping.utm_source}
+              onChange={(e) => onChange({ utm_source: e.target.value })}
+              className="min-h-[80px] font-mono text-sm resize-none"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label>utm_medium contém (separar por vírgula)</Label>
+            <Textarea
+              placeholder="cpc, paid, pago, ads"
+              value={mapping.utm_medium}
+              onChange={(e) => onChange({ utm_medium: e.target.value })}
+              className="min-h-[80px] font-mono text-sm resize-none"
+            />
+          </div>
         </div>
 
-        <div className="space-y-2">
-          <Label>utm_medium contém (separar por vírgula)</Label>
-          <Textarea
-            placeholder="cpc, paid, pago, ads"
-            value={mapping.utm_medium}
-            onChange={(e) => onChange({ utm_medium: e.target.value })}
-            className="min-h-[60px] font-mono text-sm"
-          />
-        </div>
+        {matchingUtms.length > 0 && (
+          <Collapsible open={showPreview} onOpenChange={setShowPreview}>
+            <CollapsibleTrigger asChild>
+              <Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground hover:text-foreground">
+                <Eye className="h-4 w-4 mr-2" />
+                {showPreview ? "Ocultar" : "Visualizar"} {matchingUtms.length} UTMs que serão capturadas
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="mt-2">
+              <div className="bg-muted/50 rounded-lg p-3 max-h-[150px] overflow-auto">
+                <div className="grid grid-cols-3 gap-2 text-xs font-medium text-muted-foreground mb-2">
+                  <span>Source</span>
+                  <span>Medium</span>
+                  <span className="text-right">Sessões</span>
+                </div>
+                {matchingUtms.slice(0, 10).map((utm) => (
+                  <div key={utm.id} className="grid grid-cols-3 gap-2 text-sm py-1 border-t border-border/50">
+                    <span className="font-mono truncate">{utm.utm_source || "(not set)"}</span>
+                    <span className="font-mono truncate">{utm.utm_medium || "(not set)"}</span>
+                    <span className="text-right tabular-nums">{formatNumber(utm.sessions_count)}</span>
+                  </div>
+                ))}
+                {matchingUtms.length > 10 && (
+                  <p className="text-xs text-muted-foreground mt-2 text-center">
+                    + {matchingUtms.length - 10} outras UTMs
+                  </p>
+                )}
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
+        )}
 
         <div className="flex justify-end">
           <Button onClick={onSave} disabled={isSaving} size="sm">

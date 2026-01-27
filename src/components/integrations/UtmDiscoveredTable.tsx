@@ -72,8 +72,8 @@ export function UtmDiscoveredTable({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
+    <div className="flex flex-col h-full">
+      <div className="flex items-center gap-2 mb-4 flex-shrink-0">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -88,59 +88,61 @@ export function UtmDiscoveredTable({
         </Badge>
       </div>
 
-      <div className="border rounded-lg max-h-[400px] overflow-auto">
-        <Table>
-          <TableHeader className="sticky top-0 bg-background z-10">
-            <TableRow>
-              <TableHead className="w-[200px]">utm_source</TableHead>
-              <TableHead className="w-[200px]">utm_medium</TableHead>
-              <TableHead className="text-right w-[120px]">Sessões</TableHead>
-              <TableHead className="w-[180px]">Canal Atual</TableHead>
-              <TableHead className="w-[100px]"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredData.map((row) => {
-              const channelInfo = getChannelInfo(row.assigned_channel);
-              const isUnmapped = !row.assigned_channel || row.assigned_channel === "other";
+      <div className="flex-1 border rounded-lg overflow-hidden min-h-0">
+        <div className="h-full overflow-auto">
+          <Table>
+            <TableHeader className="sticky top-0 bg-background z-10">
+              <TableRow>
+                <TableHead className="min-w-[180px]">utm_source</TableHead>
+                <TableHead className="min-w-[150px]">utm_medium</TableHead>
+                <TableHead className="text-right min-w-[100px]">Sessões</TableHead>
+                <TableHead className="min-w-[160px]">Canal Atual</TableHead>
+                <TableHead className="w-[100px]"></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredData.map((row) => {
+                const channelInfo = getChannelInfo(row.assigned_channel);
+                const isUnmapped = !row.assigned_channel || row.assigned_channel === "other";
 
-              return (
-                <TableRow key={row.id} className={isUnmapped ? "bg-warning/5" : undefined}>
-                  <TableCell className="font-mono text-sm">
-                    {row.utm_source || "(not set)"}
-                  </TableCell>
-                  <TableCell className="font-mono text-sm">
-                    {row.utm_medium || "(not set)"}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatNumber(row.sessions_count)}
-                  </TableCell>
-                  <TableCell>
-                    <Badge 
-                      variant={isUnmapped ? "outline" : "secondary"}
-                      className={isUnmapped ? "border-warning text-warning" : ""}
-                    >
-                      {channelInfo.icon} {channelInfo.label}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => onCreateRule(row.utm_source || "", row.utm_medium || "")}
-                    >
-                      <Plus className="h-4 w-4 mr-1" />
-                      Regra
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+                return (
+                  <TableRow key={row.id} className={isUnmapped ? "bg-warning/5" : undefined}>
+                    <TableCell className="font-mono text-sm">
+                      {row.utm_source || "(not set)"}
+                    </TableCell>
+                    <TableCell className="font-mono text-sm">
+                      {row.utm_medium || "(not set)"}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatNumber(row.sessions_count)}
+                    </TableCell>
+                    <TableCell>
+                      <Badge 
+                        variant={isUnmapped ? "outline" : "secondary"}
+                        className={isUnmapped ? "border-warning text-warning" : ""}
+                      >
+                        {channelInfo.icon} {channelInfo.label}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onCreateRule(row.utm_source || "", row.utm_medium || "")}
+                      >
+                        <Plus className="h-4 w-4 mr-1" />
+                        Regra
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
       </div>
 
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground mt-3 flex-shrink-0">
         💡 UTMs com canal "Outros" ou "Não mapeado" precisam de uma regra de mapeamento para serem classificadas corretamente.
       </p>
     </div>
