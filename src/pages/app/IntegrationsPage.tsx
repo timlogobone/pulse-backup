@@ -8,6 +8,7 @@ import { IntegrationCard } from "@/components/integrations/IntegrationCard";
 import { SyncHistoryTable } from "@/components/integrations/SyncHistoryTable";
 import { SyncQueueTab } from "@/components/integrations/SyncQueueTab";
 import { SyncHelpCard } from "@/components/integrations/SyncHelpCard";
+import { UtmMappingSection } from "@/components/integrations/UtmMappingSection";
 import { GA4ConfigDialog } from "@/components/integrations/GA4ConfigDialog";
 import { GoogleAdsConfigDialog } from "@/components/integrations/GoogleAdsConfigDialog";
 import { MetaAdsConfigDialog } from "@/components/integrations/MetaAdsConfigDialog";
@@ -264,6 +265,9 @@ export default function IntegrationsPage() {
 
           {/* Help Card */}
           <SyncHelpCard />
+
+          {/* UTM Mapping Section - only shows when GA4 is connected */}
+          <UtmMappingSection />
         </TabsContent>
 
         <TabsContent value="queue">
