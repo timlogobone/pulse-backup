@@ -409,8 +409,9 @@ function processOrders(
     const produtos = rawData?.produtos || [];
     
     produtos.forEach((p: any) => {
-      const qty = p.qtd || 1;
-      const value = (p.valor || 0) * qty;
+      const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
+      const unitValue = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
+      const value = unitValue * qty;
       totalProducts += qty;
       
       const name = p.produto || p.nome || "Sem nome";
@@ -473,8 +474,9 @@ function processOrders(
     
     // Category
     produtos.forEach((p: any) => {
-      const qty = p.qtd || 1;
-      const value = (p.valor || 0) * qty;
+      const qty = Number(p.qtd) || Number(p.quantidade) || 1;
+      const unitValue = Number(p.valor) || Number(p.preco) || 0;
+      const value = unitValue * qty;
       const category = p.categoria || p.site_category || "Outros";
       compCategoryMap.set(category, (compCategoryMap.get(category) || 0) + value);
     });
@@ -510,7 +512,7 @@ function processOrders(
     
     const rawData = order.raw_data as any;
     const produtos = rawData?.produtos || [];
-    const productCount = produtos.reduce((sum: number, p: any) => sum + (p.qtd || 1), 0);
+    const productCount = produtos.reduce((sum: number, p: any) => sum + (Number(p.qtd) || Number(p.quantidade) || 1), 0);
     
     // All orders (captured)
     existing.all.orders += 1;
@@ -621,7 +623,7 @@ function processOrders(
     monthOrders.forEach(order => {
       const rawData = order.raw_data as any;
       const produtos = rawData?.produtos || [];
-      monthProducts += produtos.reduce((sum: number, p: any) => sum + (p.qtd || 1), 0);
+      monthProducts += produtos.reduce((sum: number, p: any) => sum + (Number(p.qtd) || Number(p.quantidade) || 1), 0);
       if (rawData?.cupom || order.discount > 0) monthCouponCount++;
     });
 

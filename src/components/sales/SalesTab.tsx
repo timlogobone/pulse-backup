@@ -15,6 +15,8 @@ import { SalesCityTable } from "./SalesCityTable";
 import { SalesWeekdayConversionChart } from "./SalesWeekdayConversionChart";
 import { SalesPaymentApprovalTable } from "./SalesPaymentApprovalTable";
 import { SalesProductScatterChart } from "./SalesProductScatterChart";
+import { DailyInsightsCard } from "@/components/daily/DailyInsightsCard";
+import { getDaysInMonth } from "date-fns";
 
 interface SalesTabProps {
   startDate: Date;
@@ -56,8 +58,32 @@ export function SalesTab({
     return (unfilteredData?.byPaymentMethod || []).map(p => p.name).filter(Boolean);
   }, [unfilteredData?.byPaymentMethod]);
 
+  // AI Insights data
+  const currentDay = endDate.getDate();
+  const daysInMonth = getDaysInMonth(endDate);
+
   return (
     <div className="space-y-6">
+      {/* AI Insights Card */}
+      <DailyInsightsCard
+        year={endDate.getFullYear()}
+        month={endDate.getMonth() + 1}
+        currentDay={currentDay}
+        daysInMonth={daysInMonth}
+        mtdTotals={{
+          revenue: data?.totalRevenue || 0,
+          spend: 0,
+          sessions: 0,
+          orders_approved: data?.totalOrders || 0,
+          roas: null,
+          cps: null,
+          conv_rate: null,
+          ticket: data?.avgTicket || null,
+        }}
+        plannedData={null}
+        weeklyMetrics={[]}
+      />
+
       {/* Filters */}
       <SalesFilters
         categories={availableCategories}
@@ -85,11 +111,12 @@ export function SalesTab({
         isLoading={isLoading}
       />
 
-      {/* Breakdown Pie Charts - UF, Payment, Category */}
+      {/* Breakdown Pie Charts - UF, Payment, Category, Weekday */}
       <SalesBreakdownCharts
         byState={data?.byState || []}
         byPaymentMethod={data?.byPaymentMethod || []}
         byCategory={data?.byCategory || []}
+        byWeekday={data?.byWeekday || []}
         isLoading={isLoading}
       />
 
