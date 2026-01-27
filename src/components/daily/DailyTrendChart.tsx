@@ -1,5 +1,6 @@
 import React from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { CardHeaderWithTooltip } from "@/components/shared/CardHeaderWithTooltip";
 import { 
   LineChart, 
   Line, 
@@ -23,6 +24,8 @@ interface DailyTrendChartProps {
   plannedRevenue?: number;
   daysInMonth: number;
 }
+
+const CHART_TOOLTIP = "Visualiza a evolução diária da receita e do ROAS ao longo do mês. A linha tracejada verde indica a meta diária de receita baseada no planejamento mensal.";
 
 export function DailyTrendChart({ days, plannedRevenue, daysInMonth }: DailyTrendChartProps) {
   // Calculate daily target for reference line
@@ -87,12 +90,11 @@ export function DailyTrendChart({ days, plannedRevenue, daysInMonth }: DailyTren
 
   return (
     <Card className="glass-card">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-lg flex items-center gap-2">
-          <TrendingUp className="h-5 w-5 text-primary" />
-          Tendência Diária
-        </CardTitle>
-      </CardHeader>
+      <CardHeaderWithTooltip 
+        title="Tendência Diária" 
+        tooltip={CHART_TOOLTIP}
+        icon={<TrendingUp className="h-5 w-5 text-primary" />}
+      />
       <CardContent>
         <div className="h-[300px]">
           <ResponsiveContainer width="100%" height="100%">

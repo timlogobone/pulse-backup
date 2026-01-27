@@ -1,5 +1,6 @@
 import React from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { CardHeaderWithTooltip } from "@/components/shared/CardHeaderWithTooltip";
 import { 
   BarChart, 
   Bar, 
@@ -35,6 +36,8 @@ const PLATFORM_LABELS = {
   google: "Google",
   tiktok: "TikTok",
 };
+
+const CHART_TOOLTIP = "Compara o orçamento planejado com o disponível por plataforma de mídia paga. Mostra também a distribuição por grupo/campanha para controle granular do investimento.";
 
 export function BudgetEvolutionChart({ budgets, dailyBudgets }: BudgetEvolutionChartProps) {
   // Prepare chart data - group by platform and calculate totals
@@ -107,12 +110,11 @@ export function BudgetEvolutionChart({ budgets, dailyBudgets }: BudgetEvolutionC
   if (budgets.length === 0) {
     return (
       <Card className="glass-card">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <BarChart3 className="h-5 w-5 text-primary" />
-            Orçamento por Campanha
-          </CardTitle>
-        </CardHeader>
+        <CardHeaderWithTooltip 
+          title="Orçamento por Campanha" 
+          tooltip={CHART_TOOLTIP}
+          icon={<BarChart3 className="h-5 w-5 text-primary" />}
+        />
         <CardContent>
           <div className="h-[200px] flex items-center justify-center text-muted-foreground">
             Adicione campanhas para visualizar o gráfico
@@ -124,12 +126,11 @@ export function BudgetEvolutionChart({ budgets, dailyBudgets }: BudgetEvolutionC
 
   return (
     <Card className="glass-card">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-lg flex items-center gap-2">
-          <BarChart3 className="h-5 w-5 text-primary" />
-          Orçamento por Campanha
-        </CardTitle>
-      </CardHeader>
+      <CardHeaderWithTooltip 
+        title="Orçamento por Campanha" 
+        tooltip={CHART_TOOLTIP}
+        icon={<BarChart3 className="h-5 w-5 text-primary" />}
+      />
       <CardContent className="space-y-6">
         {/* Platform Summary Chart */}
         <div>

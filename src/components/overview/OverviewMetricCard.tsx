@@ -1,7 +1,8 @@
 import React from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { TrendingUp, TrendingDown, Minus, HelpCircle } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface OverviewMetricCardProps {
   title: string;
@@ -13,6 +14,7 @@ interface OverviewMetricCardProps {
   prefix?: string;
   suffix?: string;
   format?: "currency" | "percent" | "number" | "decimal";
+  tooltip?: string;
 }
 
 function formatValue(
@@ -56,6 +58,7 @@ export function OverviewMetricCard({
   prefix,
   suffix,
   format = "number",
+  tooltip,
 }: OverviewMetricCardProps) {
   const DeltaIcon = deltaType === "positive" 
     ? TrendingUp 
@@ -66,7 +69,19 @@ export function OverviewMetricCard({
   return (
     <Card className="bg-card/50 border-border/50 hover:bg-card/80 transition-colors">
       <CardContent className="p-3">
-        <p className="text-xs text-muted-foreground truncate mb-1">{title}</p>
+        <div className="flex items-center justify-between gap-1 mb-1">
+          <p className="text-xs text-muted-foreground truncate">{title}</p>
+          {tooltip && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <HelpCircle className="h-3 w-3 text-muted-foreground/50 hover:text-muted-foreground cursor-help shrink-0" />
+              </TooltipTrigger>
+              <TooltipContent side="top" className="max-w-xs">
+                <p className="text-sm">{tooltip}</p>
+              </TooltipContent>
+            </Tooltip>
+          )}
+        </div>
         <p className="text-lg font-semibold tabular-nums truncate">
           {formatValue(value, format, prefix, suffix)}
         </p>

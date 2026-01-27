@@ -2,12 +2,40 @@ import React from "react";
 import { OverviewMetricCard } from "./OverviewMetricCard";
 import { OverviewMetrics } from "@/hooks/useOverviewMetrics";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 interface OverviewMetricsGridProps {
   metrics: OverviewMetrics | null;
   isLoading: boolean;
   comparisonLabel?: string;
 }
+
+const METRIC_TOOLTIPS: Record<string, string> = {
+  revenueCaptured: "Valor total de todos os pedidos realizados no período, independente do status de pagamento.",
+  revenueApproved: "Valor total dos pedidos que foram efetivamente pagos ou confirmados no período.",
+  grossProfit: "Lucro bruto dos produtos antes de descontos, fretes e taxas. Calculado com base no custo dos produtos.",
+  totalSpend: "Valor total investido em mídia paga (Meta Ads + Google Ads) no período selecionado.",
+  metaAdsSpend: "Valor investido especificamente em campanhas do Meta Ads (Facebook e Instagram) no período.",
+  freeShippingOrders: "Quantidade de pedidos em que o frete foi gratuito (valor de frete igual a zero).",
+  ordersCaptured: "Quantidade total de pedidos criados no período, independente do status de pagamento.",
+  ordersInvoiced: "Quantidade de pedidos que foram efetivamente pagos ou confirmados no período.",
+  conversionRateCaptured: "Taxa de conversão considerando todos os pedidos captados. Calculado como: (Pedidos Captados / Sessões) × 100.",
+  roasInvoiced: "Return on Ad Spend Faturado. Calculado como: Receita Faturada / Investimento Total.",
+  googleAdsSpend: "Valor investido especificamente em campanhas do Google Ads no período.",
+  freeShippingPct: "Percentual de pedidos com frete grátis em relação ao total de pedidos captados.",
+  approvalRateOrders: "Taxa de conversão de pedidos captados para faturados. Calculado como: (Pedidos Faturados / Pedidos Captados) × 100.",
+  avgTicketCaptured: "Valor médio por pedido captado. Calculado como: Receita Captada / Pedidos Captados.",
+  conversionRate: "Taxa de conversão considerando apenas pedidos pagos. Calculado como: (Pedidos Pagos / Sessões) × 100.",
+  sessions: "Total de sessões (visitas) registradas no site durante o período selecionado.",
+  cps: "Custo por Sessão. Calculado como: Investimento Total / Total de Sessões.",
+  ltv12m: "Lifetime Value estimado para 12 meses. Representa o valor médio que um cliente gera ao longo de um ano.",
+  approvalRateRevenue: "Taxa de aprovação baseada em receita. Calculado como: (Receita Faturada / Receita Captada) × 100.",
+  avgTicketApproved: "Valor médio por pedido faturado. Calculado como: Receita Faturada / Pedidos Faturados.",
+  cpa: "Custo por Aquisição. Calculado como: Investimento Total / Pedidos Faturados.",
+  productsPerOrder: "Média de produtos por pedido. Indica a quantidade média de itens vendidos em cada transação.",
+  avgProductPrice: "Preço médio dos produtos vendidos. Calculado como: Receita Total de Produtos / Quantidade Total de Produtos.",
+  ordersWithCoupon: "Quantidade de pedidos em que um código de cupom promocional foi aplicado.",
+};
 
 export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = "VS MTD" }: OverviewMetricsGridProps) {
   if (isLoading) {
@@ -68,27 +96,30 @@ export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = "VS 
   ];
 
   return (
-    <div className="space-y-3">
-      {rows.map((row, rowIndex) => (
-        <div key={rowIndex} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {row.map((item) => {
-            const metric = metrics[item.key as keyof OverviewMetrics];
-            return (
-              <OverviewMetricCard
-                key={item.key}
-                title={item.title}
-                value={metric?.value || 0}
-                delta={metric?.delta}
-                deltaType={metric?.deltaType}
-                previousValue={metric?.previousValue}
-                comparisonLabel={comparisonLabel}
-                format={item.format}
-                suffix={item.suffix}
-              />
-            );
-          })}
-        </div>
-      ))}
-    </div>
+    <TooltipProvider>
+      <div className="space-y-3">
+        {rows.map((row, rowIndex) => (
+          <div key={rowIndex} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {row.map((item) => {
+              const metric = metrics[item.key as keyof OverviewMetrics];
+              return (
+                <OverviewMetricCard
+                  key={item.key}
+                  title={item.title}
+                  value={metric?.value || 0}
+                  delta={metric?.delta}
+                  deltaType={metric?.deltaType}
+                  previousValue={metric?.previousValue}
+                  comparisonLabel={comparisonLabel}
+                  format={item.format}
+                  suffix={item.suffix}
+                  tooltip={METRIC_TOOLTIPS[item.key]}
+                />
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </TooltipProvider>
   );
 }

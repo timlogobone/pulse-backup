@@ -3,6 +3,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { BreakdownItem, WeekdayItem } from "@/hooks/useSalesAnalysis";
+import { HelpCircle } from "lucide-react";
+import { Tooltip as UITooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 
 interface SalesBreakdownChartsProps {
   byState: BreakdownItem[];
@@ -26,6 +28,13 @@ const COLORS = [
   "hsl(200, 70%, 55%)",
   "hsl(300, 60%, 50%)",
 ];
+
+const CHART_TOOLTIPS: Record<string, string> = {
+  "UF que mais compram": "Distribuição do faturamento por estado (UF) de entrega. Mostra os estados que mais contribuem para a receita.",
+  "Método de pagamento": "Distribuição do faturamento por método de pagamento (Cartão, Boleto, Pix, etc.). Importante para análise de custos de processamento.",
+  "Faturamento por Categoria": "Distribuição do faturamento por categoria de produto. Identifica as categorias mais rentáveis.",
+  "Faturamento por Dia da Semana": "Distribuição do faturamento por dia da semana. Ajuda a identificar os melhores dias para campanhas.",
+};
 
 const formatCurrency = (value: number) => {
   return new Intl.NumberFormat("pt-BR", {
@@ -61,11 +70,24 @@ function DonutChartCard({ title, data, isLoading, legendLimit = 6 }: DonutChartC
   const total = chartData.reduce((sum, item) => sum + item.value, 0);
 
   return (
-    <Card className="bg-card/50 border-border/50">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base font-medium">{title}</CardTitle>
-      </CardHeader>
-      <CardContent>
+    <TooltipProvider>
+      <Card className="bg-card/50 border-border/50">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-base font-medium">{title}</CardTitle>
+            {CHART_TOOLTIPS[title] && (
+              <UITooltip>
+                <TooltipTrigger asChild>
+                  <HelpCircle className="h-4 w-4 text-muted-foreground/50 hover:text-muted-foreground cursor-help" />
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-xs">
+                  <p className="text-sm">{CHART_TOOLTIPS[title]}</p>
+                </TooltipContent>
+              </UITooltip>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent>
         <div className="h-[320px]">
           {chartData.length === 0 ? (
             <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
@@ -148,6 +170,7 @@ function DonutChartCard({ title, data, isLoading, legendLimit = 6 }: DonutChartC
         </div>
       </CardContent>
     </Card>
+    </TooltipProvider>
   );
 }
 
