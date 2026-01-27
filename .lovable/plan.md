@@ -1,211 +1,164 @@
 
 
-## Plano: Correções e Melhorias no Painel de Análises Overview
+## Plano: Correções e Melhorias na Aba Vendas
 
 ### Problemas Identificados
 
 | # | Problema | Causa Raiz |
 |---|----------|------------|
-| 1 | Dados financeiros sem 2 casas decimais | Função `formatCurrency` em vários componentes usa `minimumFractionDigits: 0` |
-| 2 | Cards não obedecem range de data selecionado | Hooks `useCustomerAnalysis`, `useBreakdownAnalysis`, `useProductAnalysis` recebem `(year, month)` em vez das datas completas `(startDate, endDate)` |
-| 3 | Legenda do gráfico "Distribuição de Receita" cortada | Gráfico de pizza com `labelLine={false}` e labels internos que ultrapassam os limites |
-| 4 | Gráficos pequenos em "Análise de Segmentos" | ChartContainer com `h-40 w-40` fixo é muito compacto |
-| 5 | Análise de Produtos mostra "Produto Desconhecido" | Código busca `produto.nome` mas Wbuy usa `produto.produto` |
-| 6 | Desempenho de Cupons não funciona | Código busca `cupom.codigo` mas Wbuy usa `cupom.cupom` |
-| 7 | Produtos por Novos/Recorrentes não funciona | Mesma causa do item 5 |
-| 8 | Falta card de Insights da IA Cognitiva | Componente `DailyInsightsCard` não está integrado na OverviewPage |
+| 1 | "Produtos Vendidos" mostra ∞ | Bug de tipagem: `p.qtd` é string no JSONB, cálculo `Number(string)` falha sem conversão explícita |
+| 2 | Gráfico "Quantidade de produtos vendidos por dia" com valores incorretos | Mesma causa: soma de strings em vez de números |
+| 3 | Gráficos de pizza pequenos e mal organizados | Layout 3 colunas, tamanho h-40 w-40, legendas cortadas |
+| 4 | "Ticket Médio vs Quantidade por Produto" não funciona | Dados incorretos vindos do hook (mesmo bug de tipagem) |
+| 5 | Tabelas Região/Estado cortando linhas | max-h-[350px] insuficiente para 8 linhas |
+| 6 | Taxa de conversão sem valores nos pontos | Gráfico não exibe labels de dados |
+| 7 | Tabelas Categoria e Cidade mostram poucas linhas | max-h-[350px] insuficiente para 10 linhas |
+| 8 | Falta card de IA Cognitiva | Componente não está integrado na SalesTab |
 
 ---
 
 ### Solução Técnica por Item
 
-#### 1. Formatação de Valores Financeiros (2 Casas Decimais)
+#### 1 e 2. Corrigir Contagem de Produtos (useSalesAnalysis.ts)
 
-**Arquivos**: `CustomerAnalysisSection.tsx`, `BreakdownPieCharts.tsx`, `ProductTables.tsx`
-
-Atualizar a função `formatCurrency`:
+**Linhas 411-414 e 513-524**: O campo `qtd` está armazenado como STRING no JSONB. Verificação no banco confirmou: `"qtd":1` sem aspas no JSON original, mas o Supabase interpreta como string em algumas operações.
 
 ```typescript
-// ANTES:
-minimumFractionDigits: 0,
-maximumFractionDigits: 0,
+// ANTES (linha 412):
+produtos.forEach((p: any) => {
+  const qty = p.qtd || 1;
+  // ...
+});
 
 // DEPOIS:
-minimumFractionDigits: 2,
-maximumFractionDigits: 2,
+produtos.forEach((p: any) => {
+  const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
+  const value = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
+  // ...
+});
 ```
+
+**Mesma correção nas linhas 513, 621-624 e 701-735** para garantir que todos os cálculos de produtos usem Number().
 
 ---
 
-#### 2. Cards Respeitando Range de Data
+#### 3. Melhorar Gráficos de Pizza (SalesBreakdownCharts.tsx)
 
-**Arquivos**: 
-- `OverviewPage.tsx` - Passar `startDate`/`endDate` em vez de `year`/`month`
-- `useCustomerAnalysis.ts` - Refatorar para aceitar `startDate`/`endDate`
-- `useBreakdownAnalysis.ts` - Refatorar para aceitar `startDate`/`endDate`
-- `useProductAnalysis.ts` - Refatorar para aceitar `startDate`/`endDate`
-- `CustomerAnalysisSection.tsx` - Atualizar props
-
-**Mudança no OverviewPage.tsx** (linhas 195-197):
+**Mudanças**:
+1. Layout 2 colunas (2 gráficos por linha)
+2. Adicionar 4º gráfico: "Faturamento por Dia da Semana"
+3. Aumentar tamanho dos gráficos (h-72)
+4. Legendas laterais com explicação completa
 
 ```typescript
-// ANTES:
-const { data: customerData, isLoading: customerLoading } = useCustomerAnalysis(year, month);
-const { data: breakdownData, isLoading: breakdownLoading } = useBreakdownAnalysis(year, month);
-const { data: productData, isLoading: productLoading } = useProductAnalysis(year, month);
-
-// DEPOIS:
-const { data: customerData, isLoading: customerLoading } = useCustomerAnalysis(startDate, endDate);
-const { data: breakdownData, isLoading: breakdownLoading } = useBreakdownAnalysis(startDate, endDate);
-const { data: productData, isLoading: productLoading } = useProductAnalysis(startDate, endDate);
-```
-
-**Mudança nos Hooks** - Refatorar assinatura:
-
-```typescript
-// ANTES:
-export function useCustomerAnalysis(year: number, month: number)
-
-// DEPOIS:
-export function useCustomerAnalysis(startDate: Date, endDate: Date)
-```
-
----
-
-#### 3. Legenda do Gráfico "Distribuição de Receita" Cortada
-
-**Arquivo**: `CustomerAnalysisSection.tsx` (linhas 162-184)
-
-O problema é que os labels do gráfico de pizza estão sendo cortados. Solução: Mover as legendas para fora do gráfico, similar ao padrão usado em `BreakdownPieCharts.tsx`.
-
-```typescript
-// DEPOIS - Layout horizontal com legenda lateral
-<div className="flex gap-4">
-  <ChartContainer config={chartConfig} className="h-36 w-36">
-    <PieChart>
-      <Pie
-        data={pieData}
-        cx="50%"
-        cy="50%"
-        innerRadius={35}
-        outerRadius={55}
-        paddingAngle={2}
-        dataKey="value"
-      >
-        <Cell fill={COLORS.new} />
-        <Cell fill={COLORS.returning} />
-      </Pie>
-      <ChartTooltip content={...} />
-    </PieChart>
-  </ChartContainer>
-  
-  {/* Legenda externa */}
-  <div className="flex flex-col justify-center gap-2">
-    {pieData.map((item, index) => (
-      <div key={item.name} className="flex items-center gap-2">
-        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: index === 0 ? COLORS.new : COLORS.returning }} />
-        <span className="text-sm">{item.name}: {item.pct.toFixed(1)}%</span>
-      </div>
-    ))}
-  </div>
+// DEPOIS - Grid 2 colunas
+<div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+  <DonutChartCard title="UF que mais compram" data={byState} legendLimit={10} />
+  <DonutChartCard title="Método de pagamento" data={byPaymentMethod} legendLimit={5} />
+  <DonutChartCard title="Faturamento por Categoria" data={byCategory} legendLimit={8} />
+  <DonutChartCard title="Faturamento por Dia da Semana" data={byWeekday} legendLimit={7} />
 </div>
+
+// Novo componente interno DonutChartCard com:
+// - Height aumentado para h-[320px]
+// - innerRadius: 55, outerRadius: 90
+// - Legenda lateral com valor + porcentagem
 ```
+
+Para o 4º gráfico, precisamos passar `byWeekday` já existente no hook e convertê-lo para formato BreakdownItem.
 
 ---
 
-#### 4. Melhorar UX Visual dos Gráficos de Segmentos
+#### 4. Corrigir Scatter Chart (SalesProductScatterChart.tsx + useSalesAnalysis.ts)
 
-**Arquivo**: `BreakdownPieCharts.tsx` (linhas 60-105)
+O problema está na origem dos dados (linhas 726-736). Após aplicar a correção do Number(), os dados do scatter chart estarão corretos.
 
-Aumentar o tamanho dos gráficos e melhorar o layout:
+---
+
+#### 5. Aumentar Altura das Tabelas Região/Estado (SalesRegionStateTables.tsx)
 
 ```typescript
-// ANTES (linha 67):
-<ChartContainer config={chartConfig} className="h-40 w-40 mx-auto lg:mx-0">
+// ANTES (linha 222):
+<div className="overflow-x-auto max-h-[350px] overflow-y-auto">
 
-// DEPOIS:
-<ChartContainer config={chartConfig} className="h-52 w-52 mx-auto lg:mx-0">
-
-// ANTES (Pie radii):
-innerRadius={30}
-outerRadius={55}
-
-// DEPOIS:
-innerRadius={45}
-outerRadius={80}
-
-// ANTES (legenda max-width):
-<span className="truncate max-w-[100px]">{item.name}</span>
-
-// DEPOIS:
-<span className="truncate max-w-[150px]">{item.name}</span>
+// DEPOIS (para 8 linhas visíveis + header):
+<div className="overflow-x-auto max-h-[420px] overflow-y-auto">
 ```
 
-Também aumentar altura da card para `h-72` e exibir até 8 itens na legenda.
+Mesma alteração na linha 353 para a tabela de Estados.
 
 ---
 
-#### 5 e 7. Corrigir Extração de Nome do Produto
-
-**Arquivo**: `useProductAnalysis.ts` (linhas 86-90)
-
-O campo correto no Wbuy é `produto.produto`:
+#### 6. Adicionar Labels nos Pontos do Gráfico de Conversão (SalesConversionChart.tsx)
 
 ```typescript
-// ANTES:
-const name = product.nome || product.name || product.title || "Produto Desconhecido";
-const qty = product.quantidade || product.quantity || 1;
-const price = product.preco || product.price || product.valor || 0;
-
-// DEPOIS:
-const name = product.produto || product.nome || product.name || product.title || "Produto Desconhecido";
-const qty = Number(product.qtd) || Number(product.quantidade) || Number(product.quantity) || 1;
-const price = Number(product.valor) || Number(product.preco) || Number(product.price) || 0;
+// ADICIONAR LabelList no componente Area
+<Area
+  type="monotone"
+  dataKey="convRate"
+  // ...
+>
+  <LabelList 
+    dataKey="convRate" 
+    position="top" 
+    formatter={(value: number) => `${value.toFixed(2)}%`}
+    fill="hsl(var(--foreground))"
+    fontSize={10}
+    offset={8}
+  />
+</Area>
 ```
 
 ---
 
-#### 6. Corrigir Extração de Código do Cupom
+#### 7. Aumentar Altura das Tabelas Categoria e Cidade
 
-**Arquivo**: `useProductAnalysis.ts` (linha 116)
-
-O campo correto no Wbuy é `cupom.cupom`:
-
+**SalesCategoryTable.tsx (linha 137)**:
 ```typescript
 // ANTES:
-const couponCode = rawData?.cupom?.codigo || rawData?.coupon?.code || rawData?.coupon_code;
+<div className="overflow-x-auto max-h-[350px] overflow-y-auto">
+
+// DEPOIS (para 10 linhas):
+<div className="overflow-x-auto max-h-[480px] overflow-y-auto">
+```
+
+**SalesCityTable.tsx (linha 155)**:
+```typescript
+// ANTES:
+<div className="overflow-x-auto max-h-[350px] overflow-y-auto">
 
 // DEPOIS:
-const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code || rawData?.coupon_code;
+<div className="overflow-x-auto max-h-[480px] overflow-y-auto">
 ```
 
 ---
 
-#### 8. Adicionar Card de Insights da IA Cognitiva
-
-**Arquivo**: `OverviewPage.tsx`
-
-Importar e adicionar o `DailyInsightsCard` (ou criar variante para Overview):
+#### 8. Adicionar Card de IA Cognitiva (SalesTab.tsx)
 
 ```typescript
 // Adicionar import
 import { DailyInsightsCard } from "@/components/daily/DailyInsightsCard";
+import { getDaysInMonth } from "date-fns";
 
-// No TabsContent "analises-gerais", após OverviewCharts:
+// No início do componente, após buscar os dados:
+const currentDay = endDate.getDate();
+const daysInMonth = getDaysInMonth(endDate);
+
+// Adicionar no topo do return (antes dos Filters):
 <DailyInsightsCard
-  year={startDate.getFullYear()}
-  month={startDate.getMonth() + 1}
-  currentDay={endDate.getDate()}
-  daysInMonth={getDaysInMonth(endDate)}
+  year={endDate.getFullYear()}
+  month={endDate.getMonth() + 1}
+  currentDay={currentDay}
+  daysInMonth={daysInMonth}
   mtdTotals={{
-    revenue: metrics?.revenueApproved?.value || 0,
-    spend: metrics?.totalSpend?.value || 0,
-    sessions: metrics?.sessions?.value || 0,
-    orders_approved: metrics?.ordersInvoiced?.value || 0,
-    roas: metrics?.roasInvoiced?.value || null,
-    cps: metrics?.cps?.value || null,
-    conv_rate: metrics?.conversionRate?.value || null,
-    ticket: metrics?.avgTicketApproved?.value || null,
+    revenue: data?.totalRevenue || 0,
+    spend: 0, // Não temos spend na aba de vendas
+    sessions: 0,
+    orders_approved: data?.totalOrders || 0,
+    roas: null,
+    cps: null,
+    conv_rate: null,
+    ticket: data?.avgTicket || null,
   }}
   plannedData={null}
   weeklyMetrics={[]}
@@ -218,13 +171,13 @@ import { DailyInsightsCard } from "@/components/daily/DailyInsightsCard";
 
 | Arquivo | Tipo | Descrição |
 |---------|------|-----------|
-| `src/components/overview/CustomerAnalysisSection.tsx` | Modificar | Ajustar formatCurrency para 2 decimais + fix legenda do pie chart |
-| `src/components/overview/BreakdownPieCharts.tsx` | Modificar | Ajustar formatCurrency + aumentar tamanho dos gráficos |
-| `src/components/overview/ProductTables.tsx` | Modificar | Ajustar formatCurrency para 2 decimais |
-| `src/hooks/useCustomerAnalysis.ts` | Modificar | Aceitar `startDate`/`endDate` em vez de `year`/`month` |
-| `src/hooks/useBreakdownAnalysis.ts` | Modificar | Aceitar `startDate`/`endDate` em vez de `year`/`month` |
-| `src/hooks/useProductAnalysis.ts` | Modificar | Aceitar `startDate`/`endDate` + corrigir extração de `produto.produto` e `cupom.cupom` |
-| `src/pages/app/OverviewPage.tsx` | Modificar | Passar datas corretas + adicionar DailyInsightsCard |
+| `src/hooks/useSalesAnalysis.ts` | Modificar | Adicionar Number() em todas as extrações de `qtd` e `valor` |
+| `src/components/sales/SalesBreakdownCharts.tsx` | Modificar | Layout 2 colunas, gráficos maiores, legendas laterais, 4º gráfico |
+| `src/components/sales/SalesRegionStateTables.tsx` | Modificar | Aumentar max-h para 420px (8 linhas) |
+| `src/components/sales/SalesConversionChart.tsx` | Modificar | Adicionar LabelList com valores nos pontos |
+| `src/components/sales/SalesCategoryTable.tsx` | Modificar | Aumentar max-h para 480px (10 linhas) |
+| `src/components/sales/SalesCityTable.tsx` | Modificar | Aumentar max-h para 480px (10 linhas) |
+| `src/components/sales/SalesTab.tsx` | Modificar | Integrar DailyInsightsCard no topo |
 
 ---
 
@@ -232,11 +185,12 @@ import { DailyInsightsCard } from "@/components/daily/DailyInsightsCard";
 
 | Item | Antes | Depois |
 |------|-------|--------|
-| Valores financeiros | R$ 93.977 | R$ 93.977,00 |
-| Range de data | Sempre mês inteiro | Respeita seleção do usuário |
-| Legenda pie chart | Cortada | Legenda lateral visível |
-| Gráficos de segmentos | Pequenos (h-40) | Maiores (h-52) e mais legíveis |
-| Nome do produto | "Produto Desconhecido" | "Blusão de Tule - Garden" |
-| Cupons | "Sem dados de cupons" | Lista de cupons usados |
-| IA Cognitiva | Não existe | Card com Diagnóstico/Risco/Prioridade |
+| Produtos Vendidos | ∞ | 1.423 (número real) |
+| Gráfico Produtos/Dia | 300.000+ | 50-100 (valores reais) |
+| Gráficos de pizza | 3 pequenos em linha | 4 grandes em grid 2x2 |
+| Scatter Chart | Pontos zerados | Distribuição correta de produtos |
+| Tabelas Região/Estado | 5 linhas visíveis | 8 linhas visíveis |
+| Taxa de Conversão | Sem labels | Labels em cada ponto |
+| Tabelas Categoria/Cidade | 6-7 linhas | 10 linhas visíveis |
+| Card IA | Não existe | Diagnóstico/Risco/Prioridade |
 
