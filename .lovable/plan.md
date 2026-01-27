@@ -1,148 +1,242 @@
 
-## Plano: Corrigir Métricas do Painel de Análises
 
-### Diagnóstico dos Problemas
+## Plano: Correções e Melhorias no Painel de Análises Overview
 
-Após análise detalhada dos dados, identifiquei as seguintes discrepâncias entre o sistema e a plataforma Wbuy:
+### Problemas Identificados
 
-| Métrica | Sistema Atual | Plataforma Wbuy | Causa |
-|---------|---------------|-----------------|-------|
-| Receita Captada | R$ 3.695,00 | R$ 3.912,59 | Usando subtotal em vez de total |
-| Vendas Aprovadas | R$ 2.910,00 | R$ 3.096,20 | Usando subtotal em vez de total |
-| Ticket Médio Captado | R$ 615,83 | R$ 652,09 | Consequência do item acima |
-| Ticket Médio Faturado | R$ 582,00 | R$ 619,24 | Consequência do item acima |
-| Produtos por Pedido | 2.222... | 8 | Bug de tipagem: qtd é string, não número |
-| Preço Médio Produto | R$ 0,00 | R$ 72,75 | Consequência do cálculo de produtos incorreto |
-
----
-
-### Causa Raiz #1: Fonte de Receita
-
-A configuração atual usa `revenue_source: "products"` que salva o **subtotal** (valor dos produtos) em `revenue_captured` e `revenue`. 
-
-A plataforma Wbuy reporta sempre o **valor total do pedido** (subtotal + frete).
-
-**Dados do banco (25/01/2026):**
-- sum(subtotal) de todos pedidos = R$ 3.695 (o que o sistema mostra)
-- sum(total) de todos pedidos = R$ 4.182,17
-- sum(subtotal) pagos = R$ 2.910 (o que o sistema mostra)
-- sum(total) pagos = R$ 3.284,14
-
-O valor da plataforma (R$ 3.912,59) sugere que usam: subtotal + frete (sem taxas adicionais).
+| # | Problema | Causa Raiz |
+|---|----------|------------|
+| 1 | Dados financeiros sem 2 casas decimais | Função `formatCurrency` em vários componentes usa `minimumFractionDigits: 0` |
+| 2 | Cards não obedecem range de data selecionado | Hooks `useCustomerAnalysis`, `useBreakdownAnalysis`, `useProductAnalysis` recebem `(year, month)` em vez das datas completas `(startDate, endDate)` |
+| 3 | Legenda do gráfico "Distribuição de Receita" cortada | Gráfico de pizza com `labelLine={false}` e labels internos que ultrapassam os limites |
+| 4 | Gráficos pequenos em "Análise de Segmentos" | ChartContainer com `h-40 w-40` fixo é muito compacto |
+| 5 | Análise de Produtos mostra "Produto Desconhecido" | Código busca `produto.nome` mas Wbuy usa `produto.produto` |
+| 6 | Desempenho de Cupons não funciona | Código busca `cupom.codigo` mas Wbuy usa `cupom.cupom` |
+| 7 | Produtos por Novos/Recorrentes não funciona | Mesma causa do item 5 |
+| 8 | Falta card de Insights da IA Cognitiva | Componente `DailyInsightsCard` não está integrado na OverviewPage |
 
 ---
 
-### Causa Raiz #2: Bug na Contagem de Produtos
+### Solução Técnica por Item
 
-O código atual em `useOverviewMetrics.ts`:
+#### 1. Formatação de Valores Financeiros (2 Casas Decimais)
+
+**Arquivos**: `CustomerAnalysisSection.tsx`, `BreakdownPieCharts.tsx`, `ProductTables.tsx`
+
+Atualizar a função `formatCurrency`:
 
 ```typescript
-products.forEach((p: any) => {
-  cTotalProducts += p.qtd || p.quantidade || p.quantity || 1;
-});
-```
-
-O problema: O campo `qtd` está armazenado como **string** no JSONB (verificado: `jsonb_typeof = "string"`). 
-
-Em JavaScript, quando somamos strings: `0 + "1" + "2" = "012"`, resultando em NaN ou valores incorretos.
-
-**Dados corretos do banco:**
-- Total de produtos nos 5 pedidos pagos = 40 unidades
-- Produtos por Pedido = 40 / 5 = **8**
-- Preço Médio = R$ 2.910 / 40 = **R$ 72,75**
-
----
-
-### Solução Técnica
-
-#### Arquivo: `src/hooks/useOverviewMetrics.ts`
-
-**Mudança 1: Calcular receita captada e aprovada a partir de ecommerce_orders**
-
-Em vez de usar os campos `revenue_captured` e `revenue` do `kpi_daily` (que dependem da configuração `revenue_source`), calcular diretamente dos pedidos usando `total` (valor integral do pedido):
-
-```typescript
-// ANTES (linhas 172-179):
-const cRevenueCaptured = sumKpi(currentKpi, "revenue_captured");
-const cRevenueApproved = sumKpi(currentKpi, "revenue");
+// ANTES:
+minimumFractionDigits: 0,
+maximumFractionDigits: 0,
 
 // DEPOIS:
-// Receita Captada = soma do TOTAL de TODOS os pedidos
-const cRevenueCaptured = cOrdersAll.reduce((sum, o) => sum + (o.total || 0), 0);
-// Vendas Aprovadas = soma do TOTAL dos pedidos PAGOS
-const cRevenueApproved = cOrdersPaidArr.reduce((sum, o) => sum + (o.total || 0), 0);
+minimumFractionDigits: 2,
+maximumFractionDigits: 2,
 ```
 
-**Mudança 2: Corrigir extração de quantidade de produtos**
+---
 
-Adicionar conversão para número antes de somar:
+#### 2. Cards Respeitando Range de Data
+
+**Arquivos**: 
+- `OverviewPage.tsx` - Passar `startDate`/`endDate` em vez de `year`/`month`
+- `useCustomerAnalysis.ts` - Refatorar para aceitar `startDate`/`endDate`
+- `useBreakdownAnalysis.ts` - Refatorar para aceitar `startDate`/`endDate`
+- `useProductAnalysis.ts` - Refatorar para aceitar `startDate`/`endDate`
+- `CustomerAnalysisSection.tsx` - Atualizar props
+
+**Mudança no OverviewPage.tsx** (linhas 195-197):
 
 ```typescript
-// ANTES (linhas 200-205):
-products.forEach((p: any) => {
-  cTotalProducts += p.qtd || p.quantidade || p.quantity || 1;
-});
+// ANTES:
+const { data: customerData, isLoading: customerLoading } = useCustomerAnalysis(year, month);
+const { data: breakdownData, isLoading: breakdownLoading } = useBreakdownAnalysis(year, month);
+const { data: productData, isLoading: productLoading } = useProductAnalysis(year, month);
 
 // DEPOIS:
-products.forEach((p: any) => {
-  const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
-  cTotalProducts += qty;
-});
+const { data: customerData, isLoading: customerLoading } = useCustomerAnalysis(startDate, endDate);
+const { data: breakdownData, isLoading: breakdownLoading } = useBreakdownAnalysis(startDate, endDate);
+const { data: productData, isLoading: productLoading } = useProductAnalysis(startDate, endDate);
 ```
 
-**Mudança 3: Calcular Preço Médio Produto**
-
-Também precisa somar os valores dos produtos corretamente:
+**Mudança nos Hooks** - Refatorar assinatura:
 
 ```typescript
-// Adicionar nova variável para somar valores dos produtos
-let cProductValueSum = 0;
-cOrdersPaidArr.forEach(order => {
-  const rawData = order.raw_data as any;
-  const products = rawData?.produtos || rawData?.items || [];
-  products.forEach((p: any) => {
-    const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
-    const valor = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
-    cTotalProducts += qty;
-    cProductValueSum += valor * qty;
-  });
-});
+// ANTES:
+export function useCustomerAnalysis(year: number, month: number)
 
-// Preço Médio Produto = soma(valor * qtd) / total produtos
-const cAvgProductPrice = cTotalProducts > 0 ? cProductValueSum / cTotalProducts : 0;
+// DEPOIS:
+export function useCustomerAnalysis(startDate: Date, endDate: Date)
+```
+
+---
+
+#### 3. Legenda do Gráfico "Distribuição de Receita" Cortada
+
+**Arquivo**: `CustomerAnalysisSection.tsx` (linhas 162-184)
+
+O problema é que os labels do gráfico de pizza estão sendo cortados. Solução: Mover as legendas para fora do gráfico, similar ao padrão usado em `BreakdownPieCharts.tsx`.
+
+```typescript
+// DEPOIS - Layout horizontal com legenda lateral
+<div className="flex gap-4">
+  <ChartContainer config={chartConfig} className="h-36 w-36">
+    <PieChart>
+      <Pie
+        data={pieData}
+        cx="50%"
+        cy="50%"
+        innerRadius={35}
+        outerRadius={55}
+        paddingAngle={2}
+        dataKey="value"
+      >
+        <Cell fill={COLORS.new} />
+        <Cell fill={COLORS.returning} />
+      </Pie>
+      <ChartTooltip content={...} />
+    </PieChart>
+  </ChartContainer>
+  
+  {/* Legenda externa */}
+  <div className="flex flex-col justify-center gap-2">
+    {pieData.map((item, index) => (
+      <div key={item.name} className="flex items-center gap-2">
+        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: index === 0 ? COLORS.new : COLORS.returning }} />
+        <span className="text-sm">{item.name}: {item.pct.toFixed(1)}%</span>
+      </div>
+    ))}
+  </div>
+</div>
+```
+
+---
+
+#### 4. Melhorar UX Visual dos Gráficos de Segmentos
+
+**Arquivo**: `BreakdownPieCharts.tsx` (linhas 60-105)
+
+Aumentar o tamanho dos gráficos e melhorar o layout:
+
+```typescript
+// ANTES (linha 67):
+<ChartContainer config={chartConfig} className="h-40 w-40 mx-auto lg:mx-0">
+
+// DEPOIS:
+<ChartContainer config={chartConfig} className="h-52 w-52 mx-auto lg:mx-0">
+
+// ANTES (Pie radii):
+innerRadius={30}
+outerRadius={55}
+
+// DEPOIS:
+innerRadius={45}
+outerRadius={80}
+
+// ANTES (legenda max-width):
+<span className="truncate max-w-[100px]">{item.name}</span>
+
+// DEPOIS:
+<span className="truncate max-w-[150px]">{item.name}</span>
+```
+
+Também aumentar altura da card para `h-72` e exibir até 8 itens na legenda.
+
+---
+
+#### 5 e 7. Corrigir Extração de Nome do Produto
+
+**Arquivo**: `useProductAnalysis.ts` (linhas 86-90)
+
+O campo correto no Wbuy é `produto.produto`:
+
+```typescript
+// ANTES:
+const name = product.nome || product.name || product.title || "Produto Desconhecido";
+const qty = product.quantidade || product.quantity || 1;
+const price = product.preco || product.price || product.valor || 0;
+
+// DEPOIS:
+const name = product.produto || product.nome || product.name || product.title || "Produto Desconhecido";
+const qty = Number(product.qtd) || Number(product.quantidade) || Number(product.quantity) || 1;
+const price = Number(product.valor) || Number(product.preco) || Number(product.price) || 0;
+```
+
+---
+
+#### 6. Corrigir Extração de Código do Cupom
+
+**Arquivo**: `useProductAnalysis.ts` (linha 116)
+
+O campo correto no Wbuy é `cupom.cupom`:
+
+```typescript
+// ANTES:
+const couponCode = rawData?.cupom?.codigo || rawData?.coupon?.code || rawData?.coupon_code;
+
+// DEPOIS:
+const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code || rawData?.coupon_code;
+```
+
+---
+
+#### 8. Adicionar Card de Insights da IA Cognitiva
+
+**Arquivo**: `OverviewPage.tsx`
+
+Importar e adicionar o `DailyInsightsCard` (ou criar variante para Overview):
+
+```typescript
+// Adicionar import
+import { DailyInsightsCard } from "@/components/daily/DailyInsightsCard";
+
+// No TabsContent "analises-gerais", após OverviewCharts:
+<DailyInsightsCard
+  year={startDate.getFullYear()}
+  month={startDate.getMonth() + 1}
+  currentDay={endDate.getDate()}
+  daysInMonth={getDaysInMonth(endDate)}
+  mtdTotals={{
+    revenue: metrics?.revenueApproved?.value || 0,
+    spend: metrics?.totalSpend?.value || 0,
+    sessions: metrics?.sessions?.value || 0,
+    orders_approved: metrics?.ordersInvoiced?.value || 0,
+    roas: metrics?.roasInvoiced?.value || null,
+    cps: metrics?.cps?.value || null,
+    conv_rate: metrics?.conversionRate?.value || null,
+    ticket: metrics?.avgTicketApproved?.value || null,
+  }}
+  plannedData={null}
+  weeklyMetrics={[]}
+/>
 ```
 
 ---
 
 ### Resumo das Mudanças
 
-| Métrica | Mudança |
-|---------|---------|
-| Receita Captada | Usar `sum(total)` de todos os pedidos em vez de `revenue_captured` do kpi_daily |
-| Vendas Aprovadas | Usar `sum(total)` dos pedidos pagos em vez de `revenue` do kpi_daily |
-| Ticket Médio Captado | Usar nova Receita Captada / orders_captured |
-| Ticket Médio Faturado | Usar novas Vendas Aprovadas / orders_paid |
-| Produtos por Pedido | Converter `p.qtd` para Number() antes de somar |
-| Preço Médio Produto | Somar (valor × qtd) de cada produto / total produtos |
-
----
-
-### Arquivos a Modificar
-
 | Arquivo | Tipo | Descrição |
 |---------|------|-----------|
-| `src/hooks/useOverviewMetrics.ts` | Modificar | Corrigir cálculo de receitas, produtos e preço médio |
+| `src/components/overview/CustomerAnalysisSection.tsx` | Modificar | Ajustar formatCurrency para 2 decimais + fix legenda do pie chart |
+| `src/components/overview/BreakdownPieCharts.tsx` | Modificar | Ajustar formatCurrency + aumentar tamanho dos gráficos |
+| `src/components/overview/ProductTables.tsx` | Modificar | Ajustar formatCurrency para 2 decimais |
+| `src/hooks/useCustomerAnalysis.ts` | Modificar | Aceitar `startDate`/`endDate` em vez de `year`/`month` |
+| `src/hooks/useBreakdownAnalysis.ts` | Modificar | Aceitar `startDate`/`endDate` em vez de `year`/`month` |
+| `src/hooks/useProductAnalysis.ts` | Modificar | Aceitar `startDate`/`endDate` + corrigir extração de `produto.produto` e `cupom.cupom` |
+| `src/pages/app/OverviewPage.tsx` | Modificar | Passar datas corretas + adicionar DailyInsightsCard |
 
 ---
 
 ### Resultado Esperado
 
-| Métrica | Valor Atual | Valor Corrigido | Referência Plataforma |
-|---------|-------------|-----------------|----------------------|
-| Receita Captada | R$ 3.695,00 | ~R$ 4.182,17 | R$ 3.912,59* |
-| Vendas Aprovadas | R$ 2.910,00 | ~R$ 3.284,14 | R$ 3.096,20* |
-| Produtos por Pedido | 2.22... | 8 | 8 |
-| Preço Médio Produto | R$ 0,00 | R$ 72,75 | R$ 72,75 |
-
-*Nota: A pequena diferença pode ser devido a pedidos ainda não sincronizados ou diferença na hora de corte do dia.
+| Item | Antes | Depois |
+|------|-------|--------|
+| Valores financeiros | R$ 93.977 | R$ 93.977,00 |
+| Range de data | Sempre mês inteiro | Respeita seleção do usuário |
+| Legenda pie chart | Cortada | Legenda lateral visível |
+| Gráficos de segmentos | Pequenos (h-40) | Maiores (h-52) e mais legíveis |
+| Nome do produto | "Produto Desconhecido" | "Blusão de Tule - Garden" |
+| Cupons | "Sem dados de cupons" | Lista de cupons usados |
+| IA Cognitiva | Não existe | Card com Diagnóstico/Risco/Prioridade |
 
