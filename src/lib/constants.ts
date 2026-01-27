@@ -63,6 +63,39 @@ export const INSIGHT_SEVERITY = {
   3: { label: "Crítico", color: "destructive" },
 } as const;
 
+// Channel options for GA4 UTM mapping
+export const CHANNEL_OPTIONS = [
+  { value: "facebook", label: "Facebook / Instagram Ads", icon: "📘", defaultCategory: "media" },
+  { value: "google", label: "Google Ads", icon: "🔍", defaultCategory: "media" },
+  { value: "tiktok", label: "TikTok Ads", icon: "🎵", defaultCategory: "media" },
+  { value: "pinterest", label: "Pinterest Ads", icon: "📌", defaultCategory: "media" },
+  { value: "linkedin", label: "LinkedIn Ads", icon: "💼", defaultCategory: "media" },
+  { value: "ig_shopping", label: "IG Shopping", icon: "🛍️", defaultCategory: "media" },
+  { value: "influencer", label: "Influenciadores", icon: "⭐", defaultCategory: "media" },
+  { value: "email", label: "E-mail Marketing", icon: "📧", defaultCategory: "owned" },
+  { value: "vip_group", label: "Grupo VIP (WhatsApp/Telegram)", icon: "💬", defaultCategory: "owned" },
+  { value: "sms", label: "SMS", icon: "📱", defaultCategory: "owned" },
+  { value: "push", label: "Push Notification", icon: "🔔", defaultCategory: "owned" },
+  { value: "organic", label: "Orgânico (SEO)", icon: "🌱", defaultCategory: "organic" },
+  { value: "direct", label: "Direto", icon: "🏠", defaultCategory: "direct" },
+  { value: "referral", label: "Referência (Linktree, Blogs)", icon: "🔗", defaultCategory: "referral" },
+  { value: "affiliate", label: "Afiliados", icon: "🤝", defaultCategory: "referral" },
+  { value: "other", label: "Outros", icon: "❓", defaultCategory: "other" },
+] as const;
+
+// Channel categories for aggregation
+export const CHANNEL_CATEGORIES = [
+  { value: "media", label: "Mídia Paga", description: "Sessões contam para métricas de mídia (CPS, ROAS)", color: "bg-blue-500" },
+  { value: "organic", label: "Orgânico", description: "SEO e tráfego natural de buscadores", color: "bg-green-500" },
+  { value: "direct", label: "Direto", description: "Acesso direto ao site", color: "bg-gray-500" },
+  { value: "referral", label: "Referência", description: "Links de outros sites, Linktree, blogs", color: "bg-purple-500" },
+  { value: "owned", label: "Próprio", description: "E-mail, WhatsApp, SMS, push", color: "bg-orange-500" },
+  { value: "other", label: "Outros", description: "Tráfego não classificado", color: "bg-slate-500" },
+] as const;
+
+export type ChannelCategory = typeof CHANNEL_CATEGORIES[number]["value"];
+export type ChannelValue = typeof CHANNEL_OPTIONS[number]["value"];
+
 // Task statuses
 export const TASK_STATUSES = {
   open: { label: "Aberta", color: "muted" },

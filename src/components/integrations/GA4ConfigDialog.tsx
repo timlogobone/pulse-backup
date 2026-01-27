@@ -12,42 +12,27 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
-} from "@/components/ui/table";
-import { 
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
-import { Plus, Trash2, Save } from "lucide-react";
+import { Plus, Settings, Search, Layers } from "lucide-react";
 import { AccountIntegration, UtmChannelMapping, useIntegrations } from "@/hooks/useIntegrations";
 import { toast } from "sonner";
 import { SyncPeriodSelector } from "./SyncPeriodSelector";
+import { UtmDiscoveredTable } from "./UtmDiscoveredTable";
+import { ChannelMappingCard, ChannelMappingData } from "./ChannelMappingCard";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Badge } from "@/components/ui/badge";
+import { CHANNEL_OPTIONS } from "@/lib/constants";
 
 interface GA4ConfigDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   integration?: AccountIntegration;
 }
-
-const CHANNEL_OPTIONS = [
-  { value: "facebook", label: "Facebook / Instagram" },
-  { value: "google", label: "Google Ads" },
-  { value: "vip_group", label: "Grupo VIP (WhatsApp/Telegram)" },
-  { value: "email", label: "E-mail Marketing" },
-  { value: "organic", label: "Orgânico" },
-  { value: "direct", label: "Direto" },
-  { value: "referral", label: "Referência" },
-  { value: "other", label: "Outros" },
-];
 
 export function GA4ConfigDialog({ 
   open, 
@@ -56,10 +41,13 @@ export function GA4ConfigDialog({
 }: GA4ConfigDialogProps) {
   const { 
     utmMappings, 
+    utmDiscovered,
+    isLoadingUtmDiscovered,
     upsertIntegration, 
     saveUtmMapping, 
     deleteUtmMapping,
-    initializeDefaultMappings 
+    initializeDefaultMappings,
+    refetchUtmDiscovered,
   } = useIntegrations();
   
   const [propertyId, setPropertyId] = useState(integration?.settings?.property_id || "");
@@ -73,11 +61,21 @@ export function GA4ConfigDialog({
   const [autoSyncFrequency, setAutoSyncFrequency] = useState<number>(
     integration?.auto_sync_frequency ?? 15
   );
-  const [localMappings, setLocalMappings] = useState<Partial<UtmChannelMapping>[]>([]);
+  const [localMappings, setLocalMappings] = useState<ChannelMappingData[]>([]);
+  const [savingId, setSavingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (utmMappings.length > 0) {
-      setLocalMappings(utmMappings);
+      setLocalMappings(utmMappings.map(m => ({
+        id: m.id,
+        channel: m.channel,
+        category: (m as unknown as { category?: string }).category || 
+          CHANNEL_OPTIONS.find(c => c.value === m.channel)?.defaultCategory || "other",
+        utm_source: m.utm_source || "",
+        utm_medium: m.utm_medium || "",
+        is_active: m.is_active,
+        priority: m.priority,
+      })));
     }
   }, [utmMappings]);
 
@@ -115,57 +113,94 @@ export function GA4ConfigDialog({
     }
   };
 
-  const handleAddMapping = () => {
-    setLocalMappings([
-      ...localMappings,
-      { 
-        channel: "other", 
-        match_type: "contains" as const, 
-        utm_source: "", 
-        utm_medium: "",
-        utm_campaign: null,
-        priority: 0,
-        is_active: true 
-      },
-    ]);
+  const handleAddMapping = (source = "", medium = "") => {
+    const newMapping: ChannelMappingData = {
+      id: `new-${Date.now()}`,
+      channel: "other",
+      category: "other",
+      utm_source: source,
+      utm_medium: medium,
+      is_active: true,
+      priority: 10,
+    };
+    setLocalMappings([newMapping, ...localMappings]);
   };
 
-  const handleUpdateMapping = (index: number, field: string, value: unknown) => {
-    const updated = [...localMappings];
-    updated[index] = { ...updated[index], [field]: value };
-    setLocalMappings(updated);
+  const handleUpdateMapping = (id: string, updates: Partial<ChannelMappingData>) => {
+    setLocalMappings(prev => 
+      prev.map(m => m.id === id ? { ...m, ...updates } : m)
+    );
   };
 
-  const handleSaveMapping = async (mapping: Partial<UtmChannelMapping>) => {
+  const handleSaveMapping = async (mapping: ChannelMappingData) => {
     if (!mapping.channel) return;
-    await saveUtmMapping.mutateAsync(mapping as UtmChannelMapping);
+    setSavingId(mapping.id || null);
+    
+    try {
+      const isNew = mapping.id?.startsWith("new-");
+      await saveUtmMapping.mutateAsync({
+        ...(isNew ? {} : { id: mapping.id }),
+        channel: mapping.channel,
+        category: mapping.category,
+        match_type: "contains" as const,
+        utm_source: mapping.utm_source || null,
+        utm_medium: mapping.utm_medium || null,
+        utm_campaign: null,
+        priority: mapping.priority || 10,
+        is_active: mapping.is_active,
+      } as UtmChannelMapping);
+      
+      // Refresh discovered UTMs after saving new mapping
+      refetchUtmDiscovered();
+    } finally {
+      setSavingId(null);
+    }
   };
 
-  const handleDeleteMapping = async (index: number) => {
-    const mapping = localMappings[index];
-    if (mapping.id) {
-      await deleteUtmMapping.mutateAsync(mapping.id);
+  const handleDeleteMapping = async (id: string) => {
+    if (id.startsWith("new-")) {
+      setLocalMappings(prev => prev.filter(m => m.id !== id));
+      return;
     }
-    setLocalMappings(localMappings.filter((_, i) => i !== index));
+    await deleteUtmMapping.mutateAsync(id);
   };
+
+  const unmappedCount = utmDiscovered.filter(
+    u => !u.assigned_channel || u.assigned_channel === "other"
+  ).length;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>Configurar Google Analytics 4</DialogTitle>
           <DialogDescription>
-            Configure a conexão com GA4 e personalize o mapeamento de canais por UTM
+            Configure a conexão com GA4, visualize UTMs descobertas e personalize o mapeamento de canais
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs defaultValue="connection" className="mt-4">
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="connection">Conexão</TabsTrigger>
-            <TabsTrigger value="utm">Mapeamento de Canais</TabsTrigger>
+        <Tabs defaultValue="connection" className="flex-1 flex flex-col overflow-hidden">
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="connection" className="gap-2">
+              <Settings className="h-4 w-4" />
+              Conexão
+            </TabsTrigger>
+            <TabsTrigger value="discovered" className="gap-2">
+              <Search className="h-4 w-4" />
+              UTMs Descobertas
+              {unmappedCount > 0 && (
+                <Badge variant="destructive" className="ml-1 h-5 px-1.5 text-xs">
+                  {unmappedCount}
+                </Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="mapping" className="gap-2">
+              <Layers className="h-4 w-4" />
+              Regras de Mapeamento
+            </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="connection" className="space-y-4 mt-4">
+          <TabsContent value="connection" className="flex-1 overflow-auto space-y-4 mt-4 px-1">
             <div className="space-y-2">
               <Label htmlFor="property-id">Property ID</Label>
               <Input
@@ -245,12 +280,20 @@ export function GA4ConfigDialog({
             </Button>
           </TabsContent>
 
-          <TabsContent value="utm" className="space-y-4 mt-4">
-            <div className="flex items-center justify-between">
+          <TabsContent value="discovered" className="flex-1 overflow-auto mt-4 px-1">
+            <UtmDiscoveredTable
+              data={utmDiscovered}
+              isLoading={isLoadingUtmDiscovered}
+              onCreateRule={(source, medium) => handleAddMapping(source, medium)}
+            />
+          </TabsContent>
+
+          <TabsContent value="mapping" className="flex-1 overflow-hidden mt-4">
+            <div className="flex items-center justify-between mb-4 px-1">
               <div>
                 <h4 className="font-medium">Regras de Mapeamento</h4>
                 <p className="text-xs text-muted-foreground">
-                  Defina como as sessões serão classificadas por canal baseado em UTMs
+                  Defina como as sessões serão classificadas por canal. A ordem define a prioridade.
                 </p>
               </div>
               <div className="flex gap-2">
@@ -259,115 +302,40 @@ export function GA4ConfigDialog({
                     Usar Padrões
                   </Button>
                 )}
-                <Button variant="outline" size="sm" onClick={handleAddMapping}>
+                <Button variant="outline" size="sm" onClick={() => handleAddMapping()}>
                   <Plus className="h-4 w-4 mr-1" />
-                  Adicionar Regra
+                  Nova Regra
                 </Button>
               </div>
             </div>
 
-            <div className="border rounded-lg overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[120px]">Canal</TableHead>
-                    <TableHead>utm_source contém</TableHead>
-                    <TableHead>utm_medium contém</TableHead>
-                    <TableHead className="w-[80px]">Prioridade</TableHead>
-                    <TableHead className="w-[60px]">Ativo</TableHead>
-                    <TableHead className="w-[80px]"></TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {localMappings.map((mapping, index) => (
-                    <TableRow key={mapping.id || index}>
-                      <TableCell>
-                        <Select
-                          value={mapping.channel}
-                          onValueChange={(v) => handleUpdateMapping(index, "channel", v)}
-                        >
-                          <SelectTrigger className="h-8">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {CHANNEL_OPTIONS.map((opt) => (
-                              <SelectItem key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell>
-                        <Input
-                          className="h-8"
-                          placeholder="fb, instagram, meta"
-                          value={mapping.utm_source || ""}
-                          onChange={(e) => handleUpdateMapping(index, "utm_source", e.target.value)}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Input
-                          className="h-8"
-                          placeholder="cpc, paid"
-                          value={mapping.utm_medium || ""}
-                          onChange={(e) => handleUpdateMapping(index, "utm_medium", e.target.value)}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Input
-                          className="h-8 w-16"
-                          type="number"
-                          value={mapping.priority || 0}
-                          onChange={(e) => handleUpdateMapping(index, "priority", parseInt(e.target.value))}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Switch
-                          checked={mapping.is_active}
-                          onCheckedChange={(v) => handleUpdateMapping(index, "is_active", v)}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex gap-1">
-                          <Button 
-                            variant="ghost" 
-                            size="icon"
-                            className="h-8 w-8"
-                            onClick={() => handleSaveMapping(mapping)}
-                          >
-                            <Save className="h-4 w-4" />
-                          </Button>
-                          <Button 
-                            variant="ghost" 
-                            size="icon"
-                            className="h-8 w-8 text-destructive"
-                            onClick={() => handleDeleteMapping(index)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
+            <ScrollArea className="h-[calc(100%-60px)] pr-4">
+              {localMappings.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+                  <Layers className="h-12 w-12 opacity-30 mb-4" />
+                  <p>Nenhuma regra configurada.</p>
+                  <p className="text-sm">Clique em "Usar Padrões" para começar com regras pré-definidas.</p>
+                </div>
+              ) : (
+                <div className="space-y-4 pb-4">
+                  {localMappings.map((mapping) => (
+                    <ChannelMappingCard
+                      key={mapping.id}
+                      mapping={mapping}
+                      onChange={(updates) => handleUpdateMapping(mapping.id!, updates)}
+                      onSave={() => handleSaveMapping(mapping)}
+                      onDelete={() => handleDeleteMapping(mapping.id!)}
+                      isSaving={savingId === mapping.id}
+                      isNew={mapping.id?.startsWith("new-")}
+                    />
                   ))}
-                  {localMappings.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                        Nenhuma regra configurada. Clique em "Usar Padrões" para começar.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-
-            <p className="text-xs text-muted-foreground">
-              <strong>Dica:</strong> Separe múltiplos valores com vírgula. Regras com maior prioridade são verificadas primeiro.
-            </p>
+                </div>
+              )}
+            </ScrollArea>
           </TabsContent>
         </Tabs>
 
-        <DialogFooter>
+        <DialogFooter className="mt-4">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Fechar
           </Button>

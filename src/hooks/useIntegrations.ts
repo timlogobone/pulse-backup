@@ -62,12 +62,25 @@ export interface UtmChannelMapping {
   id: string;
   account_id: string;
   channel: string;
+  category: string;
   match_type: "equals" | "contains" | "regex";
   utm_source: string | null;
   utm_medium: string | null;
   utm_campaign: string | null;
   priority: number;
   is_active: boolean;
+  created_at: string;
+}
+
+export interface UtmDiscovered {
+  id: string;
+  account_id: string;
+  utm_source: string | null;
+  utm_medium: string | null;
+  sessions_count: number;
+  first_seen_at: string | null;
+  last_seen_at: string | null;
+  assigned_channel: string | null;
   created_at: string;
 }
 
@@ -100,11 +113,14 @@ export interface SyncQueueJob {
 }
 
 const DEFAULT_UTM_MAPPINGS: Omit<UtmChannelMapping, "id" | "account_id" | "created_at">[] = [
-  { channel: "facebook", match_type: "contains", utm_source: "fb,facebook,ig,instagram,meta", utm_medium: "cpc,paid,pago", utm_campaign: null, priority: 10, is_active: true },
-  { channel: "google", match_type: "contains", utm_source: "google", utm_medium: "cpc,pmax,search,display", utm_campaign: null, priority: 10, is_active: true },
-  { channel: "vip_group", match_type: "contains", utm_source: "whatsapp,telegram,wpp", utm_medium: null, utm_campaign: null, priority: 20, is_active: true },
-  { channel: "email", match_type: "contains", utm_source: "mailchimp,klaviyo,brevo,email", utm_medium: "email", utm_campaign: null, priority: 5, is_active: true },
-  { channel: "organic", match_type: "equals", utm_source: null, utm_medium: null, utm_campaign: null, priority: 0, is_active: true },
+  { channel: "facebook", category: "media", match_type: "contains", utm_source: "fb,facebook,ig,instagram,meta", utm_medium: "cpc,paid,pago,ads", utm_campaign: null, priority: 10, is_active: true },
+  { channel: "google", category: "media", match_type: "contains", utm_source: "google", utm_medium: "cpc,pmax,search,display", utm_campaign: null, priority: 10, is_active: true },
+  { channel: "tiktok", category: "media", match_type: "contains", utm_source: "tiktok,tt", utm_medium: "cpc,paid,ads", utm_campaign: null, priority: 10, is_active: true },
+  { channel: "pinterest", category: "media", match_type: "contains", utm_source: "pinterest,pin", utm_medium: "cpc,paid,ads", utm_campaign: null, priority: 10, is_active: true },
+  { channel: "vip_group", category: "owned", match_type: "contains", utm_source: "whatsapp,telegram,wpp", utm_medium: null, utm_campaign: null, priority: 20, is_active: true },
+  { channel: "email", category: "owned", match_type: "contains", utm_source: "mailchimp,klaviyo,brevo,email", utm_medium: "email", utm_campaign: null, priority: 5, is_active: true },
+  { channel: "referral", category: "referral", match_type: "contains", utm_source: "linktree,linktr,blog", utm_medium: null, utm_campaign: null, priority: 5, is_active: true },
+  { channel: "organic", category: "organic", match_type: "equals", utm_source: null, utm_medium: null, utm_campaign: null, priority: 0, is_active: true },
 ];
 
 const MAX_SYNC_DAYS = 30;
@@ -149,6 +165,22 @@ export function useIntegrations() {
         .order("priority", { ascending: false });
       if (error) throw error;
       return data as UtmChannelMapping[];
+    },
+    enabled: !!accountId,
+  });
+
+  // Fetch discovered UTMs
+  const utmDiscoveredQuery = useQuery({
+    queryKey: ["utm_discovered", accountId],
+    queryFn: async () => {
+      if (!accountId) return [];
+      const { data, error } = await supabase
+        .from("utm_discovered")
+        .select("*")
+        .eq("account_id", accountId)
+        .order("sessions_count", { ascending: false });
+      if (error) throw error;
+      return data as UtmDiscovered[];
     },
     enabled: !!accountId,
   });
@@ -732,9 +764,11 @@ export function useIntegrations() {
   return {
     integrations: integrationsQuery.data ?? [],
     utmMappings: utmMappingsQuery.data ?? [],
+    utmDiscovered: utmDiscoveredQuery.data ?? [],
     syncLogs: syncLogsQuery.data ?? [],
     syncQueue: syncQueueQuery.data ?? [],
     isLoading: integrationsQuery.isLoading,
+    isLoadingUtmDiscovered: utmDiscoveredQuery.isLoading,
     getIntegration,
     getLastSyncTimes,
     upsertIntegration,
@@ -756,8 +790,10 @@ export function useIntegrations() {
     refetch: () => {
       integrationsQuery.refetch();
       utmMappingsQuery.refetch();
+      utmDiscoveredQuery.refetch();
       syncLogsQuery.refetch();
       syncQueueQuery.refetch();
     },
+    refetchUtmDiscovered: () => utmDiscoveredQuery.refetch(),
   };
 }

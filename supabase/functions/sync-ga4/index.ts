@@ -218,6 +218,15 @@ function classifyChannel(
   return "other";
 }
 
+// Track discovered UTM combinations
+interface UtmCombination {
+  sessions: number;
+  source: string;
+  medium: string;
+  firstSeen: string;
+  lastSeen: string;
+}
+
 // Map Brazilian state names to UF codes
 function mapRegionToUF(region: string): string {
   const regionMap: Record<string, string> = {
@@ -369,6 +378,9 @@ Deno.serve(async (req) => {
       fetchGA4ProductData(credentials.access_token, settings.property_id, startDate, endDate),
     ]);
 
+    // Track UTM combinations for discovery
+    const utmCombinations = new Map<string, UtmCombination>();
+
     // Process main traffic data
     const dailyData: Record<string, {
       sessions: number;
@@ -433,6 +445,22 @@ Deno.serve(async (req) => {
 
         const channel = classifyChannel(source, medium, utmMappings || []);
         
+        // Track UTM combination for discovery
+        const utmKey = `${source || "(not set)"}|${medium || "(not set)"}`;
+        if (!utmCombinations.has(utmKey)) {
+          utmCombinations.set(utmKey, {
+            sessions: 0,
+            source: source || "(not set)",
+            medium: medium || "(not set)",
+            firstSeen: formattedDate,
+            lastSeen: formattedDate,
+          });
+        }
+        const utmData = utmCombinations.get(utmKey)!;
+        utmData.sessions += sessions;
+        if (formattedDate < utmData.firstSeen) utmData.firstSeen = formattedDate;
+        if (formattedDate > utmData.lastSeen) utmData.lastSeen = formattedDate;
+
         dailyData[formattedDate].sessions += sessions;
         dailyData[formattedDate].users += users;
         dailyData[formattedDate].new_users += newUsers;
@@ -656,6 +684,28 @@ Deno.serve(async (req) => {
           .upsert(chunk, { onConflict: "account_id,date,item_id" });
         if (!error) productRecordsSynced += chunk.length;
       }
+    }
+
+    // Upsert discovered UTM combinations
+    if (utmCombinations.size > 0) {
+      const utmRecords = Array.from(utmCombinations.values()).map(data => ({
+        account_id,
+        utm_source: data.source,
+        utm_medium: data.medium,
+        sessions_count: data.sessions,
+        first_seen_at: data.firstSeen,
+        last_seen_at: data.lastSeen,
+        assigned_channel: classifyChannel(data.source, data.medium, utmMappings || []),
+      }));
+
+      // Batch upsert in chunks of 100
+      for (let i = 0; i < utmRecords.length; i += 100) {
+        const chunk = utmRecords.slice(i, i + 100);
+        await supabase
+          .from("utm_discovered")
+          .upsert(chunk, { onConflict: "account_id,utm_source,utm_medium" });
+      }
+      console.log(`Upserted ${utmRecords.length} discovered UTM combinations`);
     }
 
     await supabase
