@@ -60,7 +60,7 @@ export function OrdersSummaryCards({ summary, isLoading }: OrdersSummaryCardsPro
     },
     {
       label: "Pedidos c/ Cupom",
-      value: summary.ordersWithCoupon.toLocaleString("pt-BR"),
+      value: (summary.ordersWithCoupon ?? 0).toLocaleString("pt-BR"),
       icon: Ticket,
       description: "Pedidos que usaram cupom",
     },
