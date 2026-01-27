@@ -1,5 +1,5 @@
 import { Card, CardContent } from "@/components/ui/card";
-import { ShoppingBag, CreditCard, TrendingUp, Percent, Truck, Receipt, Gift } from "lucide-react";
+import { ShoppingBag, CreditCard, TrendingUp, Percent, Truck, Receipt, Gift, Tag } from "lucide-react";
 import { OrdersSummary } from "@/hooks/useOrders";
 
 interface OrdersSummaryCardsProps {
@@ -46,6 +46,18 @@ export function OrdersSummaryCards({ summary, isLoading }: OrdersSummaryCardsPro
       icon: Gift,
       description: "Pedidos sem frete",
     },
+    {
+      label: "Total Desconto",
+      value: formatCurrency(summary.totalDiscount),
+      icon: Tag,
+      description: "Soma de todos os descontos",
+    },
+    {
+      label: "% Desconto / Receita",
+      value: `${summary.discountPct.toFixed(1)}%`,
+      icon: Percent,
+      description: "Desconto em relação à receita",
+    },
   ];
 
   const secondaryCards = [
@@ -77,7 +89,7 @@ export function OrdersSummaryCards({ summary, isLoading }: OrdersSummaryCardsPro
 
   return (
     <div className="space-y-4 mb-6">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         {primaryCards.map((card) => {
           const Icon = card.icon;
           return (
