@@ -24,9 +24,10 @@ import { toast } from "sonner";
 import { SyncPeriodSelector } from "./SyncPeriodSelector";
 import { UtmDiscoveredTable } from "./UtmDiscoveredTable";
 import { ChannelMappingCard, ChannelMappingData } from "./ChannelMappingCard";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { CHANNEL_OPTIONS } from "@/lib/constants";
+import { DndContext, closestCenter, DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
 
 interface GA4ConfigDialogProps {
   open: boolean;
@@ -50,6 +51,7 @@ export function GA4ConfigDialog({
     refetchUtmDiscovered,
   } = useIntegrations();
   
+  const [activeTab, setActiveTab] = useState("connection");
   const [propertyId, setPropertyId] = useState(integration?.settings?.property_id || "");
   const [propertyName, setPropertyName] = useState(integration?.settings?.property_name || "");
   const [syncFromDate, setSyncFromDate] = useState<Date | undefined>(
@@ -124,6 +126,7 @@ export function GA4ConfigDialog({
       priority: 10,
     };
     setLocalMappings([newMapping, ...localMappings]);
+    setActiveTab("mapping"); // Switch to mapping tab
   };
 
   const handleUpdateMapping = (id: string, updates: Partial<ChannelMappingData>) => {
@@ -165,6 +168,17 @@ export function GA4ConfigDialog({
     await deleteUtmMapping.mutateAsync(id);
   };
 
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (over && active.id !== over.id) {
+      setLocalMappings((items) => {
+        const oldIndex = items.findIndex((i) => i.id === active.id);
+        const newIndex = items.findIndex((i) => i.id === over.id);
+        return arrayMove(items, oldIndex, newIndex);
+      });
+    }
+  };
+
   const unmappedCount = utmDiscovered.filter(
     u => !u.assigned_channel || u.assigned_channel === "other"
   ).length;
@@ -194,15 +208,15 @@ export function GA4ConfigDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-5xl h-[85vh] flex flex-col p-0">
-        <DialogHeader className="px-6 pt-6 pb-4 border-b">
+        <DialogHeader className="px-6 pt-6 pb-4 border-b flex-shrink-0">
           <DialogTitle>Configurar Google Analytics 4</DialogTitle>
           <DialogDescription>
             Configure a conexão com GA4, visualize UTMs descobertas e personalize o mapeamento de canais
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs defaultValue="connection" className="flex-1 flex flex-col overflow-hidden min-h-0">
-          <TabsList className="grid w-full grid-cols-3 mx-6 mt-4" style={{ width: "calc(100% - 48px)" }}>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
+          <TabsList className="grid w-full grid-cols-3 mx-6 mt-4 flex-shrink-0" style={{ width: "calc(100% - 48px)" }}>
             <TabsTrigger value="connection" className="gap-2">
               <Settings className="h-4 w-4" />
               Conexão
@@ -222,7 +236,7 @@ export function GA4ConfigDialog({
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="connection" className="flex-1 min-h-0 overflow-auto px-6 py-4 space-y-4">
+          <TabsContent value="connection" className="flex-1 overflow-auto px-6 py-4 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="property-id">Property ID</Label>
               <Input
@@ -302,7 +316,7 @@ export function GA4ConfigDialog({
             </Button>
           </TabsContent>
 
-          <TabsContent value="discovered" className="flex-1 min-h-0 overflow-hidden px-6 py-4 flex flex-col">
+          <TabsContent value="discovered" className="flex-1 flex flex-col min-h-0 px-6 py-4">
             <UtmDiscoveredTable
               data={utmDiscovered}
               isLoading={isLoadingUtmDiscovered}
@@ -310,12 +324,12 @@ export function GA4ConfigDialog({
             />
           </TabsContent>
 
-          <TabsContent value="mapping" className="flex-1 min-h-0 overflow-hidden px-6 py-4 flex flex-col">
+          <TabsContent value="mapping" className="flex-1 flex flex-col min-h-0 px-6 py-4">
             <div className="flex items-center justify-between mb-4 flex-shrink-0">
               <div>
                 <h4 className="font-medium">Regras de Mapeamento</h4>
                 <p className="text-xs text-muted-foreground">
-                  Defina como as sessões serão classificadas por canal. A ordem define a prioridade.
+                  Arraste para reordenar. A ordem define a prioridade de classificação.
                 </p>
               </div>
               <div className="flex gap-2">
@@ -331,7 +345,7 @@ export function GA4ConfigDialog({
               </div>
             </div>
 
-            <ScrollArea className="flex-1 -mx-2 px-2">
+            <div className="flex-1 overflow-auto -mx-2 px-2">
               {localMappings.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
                   <Layers className="h-12 w-12 opacity-30 mb-4" />
@@ -339,26 +353,30 @@ export function GA4ConfigDialog({
                   <p className="text-sm">Clique em "Usar Padrões" para começar com regras pré-definidas.</p>
                 </div>
               ) : (
-                <div className="space-y-4 pb-4">
-                  {localMappings.map((mapping) => (
-                    <ChannelMappingCard
-                      key={mapping.id}
-                      mapping={mapping}
-                      matchingUtms={getMatchingUtms(mapping)}
-                      onChange={(updates) => handleUpdateMapping(mapping.id!, updates)}
-                      onSave={() => handleSaveMapping(mapping)}
-                      onDelete={() => handleDeleteMapping(mapping.id!)}
-                      isSaving={savingId === mapping.id}
-                      isNew={mapping.id?.startsWith("new-")}
-                    />
-                  ))}
-                </div>
+                <DndContext collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                  <SortableContext items={localMappings.map(m => m.id!)} strategy={verticalListSortingStrategy}>
+                    <div className="space-y-4 pb-4">
+                      {localMappings.map((mapping) => (
+                        <ChannelMappingCard
+                          key={mapping.id}
+                          mapping={mapping}
+                          matchingUtms={getMatchingUtms(mapping)}
+                          onChange={(updates) => handleUpdateMapping(mapping.id!, updates)}
+                          onSave={() => handleSaveMapping(mapping)}
+                          onDelete={() => handleDeleteMapping(mapping.id!)}
+                          isSaving={savingId === mapping.id}
+                          isNew={mapping.id?.startsWith("new-")}
+                        />
+                      ))}
+                    </div>
+                  </SortableContext>
+                </DndContext>
               )}
-            </ScrollArea>
+            </div>
           </TabsContent>
         </Tabs>
 
-        <DialogFooter className="px-6 py-4 border-t">
+        <DialogFooter className="px-6 py-4 border-t flex-shrink-0">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Fechar
           </Button>

@@ -21,6 +21,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
 export interface ChannelMappingData {
   id?: string;
@@ -57,16 +59,43 @@ export function ChannelMappingCard({
 
   const totalMatchedSessions = matchingUtms.reduce((sum, u) => sum + u.sessions_count, 0);
 
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: mapping.id!,
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
   return (
-    <Card className={cn(
-      "transition-all",
-      !mapping.is_active && "opacity-60",
-      isNew && "border-primary/50 bg-primary/5"
-    )}>
+    <Card 
+      ref={setNodeRef} 
+      style={style}
+      className={cn(
+        "transition-all",
+        !mapping.is_active && "opacity-60",
+        isNew && "border-primary/50 bg-primary/5",
+        isDragging && "opacity-50 shadow-lg"
+      )}
+    >
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <GripVertical className="h-4 w-4 text-muted-foreground cursor-grab" />
+            <button
+              {...attributes}
+              {...listeners}
+              className="cursor-grab active:cursor-grabbing touch-none p-1 -ml-1 hover:bg-muted rounded"
+            >
+              <GripVertical className="h-4 w-4 text-muted-foreground" />
+            </button>
             <span className="text-lg">{channelInfo?.icon || "❓"}</span>
             <CardTitle className="text-base">
               {channelInfo?.label || "Novo Canal"}
