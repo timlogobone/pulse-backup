@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
-import { getDaysInMonth } from "date-fns";
+import { format } from "date-fns";
 
 export interface CustomerSegment {
   revenue: number;
@@ -21,21 +21,16 @@ export interface CustomerAnalysisData {
   totalSpend: number;
 }
 
-export function useCustomerAnalysis(year: number, month: number) {
+export function useCustomerAnalysis(startDate: Date, endDate: Date) {
   const { currentAccount } = useApp();
   
-  const today = new Date();
-  const currentDay = today.getFullYear() === year && today.getMonth() + 1 === month
-    ? today.getDate()
-    : getDaysInMonth(new Date(year, month - 1));
-
-  const startDate = `${year}-${String(month).padStart(2, "0")}-01T00:00:00`;
-  const endDate = `${year}-${String(month).padStart(2, "0")}-${String(currentDay).padStart(2, "0")}T23:59:59`;
-  const kpiStartDate = `${year}-${String(month).padStart(2, "0")}-01`;
-  const kpiEndDate = `${year}-${String(month).padStart(2, "0")}-${String(currentDay).padStart(2, "0")}`;
+  const startDateStr = format(startDate, "yyyy-MM-dd'T'00:00:00");
+  const endDateStr = format(endDate, "yyyy-MM-dd'T'23:59:59");
+  const kpiStartDate = format(startDate, "yyyy-MM-dd");
+  const kpiEndDate = format(endDate, "yyyy-MM-dd");
 
   return useQuery({
-    queryKey: ["customer-analysis", currentAccount?.id, year, month, currentDay],
+    queryKey: ["customer-analysis", currentAccount?.id, startDateStr, endDateStr],
     queryFn: async (): Promise<CustomerAnalysisData> => {
       if (!currentAccount?.id) {
         return {
@@ -53,8 +48,8 @@ export function useCustomerAnalysis(year: number, month: number) {
         .from("ecommerce_orders")
         .select("customer_email, subtotal, total, discount, is_paid, raw_data")
         .eq("account_id", currentAccount.id)
-        .gte("order_date", startDate)
-        .lte("order_date", endDate);
+        .gte("order_date", startDateStr)
+        .lte("order_date", endDateStr);
 
       if (currentError) throw currentError;
 

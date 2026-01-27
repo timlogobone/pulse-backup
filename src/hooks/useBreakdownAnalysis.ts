@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
-import { getDaysInMonth } from "date-fns";
+import { format } from "date-fns";
 
 export interface BreakdownItem {
   name: string;
@@ -15,19 +15,14 @@ export interface BreakdownData {
   bySource: BreakdownItem[];
 }
 
-export function useBreakdownAnalysis(year: number, month: number) {
+export function useBreakdownAnalysis(startDate: Date, endDate: Date) {
   const { currentAccount } = useApp();
   
-  const today = new Date();
-  const currentDay = today.getFullYear() === year && today.getMonth() + 1 === month
-    ? today.getDate()
-    : getDaysInMonth(new Date(year, month - 1));
-
-  const startDate = `${year}-${String(month).padStart(2, "0")}-01T00:00:00`;
-  const endDate = `${year}-${String(month).padStart(2, "0")}-${String(currentDay).padStart(2, "0")}T23:59:59`;
+  const startDateStr = format(startDate, "yyyy-MM-dd'T'00:00:00");
+  const endDateStr = format(endDate, "yyyy-MM-dd'T'23:59:59");
 
   return useQuery({
-    queryKey: ["breakdown-analysis", currentAccount?.id, year, month, currentDay],
+    queryKey: ["breakdown-analysis", currentAccount?.id, startDateStr, endDateStr],
     queryFn: async (): Promise<BreakdownData> => {
       if (!currentAccount?.id) {
         return { byState: [], byPaymentMethod: [], bySource: [] };
@@ -39,8 +34,8 @@ export function useBreakdownAnalysis(year: number, month: number) {
         .select("subtotal, raw_data, is_paid")
         .eq("account_id", currentAccount.id)
         .eq("is_paid", true)
-        .gte("order_date", startDate)
-        .lte("order_date", endDate);
+        .gte("order_date", startDateStr)
+        .lte("order_date", endDateStr);
 
       if (error) throw error;
 
@@ -75,7 +70,9 @@ export function useBreakdownAnalysis(year: number, month: number) {
         const produtos = rawData?.produtos || [];
         produtos.forEach((produto: any) => {
           const category = produto.site_category || produto.categoria || "Sem categoria";
-          const productValue = (produto.valor || 0) * (produto.qtd || 1);
+          const qty = Number(produto.qtd) || Number(produto.quantidade) || 1;
+          const valor = Number(produto.valor) || Number(produto.preco) || 0;
+          const productValue = valor * qty;
           sourceMap.set(category, (sourceMap.get(category) || 0) + productValue);
         });
       });

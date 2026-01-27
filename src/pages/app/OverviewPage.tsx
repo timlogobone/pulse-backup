@@ -12,6 +12,7 @@ import { MonthlyTrendsSection } from "@/components/overview/MonthlyTrendsSection
 import { OrdersAboveValueTable } from "@/components/overview/OrdersAboveValueTable";
 import { SalesTab } from "@/components/sales";
 import { TrafficTab } from "@/components/traffic";
+import { DailyInsightsCard } from "@/components/daily/DailyInsightsCard";
 import { useOverviewMetrics } from "@/hooks/useOverviewMetrics";
 import { useMonthlyTrends } from "@/hooks/useMonthlyTrends";
 import { useOverviewCharts } from "@/hooks/useOverviewCharts";
@@ -24,7 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { Calendar as CalendarIcon } from "lucide-react";
-import { subDays, subMonths, format, startOfMonth, endOfMonth, startOfYear, differenceInDays } from "date-fns";
+import { subDays, subMonths, format, startOfMonth, endOfMonth, startOfYear, differenceInDays, getDaysInMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { DateRange } from "react-day-picker";
@@ -182,19 +183,17 @@ export default function OverviewPage() {
     comparisonPeriod.label
   );
   
-  // Extract year/month from startDate for hooks that still use them
-  const year = startDate.getFullYear();
-  const month = startDate.getMonth() + 1;
-  
   const { data: chartData, isLoading: chartsLoading } = useOverviewCharts(
     startDate,
     endDate,
     comparisonPeriod.start,
     comparisonPeriod.end
   );
-  const { data: customerData, isLoading: customerLoading } = useCustomerAnalysis(year, month);
-  const { data: breakdownData, isLoading: breakdownLoading } = useBreakdownAnalysis(year, month);
-  const { data: productData, isLoading: productLoading } = useProductAnalysis(year, month);
+  
+  // Pass startDate/endDate to hooks (refactored to accept Date objects)
+  const { data: customerData, isLoading: customerLoading } = useCustomerAnalysis(startDate, endDate);
+  const { data: breakdownData, isLoading: breakdownLoading } = useBreakdownAnalysis(startDate, endDate);
+  const { data: productData, isLoading: productLoading } = useProductAnalysis(startDate, endDate);
   const { data: monthlyTrendsData, isLoading: monthlyTrendsLoading } = useMonthlyTrends();
 
   // Format period label for display
@@ -208,6 +207,23 @@ export default function OverviewPage() {
     }
     return PERIOD_OPTIONS.find(p => p.value === periodType)?.label || periodType;
   }, [periodType, customDateRange]);
+
+  // Prepare data for AI Insights Card
+  const insightsYear = startDate.getFullYear();
+  const insightsMonth = startDate.getMonth() + 1;
+  const insightsCurrentDay = endDate.getDate();
+  const insightsDaysInMonth = getDaysInMonth(endDate);
+
+  const mtdTotals = {
+    revenue: metrics?.revenueApproved?.value || 0,
+    spend: metrics?.totalSpend?.value || 0,
+    sessions: metrics?.sessions?.value || 0,
+    orders_approved: metrics?.ordersInvoiced?.value || 0,
+    roas: metrics?.roasInvoiced?.value || null,
+    cps: metrics?.cps?.value || null,
+    conv_rate: metrics?.conversionRate?.value || null,
+    ticket: metrics?.avgTicketApproved?.value || null,
+  };
 
   return (
     <AppLayout>
@@ -303,6 +319,17 @@ export default function OverviewPage() {
         </div>
 
         <TabsContent value="analises-gerais" className="space-y-6">
+          {/* AI Insights Card */}
+          <DailyInsightsCard
+            year={insightsYear}
+            month={insightsMonth}
+            currentDay={insightsCurrentDay}
+            daysInMonth={insightsDaysInMonth}
+            mtdTotals={mtdTotals}
+            plannedData={null}
+            weeklyMetrics={[]}
+          />
+          
           {/* Metrics Grid - 4 rows x 6 columns */}
           <OverviewMetricsGrid 
             metrics={metrics || null} 

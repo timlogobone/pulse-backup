@@ -8,7 +8,7 @@ import {
 import { PieChart, Pie, Cell } from "recharts";
 import { CustomerAnalysisData } from "@/hooks/useCustomerAnalysis";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Users, UserPlus, Target, Tag } from "lucide-react";
+import { Users, UserPlus, Target } from "lucide-react";
 
 interface CustomerAnalysisSectionProps {
   data: CustomerAnalysisData | undefined;
@@ -29,8 +29,8 @@ function formatCurrency(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency: "BRL",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(value);
 }
 
@@ -154,33 +154,51 @@ export function CustomerAnalysisSection({ data, isLoading }: CustomerAnalysisSec
           </CardContent>
         </Card>
 
-        {/* Pie Chart */}
+        {/* Pie Chart - With external legend */}
         <Card className="lg:col-span-2">
           <CardHeader className="pb-2">
             <CardTitle className="text-base font-medium">Distribuição de Receita</CardTitle>
           </CardHeader>
           <CardContent>
-            <ChartContainer config={chartConfig} className="h-40 w-full">
-              <PieChart>
-                <Pie
-                  data={pieData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={40}
-                  outerRadius={60}
-                  paddingAngle={2}
-                  dataKey="value"
-                  label={({ name, pct }) => `${name}: ${pct.toFixed(1)}%`}
-                  labelLine={false}
-                >
-                  <Cell fill={COLORS.new} />
-                  <Cell fill={COLORS.returning} />
-                </Pie>
-                <ChartTooltip 
-                  content={<ChartTooltipContent formatter={(value) => formatCurrency(Number(value))} />} 
-                />
-              </PieChart>
-            </ChartContainer>
+            <div className="flex items-center gap-6">
+              <ChartContainer config={chartConfig} className="h-36 w-36 shrink-0">
+                <PieChart>
+                  <Pie
+                    data={pieData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={35}
+                    outerRadius={55}
+                    paddingAngle={2}
+                    dataKey="value"
+                  >
+                    <Cell fill={COLORS.new} />
+                    <Cell fill={COLORS.returning} />
+                  </Pie>
+                  <ChartTooltip 
+                    content={<ChartTooltipContent formatter={(value) => formatCurrency(Number(value))} />} 
+                  />
+                </PieChart>
+              </ChartContainer>
+              
+              {/* External legend */}
+              <div className="flex flex-col justify-center gap-3">
+                {pieData.map((item, index) => (
+                  <div key={item.name} className="flex items-center gap-3">
+                    <div 
+                      className="w-3 h-3 rounded-full shrink-0" 
+                      style={{ backgroundColor: index === 0 ? COLORS.new : COLORS.returning }} 
+                    />
+                    <div>
+                      <p className="text-sm font-medium">{item.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {item.pct.toFixed(1)}% - {formatCurrency(item.value)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </CardContent>
         </Card>
       </div>

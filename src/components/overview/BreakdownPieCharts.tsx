@@ -5,7 +5,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
-import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
+import { PieChart, Pie, Cell } from "recharts";
 import { BreakdownData } from "@/hooks/useBreakdownAnalysis";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -33,8 +33,8 @@ function formatCurrency(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency: "BRL",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(value);
 }
 
@@ -50,7 +50,7 @@ function SinglePieChart({ title, data }: SinglePieChartProps) {
         <CardHeader className="pb-2">
           <CardTitle className="text-base font-medium">{title}</CardTitle>
         </CardHeader>
-        <CardContent className="flex items-center justify-center h-48">
+        <CardContent className="flex items-center justify-center h-56">
           <p className="text-muted-foreground text-sm">Sem dados</p>
         </CardContent>
       </Card>
@@ -63,15 +63,15 @@ function SinglePieChart({ title, data }: SinglePieChartProps) {
         <CardTitle className="text-base font-medium">{title}</CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="flex flex-col lg:flex-row gap-4">
-          <ChartContainer config={chartConfig} className="h-40 w-40 mx-auto lg:mx-0">
+        <div className="flex flex-col lg:flex-row gap-4 items-center">
+          <ChartContainer config={chartConfig} className="h-48 w-48 shrink-0">
             <PieChart>
               <Pie
                 data={data}
                 cx="50%"
                 cy="50%"
-                innerRadius={30}
-                outerRadius={55}
+                innerRadius={40}
+                outerRadius={70}
                 paddingAngle={1}
                 dataKey="value"
               >
@@ -84,17 +84,17 @@ function SinglePieChart({ title, data }: SinglePieChartProps) {
               />
             </PieChart>
           </ChartContainer>
-          <div className="flex-1 space-y-1 max-h-40 overflow-y-auto">
-            {data.slice(0, 6).map((item, index) => (
-              <div key={item.name} className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
+          <div className="flex-1 space-y-1.5 max-h-48 overflow-y-auto w-full">
+            {data.slice(0, 8).map((item, index) => (
+              <div key={item.name} className="flex items-center justify-between text-xs gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   <div 
-                    className="w-2 h-2 rounded-full shrink-0" 
+                    className="w-2.5 h-2.5 rounded-full shrink-0" 
                     style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }}
                   />
-                  <span className="truncate max-w-[100px]">{item.name}</span>
+                  <span className="truncate max-w-[140px]">{item.name}</span>
                 </div>
-                <span className="text-muted-foreground tabular-nums">{item.percentage.toFixed(1)}%</span>
+                <span className="text-muted-foreground tabular-nums shrink-0">{item.percentage.toFixed(1)}%</span>
               </div>
             ))}
           </div>
@@ -109,7 +109,7 @@ export function BreakdownPieCharts({ data, isLoading }: BreakdownPieChartsProps)
     return (
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {Array.from({ length: 3 }).map((_, i) => (
-          <Skeleton key={i} className="h-56" />
+          <Skeleton key={i} className="h-64" />
         ))}
       </div>
     );
