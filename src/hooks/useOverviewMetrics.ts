@@ -168,9 +168,7 @@ export function useOverviewMetrics(
       const sumKpi = (data: typeof currentKpi, field: string) =>
         (data || []).reduce((sum, d) => sum + ((d as any)[field] || 0), 0);
 
-      // Current period aggregates
-      const cRevenueCaptured = sumKpi(currentKpi, "revenue_captured");
-      const cRevenueApproved = sumKpi(currentKpi, "revenue");
+      // Current period aggregates from KPI
       const cSpend = sumKpi(currentKpi, "spend_facebook") + sumKpi(currentKpi, "spend_google") + sumKpi(currentKpi, "spend_tiktok");
       const cMetaSpend = sumKpi(currentKpi, "spend_facebook");
       const cGoogleSpend = sumKpi(currentKpi, "spend_google");
@@ -178,9 +176,7 @@ export function useOverviewMetrics(
       const cOrdersCaptured = sumKpi(currentKpi, "orders_captured");
       const cOrdersPaid = sumKpi(currentKpi, "orders_paid");
 
-      // Comparison period aggregates
-      const pRevenueCaptured = sumKpi(prevKpi, "revenue_captured");
-      const pRevenueApproved = sumKpi(prevKpi, "revenue");
+      // Comparison period aggregates from KPI
       const pSpend = sumKpi(prevKpi, "spend_facebook") + sumKpi(prevKpi, "spend_google") + sumKpi(prevKpi, "spend_tiktok");
       const pMetaSpend = sumKpi(prevKpi, "spend_facebook");
       const pGoogleSpend = sumKpi(prevKpi, "spend_google");
@@ -191,35 +187,56 @@ export function useOverviewMetrics(
       // Orders aggregates - current
       const cOrdersAll = currentOrders || [];
       const cOrdersPaidArr = cOrdersAll.filter(o => o.is_paid);
-      const cSubtotalPaid = cOrdersPaidArr.reduce((sum, o) => sum + (o.subtotal || 0), 0);
       const cFreeShipping = cOrdersAll.filter(o => (o.shipping || 0) === 0).length;
 
-      // Count products and coupons from paid orders
+      // FIXED: Calculate revenue from orders using TOTAL (full order value) instead of kpi_daily
+      // Receita Captada = sum of TOTAL from ALL orders
+      const cRevenueCaptured = cOrdersAll.reduce((sum, o) => sum + (o.total || 0), 0);
+      // Vendas Aprovadas = sum of TOTAL from PAID orders only
+      const cRevenueApproved = cOrdersPaidArr.reduce((sum, o) => sum + (o.total || 0), 0);
+      // Subtotal paid (products only, for Lucro Ilíquido)
+      const cSubtotalPaid = cOrdersPaidArr.reduce((sum, o) => sum + (o.subtotal || 0), 0);
+
+      // FIXED: Count products and calculate product value sum with proper Number() conversion
       let cTotalProducts = 0;
+      let cProductValueSum = 0;
       let cOrdersWithCoupon = 0;
       cOrdersPaidArr.forEach(order => {
         const rawData = order.raw_data as any;
         const products = rawData?.produtos || rawData?.items || [];
         products.forEach((p: any) => {
-          cTotalProducts += p.qtd || p.quantidade || p.quantity || 1;
+          // FIXED: Convert string to number before summing (qtd is stored as string in JSONB)
+          const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
+          const valor = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
+          cTotalProducts += qty;
+          cProductValueSum += valor * qty;
         });
         const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code;
         if (couponCode) cOrdersWithCoupon++;
       });
 
-      // Orders aggregates - previous
+      // Orders aggregates - previous period
       const pOrdersAll = prevOrders || [];
       const pOrdersPaidArr = pOrdersAll.filter(o => o.is_paid);
-      const pSubtotalPaid = pOrdersPaidArr.reduce((sum, o) => sum + (o.subtotal || 0), 0);
       const pFreeShipping = pOrdersAll.filter(o => (o.shipping || 0) === 0).length;
 
+      // Previous period revenue from orders
+      const pRevenueCaptured = pOrdersAll.reduce((sum, o) => sum + (o.total || 0), 0);
+      const pRevenueApproved = pOrdersPaidArr.reduce((sum, o) => sum + (o.total || 0), 0);
+      const pSubtotalPaid = pOrdersPaidArr.reduce((sum, o) => sum + (o.subtotal || 0), 0);
+
+      // Previous period products with proper Number() conversion
       let pTotalProducts = 0;
+      let pProductValueSum = 0;
       let pOrdersWithCoupon = 0;
       pOrdersPaidArr.forEach(order => {
         const rawData = order.raw_data as any;
         const products = rawData?.produtos || rawData?.items || [];
         products.forEach((p: any) => {
-          pTotalProducts += p.qtd || p.quantidade || p.quantity || 1;
+          const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
+          const valor = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
+          pTotalProducts += qty;
+          pProductValueSum += valor * qty;
         });
         const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code;
         if (couponCode) pOrdersWithCoupon++;
@@ -277,12 +294,12 @@ export function useOverviewMetrics(
         ? pTotalProducts / pOrdersPaidArr.length 
         : 0;
 
-      // Preço Médio Produto = subtotal pago / total produtos
+      // FIXED: Preço Médio Produto = soma(valor × qtd) / total produtos
       const cAvgProductPrice = (cTotalProducts > 0 && isFinite(cTotalProducts)) 
-        ? cSubtotalPaid / cTotalProducts 
+        ? cProductValueSum / cTotalProducts 
         : 0;
       const pAvgProductPrice = (pTotalProducts > 0 && isFinite(pTotalProducts)) 
-        ? pSubtotalPaid / pTotalProducts 
+        ? pProductValueSum / pTotalProducts 
         : 0;
 
       // LTV 12 meses - calculado com dados reais dos últimos 12 meses
