@@ -79,6 +79,7 @@ interface UseContextualInsightsParams {
   daysInMonth: number;
   mtdData: MtdData;
   contextData?: ContextData;
+  segment?: string;
   enabled?: boolean;
 }
 
@@ -102,6 +103,7 @@ export function useContextualInsights({
   daysInMonth,
   mtdData,
   contextData,
+  segment,
   enabled = true,
 }: UseContextualInsightsParams) {
   const { currentAccount } = useApp();
@@ -133,6 +135,7 @@ export function useContextualInsights({
     mtdData,
     contextData,
     plannedData,
+    segment,
   });
   
   const query = useQuery<ContextualInsights>({
@@ -163,6 +166,7 @@ export function useContextualInsights({
           },
           planned: plannedData,
           contextData,
+          segment: segment || "fashion",
         },
       });
 

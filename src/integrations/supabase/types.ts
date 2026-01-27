@@ -259,6 +259,7 @@ export type Database = {
           name: string
           org_id: string
           platform: string | null
+          segment: string | null
           timezone: string | null
         }
         Insert: {
@@ -269,6 +270,7 @@ export type Database = {
           name: string
           org_id: string
           platform?: string | null
+          segment?: string | null
           timezone?: string | null
         }
         Update: {
@@ -279,6 +281,7 @@ export type Database = {
           name?: string
           org_id?: string
           platform?: string | null
+          segment?: string | null
           timezone?: string | null
         }
         Relationships: [

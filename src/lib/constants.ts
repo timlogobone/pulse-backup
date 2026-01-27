@@ -82,6 +82,112 @@ export const ECOMMERCE_PLATFORMS = [
   { value: "other", label: "Outro" },
 ] as const;
 
+// E-commerce segments
+export const ECOMMERCE_SEGMENTS = [
+  { value: "fashion", label: "Moda e Acessórios" },
+  { value: "beauty", label: "Beleza e Cosméticos" },
+  { value: "electronics", label: "Eletrônicos" },
+  { value: "home", label: "Casa e Decoração" },
+  { value: "food", label: "Alimentos e Bebidas" },
+  { value: "health", label: "Saúde e Suplementos" },
+  { value: "sports", label: "Esportes e Fitness" },
+  { value: "kids", label: "Infantil e Bebê" },
+  { value: "pet", label: "Pet Shop" },
+  { value: "books", label: "Livros e Papelaria" },
+  { value: "auto", label: "Automotivo" },
+  { value: "other", label: "Outro" },
+] as const;
+
+// Market benchmarks by segment (Brazilian e-commerce averages)
+export const SEGMENT_BENCHMARKS = {
+  fashion: {
+    convRate: { low: 1.0, avg: 2.5, high: 4.0, unit: "%" },
+    ticket: { low: 150, avg: 350, high: 600, unit: "R$" },
+    roas: { low: 2.0, avg: 4.0, high: 8.0, unit: "x" },
+    cps: { low: 0.5, avg: 1.5, high: 3.0, unit: "R$" },
+    label: "Moda e Acessórios",
+  },
+  beauty: {
+    convRate: { low: 1.5, avg: 3.0, high: 5.0, unit: "%" },
+    ticket: { low: 80, avg: 180, high: 350, unit: "R$" },
+    roas: { low: 2.5, avg: 5.0, high: 10.0, unit: "x" },
+    cps: { low: 0.3, avg: 1.0, high: 2.0, unit: "R$" },
+    label: "Beleza e Cosméticos",
+  },
+  electronics: {
+    convRate: { low: 0.8, avg: 1.8, high: 3.0, unit: "%" },
+    ticket: { low: 300, avg: 800, high: 2000, unit: "R$" },
+    roas: { low: 1.5, avg: 3.0, high: 6.0, unit: "x" },
+    cps: { low: 1.0, avg: 2.5, high: 5.0, unit: "R$" },
+    label: "Eletrônicos",
+  },
+  home: {
+    convRate: { low: 1.0, avg: 2.0, high: 3.5, unit: "%" },
+    ticket: { low: 200, avg: 500, high: 1200, unit: "R$" },
+    roas: { low: 2.0, avg: 4.0, high: 7.0, unit: "x" },
+    cps: { low: 0.8, avg: 2.0, high: 4.0, unit: "R$" },
+    label: "Casa e Decoração",
+  },
+  food: {
+    convRate: { low: 2.0, avg: 4.0, high: 6.0, unit: "%" },
+    ticket: { low: 60, avg: 120, high: 250, unit: "R$" },
+    roas: { low: 3.0, avg: 6.0, high: 12.0, unit: "x" },
+    cps: { low: 0.2, avg: 0.8, high: 1.5, unit: "R$" },
+    label: "Alimentos e Bebidas",
+  },
+  health: {
+    convRate: { low: 1.5, avg: 3.0, high: 5.0, unit: "%" },
+    ticket: { low: 100, avg: 250, high: 500, unit: "R$" },
+    roas: { low: 2.5, avg: 5.0, high: 10.0, unit: "x" },
+    cps: { low: 0.4, avg: 1.2, high: 2.5, unit: "R$" },
+    label: "Saúde e Suplementos",
+  },
+  sports: {
+    convRate: { low: 1.2, avg: 2.5, high: 4.0, unit: "%" },
+    ticket: { low: 150, avg: 350, high: 700, unit: "R$" },
+    roas: { low: 2.0, avg: 4.5, high: 8.0, unit: "x" },
+    cps: { low: 0.5, avg: 1.5, high: 3.0, unit: "R$" },
+    label: "Esportes e Fitness",
+  },
+  kids: {
+    convRate: { low: 1.5, avg: 3.0, high: 5.0, unit: "%" },
+    ticket: { low: 100, avg: 250, high: 500, unit: "R$" },
+    roas: { low: 2.5, avg: 5.0, high: 9.0, unit: "x" },
+    cps: { low: 0.4, avg: 1.2, high: 2.5, unit: "R$" },
+    label: "Infantil e Bebê",
+  },
+  pet: {
+    convRate: { low: 2.0, avg: 4.0, high: 6.0, unit: "%" },
+    ticket: { low: 80, avg: 180, high: 400, unit: "R$" },
+    roas: { low: 3.0, avg: 6.0, high: 10.0, unit: "x" },
+    cps: { low: 0.3, avg: 1.0, high: 2.0, unit: "R$" },
+    label: "Pet Shop",
+  },
+  books: {
+    convRate: { low: 1.5, avg: 3.0, high: 5.0, unit: "%" },
+    ticket: { low: 50, avg: 120, high: 250, unit: "R$" },
+    roas: { low: 2.0, avg: 4.0, high: 8.0, unit: "x" },
+    cps: { low: 0.3, avg: 0.8, high: 1.5, unit: "R$" },
+    label: "Livros e Papelaria",
+  },
+  auto: {
+    convRate: { low: 0.8, avg: 1.5, high: 2.5, unit: "%" },
+    ticket: { low: 200, avg: 600, high: 1500, unit: "R$" },
+    roas: { low: 1.5, avg: 3.0, high: 6.0, unit: "x" },
+    cps: { low: 1.0, avg: 2.5, high: 5.0, unit: "R$" },
+    label: "Automotivo",
+  },
+  other: {
+    convRate: { low: 1.0, avg: 2.5, high: 4.0, unit: "%" },
+    ticket: { low: 150, avg: 350, high: 600, unit: "R$" },
+    roas: { low: 2.0, avg: 4.0, high: 8.0, unit: "x" },
+    cps: { low: 0.5, avg: 1.5, high: 3.0, unit: "R$" },
+    label: "E-commerce Geral",
+  },
+} as const;
+
+export type EcommerceSegment = keyof typeof SEGMENT_BENCHMARKS;
+
 // Currency formats
 export const formatCurrency = (value: number, currency = "BRL"): string => {
   return new Intl.NumberFormat("pt-BR", {

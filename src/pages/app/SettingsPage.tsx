@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { ECOMMERCE_PLATFORMS, ACCOUNT_ROLES } from "@/lib/constants";
+import { ECOMMERCE_PLATFORMS, ACCOUNT_ROLES, ECOMMERCE_SEGMENTS } from "@/lib/constants";
 import { Loader2, Pencil, Save, X, Users } from "lucide-react";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -52,6 +52,7 @@ export default function SettingsPage() {
     platform: "",
     timezone: "",
     currency: "",
+    segment: "",
   });
 
   const currentRole = getCurrentAccountRole();
@@ -64,6 +65,7 @@ export default function SettingsPage() {
         platform: currentAccount.platform || "",
         timezone: currentAccount.timezone || "",
         currency: currentAccount.currency || "",
+        segment: (currentAccount as any).segment || "fashion",
       });
       fetchMembers();
     }
@@ -122,6 +124,7 @@ export default function SettingsPage() {
           platform: formData.platform || null,
           timezone: formData.timezone,
           currency: formData.currency,
+          segment: formData.segment || "fashion",
         })
         .eq("id", currentAccount.id);
 
@@ -145,6 +148,7 @@ export default function SettingsPage() {
         platform: currentAccount.platform || "",
         timezone: currentAccount.timezone || "",
         currency: currentAccount.currency || "",
+        segment: (currentAccount as any).segment || "fashion",
       });
     }
     setIsEditing(false);
@@ -243,6 +247,24 @@ export default function SettingsPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="space-y-2">
+                  <Label>Segmento de Mercado</Label>
+                  <Select
+                    value={formData.segment}
+                    onValueChange={(v) => setFormData({ ...formData, segment: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione o segmento" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ECOMMERCE_SEGMENTS.map((s) => (
+                        <SelectItem key={s.value} value={s.value}>
+                          {s.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <div className="flex gap-2 pt-4">
                 <Button onClick={handleSave} disabled={isSaving}>
@@ -276,6 +298,12 @@ export default function SettingsPage() {
               <div>
                 <p className="text-sm text-muted-foreground">Moeda</p>
                 <p className="font-medium">{currentAccount.currency}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Segmento</p>
+                <p className="font-medium">
+                  {ECOMMERCE_SEGMENTS.find(s => s.value === (currentAccount as any).segment)?.label || "Moda e Acessórios"}
+                </p>
               </div>
             </div>
           )}

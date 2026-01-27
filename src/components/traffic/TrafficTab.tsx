@@ -9,6 +9,7 @@ import { TrafficStateConversionTable } from "./TrafficStateConversionTable";
 import { TrafficChannelPieChart } from "./TrafficChannelPieChart";
 import { ContextualInsightsCard } from "@/components/overview/ContextualInsightsCard";
 import { getDaysInMonth } from "date-fns";
+import { useApp } from "@/contexts/AppContext";
 
 interface TrafficTabProps {
   startDate: Date;
@@ -25,6 +26,7 @@ export function TrafficTab({
   compEndDate,
   comparisonLabel,
 }: TrafficTabProps) {
+  const { currentAccount } = useApp();
   const { data, isLoading } = useTrafficAnalysis(startDate, endDate, compStartDate, compEndDate);
 
   // AI Insights data
@@ -80,6 +82,7 @@ export function TrafficTab({
           ticket: null,
         }}
         contextData={trafficContextData}
+        segment={(currentAccount as any)?.segment}
       />
 
       {/* Metrics Grid - 3 rows x 6 columns */}

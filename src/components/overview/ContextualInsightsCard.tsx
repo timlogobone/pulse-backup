@@ -21,7 +21,7 @@ import {
   Info
 } from "lucide-react";
 import { useContextualInsights, InsightContext, InsightSeverity, PlannedMetrics } from "@/hooks/useContextualInsights";
-import { MONTHS_PT } from "@/lib/constants";
+import { MONTHS_PT, SEGMENT_BENCHMARKS, ECOMMERCE_SEGMENTS, type EcommerceSegment } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 interface MtdData {
@@ -43,6 +43,7 @@ interface ContextualInsightsCardProps {
   daysInMonth: number;
   mtdData: MtdData;
   contextData?: Record<string, unknown>;
+  segment?: string;
 }
 
 function InsightsSkeleton() {
@@ -73,18 +74,14 @@ interface PlanningTooltipProps {
 interface BenchmarkTooltipProps {
   mtdData: MtdData;
   context: InsightContext;
+  segment: EcommerceSegment;
 }
 
-// Market benchmarks for e-commerce (Brazil, fashion/retail segment)
-const MARKET_BENCHMARKS = {
-  convRate: { low: 1.0, avg: 2.5, high: 4.0, unit: "%" },
-  ticket: { low: 150, avg: 350, high: 600, unit: "R$" },
-  roas: { low: 2.0, avg: 4.0, high: 8.0, unit: "x" },
-  cps: { low: 0.5, avg: 1.5, high: 3.0, unit: "R$" },
-  bounceRate: { low: 70, avg: 50, high: 30, unit: "%" }, // Inverted: lower is better
-};
-
-function getBenchmarkStatus(value: number | null, benchmark: typeof MARKET_BENCHMARKS.convRate, inverted = false): "success" | "warning" | "danger" {
+function getBenchmarkStatus(
+  value: number | null, 
+  benchmark: { low: number; avg: number; high: number; unit: string }, 
+  inverted = false
+): "success" | "warning" | "danger" {
   if (value === null) return "warning";
   if (inverted) {
     if (value <= benchmark.high) return "success";
@@ -95,8 +92,9 @@ function getBenchmarkStatus(value: number | null, benchmark: typeof MARKET_BENCH
   if (value >= benchmark.low) return "warning";
   return "danger";
 }
-
-function BenchmarkTooltip({ mtdData, context }: BenchmarkTooltipProps) {
+function BenchmarkTooltip({ mtdData, context, segment }: BenchmarkTooltipProps) {
+  const benchmarks = SEGMENT_BENCHMARKS[segment] || SEGMENT_BENCHMARKS.fashion;
+  
   const statusColors = {
     success: "text-green-400",
     warning: "text-amber-400",
@@ -109,10 +107,10 @@ function BenchmarkTooltip({ mtdData, context }: BenchmarkTooltipProps) {
     danger: "Abaixo da média",
   };
 
-  const convStatus = getBenchmarkStatus(mtdData.convRate, MARKET_BENCHMARKS.convRate);
-  const ticketStatus = getBenchmarkStatus(mtdData.ticket, MARKET_BENCHMARKS.ticket);
-  const roasStatus = getBenchmarkStatus(mtdData.roas, MARKET_BENCHMARKS.roas);
-  const cpsStatus = getBenchmarkStatus(mtdData.cps, MARKET_BENCHMARKS.cps, true);
+  const convStatus = getBenchmarkStatus(mtdData.convRate, benchmarks.convRate);
+  const ticketStatus = getBenchmarkStatus(mtdData.ticket, benchmarks.ticket);
+  const roasStatus = getBenchmarkStatus(mtdData.roas, benchmarks.roas);
+  const cpsStatus = getBenchmarkStatus(mtdData.cps, benchmarks.cps, true);
 
   return (
     <div className="text-xs space-y-3 min-w-[300px]">
@@ -140,9 +138,9 @@ function BenchmarkTooltip({ mtdData, context }: BenchmarkTooltipProps) {
             </div>
           </div>
           <div className="flex justify-between text-[10px] text-muted-foreground">
-            <span>&lt;{MARKET_BENCHMARKS.convRate.low}%</span>
-            <span>{MARKET_BENCHMARKS.convRate.avg}%</span>
-            <span>&gt;{MARKET_BENCHMARKS.convRate.high}%</span>
+            <span>&lt;{benchmarks.convRate.low}%</span>
+            <span>{benchmarks.convRate.avg}%</span>
+            <span>&gt;{benchmarks.convRate.high}%</span>
           </div>
         </div>
 
@@ -164,9 +162,9 @@ function BenchmarkTooltip({ mtdData, context }: BenchmarkTooltipProps) {
             </div>
           </div>
           <div className="flex justify-between text-[10px] text-muted-foreground">
-            <span>&lt;R${MARKET_BENCHMARKS.ticket.low}</span>
-            <span>R${MARKET_BENCHMARKS.ticket.avg}</span>
-            <span>&gt;R${MARKET_BENCHMARKS.ticket.high}</span>
+            <span>&lt;R${benchmarks.ticket.low}</span>
+            <span>R${benchmarks.ticket.avg}</span>
+            <span>&gt;R${benchmarks.ticket.high}</span>
           </div>
         </div>
 
@@ -188,9 +186,9 @@ function BenchmarkTooltip({ mtdData, context }: BenchmarkTooltipProps) {
             </div>
           </div>
           <div className="flex justify-between text-[10px] text-muted-foreground">
-            <span>&lt;{MARKET_BENCHMARKS.roas.low}x</span>
-            <span>{MARKET_BENCHMARKS.roas.avg}x</span>
-            <span>&gt;{MARKET_BENCHMARKS.roas.high}x</span>
+            <span>&lt;{benchmarks.roas.low}x</span>
+            <span>{benchmarks.roas.avg}x</span>
+            <span>&gt;{benchmarks.roas.high}x</span>
           </div>
         </div>
 
@@ -212,15 +210,15 @@ function BenchmarkTooltip({ mtdData, context }: BenchmarkTooltipProps) {
             </div>
           </div>
           <div className="flex justify-between text-[10px] text-muted-foreground">
-            <span>&lt;R${MARKET_BENCHMARKS.cps.high}</span>
-            <span>R${MARKET_BENCHMARKS.cps.avg}</span>
-            <span>&gt;R${MARKET_BENCHMARKS.cps.low}</span>
+            <span>&lt;R${benchmarks.cps.high}</span>
+            <span>R${benchmarks.cps.avg}</span>
+            <span>&gt;R${benchmarks.cps.low}</span>
           </div>
         </div>
       </div>
 
       <div className="pt-2 border-t border-border/30 text-[10px] text-muted-foreground">
-        Referência: E-commerce Brasil (Moda/Varejo). Valores podem variar por segmento.
+        Referência: E-commerce Brasil ({benchmarks.label}). Valores podem variar.
       </div>
     </div>
   );
@@ -406,6 +404,7 @@ export function ContextualInsightsCard({
   daysInMonth,
   mtdData,
   contextData,
+  segment,
 }: ContextualInsightsCardProps) {
   const { insights, plannedData, isLoading, isError, refetch } = useContextualInsights({
     context,
@@ -415,10 +414,16 @@ export function ContextualInsightsCard({
     daysInMonth,
     mtdData,
     contextData,
+    segment,
   });
 
   const config = contextConfig[context];
   const hasData = mtdData.revenue > 0 || mtdData.spend > 0 || mtdData.sessions > 0 || mtdData.orders > 0;
+
+  // Resolve segment with fallback
+  const resolvedSegment: EcommerceSegment = (segment && segment in SEGMENT_BENCHMARKS) 
+    ? (segment as EcommerceSegment) 
+    : "fashion";
 
   const planningTooltipContent = (
     <PlanningTooltip 
@@ -431,7 +436,7 @@ export function ContextualInsightsCard({
   );
 
   const benchmarkTooltipContent = (
-    <BenchmarkTooltip mtdData={mtdData} context={context} />
+    <BenchmarkTooltip mtdData={mtdData} context={context} segment={resolvedSegment} />
   );
 
   if (!hasData) {

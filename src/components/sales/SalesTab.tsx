@@ -17,6 +17,7 @@ import { SalesPaymentApprovalTable } from "./SalesPaymentApprovalTable";
 import { SalesProductScatterChart } from "./SalesProductScatterChart";
 import { ContextualInsightsCard } from "@/components/overview/ContextualInsightsCard";
 import { getDaysInMonth } from "date-fns";
+import { useApp } from "@/contexts/AppContext";
 
 interface SalesTabProps {
   startDate: Date;
@@ -33,6 +34,8 @@ export function SalesTab({
   compEndDate,
   comparisonLabel,
 }: SalesTabProps) {
+  const { currentAccount } = useApp();
+  
   // Filter state
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string | null>(null);
@@ -117,6 +120,7 @@ export function SalesTab({
           ticket: data?.avgTicket || null,
         }}
         contextData={salesContextData}
+        segment={(currentAccount as any)?.segment}
       />
 
       {/* Filters */}

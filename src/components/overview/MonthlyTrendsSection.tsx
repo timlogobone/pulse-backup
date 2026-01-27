@@ -6,6 +6,7 @@ import { AreaChart, Area, XAxis, YAxis, ResponsiveContainer, CartesianGrid, Line
 import { MonthlyTrendData } from "@/hooks/useMonthlyTrends";
 import { ContextualInsightsCard } from "./ContextualInsightsCard";
 import { getDaysInMonth } from "date-fns";
+import { useApp } from "@/contexts/AppContext";
 
 interface MonthlyTrendsSectionProps {
   data: MonthlyTrendData[] | undefined;
@@ -166,6 +167,8 @@ function ChartSkeleton() {
 }
 
 export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionProps) {
+  const { currentAccount } = useApp();
+  
   // Memoize moving averages for all metrics
   const dataWithMovingAverages = useMemo(() => {
     if (!data || data.length === 0) return {};
@@ -266,6 +269,7 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
           ticket: currentMonth?.ticket || null,
         }}
         contextData={trendsContextData}
+        segment={(currentAccount as any)?.segment}
       />
 
       {CHART_CONFIGS.map(({ title, key, formatter, color }) => (
