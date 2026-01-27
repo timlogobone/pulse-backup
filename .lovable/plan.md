@@ -1,167 +1,100 @@
 
-## Plano: Correção de Layout + Botão Criar Regra + Drag-and-Drop
+Objetivo (urgente)
+- Fazer o modal “Configurar Google Analytics 4” parar de “cortar” conteúdo e parar de deixar um “vazio” gigante nas 3 abas.
+- Garantir scroll funcional e previsível (tabela de UTMs e lista de regras).
+- Garantir que “Criar Regra” funcione sempre (cria regra + muda para aba de mapeamento + leva o usuário até o novo card).
+- Ajustar tamanho/densidade dos cards para não parecer “tudo espremido/cortado”.
+- Finalizar drag-and-drop de regras com prioridade visual clara e persistência da ordem.
 
-### Problemas Identificados
+Diagnóstico (com base no código + console + screenshots)
+1) O comportamento visual (conteúdo ocupando só um pedaço e sobra enorme vazia) é típico de container pai que não está “estendendo” (layout ainda como grid/auto-rows), então os filhos ficam com altura “auto” e sobra espaço não usado.
+2) No GA4ConfigDialog e TabsContent existem classes com prefixo “!” (ex: `!flex`, `!mt-0`, `!p-0`). O projeto usa `cn()` (twMerge) nos componentes base (Dialog/Tabs). Se o `!` não for corretamente interpretado pelo merge, o `grid`/`mt-2`/`p-6` “original” pode continuar valendo e quebrar completamente a distribuição de altura (exatamente como nos prints).
+3) Há warning de ref no console no ChannelMappingCard (provavelmente não é o motivo do “corte”, mas indica instabilidade e deve ser zerado).
+4) Mesmo quando o scroll existe, o último conteúdo pode ficar “debaixo” do footer; falta padding inferior no container rolável.
 
-1. **UTMs Descobertas**: Tabela ocupando só um pedacinho - a altura não está preenchendo o container
-2. **Botão "Criar Regra"**: Não faz nada quando clicado - precisa mudar para a aba de mapeamento
-3. **Regras de Mapeamento**: Cards não rolam, aparece só 1 no canto - ScrollArea não está funcionando corretamente
-4. **Falta reordenação**: Adicionar drag-and-drop para definir prioridade visualmente
+Estratégia de correção (prioridade máxima: layout/scroll)
+A) Consertar o “esqueleto” do modal (para parar o corte nas 3 abas)
+1) GA4ConfigDialog.tsx — remover o uso de classes com “!” e deixar o override acontecer via twMerge (cn):
+   - Trocar `!flex !flex-col !p-0 !gap-0` por `flex flex-col p-0 gap-0` (e manter `h-[85vh]`, `max-w-5xl`).
+   - Trocar `!mt-0` por `mt-0` nos TabsContent.
+   - Manter `min-h-0` em todos os níveis necessários (DialogContent → Tabs → área de conteúdo), e garantir que exista exatamente 1 “área rolável” por aba (sem “scroll dentro de scroll” desnecessário).
+2) Confirmar que a distribuição vertical fica assim:
+   - Header (shrink-0)
+   - TabsList (shrink-0)
+   - Conteúdo da aba (flex-1 min-h-0 overflow-auto)  ← é aqui que o scroll deve acontecer
+   - Footer (shrink-0)
+3) Ajuste de “último item escondido”: adicionar padding inferior no container rolável do tab “mapping” (ex: `pb-6` ou `pb-10`) para o último card não ficar encostado no footer.
 
----
+B) UTMs Descobertas — tabela ocupar a altura toda (sem ficar “mini”)
+1) UtmDiscoveredTable.tsx
+   - Garantir que o wrapper principal seja `flex-1 min-h-0 flex flex-col` (já está), e que o wrapper da tabela seja `flex-1 min-h-0 overflow-auto`.
+   - Se ainda houver “mini-área”, mover a responsabilidade do scroll para o TabsContent (aba) e deixar a tabela sem overflow próprio (ou seja: escolher 1 único nível para rolagem).
+2) Melhorar a experiência: manter o header sticky (já existe) e garantir que o “💡” fique abaixo da tabela, sem empurrar a área útil.
 
-### Correções Necessárias
+C) Regras de Mapeamento — lista de cards não pode cortar (rolagem precisa funcionar)
+1) GA4ConfigDialog.tsx (aba mapping)
+   - Manter um container rolável único: `div` com `flex-1 min-h-0 overflow-auto pb-*`.
+   - Evitar “overflow-hidden” em ancestrais do container rolável (exceto o root do modal), para não criar recortes invisíveis.
+2) ChannelMappingCard.tsx
+   - Reduzir densidade/altura do card:
+     - Ajustar padding do CardHeader/CardContent (ex: `p-4` ao invés de `p-6`), e reduzir `min-h` das textareas (ex: 64px).
+     - Tornar grids responsivos: `grid-cols-1 md:grid-cols-2` para não estourar em telas menores e não “quebrar” layout.
+   - Garantir que o preview (Collapsible) tenha altura máxima e scroll próprio (já existe `max-h-[150px]`), mas sem “puxar” o card para tamanhos gigantes.
 
-#### 1. Corrigir Layout da Aba UTMs Descobertas
+D) “Criar Regra” não faz nada — tornar a ação comprovadamente visível e confiável
+1) GA4ConfigDialog.tsx
+   - Ao clicar em “Regra” na tabela:
+     - Criar mapping (já faz)
+     - Mudar aba para “mapping” (já faz)
+     - Garantir que o novo card fique visível:
+       - Criar estado `pendingScrollToId` (id do new mapping).
+       - No render da aba mapping, após mount (useEffect quando `activeTab === "mapping"`), fazer `document.getElementById(pendingScrollToId)?.scrollIntoView({ block: "start" })` e limpar o estado.
+   - Adicionar feedback claro: toast “Regra criada — selecione o canal e salve”.
+2) Importante: impedir que o `useEffect` que sincroniza `utmMappings → localMappings` sobrescreva regras novas ainda não salvas.
+   - Ajustar a regra do effect para:
+     - Rodar ao abrir o modal (ex: quando `open` virar true), ou
+     - Rodar apenas se não houver “edições locais pendentes” (ex: se existir id começando com `new-`, não sobrescrever).
 
-O problema está no container da tabela que não está ocupando toda a altura disponível.
+E) Drag-and-drop: prioridade visual + persistência da ordem (para não “voltar” depois)
+1) Hoje: o drag altera só o `localMappings` (visual). Precisamos:
+   - Após `handleDragEnd`, recalcular `priority` baseado na ordem atual (ex: topo recebe maior prioridade).
+   - Persistir no backend para regras existentes (que não começam com `new-`):
+     - Criar mutation específica (ex: `reorderUtmMappings`) que faz update em lote (ou loop controlado) dos `priority`.
+     - Após sucesso: invalidar query `utm_mappings` e manter a ordem local.
+2) UX:
+   - Exibir número de prioridade no card (ex: “#1, #2…”) para ficar “totalmente óbvio”.
+   - Mostrar toast “Ordem atualizada”.
 
-**Arquivo**: `src/components/integrations/UtmDiscoveredTable.tsx`
+F) Limpar warning de ref no console (estabilidade)
+1) Revisar como o `setNodeRef` está sendo aplicado no ChannelMappingCard e garantir que ele está indo para um elemento DOM/forwardRef real.
+2) Se necessário, criar um wrapper `<div ref={setNodeRef}>` fora do `<Card>` e aplicar `style={transform}` nesse wrapper, mantendo o Card sem ref direto.
 
-```typescript
-// Antes
-<div className="flex-1 border rounded-lg overflow-hidden min-h-0">
-  <div className="h-full overflow-auto">
+Validação (checklist final)
+1) Abrir modal GA4 em 1366x768:
+   - Aba Conexão: tudo aparece; scroll funciona até o botão “Salvar Configurações”; sem espaço vazio absurdo.
+   - Aba UTMs Descobertas: tabela ocupa a altura disponível; rola normalmente; sem corte.
+   - Aba Regras de Mapeamento: lista rola; último card acessível; sem ficar “preso”.
+2) Clicar “Regra” em uma linha:
+   - Muda para “Regras de Mapeamento”
+   - Novo card aparece no topo e recebe foco/scroll
+3) Drag-and-drop:
+   - Reordena visualmente
+   - Persistindo: recarregar/reabrir modal mantém a ordem
+4) Sem warnings relevantes no console.
 
-// Depois - usar altura explícita com calc ou flex corretamente
-return (
-  <div className="flex flex-col h-full">
-    ...
-    <div className="flex-1 border rounded-lg overflow-auto">
-      <Table>...</Table>
-    </div>
-  </div>
-);
-```
+Arquivos que serão alterados
+- src/components/integrations/GA4ConfigDialog.tsx
+  - Remover “!” classes e corrigir layout principal
+  - Scroll único por aba
+  - “Criar Regra” com scroll/foco e proteção contra sobrescrita do state local
+  - Persistência da ordem após drag
+- src/components/integrations/UtmDiscoveredTable.tsx
+  - Ajustar para garantir preenchimento total e evitar “scroll mini”
+- src/components/integrations/ChannelMappingCard.tsx
+  - Ajuste de densidade/tamanhos/responsividade
+  - Wrapper/ref do dnd-kit para zerar warning
+  - Exibir indicador de prioridade
 
-#### 2. Corrigir Botão "Criar Regra"
-
-O botão precisa:
-1. Adicionar a regra com source/medium preenchidos
-2. Mudar para a aba "mapping"
-
-**Arquivo**: `src/components/integrations/GA4ConfigDialog.tsx`
-
-Adicionar estado para controlar a aba ativa e usar `Tabs` controlado:
-
-```typescript
-const [activeTab, setActiveTab] = useState("connection");
-
-const handleAddMapping = (source = "", medium = "") => {
-  // ... criar mapping
-  setActiveTab("mapping"); // Mudar para aba de mapeamento
-};
-
-<Tabs value={activeTab} onValueChange={setActiveTab}>
-```
-
-#### 3. Corrigir Layout da Aba Regras de Mapeamento
-
-A `ScrollArea` não está funcionando bem. Substituir por overflow nativo:
-
-**Arquivo**: `src/components/integrations/GA4ConfigDialog.tsx`
-
-```typescript
-// Antes
-<ScrollArea className="flex-1 -mx-2 px-2">
-  {localMappings.map(...)}
-</ScrollArea>
-
-// Depois - usar div simples com overflow-auto
-<div className="flex-1 overflow-auto -mx-2 px-2">
-  {localMappings.length === 0 ? (...) : (
-    <div className="space-y-4 pb-4">
-      {localMappings.map(...)}
-    </div>
-  )}
-</div>
-```
-
-#### 4. Adicionar Drag-and-Drop com dnd-kit
-
-O projeto já tem `@dnd-kit/core` e `@dnd-kit/sortable` instalados.
-
-**Arquivo**: `src/components/integrations/GA4ConfigDialog.tsx`
-
-Implementar reordenação:
-
-```typescript
-import { DndContext, closestCenter, DragEndEvent } from "@dnd-kit/core";
-import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
-
-// Handler para reordenação
-const handleDragEnd = (event: DragEndEvent) => {
-  const { active, over } = event;
-  if (over && active.id !== over.id) {
-    setLocalMappings((items) => {
-      const oldIndex = items.findIndex((i) => i.id === active.id);
-      const newIndex = items.findIndex((i) => i.id === over.id);
-      return arrayMove(items, oldIndex, newIndex);
-    });
-  }
-};
-
-// Wrapper sortable
-<DndContext collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-  <SortableContext items={localMappings.map(m => m.id!)} strategy={verticalListSortingStrategy}>
-    {localMappings.map((mapping) => (
-      <SortableChannelCard key={mapping.id} mapping={mapping} ... />
-    ))}
-  </SortableContext>
-</DndContext>
-```
-
-**Arquivo**: `src/components/integrations/ChannelMappingCard.tsx`
-
-Tornar o card "sortable":
-
-```typescript
-import { useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-
-export function ChannelMappingCard({ mapping, ... }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: mapping.id!,
-  });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-  };
-
-  return (
-    <Card ref={setNodeRef} style={style} ...>
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <button {...attributes} {...listeners}>
-            <GripVertical className="h-4 w-4 cursor-grab" />
-          </button>
-          ...
-        </div>
-      </CardHeader>
-    </Card>
-  );
-}
-```
-
----
-
-### Arquivos a Modificar
-
-| Arquivo | Mudança |
-|---------|---------|
-| `src/components/integrations/GA4ConfigDialog.tsx` | Tabs controlado, fix scroll, adicionar DndContext |
-| `src/components/integrations/UtmDiscoveredTable.tsx` | Fix altura da tabela para ocupar todo espaço |
-| `src/components/integrations/ChannelMappingCard.tsx` | Tornar sortable com useSortable hook |
-
----
-
-### Resultado Esperado
-
-| Antes | Depois |
-|-------|--------|
-| Tabela UTMs mostra só 1-2 linhas | Tabela preenche toda altura disponível |
-| Botão "Criar Regra" não faz nada | Cria regra e muda para aba de mapeamento |
-| Cards de mapeamento sem scroll | Cards rolam normalmente |
-| Sem reordenação | Drag-and-drop para definir prioridade |
+Notas de implementação (detalhes técnicos)
+- Evitar o prefixo “!” (important) nesses pontos, porque o merge (twMerge) pode não resolver corretamente e manter classes antigas (grid/padding/margins), causando exatamente o “corte + vazio” que você está vendo.
+- Preferir um único container rolável por aba para não criar “scroll dentro de scroll” com thumbs minúsculos.
