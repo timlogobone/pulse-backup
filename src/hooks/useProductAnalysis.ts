@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
-import { getDaysInMonth } from "date-fns";
+import { format } from "date-fns";
 
 export interface ProductItem {
   name: string;
@@ -25,20 +25,15 @@ export interface ProductAnalysisData {
   retentionProducts: ProductItem[];
 }
 
-export function useProductAnalysis(year: number, month: number) {
+export function useProductAnalysis(startDate: Date, endDate: Date) {
   const { currentAccount } = useApp();
   
-  const today = new Date();
-  const currentDay = today.getFullYear() === year && today.getMonth() + 1 === month
-    ? today.getDate()
-    : getDaysInMonth(new Date(year, month - 1));
-
-  const startDate = `${year}-${String(month).padStart(2, "0")}-01T00:00:00`;
-  const endDate = `${year}-${String(month).padStart(2, "0")}-${String(currentDay).padStart(2, "0")}T23:59:59`;
-  const beforeStartDate = `${year}-${String(month).padStart(2, "0")}-01T00:00:00`;
+  const startDateStr = format(startDate, "yyyy-MM-dd'T'00:00:00");
+  const endDateStr = format(endDate, "yyyy-MM-dd'T'23:59:59");
+  const beforeStartDateStr = format(startDate, "yyyy-MM-dd'T'00:00:00");
 
   return useQuery({
-    queryKey: ["product-analysis", currentAccount?.id, year, month, currentDay],
+    queryKey: ["product-analysis", currentAccount?.id, startDateStr, endDateStr],
     queryFn: async (): Promise<ProductAnalysisData> => {
       if (!currentAccount?.id) {
         return { topProducts: [], couponPerformance: [], acquisitionProducts: [], retentionProducts: [] };
@@ -50,17 +45,17 @@ export function useProductAnalysis(year: number, month: number) {
         .select("subtotal, discount, raw_data, is_paid, customer_email")
         .eq("account_id", currentAccount.id)
         .eq("is_paid", true)
-        .gte("order_date", startDate)
-        .lte("order_date", endDate);
+        .gte("order_date", startDateStr)
+        .lte("order_date", endDateStr);
 
       if (error) throw error;
 
-      // Get historical customers
+      // Get historical customers (before the period)
       const { data: historicalOrders, error: historicalError } = await supabase
         .from("ecommerce_orders")
         .select("customer_email")
         .eq("account_id", currentAccount.id)
-        .lt("order_date", beforeStartDate);
+        .lt("order_date", beforeStartDateStr);
 
       if (historicalError) throw historicalError;
 
@@ -81,12 +76,14 @@ export function useProductAnalysis(year: number, month: number) {
         const email = order.customer_email?.toLowerCase();
         const isReturning = email && returningEmails.has(email);
         
-        // Extract products
+        // Extract products - Wbuy uses "produto" field for product name
         const products = rawData?.produtos || rawData?.items || [];
         products.forEach((product: any) => {
-          const name = product.nome || product.name || product.title || "Produto Desconhecido";
-          const qty = product.quantidade || product.quantity || 1;
-          const price = product.preco || product.price || product.valor || 0;
+          // Priority: produto (Wbuy) > nome > name > title
+          const name = product.produto || product.nome || product.name || product.title || "Produto Desconhecido";
+          // Convert to number explicitly since Wbuy stores as strings
+          const qty = Number(product.qtd) || Number(product.quantidade) || Number(product.quantity) || 1;
+          const price = Number(product.valor) || Number(product.preco) || Number(product.price) || 0;
           const totalPrice = qty * price;
           
           // All products
@@ -112,8 +109,8 @@ export function useProductAnalysis(year: number, month: number) {
           }
         });
 
-        // Extract coupon
-        const couponCode = rawData?.cupom?.codigo || rawData?.coupon?.code || rawData?.coupon_code;
+        // Extract coupon - Wbuy uses cupom.cupom field
+        const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code || rawData?.coupon_code;
         if (couponCode) {
           const existing = couponMap.get(couponCode) || { ordersCount: 0, customers: new Set(), totalDiscount: 0, totalRevenue: 0 };
           existing.ordersCount++;
