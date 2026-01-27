@@ -72,8 +72,35 @@ function normalizeHeader(header: string): string {
 
 function parseNumber(value: string): number | undefined {
   if (!value || value.trim() === "") return undefined;
-  // Handle Brazilian format (comma as decimal separator)
-  const normalized = value.replace(/\./g, "").replace(",", ".");
+  
+  const trimmed = value.trim();
+  
+  // Detect format based on separators
+  const hasComma = trimmed.includes(",");
+  const hasPeriod = trimmed.includes(".");
+  
+  let normalized: string;
+  
+  if (hasComma && hasPeriod) {
+    // Both separators: determine which is decimal
+    const lastComma = trimmed.lastIndexOf(",");
+    const lastPeriod = trimmed.lastIndexOf(".");
+    
+    if (lastComma > lastPeriod) {
+      // BR format: 1.234,56 -> comma is decimal
+      normalized = trimmed.replace(/\./g, "").replace(",", ".");
+    } else {
+      // US format: 1,234.56 -> period is decimal
+      normalized = trimmed.replace(/,/g, "");
+    }
+  } else if (hasComma) {
+    // Only comma: assume BR decimal (123,45)
+    normalized = trimmed.replace(",", ".");
+  } else {
+    // Only period or no separator: US format or integer (123.45 or 123)
+    normalized = trimmed;
+  }
+  
   const num = parseFloat(normalized);
   return isNaN(num) ? undefined : num;
 }
