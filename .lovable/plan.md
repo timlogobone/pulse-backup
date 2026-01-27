@@ -1,204 +1,236 @@
 
+## Plano: Redesign do Mapeamento de Canais GA4
 
-## Plano: Adicionar Configuração de Segmento de Mercado
+### Problemas Identificados
 
-### Problema
+1. **Interface confusa**: A tabela atual tem campos muito pequenos e o conceito de "prioridade" não é intuitivo
+2. **Canais faltando**: Não existe TikTok, Pinterest, IG Shopping, Linktree, etc.
+3. **Falta "Categoria de Agregação"**: Não há como definir que um canal vai para "Mídia Paga" vs "Orgânico" vs "Direto"
+4. **Falta descoberta automática de UTMs**: O usuário precisa saber quais UTMs existem na conta antes de mapear
 
-Os benchmarks de mercado estão atualmente hardcoded para "Moda/Varejo", mas cada e-commerce tem um segmento específico com métricas de referência diferentes.
+---
 
-### Solução
+### Solução Proposta
 
-Adicionar campo `segment` na tabela `ecommerce_accounts` e usar esse valor para ajustar os benchmarks dinamicamente nos insights de IA.
+Criar um sistema de mapeamento em 2 partes:
+
+```text
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                      MAPEAMENTO DE CANAIS GA4                               │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │  📊 UTMs Descobertas (após sync)                                    │   │
+│  │  Lista todas as combinações de utm_source/utm_medium encontradas    │   │
+│  │  Mostra sessões por combinação e canal atual atribuído              │   │
+│  │  Ação rápida: "Criar regra para este UTM"                           │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │  ⚙️ Regras de Mapeamento                                            │   │
+│  │  Canal: [Facebook Ads ▼]       Categoria: [Mídia Paga ▼]            │   │
+│  │  utm_source contém: [fb, facebook, instagram, meta]                  │   │
+│  │  utm_medium contém: [cpc, paid, pago, ads]                           │   │
+│  │  [Ativo ✓]                                          [Salvar] [Excluir]│   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
 
 ---
 
 ### 1. Alteração no Banco de Dados
 
-Adicionar coluna `segment` na tabela `ecommerce_accounts`:
+#### Nova tabela: `utm_discovered`
+Armazena UTMs descobertas durante o sync do GA4.
 
 ```sql
-ALTER TABLE public.ecommerce_accounts 
-ADD COLUMN segment TEXT DEFAULT 'fashion';
+CREATE TABLE public.utm_discovered (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID NOT NULL REFERENCES ecommerce_accounts(id) ON DELETE CASCADE,
+  utm_source TEXT,
+  utm_medium TEXT,
+  sessions_count BIGINT DEFAULT 0,
+  first_seen_at DATE,
+  last_seen_at DATE,
+  assigned_channel TEXT, -- Canal atualmente atribuído
+  created_at TIMESTAMPTZ DEFAULT now(),
+  UNIQUE(account_id, utm_source, utm_medium)
+);
+```
+
+#### Alterar tabela: `utm_channel_mappings`
+Adicionar campo `category` para agrupar canais em categorias de soma.
+
+```sql
+ALTER TABLE public.utm_channel_mappings 
+ADD COLUMN category TEXT DEFAULT 'media'; -- 'media', 'organic', 'direct', 'referral', 'other'
 ```
 
 ---
 
-### 2. Definir Segmentos Disponíveis
+### 2. Lista Expandida de Canais
 
-Criar constante em `src/lib/constants.ts`:
+Atualizar `CHANNEL_OPTIONS` no `GA4ConfigDialog.tsx`:
+
+| Canal | Value | Categoria Padrão |
+|-------|-------|------------------|
+| Facebook / Instagram Ads | `facebook` | Mídia Paga |
+| Google Ads | `google` | Mídia Paga |
+| TikTok Ads | `tiktok` | Mídia Paga |
+| Pinterest Ads | `pinterest` | Mídia Paga |
+| LinkedIn Ads | `linkedin` | Mídia Paga |
+| IG Shopping | `ig_shopping` | Mídia Paga |
+| Influenciadores | `influencer` | Mídia Paga |
+| E-mail Marketing | `email` | Próprio |
+| Grupo VIP (WhatsApp/Telegram) | `vip_group` | Próprio |
+| Orgânico (SEO) | `organic` | Orgânico |
+| Direto | `direct` | Direto |
+| Referência (Linktree, Blogs) | `referral` | Referência |
+| Afiliados | `affiliate` | Referência |
+| SMS | `sms` | Próprio |
+| Push Notification | `push` | Próprio |
+| Outros | `other` | Outros |
+
+---
+
+### 3. Categorias de Agregação
+
+Nova constante `CHANNEL_CATEGORIES`:
 
 ```typescript
-export const ECOMMERCE_SEGMENTS = [
-  { value: "fashion", label: "Moda e Acessórios" },
-  { value: "beauty", label: "Beleza e Cosméticos" },
-  { value: "electronics", label: "Eletrônicos" },
-  { value: "home", label: "Casa e Decoração" },
-  { value: "food", label: "Alimentos e Bebidas" },
-  { value: "health", label: "Saúde e Suplementos" },
-  { value: "sports", label: "Esportes e Fitness" },
-  { value: "kids", label: "Infantil e Bebê" },
-  { value: "pet", label: "Pet Shop" },
-  { value: "books", label: "Livros e Papelaria" },
-  { value: "auto", label: "Automotivo" },
-  { value: "other", label: "Outro" },
+export const CHANNEL_CATEGORIES = [
+  { value: "media", label: "Mídia Paga", description: "Sessões contam para métricas de mídia (CPS, ROAS)" },
+  { value: "organic", label: "Orgânico", description: "SEO e tráfego natural de buscadores" },
+  { value: "direct", label: "Direto", description: "Acesso direto ao site" },
+  { value: "referral", label: "Referência", description: "Links de outros sites, Linktree, blogs" },
+  { value: "owned", label: "Próprio", description: "E-mail, WhatsApp, SMS, push" },
+  { value: "other", label: "Outros", description: "Tráfego não classificado" },
 ] as const;
 ```
 
----
-
-### 3. Definir Benchmarks por Segmento
-
-Criar objeto `SEGMENT_BENCHMARKS` em `src/lib/constants.ts`:
-
-```typescript
-export const SEGMENT_BENCHMARKS = {
-  fashion: {
-    convRate: { low: 1.0, avg: 2.5, high: 4.0 },
-    ticket: { low: 150, avg: 350, high: 600 },
-    roas: { low: 2.0, avg: 4.0, high: 8.0 },
-    cps: { low: 0.5, avg: 1.5, high: 3.0 },
-    label: "Moda e Acessórios"
-  },
-  beauty: {
-    convRate: { low: 1.5, avg: 3.0, high: 5.0 },
-    ticket: { low: 80, avg: 180, high: 350 },
-    roas: { low: 2.5, avg: 5.0, high: 10.0 },
-    cps: { low: 0.3, avg: 1.0, high: 2.0 },
-    label: "Beleza e Cosméticos"
-  },
-  electronics: {
-    convRate: { low: 0.8, avg: 1.8, high: 3.0 },
-    ticket: { low: 300, avg: 800, high: 2000 },
-    roas: { low: 1.5, avg: 3.0, high: 6.0 },
-    cps: { low: 1.0, avg: 2.5, high: 5.0 },
-    label: "Eletrônicos"
-  },
-  // ... demais segmentos
-} as const;
-```
+Isso permite calcular:
+- **Sessões Mídia Paga** = Soma de canais com category = "media"
+- **Sessões Orgânico** = Soma de canais com category = "organic"
 
 ---
 
-### 4. Atualizar Página de Configurações
+### 4. Modificar Edge Function `sync-ga4`
 
-Modificar `src/pages/app/SettingsPage.tsx`:
-
-| Mudança | Descrição |
-|---------|-----------|
-| Novo campo no formData | Adicionar `segment` ao estado |
-| Select de Segmento | Dropdown com opções de `ECOMMERCE_SEGMENTS` |
-| handleSave | Incluir `segment` no update |
-| Exibição readonly | Mostrar segmento quando não está editando |
+Durante o sync, salvar UTMs únicas descobertas na nova tabela:
 
 ```typescript
-// formData
-const [formData, setFormData] = useState({
-  name: "",
-  platform: "",
-  timezone: "",
-  currency: "",
-  segment: "", // NOVO
-});
+// Dentro do processamento de rows do GA4
+const utmCombinations = new Map<string, { sessions: number, source: string, medium: string }>();
 
-// No grid de edição (após currency):
-<div className="space-y-2">
-  <Label>Segmento de Mercado</Label>
-  <Select
-    value={formData.segment}
-    onValueChange={(v) => setFormData({ ...formData, segment: v })}
-  >
-    <SelectTrigger>
-      <SelectValue placeholder="Selecione o segmento" />
-    </SelectTrigger>
-    <SelectContent>
-      {ECOMMERCE_SEGMENTS.map((s) => (
-        <SelectItem key={s.value} value={s.value}>
-          {s.label}
-        </SelectItem>
-      ))}
-    </SelectContent>
-  </Select>
-</div>
-```
-
----
-
-### 5. Atualizar ContextualInsightsCard
-
-Modificar `src/components/overview/ContextualInsightsCard.tsx`:
-
-1. Receber `segment` via props (vindo do `currentAccount`)
-2. Buscar benchmarks do `SEGMENT_BENCHMARKS[segment]`
-3. Exibir nome do segmento no tooltip de referência
-
-```typescript
-// Props
-interface ContextualInsightsCardProps {
-  context: InsightContext;
-  year: number;
-  month: number;
-  currentDay: number;
-  daysInMonth: number;
-  mtdData: MtdData;
-  contextData?: Record<string, unknown>;
-  segment?: string; // NOVO
+for (const row of data.rows) {
+  const source = row.dimensionValues[1].value || "(not set)";
+  const medium = row.dimensionValues[2].value || "(not set)";
+  const sessions = parseInt(row.metricValues[0].value) || 0;
+  const key = `${source}|${medium}`;
+  
+  if (!utmCombinations.has(key)) {
+    utmCombinations.set(key, { sessions: 0, source, medium });
+  }
+  utmCombinations.get(key)!.sessions += sessions;
 }
 
-// Uso
-const benchmarks = SEGMENT_BENCHMARKS[segment || "fashion"] || SEGMENT_BENCHMARKS.fashion;
-
-// Rodapé do tooltip
-<div className="pt-2 border-t border-border/30 text-[10px] text-muted-foreground">
-  Referência: E-commerce Brasil ({benchmarks.label}). Valores podem variar.
-</div>
-```
-
----
-
-### 6. Passar Segmento nas Abas
-
-Atualizar cada aba para passar o `segment` do `currentAccount`:
-
-| Arquivo | Mudança |
-|---------|---------|
-| `SalesTab.tsx` | Adicionar `segment={currentAccount?.segment}` |
-| `TrafficTab.tsx` | Adicionar `segment={currentAccount?.segment}` |
-| `OverviewPage.tsx` | Adicionar `segment={currentAccount?.segment}` |
-| `MonthlyTrendsSection.tsx` | Adicionar `segment={currentAccount?.segment}` |
-
----
-
-### 7. Atualizar Prompt da IA (Edge Function)
-
-Modificar `generate-contextual-insights/index.ts` para receber o segmento e ajustar o contexto:
-
-```typescript
-interface RequestBody {
-  context: string;
-  // ... campos existentes
-  segment?: string; // NOVO
+// Upsert discovered UTMs
+for (const [key, data] of utmCombinations) {
+  await supabaseClient
+    .from("utm_discovered")
+    .upsert({
+      account_id: accountId,
+      utm_source: data.source,
+      utm_medium: data.medium,
+      sessions_count: data.sessions,
+      last_seen_at: endDate,
+      assigned_channel: classifyChannel(data.source, data.medium, utmMappings)
+    }, { onConflict: "account_id,utm_source,utm_medium" });
 }
-
-// No prompt
-const segmentLabel = SEGMENT_LABELS[segment] || "E-commerce geral";
-const systemPrompt = `Você é um analista de e-commerce especializado no segmento ${segmentLabel}...`;
 ```
 
 ---
 
-### Resumo das Mudanças
+### 5. Redesign da Interface
+
+#### Nova estrutura de abas no GA4ConfigDialog:
+
+| Aba | Conteúdo |
+|-----|----------|
+| **Conexão** | Property ID, período de sync, frequência (já existe) |
+| **UTMs Descobertas** | NOVA - Lista UTMs encontradas no sync |
+| **Regras de Mapeamento** | Redesign - Cards expansíveis em vez de tabela |
+
+#### Aba "UTMs Descobertas":
+
+- Tabela mostrando todas as combinações `utm_source` + `utm_medium` encontradas
+- Colunas: Source, Medium, Sessões (últimos 30d), Canal Atual, Ações
+- Ordenado por sessões (maior primeiro)
+- Botão "Criar Regra" para adicionar mapeamento rápido
+- Badge colorido mostrando o canal atual atribuído
+
+#### Aba "Regras de Mapeamento":
+
+Substituir tabela por cards expansíveis mais legíveis:
+
+```text
+┌────────────────────────────────────────────────────────────────┐
+│ 📱 Facebook / Instagram Ads                    [Ativo ✓]  [X] │
+│ Categoria: Mídia Paga                                          │
+├────────────────────────────────────────────────────────────────┤
+│ utm_source contém:                                             │
+│ ┌──────────────────────────────────────────────────────────┐  │
+│ │ fb, facebook, ig, instagram, meta                         │  │
+│ └──────────────────────────────────────────────────────────┘  │
+│                                                                │
+│ utm_medium contém:                                             │
+│ ┌──────────────────────────────────────────────────────────┐  │
+│ │ cpc, paid, pago, ads                                      │  │
+│ └──────────────────────────────────────────────────────────┘  │
+│                                                                │
+│                                           [Salvar] [Remover]  │
+└────────────────────────────────────────────────────────────────┘
+```
+
+Cada card:
+- Header com nome do canal, switch de ativo/inativo, botão remover
+- Select para categoria de agregação
+- Textarea/Input grande para utm_source (mais legível)
+- Textarea/Input grande para utm_medium
+- Botões de ação no footer
+
+---
+
+### 6. Hook Atualizado: `useIntegrations`
+
+Adicionar:
+- `utmDiscovered`: Query para buscar UTMs descobertas
+- `fetchUtmDiscovered()`: Refetch manual
+- `updateUtmDiscoveredChannel()`: Mutation para atualizar canal atribuído
+
+---
+
+### 7. Impacto na Aba "Tráfego do Site"
+
+Com as categorias, podemos:
+- Mostrar breakdown por categoria (Mídia Paga vs Orgânico vs Direto)
+- Calcular CPS e ROAS apenas para sessões de Mídia Paga
+- Exibir gráfico de pizza com categorias em vez de canais individuais
+
+---
+
+### Arquivos a Criar/Modificar
 
 | Arquivo | Tipo | Descrição |
 |---------|------|-----------|
-| **Migration** | Criar | `ALTER TABLE ecommerce_accounts ADD COLUMN segment TEXT` |
-| `src/lib/constants.ts` | Modificar | Adicionar `ECOMMERCE_SEGMENTS` e `SEGMENT_BENCHMARKS` |
-| `src/pages/app/SettingsPage.tsx` | Modificar | Adicionar campo Segmento no formulário |
-| `src/components/overview/ContextualInsightsCard.tsx` | Modificar | Usar benchmarks dinâmicos por segmento |
-| `src/components/sales/SalesTab.tsx` | Modificar | Passar segment para o card |
-| `src/components/traffic/TrafficTab.tsx` | Modificar | Passar segment para o card |
-| `src/pages/app/OverviewPage.tsx` | Modificar | Passar segment para o card |
-| `src/components/overview/MonthlyTrendsSection.tsx` | Modificar | Passar segment para o card |
-| `supabase/functions/generate-contextual-insights/index.ts` | Modificar | Contextualizar prompts por segmento |
+| **Migration** | Criar | Tabela `utm_discovered` + coluna `category` |
+| `src/lib/constants.ts` | Modificar | Adicionar `CHANNEL_OPTIONS` e `CHANNEL_CATEGORIES` |
+| `src/hooks/useIntegrations.ts` | Modificar | Adicionar queries para UTMs descobertas |
+| `src/components/integrations/GA4ConfigDialog.tsx` | Modificar | Redesign completo com 3 abas |
+| `src/components/integrations/UtmDiscoveredTable.tsx` | Criar | Tabela de UTMs descobertas |
+| `src/components/integrations/ChannelMappingCard.tsx` | Criar | Card de regra de mapeamento |
+| `supabase/functions/sync-ga4/index.ts` | Modificar | Salvar UTMs descobertas durante sync |
 
 ---
 
@@ -206,8 +238,22 @@ const systemPrompt = `Você é um analista de e-commerce especializado no segmen
 
 | Antes | Depois |
 |-------|--------|
-| Benchmarks fixos para Moda/Varejo | Benchmarks ajustados por segmento |
-| Tooltip: "E-commerce Brasil (Moda/Varejo)" | Tooltip: "E-commerce Brasil (Beleza e Cosméticos)" |
-| IA sem contexto de segmento | IA menciona "No segmento de eletrônicos..." |
-| Configurações sem segmento | Dropdown para selecionar segmento da loja |
+| Tabela com campos pequenos | Cards expansíveis com mais espaço |
+| "Prioridade" confusa | Removido - ordem visual define prioridade |
+| 8 canais disponíveis | 16+ canais incluindo TikTok, Pinterest, Linktree |
+| Sem categorias | Categorias para agregar (Mídia, Orgânico, Direto) |
+| Usuário adivinha UTMs | Lista de UTMs descobertas após sync |
+| Mapeamento isolado | Mapeamento integrado com dados reais |
+
+---
+
+### Fluxo do Usuário
+
+1. Conecta GA4 e faz primeiro sync
+2. Sistema popula tabela `utm_discovered` com todas as combinações encontradas
+3. Usuário acessa aba "UTMs Descobertas" e vê lista de fontes de tráfego
+4. Clica em "Criar Regra" para UTMs não mapeadas
+5. Define canal e categoria de agregação
+6. Próximo sync já classifica corretamente
+7. Aba "Tráfego do Site" mostra breakdown por categoria
 
