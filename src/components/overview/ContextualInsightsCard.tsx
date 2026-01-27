@@ -70,6 +70,162 @@ interface PlanningTooltipProps {
   context: InsightContext;
 }
 
+interface BenchmarkTooltipProps {
+  mtdData: MtdData;
+  context: InsightContext;
+}
+
+// Market benchmarks for e-commerce (Brazil, fashion/retail segment)
+const MARKET_BENCHMARKS = {
+  convRate: { low: 1.0, avg: 2.5, high: 4.0, unit: "%" },
+  ticket: { low: 150, avg: 350, high: 600, unit: "R$" },
+  roas: { low: 2.0, avg: 4.0, high: 8.0, unit: "x" },
+  cps: { low: 0.5, avg: 1.5, high: 3.0, unit: "R$" },
+  bounceRate: { low: 70, avg: 50, high: 30, unit: "%" }, // Inverted: lower is better
+};
+
+function getBenchmarkStatus(value: number | null, benchmark: typeof MARKET_BENCHMARKS.convRate, inverted = false): "success" | "warning" | "danger" {
+  if (value === null) return "warning";
+  if (inverted) {
+    if (value <= benchmark.high) return "success";
+    if (value <= benchmark.avg) return "warning";
+    return "danger";
+  }
+  if (value >= benchmark.high) return "success";
+  if (value >= benchmark.low) return "warning";
+  return "danger";
+}
+
+function BenchmarkTooltip({ mtdData, context }: BenchmarkTooltipProps) {
+  const statusColors = {
+    success: "text-green-400",
+    warning: "text-amber-400",
+    danger: "text-red-400",
+  };
+
+  const statusLabels = {
+    success: "Acima da média",
+    warning: "Na média",
+    danger: "Abaixo da média",
+  };
+
+  const convStatus = getBenchmarkStatus(mtdData.convRate, MARKET_BENCHMARKS.convRate);
+  const ticketStatus = getBenchmarkStatus(mtdData.ticket, MARKET_BENCHMARKS.ticket);
+  const roasStatus = getBenchmarkStatus(mtdData.roas, MARKET_BENCHMARKS.roas);
+  const cpsStatus = getBenchmarkStatus(mtdData.cps, MARKET_BENCHMARKS.cps, true);
+
+  return (
+    <div className="text-xs space-y-3 min-w-[300px]">
+      <div className="flex items-center gap-2 pb-2 border-b border-border/50">
+        <BarChart3 className="h-4 w-4 text-primary" />
+        <span className="font-medium">Benchmarks de Mercado (E-commerce BR)</span>
+      </div>
+
+      <div className="space-y-3">
+        {/* Taxa de Conversão */}
+        <div className="space-y-1">
+          <div className="flex justify-between items-center">
+            <span className="text-muted-foreground">Taxa de Conversão</span>
+            <span className={cn("font-medium", statusColors[convStatus])}>
+              {mtdData.convRate !== null ? `${mtdData.convRate.toFixed(2)}%` : "—"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+              <div className="h-full flex">
+                <div className="h-full bg-red-500/60" style={{ width: "25%" }} />
+                <div className="h-full bg-amber-500/60" style={{ width: "37.5%" }} />
+                <div className="h-full bg-green-500/60" style={{ width: "37.5%" }} />
+              </div>
+            </div>
+          </div>
+          <div className="flex justify-between text-[10px] text-muted-foreground">
+            <span>&lt;{MARKET_BENCHMARKS.convRate.low}%</span>
+            <span>{MARKET_BENCHMARKS.convRate.avg}%</span>
+            <span>&gt;{MARKET_BENCHMARKS.convRate.high}%</span>
+          </div>
+        </div>
+
+        {/* Ticket Médio */}
+        <div className="space-y-1">
+          <div className="flex justify-between items-center">
+            <span className="text-muted-foreground">Ticket Médio</span>
+            <span className={cn("font-medium", statusColors[ticketStatus])}>
+              {mtdData.ticket !== null ? `R$ ${mtdData.ticket.toFixed(0)}` : "—"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+              <div className="h-full flex">
+                <div className="h-full bg-red-500/60" style={{ width: "25%" }} />
+                <div className="h-full bg-amber-500/60" style={{ width: "37.5%" }} />
+                <div className="h-full bg-green-500/60" style={{ width: "37.5%" }} />
+              </div>
+            </div>
+          </div>
+          <div className="flex justify-between text-[10px] text-muted-foreground">
+            <span>&lt;R${MARKET_BENCHMARKS.ticket.low}</span>
+            <span>R${MARKET_BENCHMARKS.ticket.avg}</span>
+            <span>&gt;R${MARKET_BENCHMARKS.ticket.high}</span>
+          </div>
+        </div>
+
+        {/* ROAS */}
+        <div className="space-y-1">
+          <div className="flex justify-between items-center">
+            <span className="text-muted-foreground">ROAS</span>
+            <span className={cn("font-medium", statusColors[roasStatus])}>
+              {mtdData.roas !== null ? `${mtdData.roas.toFixed(2)}x` : "—"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+              <div className="h-full flex">
+                <div className="h-full bg-red-500/60" style={{ width: "25%" }} />
+                <div className="h-full bg-amber-500/60" style={{ width: "37.5%" }} />
+                <div className="h-full bg-green-500/60" style={{ width: "37.5%" }} />
+              </div>
+            </div>
+          </div>
+          <div className="flex justify-between text-[10px] text-muted-foreground">
+            <span>&lt;{MARKET_BENCHMARKS.roas.low}x</span>
+            <span>{MARKET_BENCHMARKS.roas.avg}x</span>
+            <span>&gt;{MARKET_BENCHMARKS.roas.high}x</span>
+          </div>
+        </div>
+
+        {/* CPS */}
+        <div className="space-y-1">
+          <div className="flex justify-between items-center">
+            <span className="text-muted-foreground">CPS (Custo por Sessão)</span>
+            <span className={cn("font-medium", statusColors[cpsStatus])}>
+              {mtdData.cps !== null ? `R$ ${mtdData.cps.toFixed(2)}` : "—"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+              <div className="h-full flex">
+                <div className="h-full bg-green-500/60" style={{ width: "33%" }} />
+                <div className="h-full bg-amber-500/60" style={{ width: "34%" }} />
+                <div className="h-full bg-red-500/60" style={{ width: "33%" }} />
+              </div>
+            </div>
+          </div>
+          <div className="flex justify-between text-[10px] text-muted-foreground">
+            <span>&lt;R${MARKET_BENCHMARKS.cps.high}</span>
+            <span>R${MARKET_BENCHMARKS.cps.avg}</span>
+            <span>&gt;R${MARKET_BENCHMARKS.cps.low}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="pt-2 border-t border-border/30 text-[10px] text-muted-foreground">
+        Referência: E-commerce Brasil (Moda/Varejo). Valores podem variar por segmento.
+      </div>
+    </div>
+  );
+}
+
 function PlanningTooltip({ plannedData, mtdData, currentDay, daysInMonth, context }: PlanningTooltipProps) {
   if (!plannedData) {
     return (
@@ -274,6 +430,10 @@ export function ContextualInsightsCard({
     />
   );
 
+  const benchmarkTooltipContent = (
+    <BenchmarkTooltip mtdData={mtdData} context={context} />
+  );
+
   if (!hasData) {
     return (
       <Card>
@@ -327,6 +487,8 @@ export function ContextualInsightsCard({
               icon={Brain}
               title="Diagnóstico"
               insight={insights.diagnosis}
+              showPlanningTooltip
+              planningTooltipContent={benchmarkTooltipContent}
             />
             <InsightItem
               icon={AlertTriangle}
