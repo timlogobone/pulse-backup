@@ -219,7 +219,7 @@ export function SalesRegionStateTables({
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto max-h-[350px] overflow-y-auto">
+          <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
             <Table>
               <TableHeader className="sticky top-0 bg-card z-10">
                 <TableRow className="border-border/50 hover:bg-transparent">
@@ -350,7 +350,7 @@ export function SalesRegionStateTables({
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto max-h-[350px] overflow-y-auto">
+          <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
             <Table>
               <TableHeader className="sticky top-0 bg-card z-10">
                 <TableRow className="border-border/50 hover:bg-transparent">
