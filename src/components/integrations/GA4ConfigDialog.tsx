@@ -169,10 +169,32 @@ export function GA4ConfigDialog({
     u => !u.assigned_channel || u.assigned_channel === "other"
   ).length;
 
+  // Calculate which UTMs match a given mapping rule
+  const getMatchingUtms = (mapping: ChannelMappingData) => {
+    if (!mapping.utm_source && !mapping.utm_medium) return [];
+    
+    const sourcePatterns = mapping.utm_source
+      ? mapping.utm_source.split(",").map(s => s.trim().toLowerCase()).filter(Boolean)
+      : [];
+    const mediumPatterns = mapping.utm_medium
+      ? mapping.utm_medium.split(",").map(s => s.trim().toLowerCase()).filter(Boolean)
+      : [];
+
+    return utmDiscovered.filter(utm => {
+      const source = (utm.utm_source || "").toLowerCase();
+      const medium = (utm.utm_medium || "").toLowerCase();
+
+      const sourceMatch = sourcePatterns.length === 0 || sourcePatterns.some(p => source.includes(p));
+      const mediumMatch = mediumPatterns.length === 0 || mediumPatterns.some(p => medium.includes(p));
+
+      return sourceMatch && mediumMatch;
+    });
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
-        <DialogHeader>
+      <DialogContent className="max-w-5xl h-[85vh] flex flex-col p-0">
+        <DialogHeader className="px-6 pt-6 pb-4 border-b">
           <DialogTitle>Configurar Google Analytics 4</DialogTitle>
           <DialogDescription>
             Configure a conexão com GA4, visualize UTMs descobertas e personalize o mapeamento de canais
@@ -180,7 +202,7 @@ export function GA4ConfigDialog({
         </DialogHeader>
 
         <Tabs defaultValue="connection" className="flex-1 flex flex-col overflow-hidden">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-3 mx-6 mt-4" style={{ width: "calc(100% - 48px)" }}>
             <TabsTrigger value="connection" className="gap-2">
               <Settings className="h-4 w-4" />
               Conexão
@@ -200,7 +222,7 @@ export function GA4ConfigDialog({
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="connection" className="flex-1 overflow-auto space-y-4 mt-4 px-1">
+          <TabsContent value="connection" className="flex-1 overflow-auto px-6 py-4 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="property-id">Property ID</Label>
               <Input
@@ -280,7 +302,7 @@ export function GA4ConfigDialog({
             </Button>
           </TabsContent>
 
-          <TabsContent value="discovered" className="flex-1 overflow-auto mt-4 px-1">
+          <TabsContent value="discovered" className="flex-1 overflow-hidden px-6 py-4">
             <UtmDiscoveredTable
               data={utmDiscovered}
               isLoading={isLoadingUtmDiscovered}
@@ -288,8 +310,8 @@ export function GA4ConfigDialog({
             />
           </TabsContent>
 
-          <TabsContent value="mapping" className="flex-1 overflow-hidden mt-4">
-            <div className="flex items-center justify-between mb-4 px-1">
+          <TabsContent value="mapping" className="flex-1 overflow-hidden px-6 py-4 flex flex-col">
+            <div className="flex items-center justify-between mb-4 flex-shrink-0">
               <div>
                 <h4 className="font-medium">Regras de Mapeamento</h4>
                 <p className="text-xs text-muted-foreground">
@@ -309,7 +331,7 @@ export function GA4ConfigDialog({
               </div>
             </div>
 
-            <ScrollArea className="h-[calc(100%-60px)] pr-4">
+            <ScrollArea className="flex-1 -mx-2 px-2">
               {localMappings.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
                   <Layers className="h-12 w-12 opacity-30 mb-4" />
@@ -322,6 +344,7 @@ export function GA4ConfigDialog({
                     <ChannelMappingCard
                       key={mapping.id}
                       mapping={mapping}
+                      matchingUtms={getMatchingUtms(mapping)}
                       onChange={(updates) => handleUpdateMapping(mapping.id!, updates)}
                       onSave={() => handleSaveMapping(mapping)}
                       onDelete={() => handleDeleteMapping(mapping.id!)}
@@ -335,7 +358,7 @@ export function GA4ConfigDialog({
           </TabsContent>
         </Tabs>
 
-        <DialogFooter className="mt-4">
+        <DialogFooter className="px-6 py-4 border-t">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Fechar
           </Button>
