@@ -62,7 +62,7 @@ export default function SettingsPage() {
     if (currentAccount) {
       setFormData({
         name: currentAccount.name || "",
-        platform: currentAccount.platform || "",
+        platform: currentAccount.platform || "none",
         timezone: currentAccount.timezone || "",
         currency: currentAccount.currency || "",
         segment: (currentAccount as any).segment || "fashion",
@@ -121,7 +121,7 @@ export default function SettingsPage() {
         .from("ecommerce_accounts")
         .update({
           name: formData.name,
-          platform: formData.platform || null,
+          platform: formData.platform === "none" ? null : formData.platform || null,
           timezone: formData.timezone,
           currency: formData.currency,
           segment: formData.segment || "fashion",
@@ -145,7 +145,7 @@ export default function SettingsPage() {
     if (currentAccount) {
       setFormData({
         name: currentAccount.name || "",
-        platform: currentAccount.platform || "",
+        platform: currentAccount.platform || "none",
         timezone: currentAccount.timezone || "",
         currency: currentAccount.currency || "",
         segment: (currentAccount as any).segment || "fashion",
@@ -205,7 +205,7 @@ export default function SettingsPage() {
                       <SelectValue placeholder="Selecione a plataforma" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">Nenhuma</SelectItem>
+                      <SelectItem value="none">Nenhuma</SelectItem>
                       {ECOMMERCE_PLATFORMS.map((p) => (
                         <SelectItem key={p.value} value={p.value}>
                           {p.label}
