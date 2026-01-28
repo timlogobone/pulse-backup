@@ -36,9 +36,10 @@ async function getInstagramInsights(
 ): Promise<InstagramInsightsData> {
   const metricsUrl = `https://graph.facebook.com/v21.0/${instagramBusinessId}/insights`;
   
-  // Fetch main metrics including impressions
+  // Fetch main metrics - NOTE: 'impressions' is not a valid metric for Instagram Business accounts
+  // Valid metrics: reach, profile_views, website_clicks, total_interactions, accounts_engaged, etc.
   const params = new URLSearchParams({
-    metric: "reach,impressions,profile_views,website_clicks,total_interactions",
+    metric: "reach,profile_views,website_clicks,total_interactions",
     period: "day",
     metric_type: "total_value",
     since: Math.floor(startDate.getTime() / 1000).toString(),
@@ -65,7 +66,6 @@ async function getInstagramInsights(
   }
 
   let totalReach = 0;
-  let totalImpressions = 0;
   let totalProfileViews = 0;
   let totalWebsiteClicks = 0;
   let totalInteractions = 0;
@@ -83,9 +83,6 @@ async function getInstagramInsights(
         case "reach":
           totalReach = sum;
           break;
-        case "impressions":
-          totalImpressions = sum;
-          break;
         case "profile_views":
           totalProfileViews = sum;
           break;
@@ -99,7 +96,7 @@ async function getInstagramInsights(
     }
   }
 
-  console.log("Aggregated metrics:", { totalReach, totalImpressions, totalProfileViews, totalWebsiteClicks, totalInteractions });
+  console.log("Aggregated metrics:", { totalReach, totalProfileViews, totalWebsiteClicks, totalInteractions });
 
   // Try to fetch reach breakdown by follower type
   let reachFollowers = 0;
@@ -239,7 +236,7 @@ async function getInstagramInsights(
     total_interactions: totalInteractions,
     avg_likes: avgLikes,
     avg_comments: avgComments,
-    impressions: totalImpressions,
+    impressions: 0, // Not available via API, would need to be calculated from media insights
     reach_followers: reachFollowers,
     reach_non_followers: reachNonFollowers,
   };
