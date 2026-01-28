@@ -20,8 +20,8 @@ export default defineConfig(({ mode }) => ({
       registerType: "autoUpdate",
       includeAssets: ["favicon.ico", "pwa-icon-512.png", "og-image.png"],
       manifest: {
-        name: "Growth Commerce OS",
-        short_name: "GrowthOS",
+        name: "PulseOS",
+        short_name: "PulseOS",
         description: "Plataforma de Performance para E-commerce - Gerencie métricas, integrações e insights do seu negócio",
         theme_color: "#0f172a",
         background_color: "#0f172a",
