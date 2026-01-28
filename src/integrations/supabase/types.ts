@@ -1042,11 +1042,63 @@ export type Database = {
           },
         ]
       }
-      social_instagram_monthly: {
+      social_instagram_daily: {
         Row: {
           account_id: string
           avg_comments: number | null
           avg_likes: number | null
+          created_at: string | null
+          date: string
+          id: string
+          lost_followers: number | null
+          new_followers: number | null
+          reach: number | null
+          total_followers: number | null
+          total_interactions: number | null
+        }
+        Insert: {
+          account_id: string
+          avg_comments?: number | null
+          avg_likes?: number | null
+          created_at?: string | null
+          date: string
+          id?: string
+          lost_followers?: number | null
+          new_followers?: number | null
+          reach?: number | null
+          total_followers?: number | null
+          total_interactions?: number | null
+        }
+        Update: {
+          account_id?: string
+          avg_comments?: number | null
+          avg_likes?: number | null
+          created_at?: string | null
+          date?: string
+          id?: string
+          lost_followers?: number | null
+          new_followers?: number | null
+          reach?: number | null
+          total_followers?: number | null
+          total_interactions?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_instagram_daily_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      social_instagram_monthly: {
+        Row: {
+          account_id: string
+          avg_comments: number | null
+          avg_comments_daily: number | null
+          avg_likes: number | null
+          avg_likes_daily: number | null
           boost_spend: number | null
           created_at: string
           id: string
@@ -1065,7 +1117,9 @@ export type Database = {
         Insert: {
           account_id: string
           avg_comments?: number | null
+          avg_comments_daily?: number | null
           avg_likes?: number | null
+          avg_likes_daily?: number | null
           boost_spend?: number | null
           created_at?: string
           id?: string
@@ -1084,7 +1138,9 @@ export type Database = {
         Update: {
           account_id?: string
           avg_comments?: number | null
+          avg_comments_daily?: number | null
           avg_likes?: number | null
+          avg_likes_daily?: number | null
           boost_spend?: number | null
           created_at?: string
           id?: string

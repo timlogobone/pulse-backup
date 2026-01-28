@@ -15,6 +15,14 @@ interface InstagramInsightsData {
   follower_count: number;
   follows: number;
   unfollows: number;
+  total_interactions: number;
+  avg_likes: number;
+  avg_comments: number;
+}
+
+interface DailyFollowerData {
+  date: string;
+  follower_count: number;
 }
 
 async function getInstagramInsights(
@@ -23,11 +31,8 @@ async function getInstagramInsights(
   startDate: Date,
   endDate: Date
 ): Promise<InstagramInsightsData> {
-  // Use the correct Instagram Graph API metrics for v21.0+
-  // Valid metrics: reach, follower_count, profile_views, website_clicks, accounts_engaged, total_interactions
   const metricsUrl = `https://graph.facebook.com/v21.0/${instagramBusinessId}/insights`;
   
-  // Instagram API requires metric_type=total_value for some metrics
   const params = new URLSearchParams({
     metric: "reach,profile_views,website_clicks,total_interactions",
     period: "day",
@@ -45,7 +50,6 @@ async function getInstagramInsights(
   if (metricsData.error) {
     console.error("Instagram API error:", metricsData.error);
     
-    // Check for specific permission errors
     if (metricsData.error.code === 10) {
       throw new Error("Permissão negada. Reconecte o Meta Ads para autorizar acesso ao Instagram Insights.");
     }
@@ -56,14 +60,13 @@ async function getInstagramInsights(
     throw new Error(metricsData.error.message || "Failed to fetch Instagram insights");
   }
 
-  // Aggregate values for the period
   let totalReach = 0;
   let totalProfileViews = 0;
   let totalWebsiteClicks = 0;
+  let totalInteractions = 0;
 
   if (metricsData.data) {
     for (const metric of metricsData.data) {
-      // Handle both single value and array of values
       let sum = 0;
       if (metric.total_value?.value !== undefined) {
         sum = metric.total_value.value;
@@ -78,15 +81,17 @@ async function getInstagramInsights(
         case "profile_views":
           totalProfileViews = sum;
           break;
-        case "total_interactions":
-          // Use total_interactions as a proxy for engagement/clicks
+        case "website_clicks":
           totalWebsiteClicks = sum;
+          break;
+        case "total_interactions":
+          totalInteractions = sum;
           break;
       }
     }
   }
 
-  console.log("Aggregated metrics:", { totalReach, totalProfileViews, totalWebsiteClicks });
+  console.log("Aggregated metrics:", { totalReach, totalProfileViews, totalWebsiteClicks, totalInteractions });
 
   // Fetch current follower count
   const followerUrl = `https://graph.facebook.com/v21.0/${instagramBusinessId}`;
@@ -109,7 +114,6 @@ async function getInstagramInsights(
   let unfollows = 0;
 
   try {
-    // Try follower_count metric for growth tracking
     const growthParams = new URLSearchParams({
       metric: "follower_count",
       period: "day",
@@ -141,6 +145,42 @@ async function getInstagramInsights(
     console.log("Could not fetch follower growth data:", e);
   }
 
+  // Fetch media stats for avg likes/comments
+  let avgLikes = 0;
+  let avgComments = 0;
+  
+  try {
+    const mediaUrl = `https://graph.facebook.com/v21.0/${instagramBusinessId}/media`;
+    const mediaParams = new URLSearchParams({
+      fields: "like_count,comments_count,timestamp",
+      limit: "50",
+      access_token: accessToken,
+    });
+
+    const mediaResponse = await fetch(`${mediaUrl}?${mediaParams}`);
+    const mediaData = await mediaResponse.json();
+
+    if (mediaData.data && mediaData.data.length > 0) {
+      // Filter posts from the target month
+      const monthPosts = mediaData.data.filter((post: any) => {
+        const postDate = new Date(post.timestamp);
+        return postDate >= startDate && postDate <= endDate;
+      });
+
+      if (monthPosts.length > 0) {
+        const totalLikes = monthPosts.reduce((acc: number, post: any) => acc + (post.like_count || 0), 0);
+        const totalComments = monthPosts.reduce((acc: number, post: any) => acc + (post.comments_count || 0), 0);
+        
+        avgLikes = totalLikes / monthPosts.length;
+        avgComments = totalComments / monthPosts.length;
+        
+        console.log(`Media stats: ${monthPosts.length} posts, avg likes: ${avgLikes.toFixed(1)}, avg comments: ${avgComments.toFixed(1)}`);
+      }
+    }
+  } catch (e) {
+    console.log("Could not fetch media stats:", e);
+  }
+
   return {
     reach: totalReach,
     profile_views: totalProfileViews,
@@ -148,7 +188,51 @@ async function getInstagramInsights(
     follower_count: followerCount,
     follows,
     unfollows,
+    total_interactions: totalInteractions,
+    avg_likes: avgLikes,
+    avg_comments: avgComments,
   };
+}
+
+async function getDailyFollowerCounts(
+  accessToken: string,
+  instagramBusinessId: string,
+  startDate: Date,
+  endDate: Date
+): Promise<DailyFollowerData[]> {
+  const metricsUrl = `https://graph.facebook.com/v21.0/${instagramBusinessId}/insights`;
+  
+  try {
+    const params = new URLSearchParams({
+      metric: "follower_count",
+      period: "day",
+      since: Math.floor(startDate.getTime() / 1000).toString(),
+      until: Math.floor(endDate.getTime() / 1000).toString(),
+      access_token: accessToken,
+    });
+
+    const response = await fetch(`${metricsUrl}?${params}`);
+    const data = await response.json();
+
+    if (data.error) {
+      console.error("Error fetching daily follower counts:", data.error);
+      return [];
+    }
+
+    if (data.data && data.data.length > 0) {
+      const followerMetric = data.data.find((m: any) => m.name === "follower_count");
+      if (followerMetric?.values) {
+        return followerMetric.values.map((v: any) => ({
+          date: v.end_time.split("T")[0],
+          follower_count: v.value || 0,
+        }));
+      }
+    }
+  } catch (e) {
+    console.log("Could not fetch daily follower counts:", e);
+  }
+
+  return [];
 }
 
 Deno.serve(async (req) => {
@@ -225,6 +309,11 @@ Deno.serve(async (req) => {
 
     console.log("Instagram insights received:", insights);
 
+    // Calculate days in period for daily averages
+    const daysInPeriod = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    const avgLikesDaily = insights.avg_likes;
+    const avgCommentsDaily = insights.avg_comments;
+
     // Upsert to social_instagram_monthly
     const { error: upsertError } = await supabase
       .from("social_instagram_monthly")
@@ -239,6 +328,11 @@ Deno.serve(async (req) => {
           new_followers: insights.follows,
           lost_followers: insights.unfollows,
           total_followers: insights.follower_count,
+          total_interactions: insights.total_interactions,
+          avg_likes: Math.round(insights.avg_likes),
+          avg_comments: Math.round(insights.avg_comments),
+          avg_likes_daily: avgLikesDaily,
+          avg_comments_daily: avgCommentsDaily,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "account_id,year,month" }
@@ -247,6 +341,48 @@ Deno.serve(async (req) => {
     if (upsertError) {
       console.error("Error upserting social data:", upsertError);
       throw new Error(upsertError.message);
+    }
+
+    // Fetch and store daily follower data
+    const dailyFollowers = await getDailyFollowerCounts(
+      credentials.access_token,
+      settings.instagram_business_id,
+      startDate,
+      endDate
+    );
+
+    if (dailyFollowers.length > 0) {
+      console.log(`Processing ${dailyFollowers.length} daily follower records`);
+      
+      // Calculate deltas and prepare daily records
+      const dailyRecords = dailyFollowers.map((day, index) => {
+        const prevCount = index > 0 ? dailyFollowers[index - 1].follower_count : day.follower_count;
+        const delta = day.follower_count - prevCount;
+        
+        return {
+          account_id: accountId,
+          date: day.date,
+          total_followers: day.follower_count,
+          new_followers: delta > 0 ? delta : 0,
+          lost_followers: delta < 0 ? Math.abs(delta) : 0,
+          reach: Math.round(insights.reach / daysInPeriod),
+          total_interactions: Math.round(insights.total_interactions / daysInPeriod),
+          avg_likes: avgLikesDaily,
+          avg_comments: avgCommentsDaily,
+        };
+      });
+
+      // Upsert daily records
+      const { error: dailyError } = await supabase
+        .from("social_instagram_daily")
+        .upsert(dailyRecords, { onConflict: "account_id,date" });
+
+      if (dailyError) {
+        console.error("Error upserting daily data:", dailyError);
+        // Don't throw - daily data is supplementary
+      } else {
+        console.log(`Successfully saved ${dailyRecords.length} daily records`);
+      }
     }
 
     // Update last sync timestamp on integration
@@ -262,6 +398,7 @@ Deno.serve(async (req) => {
           month: targetMonth,
           year: targetYear,
           ...insights,
+          dailyRecords: dailyFollowers.length,
         }
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }

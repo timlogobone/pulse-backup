@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Users } from "lucide-react";
+import { Users, AlertCircle } from "lucide-react";
 import {
   AreaChart,
   Area,
@@ -15,6 +15,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { SocialInstagramData } from "@/hooks/useSocialInstagram";
+import { useSocialInstagramDaily } from "@/hooks/useSocialInstagramDaily";
 
 interface SocialFollowersEvolutionChartProps {
   yearData: SocialInstagramData[];
@@ -27,9 +28,7 @@ type ViewMode = "daily" | "monthly" | "rolling12";
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
-function formatNumber(value: number): string {
-  if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
-  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`;
+function formatFullNumber(value: number): string {
   return value.toLocaleString("pt-BR");
 }
 
@@ -40,6 +39,9 @@ export function SocialFollowersEvolutionChart({
   month = new Date().getMonth() + 1,
 }: SocialFollowersEvolutionChartProps) {
   const [viewMode, setViewMode] = useState<ViewMode>("daily");
+  
+  // Fetch real daily data from database
+  const { dailyData, isLoading: isLoadingDaily } = useSocialInstagramDaily(year, month);
 
   // Generate rolling 12 months labels
   const rolling12Labels = useMemo(() => {
@@ -58,45 +60,48 @@ export function SocialFollowersEvolutionChart({
     return labels;
   }, []);
 
-  // Generate daily data for the selected month
+  // Generate daily chart data from real database data
   const dailyChartData = useMemo(() => {
-    const currentMonthData = yearData.find((d) => d.month === month);
-    const previousMonthData = yearData.find((d) => d.month === month - 1) || 
-      (month === 1 ? rolling12Data?.find(d => d.month === 12 && d.year === year - 1) : null);
-    
     const daysInMonth = new Date(year, month, 0).getDate();
     const today = new Date();
     const currentDay = today.getFullYear() === year && today.getMonth() + 1 === month 
       ? today.getDate() 
       : daysInMonth;
     
-    const startFollowers = (previousMonthData as any)?.total_followers || 0;
-    const endFollowers = (currentMonthData as any)?.total_followers || startFollowers;
-    const totalNewFollowers = currentMonthData?.new_followers || 0;
-    const totalLostFollowers = currentMonthData?.lost_followers || 0;
+    // If we have real daily data, use it
+    if (dailyData.length > 0) {
+      const data = [];
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dayStr = day.toString().padStart(2, "0");
+        const dateStr = `${year}-${month.toString().padStart(2, "0")}-${dayStr}`;
+        const dayData = dailyData.find(d => d.date === dateStr);
+        const isFuture = day > currentDay;
+        
+        data.push({
+          day: dayStr,
+          totalFollowers: isFuture ? null : (dayData?.total_followers || null),
+          newFollowers: isFuture ? null : (dayData?.new_followers || 0),
+          lostFollowers: isFuture ? null : -(dayData?.lost_followers || 0),
+          netGrowth: isFuture ? null : ((dayData?.new_followers || 0) - (dayData?.lost_followers || 0)),
+        });
+      }
+      return data;
+    }
     
-    // Distribute followers across days
-    const dailyGrowth = currentDay > 0 ? (endFollowers - startFollowers) / currentDay : 0;
-    const dailyNew = currentDay > 0 ? totalNewFollowers / currentDay : 0;
-    const dailyLost = currentDay > 0 ? totalLostFollowers / currentDay : 0;
-    
+    // Fallback: show empty state for daily view when no real data
     const data = [];
     for (let day = 1; day <= daysInMonth; day++) {
       const isFuture = day > currentDay;
-      const followers = isFuture ? null : Math.round(startFollowers + dailyGrowth * day);
-      const newF = isFuture ? null : Math.round(dailyNew);
-      const lostF = isFuture ? null : -Math.round(dailyLost);
-      
       data.push({
-        day: day.toString().padStart(2, '0'),
-        totalFollowers: followers,
-        newFollowers: newF,
-        lostFollowers: lostF,
-        netGrowth: newF !== null && lostF !== null ? newF + lostF : null,
+        day: day.toString().padStart(2, "0"),
+        totalFollowers: null,
+        newFollowers: null,
+        lostFollowers: null,
+        netGrowth: null,
       });
     }
     return data;
-  }, [yearData, rolling12Data, year, month]);
+  }, [dailyData, year, month]);
 
   const chartData = useMemo(() => {
     if (viewMode === "daily") {
@@ -138,15 +143,17 @@ export function SocialFollowersEvolutionChart({
     }
   }, [viewMode, yearData, rolling12Data, rolling12Labels, dailyChartData]);
 
-  // Calculate summary stats
-  const totalNetGrowth = chartData.reduce((acc, d) => acc + d.netGrowth, 0);
-  const totalNew = chartData.reduce((acc, d) => acc + d.newFollowers, 0);
-  const totalLost = chartData.reduce((acc, d) => acc + Math.abs(d.lostFollowers), 0);
-  const latestFollowers = chartData[chartData.length - 1]?.totalFollowers || 0;
+  // Calculate summary stats (only for non-null values)
+  const validData = chartData.filter(d => d.totalFollowers !== null || d.newFollowers !== null);
+  const totalNetGrowth = validData.reduce((acc, d) => acc + (d.netGrowth || 0), 0);
+  const totalNew = validData.reduce((acc, d) => acc + (d.newFollowers || 0), 0);
+  const totalLost = validData.reduce((acc, d) => acc + Math.abs(d.lostFollowers || 0), 0);
+  const latestFollowers = chartData.filter(d => d.totalFollowers !== null).pop()?.totalFollowers || 0;
 
-  const hasData = chartData.some((d) => d.totalFollowers > 0 || d.newFollowers > 0);
+  const hasData = chartData.some((d) => (d.totalFollowers !== null && d.totalFollowers > 0) || (d.newFollowers !== null && d.newFollowers > 0));
+  const hasDailyData = dailyData.length > 0;
 
-  if (!hasData) {
+  if (!hasData && viewMode !== "daily") {
     return (
       <Card className="glass-card">
         <CardHeader className="pb-2 pt-4 px-5">
@@ -203,7 +210,7 @@ export function SocialFollowersEvolutionChart({
             <div className="text-right">
               <p className="text-[10px] uppercase tracking-wider text-foreground/50">Total Atual</p>
               <p className="text-sm font-semibold tabular-nums text-foreground">
-                {formatNumber(latestFollowers)}
+                {formatFullNumber(latestFollowers)}
               </p>
             </div>
             <div className="text-right">
@@ -214,19 +221,19 @@ export function SocialFollowersEvolutionChart({
                 }`}
               >
                 {totalNetGrowth >= 0 ? "+" : ""}
-                {formatNumber(totalNetGrowth)}
+                {formatFullNumber(totalNetGrowth)}
               </p>
             </div>
             <div className="hidden sm:block text-right">
               <p className="text-[10px] uppercase tracking-wider text-foreground/50">Novos</p>
               <p className="text-sm font-semibold tabular-nums text-emerald-500">
-                +{formatNumber(totalNew)}
+                +{formatFullNumber(totalNew)}
               </p>
             </div>
             <div className="hidden sm:block text-right">
               <p className="text-[10px] uppercase tracking-wider text-foreground/50">Perdidos</p>
               <p className="text-sm font-semibold tabular-nums text-rose-500">
-                -{formatNumber(totalLost)}
+                -{formatFullNumber(totalLost)}
               </p>
             </div>
           </div>
@@ -234,6 +241,15 @@ export function SocialFollowersEvolutionChart({
       </CardHeader>
 
       <CardContent className="px-5 pb-5">
+        {viewMode === "daily" && !hasDailyData && (
+          <div className="flex items-center gap-2 mb-4 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
+            <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0" />
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              Dados diários não disponíveis. Sincronize o Instagram para capturar dados diários reais.
+            </p>
+          </div>
+        )}
+        
         <div className="h-[220px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chartData} margin={{ top: 10, right: 10, left: -15, bottom: 5 }}>
@@ -256,7 +272,7 @@ export function SocialFollowersEvolutionChart({
                 tick={{ fill: "hsl(var(--foreground) / 0.5)", fontSize: 10 }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={(v) => formatNumber(v)}
+                tickFormatter={(v) => formatFullNumber(v)}
               />
               <YAxis
                 yAxisId="right"
@@ -264,7 +280,7 @@ export function SocialFollowersEvolutionChart({
                 tick={{ fill: "hsl(var(--foreground) / 0.5)", fontSize: 10 }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={(v) => formatNumber(v)}
+                tickFormatter={(v) => formatFullNumber(v)}
               />
               <Tooltip
                 contentStyle={{
@@ -274,7 +290,8 @@ export function SocialFollowersEvolutionChart({
                   fontSize: "12px",
                 }}
                 labelStyle={{ color: "hsl(var(--foreground))", fontWeight: 500, marginBottom: "4px" }}
-                formatter={(value: number, name: string) => {
+                formatter={(value: number | null, name: string) => {
+                  if (value === null) return ["—", ""];
                   const label =
                     name === "totalFollowers"
                       ? "Total"
@@ -283,7 +300,7 @@ export function SocialFollowersEvolutionChart({
                       : name === "lostFollowers"
                       ? "Perdidos"
                       : "Líquido";
-                  return [formatNumber(Math.abs(value)), label];
+                  return [formatFullNumber(Math.abs(value)), label];
                 }}
               />
               <ReferenceLine yAxisId="right" y={0} stroke="hsl(var(--border))" />
@@ -295,6 +312,7 @@ export function SocialFollowersEvolutionChart({
                 strokeWidth={2}
                 fill="url(#followersGradient)"
                 name="totalFollowers"
+                connectNulls={false}
               />
               <Bar
                 yAxisId="right"

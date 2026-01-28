@@ -25,9 +25,7 @@ const MONTHS = [
   "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
 ];
 
-function formatNumber(value: number): string {
-  if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
-  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`;
+function formatFullNumber(value: number): string {
   return value.toLocaleString("pt-BR");
 }
 
@@ -56,7 +54,7 @@ function MetricRow({ label, value, previousValue, tooltip, percentBadge }: Metri
         </TooltipProvider>
       </div>
       <div className="flex items-center gap-2">
-        {previousValue !== undefined && previousValue > 0 && (
+        {previousValue !== undefined && (
           <VariationBadge current={value} previous={previousValue} className="text-[10px]" />
         )}
         {percentBadge && (
@@ -64,8 +62,8 @@ function MetricRow({ label, value, previousValue, tooltip, percentBadge }: Metri
             {percentBadge}
           </Badge>
         )}
-        <span className="w-24 text-right text-sm font-semibold tabular-nums">
-          {formatNumber(value)}
+        <span className="w-28 text-right text-sm font-semibold tabular-nums">
+          {formatFullNumber(value)}
         </span>
       </div>
     </div>
