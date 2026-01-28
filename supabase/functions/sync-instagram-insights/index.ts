@@ -24,12 +24,12 @@ async function getInstagramInsights(
   endDate: Date
 ): Promise<InstagramInsightsData> {
   // Use the correct Instagram Graph API metrics for v21.0+
-  // Available metrics: reach, impressions, profile_views, accounts_engaged, total_interactions
+  // Valid metrics: reach, follower_count, profile_views, website_clicks, accounts_engaged, total_interactions
   const metricsUrl = `https://graph.facebook.com/v21.0/${instagramBusinessId}/insights`;
   
   // Instagram API requires metric_type=total_value for some metrics
   const params = new URLSearchParams({
-    metric: "reach,impressions,profile_views,accounts_engaged,total_interactions",
+    metric: "reach,profile_views,website_clicks,total_interactions",
     period: "day",
     metric_type: "total_value",
     since: Math.floor(startDate.getTime() / 1000).toString(),
