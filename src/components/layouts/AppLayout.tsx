@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useApp } from "@/contexts/AppContext";
@@ -22,16 +22,25 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   BarChart3,
+  Brain,
   Building2,
   Calendar,
+  CalendarDays,
+  CalendarRange,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
+  GitCompare,
+  Grid3X3,
   Home,
+  Instagram,
   LayoutDashboard,
+  LayoutGrid,
   LineChart,
   ListTodo,
   LogOut,
@@ -39,40 +48,113 @@ import {
   PanelLeftClose,
   PanelLeft,
   Plug,
+  RefreshCw,
   Settings,
   ShieldCheck,
   ShoppingBag,
   Target,
   TrendingUp,
+  Truck,
   Upload,
   Users,
-  Zap,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import { PERIOD_OPTIONS, ORG_ROLES, ACCOUNT_ROLES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 // Routes that have their own date selector - hide global period selector
-const ROUTES_WITH_LOCAL_DATE_SELECTOR = ["/daily", "/month", "/planning"];
+const ROUTES_WITH_LOCAL_DATE_SELECTOR = ["/daily", "/month", "/planning", "/year", "/action-planning"];
 
-interface AppLayoutProps {
-  children: React.ReactNode;
+interface NavItem {
+  path: string;
+  label: string;
+  icon?: LucideIcon;
+  isNew?: boolean;
 }
 
-const accountNavItems = [
-  { path: "overview", label: "Visão Geral", icon: LayoutDashboard },
-  { path: "planning", label: "Planejamento", icon: Target },
-  { path: "daily", label: "Diário", icon: Calendar },
-  { path: "month", label: "Mês", icon: BarChart3 },
-  { path: "forecast", label: "Forecast", icon: TrendingUp },
-  { path: "projections", label: "Projeções", icon: LineChart },
-  { path: "insights", label: "Insights", icon: Zap },
-  { path: "tasks", label: "Tarefas", icon: ListTodo },
-  { path: "orders", label: "Pedidos", icon: ShoppingBag },
-  { path: "integrations", label: "Integrações", icon: Plug },
-  { path: "import-data", label: "Importar Dados", icon: Upload },
-  { path: "settings", label: "Configurações", icon: Settings },
+interface NavGroup {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  items: NavItem[];
+}
+
+// Hierarchical menu structure for account context
+const accountNavGroups: NavGroup[] = [
+  {
+    id: "planejamento",
+    label: "Planejamento",
+    icon: Target,
+    items: [
+      { path: "planning", label: "Planejamento Anual", icon: Target },
+      { path: "action-planning", label: "Planejamento de Ações", icon: CalendarDays, isNew: true },
+    ],
+  },
+  {
+    id: "acompanhamento",
+    label: "Acompanhamento",
+    icon: TrendingUp,
+    items: [
+      { path: "daily", label: "Diário", icon: Calendar },
+      { path: "month", label: "Mês", icon: BarChart3 },
+      { path: "year", label: "Ano", icon: CalendarRange, isNew: true },
+      { path: "forecast", label: "Forecast", icon: TrendingUp },
+      { path: "correlations", label: "Correlações", icon: GitCompare, isNew: true },
+      { path: "projections", label: "Projeções", icon: LineChart },
+    ],
+  },
+  {
+    id: "tarefas",
+    label: "Tarefas",
+    icon: ListTodo,
+    items: [
+      { path: "tasks", label: "Quadro de Tarefas", icon: ListTodo },
+    ],
+  },
+  {
+    id: "insights",
+    label: "Insights",
+    icon: Brain,
+    items: [
+      { path: "insights", label: "Insights (Cortex)", icon: Brain },
+    ],
+  },
+  {
+    id: "social",
+    label: "Social",
+    icon: Instagram,
+    items: [
+      { path: "social-consulting", label: "Social Consulting", icon: Instagram, isNew: true },
+      { path: "social-content", label: "Conteúdo Social", icon: LayoutGrid, isNew: true },
+    ],
+  },
+  {
+    id: "pedidos",
+    label: "Pedidos",
+    icon: ShoppingBag,
+    items: [
+      { path: "orders", label: "Listagem de Pedidos", icon: ShoppingBag },
+      { path: "shipping", label: "Frete", icon: Truck, isNew: true },
+      { path: "customers", label: "Clientes", icon: Users, isNew: true },
+      { path: "cohort", label: "Análise Cohort", icon: Grid3X3, isNew: true },
+      { path: "retention", label: "Retenção", icon: RefreshCw, isNew: true },
+    ],
+  },
+  {
+    id: "configuracoes",
+    label: "Configurações",
+    icon: Settings,
+    items: [
+      { path: "integrations", label: "Integrações", icon: Plug },
+      { path: "import-data", label: "Importar Dados", icon: Upload },
+      { path: "settings", label: "Usuários & Acessos", icon: Users },
+    ],
+  },
 ];
+
+// Top-level item (not in a group)
+const overviewItem: NavItem = { path: "overview", label: "Visão Geral", icon: LayoutDashboard };
 
 const orgNavItems = [
   { path: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -80,6 +162,10 @@ const orgNavItems = [
   { path: "invites", label: "Convites", icon: Users },
   { path: "settings", label: "Configurações", icon: Settings },
 ];
+
+interface AppLayoutProps {
+  children: React.ReactNode;
+}
 
 export function AppLayout({ children }: AppLayoutProps) {
   const { user, appUser, signOut, isSuperadmin } = useAuth();
@@ -106,6 +192,21 @@ export function AppLayout({ children }: AppLayoutProps) {
     return false;
   });
 
+  // Track expanded groups in localStorage
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('sidebar-expanded-groups');
+      if (saved) {
+        try {
+          return JSON.parse(saved);
+        } catch {
+          return {};
+        }
+      }
+    }
+    return {};
+  });
+
   const isInAccount = !!params.accountId;
   const currentPath = location.pathname;
   const currentOrgRole = getCurrentOrgRole();
@@ -118,6 +219,32 @@ export function AppLayout({ children }: AppLayoutProps) {
   useEffect(() => {
     localStorage.setItem('sidebar-collapsed', isCollapsed.toString());
   }, [isCollapsed]);
+
+  // Persist expanded groups state
+  useEffect(() => {
+    localStorage.setItem('sidebar-expanded-groups', JSON.stringify(expandedGroups));
+  }, [expandedGroups]);
+
+  // Auto-expand group containing active route
+  const activeGroupId = useMemo(() => {
+    for (const group of accountNavGroups) {
+      if (group.items.some(item => currentPath.includes(`/${item.path}`))) {
+        return group.id;
+      }
+    }
+    return null;
+  }, [currentPath]);
+
+  // Ensure active group is expanded
+  useEffect(() => {
+    if (activeGroupId && !expandedGroups[activeGroupId]) {
+      setExpandedGroups(prev => ({ ...prev, [activeGroupId]: true }));
+    }
+  }, [activeGroupId]);
+
+  const toggleGroup = (groupId: string) => {
+    setExpandedGroups(prev => ({ ...prev, [groupId]: !prev[groupId] }));
+  };
 
   const handleOrgChange = (orgId: string) => {
     const org = organizations.find((m) => m.organization.id === orgId)?.organization;
@@ -153,8 +280,6 @@ export function AppLayout({ children }: AppLayoutProps) {
     return email?.slice(0, 2).toUpperCase() || "U";
   };
 
-  const navItems = isInAccount ? accountNavItems : orgNavItems;
-
   const getNavPath = (itemPath: string) => {
     if (!currentOrg) return "/app/orgs";
     if (isInAccount && currentAccount) {
@@ -173,6 +298,150 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   const isActive = (itemPath: string) => {
     return currentPath.includes(`/${itemPath}`);
+  };
+
+  // Render a single nav item
+  const renderNavItem = (item: NavItem, indented = false) => {
+    const Icon = item.icon;
+    const active = isActive(item.path);
+
+    if (isCollapsed) {
+      return (
+        <Tooltip key={item.path}>
+          <TooltipTrigger asChild>
+            <Link
+              to={getNavPath(item.path)}
+              className={cn(
+                "flex items-center justify-center h-10 w-full rounded-lg transition-colors",
+                "text-sidebar-foreground hover:bg-muted/50",
+                active && "bg-primary/10 text-primary"
+              )}
+              onClick={() => setSidebarOpen(false)}
+            >
+              {Icon && <Icon className="h-5 w-5" />}
+            </Link>
+          </TooltipTrigger>
+          <TooltipContent side="right">
+            <div className="flex items-center gap-2">
+              {item.label}
+              {item.isNew && (
+                <Badge variant="secondary" className="text-[9px] px-1 py-0">
+                  Em breve
+                </Badge>
+              )}
+            </div>
+          </TooltipContent>
+        </Tooltip>
+      );
+    }
+
+    return (
+      <Link
+        key={item.path}
+        to={getNavPath(item.path)}
+        className={cn(
+          "nav-link text-sidebar-foreground",
+          active && "nav-link-active",
+          indented && "pl-9"
+        )}
+        onClick={() => setSidebarOpen(false)}
+      >
+        {Icon && <Icon className="h-4 w-4 flex-shrink-0" />}
+        <span className="truncate flex-1">{item.label}</span>
+        {item.isNew && (
+          <Badge variant="secondary" className="text-[9px] px-1.5 py-0 ml-auto flex-shrink-0">
+            Em breve
+          </Badge>
+        )}
+      </Link>
+    );
+  };
+
+  // Render a collapsible group
+  const renderNavGroup = (group: NavGroup) => {
+    const Icon = group.icon;
+    const isExpanded = expandedGroups[group.id] ?? false;
+    const hasActiveItem = group.items.some(item => isActive(item.path));
+
+    if (isCollapsed) {
+      return (
+        <Popover key={group.id}>
+          <PopoverTrigger asChild>
+            <button
+              className={cn(
+                "flex items-center justify-center h-10 w-full rounded-lg transition-colors",
+                "text-sidebar-foreground hover:bg-muted/50",
+                hasActiveItem && "bg-primary/10 text-primary"
+              )}
+            >
+              <Icon className="h-5 w-5" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent side="right" align="start" className="w-56 p-2">
+            <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 px-2">
+              {group.label}
+            </div>
+            <div className="space-y-1">
+              {group.items.map(item => {
+                const ItemIcon = item.icon;
+                const active = isActive(item.path);
+                return (
+                  <Link
+                    key={item.path}
+                    to={getNavPath(item.path)}
+                    className={cn(
+                      "flex items-center gap-2 px-2 py-2 rounded-lg text-sm transition-colors",
+                      "hover:bg-muted/50",
+                      active && "bg-primary/10 text-primary font-medium"
+                    )}
+                    onClick={() => setSidebarOpen(false)}
+                  >
+                    {ItemIcon && <ItemIcon className="h-4 w-4" />}
+                    <span className="truncate flex-1">{item.label}</span>
+                    {item.isNew && (
+                      <Badge variant="secondary" className="text-[9px] px-1 py-0">
+                        Em breve
+                      </Badge>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </PopoverContent>
+        </Popover>
+      );
+    }
+
+    return (
+      <Collapsible
+        key={group.id}
+        open={isExpanded}
+        onOpenChange={() => toggleGroup(group.id)}
+      >
+        <CollapsibleTrigger asChild>
+          <button
+            className={cn(
+              "nav-link text-sidebar-foreground w-full justify-between",
+              hasActiveItem && "text-primary"
+            )}
+          >
+            <div className="flex items-center gap-3">
+              <Icon className="h-5 w-5 flex-shrink-0" />
+              <span className="truncate">{group.label}</span>
+            </div>
+            <ChevronDown
+              className={cn(
+                "h-4 w-4 transition-transform flex-shrink-0",
+                isExpanded && "rotate-180"
+              )}
+            />
+          </button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-0.5 mt-0.5">
+          {group.items.map(item => renderNavItem(item, true))}
+        </CollapsibleContent>
+      </Collapsible>
+    );
   };
 
   return (
@@ -206,7 +475,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary flex-shrink-0">
                   <BarChart3 className="h-5 w-5 text-primary-foreground" />
                 </div>
-                {!isCollapsed && <span className="font-bold text-sidebar-foreground">GCOS</span>}
+                {!isCollapsed && <span className="font-bold text-sidebar-foreground">PULSE</span>}
               </Link>
               <Button
                 variant="ghost"
@@ -296,46 +565,59 @@ export function AppLayout({ children }: AppLayoutProps) {
               "flex-1 overflow-y-auto space-y-1",
               isCollapsed ? "p-2" : "p-3"
             )}>
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = isActive(item.path);
-                
-                if (isCollapsed) {
-                  return (
-                    <Tooltip key={item.path}>
-                      <TooltipTrigger asChild>
-                        <Link
-                          to={getNavPath(item.path)}
-                          className={cn(
-                            "flex items-center justify-center h-10 w-full rounded-lg transition-colors",
-                            "text-sidebar-foreground hover:bg-muted/50",
-                            active && "bg-primary/10 text-primary"
-                          )}
-                          onClick={() => setSidebarOpen(false)}
-                        >
-                          <Icon className="h-5 w-5" />
-                        </Link>
-                      </TooltipTrigger>
-                      <TooltipContent side="right">{item.label}</TooltipContent>
-                    </Tooltip>
-                  );
-                }
+              {isInAccount ? (
+                <>
+                  {/* Top-level: Visão Geral */}
+                  {renderNavItem(overviewItem)}
+                  
+                  {!isCollapsed && <Separator className="my-2 bg-sidebar-border" />}
+                  
+                  {/* Grouped navigation */}
+                  {accountNavGroups.map(group => renderNavGroup(group))}
+                </>
+              ) : (
+                // Org-level navigation (flat)
+                orgNavItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = isActive(item.path);
+                  
+                  if (isCollapsed) {
+                    return (
+                      <Tooltip key={item.path}>
+                        <TooltipTrigger asChild>
+                          <Link
+                            to={getNavPath(item.path)}
+                            className={cn(
+                              "flex items-center justify-center h-10 w-full rounded-lg transition-colors",
+                              "text-sidebar-foreground hover:bg-muted/50",
+                              active && "bg-primary/10 text-primary"
+                            )}
+                            onClick={() => setSidebarOpen(false)}
+                          >
+                            <Icon className="h-5 w-5" />
+                          </Link>
+                        </TooltipTrigger>
+                        <TooltipContent side="right">{item.label}</TooltipContent>
+                      </Tooltip>
+                    );
+                  }
 
-                return (
-                  <Link
-                    key={item.path}
-                    to={getNavPath(item.path)}
-                    className={cn(
-                      "nav-link text-sidebar-foreground",
-                      active && "nav-link-active"
-                    )}
-                    onClick={() => setSidebarOpen(false)}
-                  >
-                    <Icon className="h-5 w-5 flex-shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </Link>
-                );
-              })}
+                  return (
+                    <Link
+                      key={item.path}
+                      to={getNavPath(item.path)}
+                      className={cn(
+                        "nav-link text-sidebar-foreground",
+                        active && "nav-link-active"
+                      )}
+                      onClick={() => setSidebarOpen(false)}
+                    >
+                      <Icon className="h-5 w-5 flex-shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </Link>
+                  );
+                })
+              )}
 
               {isInAccount && (
                 <>
