@@ -12,11 +12,12 @@ import {
   SocialConsultingHeader,
   SocialAnnualOverview,
   SocialAIInsightCard,
-  SocialMonthlyCheckin,
   SocialFunnelAnalysis,
   SocialMonthlyEvolutionChart,
   SocialProfileAnalyzer,
   SocialInstagramDataCard,
+  SocialQuickStats,
+  SocialFollowersEvolutionChart,
 } from "@/components/social";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -67,6 +68,7 @@ export default function SocialConsultingPage() {
         new_followers: monthData.new_followers || 0,
         lost_followers: monthData.lost_followers || 0,
         boost_spend: monthData.boost_spend || 0,
+        ...monthData, // Include all fields like total_followers
       });
     } else {
       setFormData({
@@ -83,6 +85,10 @@ export default function SocialConsultingPage() {
 
   const handleFieldChange = (field: keyof SocialInstagramData, value: number) => {
     setFormData(prev => ({ ...prev, [field]: value }));
+  };
+
+  const handleBoostSpendChange = (value: number) => {
+    setFormData(prev => ({ ...prev, boost_spend: value }));
   };
 
   const handleSave = () => {
@@ -158,41 +164,21 @@ export default function SocialConsultingPage() {
           isSaving={isSaving}
         />
 
-        {/* Annual Overview */}
+        {/* Quick Stats */}
         {isLoading ? (
-          <Skeleton className="h-[400px] w-full rounded-lg" />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[...Array(4)].map((_, i) => (
+              <Skeleton key={i} className="h-24 rounded-xl" />
+            ))}
+          </div>
         ) : (
-          <SocialAnnualOverview
-            year={year}
-            yearData={yearData}
-            rolling12Data={rolling12Data}
-            annualTotals={annualTotals}
-            avgChurnRate={avgChurnRate}
+          <SocialQuickStats
+            data={formData}
+            previousMonthData={previousMonthData}
           />
         )}
 
-        {/* Monthly Evolution Chart */}
-        <SocialMonthlyEvolutionChart
-          month={month}
-          year={year}
-          data={getMonthData(month)}
-        />
-
-        {/* AI Profile Analyzer */}
-        <SocialProfileAnalyzer />
-
-        {/* AI Insights */}
-        <SocialAIInsightCard
-          month={month}
-          year={year}
-          hasData={hasData}
-          insights={insights}
-          isLoading={isGeneratingInsights}
-          error={insightsError}
-          onGenerateInsights={handleGenerateInsights}
-        />
-
-        {/* Instagram Data Card (Read-only from integration) and Funnel Analysis */}
+        {/* Data Card + Funnel Analysis - side by side */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <SocialInstagramDataCard
             month={month}
@@ -200,6 +186,7 @@ export default function SocialConsultingPage() {
             data={formData}
             previousMonthData={previousMonthData}
             funnelRates={funnelRates}
+            onBoostSpendChange={handleBoostSpendChange}
           />
           
           <SocialFunnelAnalysis
@@ -213,6 +200,52 @@ export default function SocialConsultingPage() {
             linkClicks={formData.link_clicks}
             lostFollowers={formData.lost_followers}
           />
+        </div>
+
+        {/* Followers Evolution Chart */}
+        {isLoading ? (
+          <Skeleton className="h-[300px] w-full rounded-lg" />
+        ) : (
+          <SocialFollowersEvolutionChart
+            yearData={yearData}
+            rolling12Data={rolling12Data}
+            year={year}
+          />
+        )}
+
+        {/* Annual Overview */}
+        {isLoading ? (
+          <Skeleton className="h-[350px] w-full rounded-lg" />
+        ) : (
+          <SocialAnnualOverview
+            year={year}
+            yearData={yearData}
+            rolling12Data={rolling12Data}
+            annualTotals={annualTotals}
+            avgChurnRate={avgChurnRate}
+          />
+        )}
+
+        {/* Weekly Evolution Chart */}
+        <SocialMonthlyEvolutionChart
+          month={month}
+          year={year}
+          data={getMonthData(month)}
+        />
+
+        {/* AI Tools - side by side */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <SocialAIInsightCard
+            month={month}
+            year={year}
+            hasData={hasData}
+            insights={insights}
+            isLoading={isGeneratingInsights}
+            error={insightsError}
+            onGenerateInsights={handleGenerateInsights}
+          />
+
+          <SocialProfileAnalyzer />
         </div>
       </div>
     </AppLayout>

@@ -1,6 +1,7 @@
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Instagram, RefreshCw, HelpCircle, Link2, CloudOff, CheckCircle2 } from "lucide-react";
 import { SocialInstagramData, FunnelRates } from "@/hooks/useSocialInstagram";
@@ -16,6 +17,7 @@ interface SocialInstagramDataCardProps {
   data: Partial<SocialInstagramData>;
   previousMonthData?: SocialInstagramData;
   funnelRates?: FunnelRates;
+  onBoostSpendChange?: (value: number) => void;
 }
 
 const MONTHS = [
@@ -75,7 +77,8 @@ export function SocialInstagramDataCard({
   year, 
   data, 
   previousMonthData, 
-  funnelRates 
+  funnelRates,
+  onBoostSpendChange,
 }: SocialInstagramDataCardProps) {
   const monthName = MONTHS[month] || `Mês ${month}`;
   const hasData = (data.reach || 0) > 0;
@@ -249,9 +252,17 @@ export function SocialInstagramDataCard({
                 </Tooltip>
               </TooltipProvider>
             </div>
-            <span className="text-sm font-semibold tabular-nums text-foreground/60">
-              R$ {formatNumber(data.boost_spend || 0)}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-foreground/60">R$</span>
+              <Input
+                type="number"
+                value={data.boost_spend || 0}
+                onChange={(e) => onBoostSpendChange?.(parseFloat(e.target.value) || 0)}
+                className="w-24 h-8 text-right text-sm font-semibold tabular-nums bg-muted/30 border-border/50"
+                min={0}
+                step={0.01}
+              />
+            </div>
           </div>
         </div>
 

@@ -238,6 +238,7 @@ Deno.serve(async (req) => {
           link_clicks: insights.website_clicks,
           new_followers: insights.follows,
           lost_followers: insights.unfollows,
+          total_followers: insights.follower_count,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "account_id,year,month" }

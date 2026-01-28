@@ -1,6 +1,15 @@
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
+} from "recharts";
 import { CalendarDays } from "lucide-react";
 import { SocialInstagramData } from "@/hooks/useSocialInstagram";
 
@@ -10,7 +19,20 @@ interface SocialMonthlyEvolutionChartProps {
   data?: SocialInstagramData;
 }
 
-const MONTH_NAMES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+const MONTH_NAMES = [
+  "Janeiro",
+  "Fevereiro",
+  "Março",
+  "Abril",
+  "Maio",
+  "Junho",
+  "Julho",
+  "Agosto",
+  "Setembro",
+  "Outubro",
+  "Novembro",
+  "Dezembro",
+];
 
 const WEEK_LABELS = ["S1 (1-7)", "S2 (8-15)", "S3 (16-23)", "S4 (24+)"];
 
@@ -40,18 +62,16 @@ export function SocialMonthlyEvolutionChart({ month, year, data }: SocialMonthly
   const chartData = WEEK_LABELS.map((weekLabel, index) => {
     const weekNumber = index + 1;
     const share = WEEK_SHARES[index];
-    
+
     // For current month, only show weeks that have passed or are in progress
     const isActive = !isCurrentMonth || weekNumber <= currentWeek;
-    const isProjected = isCurrentMonth && weekNumber > currentWeek;
 
     return {
       week: weekLabel,
       weekNumber,
-      reach: isActive ? Math.round(reach * share) : 0,
-      profileVisits: isActive ? Math.round(profileVisits * share) : 0,
-      newFollowers: isActive ? Math.round(newFollowers * share) : 0,
-      isProjected,
+      Alcance: isActive ? Math.round(reach * share) : 0,
+      Visitas: isActive ? Math.round(profileVisits * share) : 0,
+      "Novos Seg.": isActive ? Math.round(newFollowers * share) : 0,
       isActive,
     };
   });
@@ -82,35 +102,43 @@ export function SocialMonthlyEvolutionChart({ month, year, data }: SocialMonthly
   return (
     <Card className="glass-card">
       <CardHeader className="pb-2 pt-4 px-5">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between flex-wrap gap-2">
           <CardTitle className="text-base font-medium flex items-center gap-2 text-foreground/90">
             <CalendarDays className="h-4 w-4 text-primary" />
             Evolução Semanal — {MONTH_NAMES[month - 1]}
           </CardTitle>
-          {isCurrentMonth && (
-            <span className="text-[10px] text-foreground/50 bg-primary/10 px-2 py-0.5 rounded-full">
-              Dia {currentDay}
-            </span>
-          )}
+          <div className="flex items-center gap-3">
+            {isCurrentMonth && (
+              <span className="text-[10px] text-foreground/50 bg-primary/10 px-2 py-0.5 rounded-full">
+                Dia {currentDay}
+              </span>
+            )}
+            {/* Summary stats inline */}
+            <div className="hidden sm:flex items-center gap-4 text-xs">
+              <span className="text-rose-400 font-medium tabular-nums">{formatNumber(reach)}</span>
+              <span className="text-amber-400 font-medium tabular-nums">{formatNumber(profileVisits)}</span>
+              <span className="text-emerald-400 font-medium tabular-nums">{formatNumber(newFollowers)}</span>
+            </div>
+          </div>
         </div>
         <p className="text-xs text-foreground/50 mt-1">
           Distribuição estimada por semana fixa (S1: 1-7, S2: 8-15, S3: 16-23, S4: 24+)
         </p>
       </CardHeader>
-      
+
       <CardContent className="px-5 pb-5">
-        <div className="h-[180px] w-full">
+        <div className="h-[200px] w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 5 }}>
+            <LineChart data={chartData} margin={{ top: 10, right: 10, left: -15, bottom: 5 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.3} />
-              <XAxis 
-                dataKey="week" 
-                tick={{ fill: "hsl(var(--foreground) / 0.5)", fontSize: 10 }}
+              <XAxis
+                dataKey="week"
+                tick={{ fill: "hsl(var(--foreground) / 0.6)", fontSize: 11 }}
                 axisLine={{ stroke: "hsl(var(--border))" }}
                 tickLine={false}
               />
-              <YAxis 
-                tick={{ fill: "hsl(var(--foreground) / 0.5)", fontSize: 10 }}
+              <YAxis
+                tick={{ fill: "hsl(var(--foreground) / 0.6)", fontSize: 11 }}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(v) => formatNumber(v)}
@@ -123,68 +151,39 @@ export function SocialMonthlyEvolutionChart({ month, year, data }: SocialMonthly
                   fontSize: "12px",
                 }}
                 labelStyle={{ color: "hsl(var(--foreground))", fontWeight: 500, marginBottom: "4px" }}
-                formatter={(value: number, name: string) => {
-                  const label = name === "reach" ? "Alcance" : name === "profileVisits" ? "Visitas" : "Novos Seguidores";
-                  return [formatNumber(value), label];
-                }}
+                formatter={(value: number, name: string) => [formatNumber(value), name]}
               />
-              <Bar 
-                dataKey="reach" 
-                name="reach"
-                radius={[4, 4, 0, 0]}
-              >
-                {chartData.map((entry, index) => (
-                  <Cell 
-                    key={`reach-${index}`} 
-                    fill={entry.isActive ? "#ef4444" : "hsl(var(--muted))"}
-                    opacity={entry.isProjected ? 0.3 : 1}
-                  />
-                ))}
-              </Bar>
-              <Bar 
-                dataKey="profileVisits" 
-                name="profileVisits"
-                radius={[4, 4, 0, 0]}
-              >
-                {chartData.map((entry, index) => (
-                  <Cell 
-                    key={`visits-${index}`} 
-                    fill={entry.isActive ? "#f97316" : "hsl(var(--muted))"}
-                    opacity={entry.isProjected ? 0.3 : 1}
-                  />
-                ))}
-              </Bar>
-              <Bar 
-                dataKey="newFollowers" 
-                name="newFollowers"
-                radius={[4, 4, 0, 0]}
-              >
-                {chartData.map((entry, index) => (
-                  <Cell 
-                    key={`followers-${index}`} 
-                    fill={entry.isActive ? "#22c55e" : "hsl(var(--muted))"}
-                    opacity={entry.isProjected ? 0.3 : 1}
-                  />
-                ))}
-              </Bar>
-            </BarChart>
+              <Legend
+                wrapperStyle={{ fontSize: "11px", paddingTop: "8px" }}
+                iconType="circle"
+                iconSize={8}
+              />
+              <Line
+                type="monotone"
+                dataKey="Alcance"
+                stroke="#f87171"
+                strokeWidth={2}
+                dot={{ fill: "#f87171", r: 4, strokeWidth: 0 }}
+                activeDot={{ r: 6, strokeWidth: 0 }}
+              />
+              <Line
+                type="monotone"
+                dataKey="Visitas"
+                stroke="#fbbf24"
+                strokeWidth={2}
+                dot={{ fill: "#fbbf24", r: 4, strokeWidth: 0 }}
+                activeDot={{ r: 6, strokeWidth: 0 }}
+              />
+              <Line
+                type="monotone"
+                dataKey="Novos Seg."
+                stroke="#34d399"
+                strokeWidth={2}
+                dot={{ fill: "#34d399", r: 4, strokeWidth: 0 }}
+                activeDot={{ r: 6, strokeWidth: 0 }}
+              />
+            </LineChart>
           </ResponsiveContainer>
-        </div>
-
-        {/* Legend */}
-        <div className="flex items-center justify-center gap-4 mt-3 pt-3 border-t border-border/30">
-          <div className="flex items-center gap-1.5">
-            <div className="w-2.5 h-2.5 rounded-sm bg-red-500" />
-            <span className="text-[10px] text-foreground/60">Alcance</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <div className="w-2.5 h-2.5 rounded-sm bg-orange-500" />
-            <span className="text-[10px] text-foreground/60">Visitas</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <div className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
-            <span className="text-[10px] text-foreground/60">Novos Seg.</span>
-          </div>
         </div>
       </CardContent>
     </Card>
