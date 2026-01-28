@@ -23,35 +23,53 @@ async function getInstagramInsights(
   startDate: Date,
   endDate: Date
 ): Promise<InstagramInsightsData> {
-  // Fetch reach, profile_views, website_clicks insights
-  const metricsUrl = `https://graph.facebook.com/v24.0/${instagramBusinessId}/insights`;
+  // Use the correct Instagram Graph API metrics for v21.0+
+  // Available metrics: reach, impressions, profile_views, accounts_engaged, total_interactions
+  const metricsUrl = `https://graph.facebook.com/v21.0/${instagramBusinessId}/insights`;
+  
+  // Instagram API requires metric_type=total_value for some metrics
   const params = new URLSearchParams({
-    metric: "reach,profile_views,website_clicks",
+    metric: "reach,impressions,profile_views,accounts_engaged,total_interactions",
     period: "day",
+    metric_type: "total_value",
     since: Math.floor(startDate.getTime() / 1000).toString(),
     until: Math.floor(endDate.getTime() / 1000).toString(),
     access_token: accessToken,
   });
 
-  console.log("Fetching Instagram insights:", metricsUrl);
+  console.log("Fetching Instagram insights for period:", startDate.toISOString(), "to", endDate.toISOString());
 
   const metricsResponse = await fetch(`${metricsUrl}?${params}`);
   const metricsData = await metricsResponse.json();
 
   if (metricsData.error) {
     console.error("Instagram API error:", metricsData.error);
+    
+    // Check for specific permission errors
+    if (metricsData.error.code === 10) {
+      throw new Error("Permissão negada. Reconecte o Meta Ads para autorizar acesso ao Instagram Insights.");
+    }
+    if (metricsData.error.code === 100) {
+      throw new Error("Instagram Business ID inválido ou sem permissão de acesso.");
+    }
+    
     throw new Error(metricsData.error.message || "Failed to fetch Instagram insights");
   }
 
-  // Aggregate daily values for the period
+  // Aggregate values for the period
   let totalReach = 0;
   let totalProfileViews = 0;
   let totalWebsiteClicks = 0;
 
   if (metricsData.data) {
     for (const metric of metricsData.data) {
-      const values = metric.values || [];
-      const sum = values.reduce((acc: number, v: { value: number }) => acc + (v.value || 0), 0);
+      // Handle both single value and array of values
+      let sum = 0;
+      if (metric.total_value?.value !== undefined) {
+        sum = metric.total_value.value;
+      } else if (metric.values) {
+        sum = metric.values.reduce((acc: number, v: { value: number }) => acc + (v.value || 0), 0);
+      }
       
       switch (metric.name) {
         case "reach":
@@ -60,52 +78,56 @@ async function getInstagramInsights(
         case "profile_views":
           totalProfileViews = sum;
           break;
-        case "website_clicks":
+        case "total_interactions":
+          // Use total_interactions as a proxy for engagement/clicks
           totalWebsiteClicks = sum;
           break;
       }
     }
   }
 
-  // Fetch follower demographics/count (lifetime metric)
-  const followerUrl = `https://graph.facebook.com/v24.0/${instagramBusinessId}`;
+  console.log("Aggregated metrics:", { totalReach, totalProfileViews, totalWebsiteClicks });
+
+  // Fetch current follower count
+  const followerUrl = `https://graph.facebook.com/v21.0/${instagramBusinessId}`;
   const followerParams = new URLSearchParams({
-    fields: "followers_count",
+    fields: "followers_count,follows_count",
     access_token: accessToken,
   });
 
   const followerResponse = await fetch(`${followerUrl}?${followerParams}`);
   const followerData = await followerResponse.json();
 
+  if (followerData.error) {
+    console.error("Error fetching follower count:", followerData.error);
+  }
+
   const followerCount = followerData.followers_count || 0;
 
-  // Fetch follows and unfollows (only available for last 30 days)
-  const demographicsUrl = `https://graph.facebook.com/v24.0/${instagramBusinessId}/insights`;
-  const demographicsParams = new URLSearchParams({
-    metric: "follower_count",
-    period: "day",
-    since: Math.floor(startDate.getTime() / 1000).toString(),
-    until: Math.floor(endDate.getTime() / 1000).toString(),
-    access_token: accessToken,
-  });
-
+  // Try to get follower growth data
   let follows = 0;
   let unfollows = 0;
 
   try {
-    const demographicsResponse = await fetch(`${demographicsUrl}?${demographicsParams}`);
-    const demographicsData = await demographicsResponse.json();
+    // Try follower_count metric for growth tracking
+    const growthParams = new URLSearchParams({
+      metric: "follower_count",
+      period: "day",
+      since: Math.floor(startDate.getTime() / 1000).toString(),
+      until: Math.floor(endDate.getTime() / 1000).toString(),
+      access_token: accessToken,
+    });
 
-    if (demographicsData.data) {
-      const followerMetric = demographicsData.data.find((m: any) => m.name === "follower_count");
+    const growthResponse = await fetch(`${metricsUrl}?${growthParams}`);
+    const growthData = await growthResponse.json();
+
+    if (growthData.data && growthData.data.length > 0) {
+      const followerMetric = growthData.data.find((m: any) => m.name === "follower_count");
       if (followerMetric?.values && followerMetric.values.length >= 2) {
-        // Calculate net change
         const firstValue = followerMetric.values[0]?.value || 0;
         const lastValue = followerMetric.values[followerMetric.values.length - 1]?.value || 0;
         const netChange = lastValue - firstValue;
         
-        // Estimate follows/unfollows (we only have net change)
-        // This is an approximation since Instagram doesn't provide separate follow/unfollow counts
         if (netChange >= 0) {
           follows = netChange;
           unfollows = 0;
@@ -116,7 +138,7 @@ async function getInstagramInsights(
       }
     }
   } catch (e) {
-    console.log("Could not fetch follower demographics:", e);
+    console.log("Could not fetch follower growth data:", e);
   }
 
   return {
