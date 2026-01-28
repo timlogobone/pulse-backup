@@ -142,7 +142,7 @@ export default function SocialConsultingPage() {
 
   return (
     <AppLayout>
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* Header */}
         <SocialConsultingHeader
           accountName={currentAccount.name}
@@ -178,18 +178,21 @@ export default function SocialConsultingPage() {
         />
 
         {/* Monthly Check-in and Funnel Analysis */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <SocialMonthlyCheckin
             month={month}
             year={year}
             data={formData}
             onChange={handleFieldChange}
+            funnelRates={funnelRates}
           />
           
           <SocialFunnelAnalysis
             hasData={hasData}
             funnelRates={funnelRates}
             bottleneck={bottleneck}
+            boostSpend={formData.boost_spend}
+            newFollowers={formData.new_followers}
           />
         </div>
       </div>
