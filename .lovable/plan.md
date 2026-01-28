@@ -1,229 +1,198 @@
 
-## Plano: Refatoração Completa da Aba "Tráfego do Site"
+# Plano: Reorganização do Menu Lateral (Pulse)
 
-### Resumo das Mudanças Solicitadas
-1. Revisar cards/métricas para respeitar as regras de mapeamento de canais
-2. Adicionar métrica de WhatsApp (card vazio atual)
-3. "Sessões c/ Itens Visualizados" deve ser `view_item` (não pageview)
-4. "Sessões c/ Add to Cart" deve ser sessões únicas com evento (não contagem total de eventos)
-5. Melhorar visual do funil (está "muito feio")
-6. Fazer funcionar taxa de conversão por produto e por estado
-7. Adicionar filtros de quantidade de visualização e ordenação por coluna nas tabelas
-8. Corrigir cálculos de taxa de conversão
+## Resumo
+Reestruturar o menu lateral do aplicativo para um sistema hierárquico de menus e submenus, renomeando o app para "Pulse" e organizando as funcionalidades em 7 categorias principais com seções colapsáveis.
 
 ---
 
-### 1. Correção dos Dados do Funil e Métricas
-
-**Problema identificado**: O código atual usa `view_page` como "sessões com itens visualizados", mas deveria usar `view_item` (evento de Enhanced Ecommerce). Além disso, os valores de `add_to_cart` e `initiate_checkout` estão sendo somados como eventos totais, não sessões únicas.
-
-**Arquivo**: `src/hooks/useTrafficAnalysis.ts`
-
-Correções:
-```typescript
-// ANTES: usa viewPage (errado - é pageview total, não view_item)
-sessionsWithView: { value: currentAgg.viewPage, ... }
-sessionsWithAddToCart: { value: currentAgg.addToCart, ... }
-
-// DEPOIS: buscar dados corretos do kpi_daily
-// O kpi_daily deveria ter colunas para:
-// - sessions_with_view_item (sessões únicas que tiveram view_item)
-// - sessions_with_add_to_cart (sessões únicas que tiveram add_to_cart)
-// - sessions_with_checkout (sessões únicas que tiveram begin_checkout)
-
-// Enquanto não tivermos esses campos, usar os eventos como proxy
-// MAS renomear labels para ser honesto sobre o que está sendo mostrado
-```
-
-**Nota técnica**: Para ter sessões únicas por evento, o GA4 sync precisaria coletar dimensões diferentes. Por enquanto, usaremos os eventos mas com labels ajustados:
-- `view_item` (do kpi_daily_by_product agregado)
-- `add_to_cart` (evento)
-- `initiate_checkout` (evento)
-
----
-
-### 2. Adicionar Métrica de WhatsApp no Grid
-
-**Arquivo**: `src/components/traffic/TrafficMetricsGrid.tsx`
-
-Adicionar na Row 3 (substituindo o placeholder):
-```typescript
-// Row 3 - E-commerce Funnel + Channels
-[
-  { key: "sessionsWithView", title: "Sessões c/ View Item", ... },
-  { key: "sessionsWithAddToCart", title: "Sessões c/ Add to Cart", ... },
-  { key: "sessionsWithCheckout", title: "Sessões c/ Checkout", ... },
-  { key: "conversionRate", title: "Taxa de Conversão (pagos)", ... },
-  { key: "sessionsDirect", title: "Sessões Diretas", ... },
-  { key: "sessionsWhatsapp", title: "Sessões WhatsApp", ... }, // NOVO
-]
-```
-
-**Arquivo**: `src/hooks/useTrafficAnalysis.ts`
-
-Adicionar interface e lógica:
-```typescript
-// Interface
-sessionsWhatsapp: { value: number; delta: number; ... }
-sessionsEmail: { value: number; delta: number; ... }
-sessionsSocial: { value: number; delta: number; ... }
-
-// Agregação - precisamos buscar de utm_channel_mappings e calcular
-// Por enquanto, usar campos disponíveis ou marcar como "—"
-```
-
----
-
-### 3. Melhorar Visual do Funil
-
-O funil atual usa barras horizontais centralizadas, mas o visual é monótono e não parece um "funil". 
-
-**Arquivo**: `src/components/traffic/TrafficFunnelChart.tsx`
-
-Novo design proposto:
-- Formato de funil verdadeiro (trapezoidal)
-- Gradientes de cor por etapa (mais escuro = mais abaixo)
-- Badges de conversão posicionados à direita
-- Animação suave de hover
-- Abandono visualizado (diferença entre etapas)
+## Nova Estrutura do Menu
 
 ```text
-DESIGN DO NOVO FUNIL:
-
-┌─────────────────────────────────────────────────────┐
-│                    USUÁRIOS                         │
-│                    31.238                           │
-└─────────────────────────────────────────────────────┘
-                        │
-                   ↓ 5.2% ────────> [Badge: Sessão → Cart]
-                        │
-    ┌───────────────────────────────────────────┐
-    │              ADD TO CART                  │
-    │              16.838                       │
-    └───────────────────────────────────────────┘
-                        │
-                   ↓ 3.9% ────────> [Badge: Cart → Checkout]
-                        │
-        ┌───────────────────────────────────┐
-        │           CHECKOUT                │
-        │              659                  │
-        └───────────────────────────────────┘
-                        │
-                   ↓ 77.2% ───────> [Badge: Checkout → Compra]
-                        │
-            ┌───────────────────────────┐
-            │         COMPRAS           │
-            │            509            │
-            └───────────────────────────┘
+┌─────────────────────────────────────┐
+│  [Logo] PULSE                       │
+├─────────────────────────────────────┤
+│  [Org Selector]                     │
+│  [Account Selector]                 │
+├─────────────────────────────────────┤
+│  📊 Visão Geral                     │
+├─────────────────────────────────────┤
+│  🎯 Planejamento               [▼]  │
+│     ├ Planejamento Anual            │
+│     └ Planejamento de Ações (nova)  │
+├─────────────────────────────────────┤
+│  📈 Acompanhamento             [▼]  │
+│     ├ Diário                        │
+│     ├ Mês                           │
+│     ├ Ano (nova)                    │
+│     ├ Forecast                      │
+│     ├ Correlações (nova)            │
+│     └ Projeções                     │
+├─────────────────────────────────────┤
+│  ✅ Tarefas                    [▼]  │
+│     └ Quadro de Tarefas             │
+├─────────────────────────────────────┤
+│  💡 Insights                   [▼]  │
+│     └ Insights (Cortex)             │
+├─────────────────────────────────────┤
+│  📱 Social                     [▼]  │
+│     ├ Social Consulting (nova)      │
+│     └ Conteúdo Social (nova)        │
+├─────────────────────────────────────┤
+│  🛒 Pedidos                    [▼]  │
+│     ├ Listagem de Pedidos           │
+│     ├ Frete (nova)                  │
+│     ├ Clientes (nova)               │
+│     ├ Análise Cohort (nova)         │
+│     └ Retenção (nova)               │
+├─────────────────────────────────────┤
+│  ⚙️ Configurações              [▼]  │
+│     ├ Integrações                   │
+│     ├ Importar Dados                │
+│     └ Usuários & Acessos            │
+├─────────────────────────────────────┤
+│  [← Voltar para Contas]             │
+├─────────────────────────────────────┤
+│  [ADMIN] (se superadmin)            │
+└─────────────────────────────────────┘
 ```
-
-Características visuais:
-- Barras com largura proporcional (mínimo 20%)
-- Cores em gradiente: `primary/30` → `primary/50` → `primary/70` → `primary`
-- Ícones representativos em cada etapa (Eye, ShoppingCart, CreditCard, CheckCircle)
-- Drop percentual mostrado ao lado da seta
-- Background sutil mostrando o "abandono"
 
 ---
 
-### 4. Corrigir Tabelas de Conversão (Produto e Estado)
+## Páginas Existentes vs Novas
 
-**Problema**: A taxa de conversão está usando `paidProducts / pageViews`, mas deveria ser `paidOrders / view_item_sessions` ou similar.
+### Páginas Existentes (reutilizadas)
+| Localização Atual | Nova Localização |
+|-------------------|------------------|
+| `/overview` | Visão Geral (sem grupo) |
+| `/planning/:year` | Planejamento > Planejamento Anual |
+| `/daily` | Acompanhamento > Diário |
+| `/month/:month` | Acompanhamento > Mês |
+| `/forecast` | Acompanhamento > Forecast |
+| `/projections` | Acompanhamento > Projeções |
+| `/tasks` | Tarefas > Quadro de Tarefas |
+| `/insights` | Insights > Insights (Cortex) |
+| `/orders` | Pedidos > Listagem de Pedidos |
+| `/integrations` | Configurações > Integrações |
+| `/import-data` | Configurações > Importar Dados |
+| `/settings` | Configurações > Usuários & Acessos |
 
-**Arquivo**: `src/hooks/useTrafficAnalysis.ts`
+### Novas Páginas (placeholder)
+| Rota | Descrição |
+|------|-----------|
+| `/action-planning` | Planejamento de Ações (semanas fixas) |
+| `/year` | Acompanhamento > Ano (overview consolidado) |
+| `/correlations` | Acompanhamento > Correlações |
+| `/social-consulting` | Social > Social Consulting |
+| `/social-content` | Social > Conteúdo Social |
+| `/shipping` | Pedidos > Frete |
+| `/customers` | Pedidos > Clientes |
+| `/cohort` | Pedidos > Análise Cohort |
+| `/retention` | Pedidos > Retenção |
 
+---
+
+## Implementação Técnica
+
+### 1. Atualizar AppLayout.tsx
+- Renomear logo de "GCOS" para "PULSE"
+- Substituir estrutura flat `accountNavItems` por estrutura hierárquica com grupos
+- Implementar componentes colapsáveis usando `Collapsible` do Radix UI
+- Manter estado de grupos abertos no localStorage
+- Auto-expandir grupo que contém a rota ativa
+
+### 2. Nova Estrutura de Dados do Menu
 ```typescript
-// CORREÇÃO: Taxa de conversão por produto
-// Fórmula atual: (products / views) * 100 - ERRADO
-// Fórmula correta: (orders / views) * 100 - pedidos gerados por visualização
+interface NavGroup {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  items: NavItem[];
+}
 
-conversionRate = pageViews && pageViews > 0 
-  ? (data.orders / pageViews) * 100  // ← usar orders, não products
-  : 0;
+interface NavItem {
+  path: string;
+  label: string;
+  icon?: LucideIcon;
+  isNew?: boolean; // Para badges "Em breve"
+}
 ```
 
-**Arquivo**: `src/components/traffic/TrafficProductConversionTable.tsx`
+### 3. Criar Páginas Placeholder
+Criar 9 novas páginas com estrutura básica informando "Funcionalidade em implementação":
+- `ActionPlanningPage.tsx`
+- `YearPage.tsx`
+- `CorrelationsPage.tsx`
+- `SocialConsultingPage.tsx`
+- `SocialContentPage.tsx`
+- `ShippingPage.tsx`
+- `CustomersPage.tsx`
+- `CohortPage.tsx`
+- `RetentionPage.tsx`
 
-Adicionar filtro por quantidade mínima de visualizações:
-```typescript
-const [minViews, setMinViews] = useState<number>(0);
-
-// Filtrar produtos com pelo menos X visualizações
-const filteredByViews = result.filter(
-  item => item.pageViews === null || item.pageViews >= minViews
-);
+### 4. Atualizar Rotas em App.tsx
+Adicionar as novas rotas mantendo o padrão existente:
+```
+/app/org/:orgId/account/:accountId/action-planning
+/app/org/:orgId/account/:accountId/year
+/app/org/:orgId/account/:accountId/correlations
+/app/org/:orgId/account/:accountId/social-consulting
+/app/org/:orgId/account/:accountId/social-content
+/app/org/:orgId/account/:accountId/shipping
+/app/org/:orgId/account/:accountId/customers
+/app/org/:orgId/account/:accountId/cohort
+/app/org/:orgId/account/:accountId/retention
 ```
 
-UI do filtro:
-```tsx
-<div className="flex items-center gap-2">
-  <span className="text-sm text-muted-foreground">Mín. visualizações:</span>
-  <Input 
-    type="number" 
-    value={minViews} 
-    onChange={(e) => setMinViews(Number(e.target.value))}
-    className="w-20"
-  />
-</div>
-```
+### 5. Comportamento do Menu Colapsável
+- Quando sidebar está expandida: mostrar grupos com chevron para expandir/colapsar
+- Quando sidebar está minimizada: mostrar apenas ícones dos grupos, com submenu em tooltip/popover ao hover
+- Persistir estado de grupos abertos em localStorage
+- Auto-abrir grupo quando navegar para item dentro dele
 
-**Arquivo**: `src/components/traffic/TrafficStateConversionTable.tsx`
-
-Mesmo padrão - adicionar filtro por mínimo de sessões.
+### 6. Ícones por Grupo
+| Grupo | Ícone |
+|-------|-------|
+| Visão Geral | `LayoutDashboard` |
+| Planejamento | `Target` |
+| Acompanhamento | `TrendingUp` |
+| Tarefas | `CheckSquare` |
+| Insights | `Lightbulb` ou `Brain` |
+| Social | `Instagram` ou `Share2` |
+| Pedidos | `ShoppingBag` |
+| Configurações | `Settings` |
 
 ---
 
-### 5. Atualizar Distribuição de Canais (Pie Chart)
+## Arquivos a Serem Modificados
 
-**Arquivo**: `src/hooks/useTrafficAnalysis.ts`
+1. **`src/components/layouts/AppLayout.tsx`**
+   - Renomear para "PULSE"
+   - Implementar menu hierárquico com grupos colapsáveis
+   - Adicionar lógica de auto-expansão
 
-Atualizar channelDistribution para incluir novas categorias:
-```typescript
-const channelDistribution: ChannelDistribution[] = [
-  { name: "Meta Ads", value: currentAgg.sessionsFacebook, color: "hsl(var(--chart-1))" },
-  { name: "Google Ads", value: currentAgg.sessionsGoogle, color: "hsl(var(--chart-2))" },
-  { name: "TikTok", value: currentAgg.sessionsTiktok, color: "hsl(var(--chart-5))" },
-  { name: "Orgânico", value: currentAgg.sessionsOrganic, color: "hsl(var(--chart-3))" },
-  { name: "Direto", value: currentAgg.sessionsDirect, color: "hsl(var(--chart-4))" },
-  { name: "Social", value: currentAgg.sessionsSocial, color: "#6366f1" }, // NOVO
-  { name: "WhatsApp", value: currentAgg.sessionsWhatsapp, color: "#10b981" }, // NOVO
-  { name: "Email", value: currentAgg.sessionsEmail, color: "#ec4899" }, // NOVO
-].filter(c => c.value > 0);
-```
+2. **`src/App.tsx`**
+   - Adicionar 9 novas rotas
+
+3. **Criar 9 novas páginas em `src/pages/app/`**
+   - Todas seguindo o padrão de placeholder existente
 
 ---
 
-### Arquivos a Modificar
+## UX Detalhada
 
-| Arquivo | Mudança Principal |
-|---------|-------------------|
-| `src/hooks/useTrafficAnalysis.ts` | Corrigir métricas do funil, adicionar canais (WhatsApp/Email/Social), corrigir cálculo de conversão |
-| `src/components/traffic/TrafficMetricsGrid.tsx` | Adicionar WhatsApp no grid, corrigir labels |
-| `src/components/traffic/TrafficFunnelChart.tsx` | Redesign visual completo do funil |
-| `src/components/traffic/TrafficProductConversionTable.tsx` | Adicionar filtro por visualizações mínimas, corrigir fórmula |
-| `src/components/traffic/TrafficStateConversionTable.tsx` | Adicionar filtro por sessões mínimas |
-| `src/components/traffic/TrafficChannelPieChart.tsx` | Suportar novos canais com cores corretas |
+### Sidebar Expandida
+- Grupos aparecem como seções com header clicável
+- Chevron indica estado (▶ fechado, ▼ aberto)
+- Itens do grupo aparecem indentados quando expandido
+- Itens novos (placeholder) mostram badge "Em breve" discreto
 
----
+### Sidebar Minimizada
+- Apenas ícones dos grupos visíveis
+- Hover no ícone mostra tooltip com nome do grupo
+- Click abre popover com lista de subitens
 
-### Dependências de Dados
-
-Para os novos canais (WhatsApp, Email, Social), precisamos verificar se o sync do GA4 está populando esses dados baseado nas regras de mapeamento UTM. Se não estiver:
-
-1. O sync do GA4 precisa usar as regras de `utm_channel_mappings` para categorizar sessões
-2. Ou criar colunas adicionais em `kpi_daily`: `sessions_whatsapp`, `sessions_email`, `sessions_social`
-
-Por enquanto, implementaremos a UI e mostraremos "—" quando os dados não estiverem disponíveis.
-
----
-
-### Resultado Esperado
-
-| Antes | Depois |
-|-------|--------|
-| Card vazio no grid | Sessões WhatsApp |
-| "Sessões c/ Itens Visualizados" = pageviews | "Sessões c/ View Item" = view_item events |
-| Funil com barras simples e monótonas | Funil trapezoidal colorido com abandono visível |
-| Taxa de conversão (produtos/views) | Taxa de conversão (pedidos/views) |
-| Sem filtro por visualizações | Filtro "Mín. visualizações: [input]" |
-| Canais limitados no pie chart | Todos os canais mapeados (WhatsApp, Email, Social) |
+### Persistência
+- Estado de cada grupo (aberto/fechado) salvo em localStorage
+- Ao carregar, restaurar estado anterior
+- Exceção: sempre abrir grupo da rota atual
