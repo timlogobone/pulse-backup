@@ -1,166 +1,162 @@
 
-# Plano: Correção das Métricas Instagram Insights
+
+# Plano: Correção de Fuso Horário e Cálculo de Produtos
 
 ## Diagnóstico dos Problemas
 
-Após análise da documentação oficial da API Instagram Graph v21/v22, identifiquei 3 problemas:
+### Problema 1: Fuso Horário - Métricas de ontem aparecendo junto com hoje
 
-| Métrica | Problema | Solução |
-|---------|----------|---------|
-| **Visualizações** | `impressions` foi deprecado na v22.0 | Usar nova métrica `views` |
-| **Novos Seguidores** | Cálculo manual errado (diferença entre dias) | Usar `follows_and_unfollows` com breakdown `follow_type` |
-| **Lost Followers** | Mesmo problema acima | Extrair de `follows_and_unfollows` |
+**Causa raiz identificada:**
 
----
+Ao consultar o banco de dados, os pedidos estão armazenados em UTC. Quando o usuário seleciona "Hoje", o sistema usa `new Date()` (que respeita o fuso do navegador), mas a query ao banco usa timestamps UTC sem conversão.
 
-## Métricas Corretas (Documentação Oficial)
+Por exemplo:
+- Pedido às `2026-01-28 00:28:24+00 UTC` = `2026-01-27 21:28:24` em São Paulo
+- Quando o usuário seleciona "Hoje" (28/jan), esse pedido está sendo incluído erroneamente
 
-### Tabela de Métricas Disponíveis
-
-```
-| Métrica                | Period | Breakdown                  | Descrição                              |
-|------------------------|--------|----------------------------|----------------------------------------|
-| views                  | day    | follower_type,             | Visualizações do conteúdo              |
-|                        |        | media_product_type         |                                        |
-| reach                  | day    | media_product_type,        | Alcance único de contas                |
-|                        |        | follow_type                |                                        |
-| total_interactions     | day    | media_product_type         | Curtidas + comentários + salvamentos   |
-| follows_and_unfollows  | day    | follow_type                | Seguidores ganhos e perdidos           |
-```
+**Solução:**
+Criar utilitários de timezone centralizados que convertem as datas de consulta para o fuso horário de São Paulo (America/Sao_Paulo) ao formatar as queries.
 
 ---
 
-## Alterações no Edge Function
+### Problema 2: Cálculo de Produtos Vendidos - Valor absurdo (1.01e+66k)
 
-### 1. Buscar `views` em vez de `impressions`
+**Causa raiz identificada:**
 
-A nova chamada deve usar:
+No hook `useOverviewCharts.ts`, linha 113:
 ```typescript
-metric: "reach,views,profile_views,website_clicks,total_interactions"
+productCount += p.qtd || p.quantidade || p.quantity || 1;
 ```
 
-### 2. Buscar `follows_and_unfollows` com breakdown
+O campo `qtd` no JSONB do Wbuy é uma **string** (ex: `"1"`). Quando o código tenta somar strings:
+- `"1" + "1" = "11"`
+- `"11" + "1" = "111"`
+- etc.
 
-Nova chamada dedicada:
+Isso resulta em concatenação de strings ao invés de soma numérica, criando valores como `"1010101111..."` que são interpretados como notação científica.
+
+**Solução:**
+Forçar conversão numérica explícita com `Number()` em todas as referências a quantidades.
+
+---
+
+## Alterações Necessárias
+
+### 1. Criar Utilitário de Timezone (`src/lib/timezone.ts`)
+
+Novo arquivo com funções centralizadas:
+
 ```typescript
-const followerParams = new URLSearchParams({
-  metric: "follows_and_unfollows",
-  period: "day",
-  metric_type: "total_value",
-  breakdown: "follow_type",
-  since: startTimestamp,
-  until: endTimestamp,
-  access_token: accessToken,
-});
+import { format, parseISO } from "date-fns";
+import { toZonedTime, formatInTimeZone } from "date-fns-tz";
+
+const SAO_PAULO_TZ = "America/Sao_Paulo";
+
+// Retorna o início do dia em São Paulo (convertido para UTC para queries)
+export function getStartOfDayInSaoPaulo(date: Date): string {
+  // Formata a data como yyyy-MM-dd no timezone de SP
+  const spDateStr = formatInTimeZone(date, SAO_PAULO_TZ, "yyyy-MM-dd");
+  // Retorna o início do dia em SP convertido para string de query
+  return `${spDateStr}T00:00:00-03:00`;
+}
+
+// Retorna o fim do dia em São Paulo (convertido para UTC para queries)
+export function getEndOfDayInSaoPaulo(date: Date): string {
+  const spDateStr = formatInTimeZone(date, SAO_PAULO_TZ, "yyyy-MM-dd");
+  return `${spDateStr}T23:59:59-03:00`;
+}
+
+// Extrai a data (yyyy-MM-dd) de um timestamp no timezone de São Paulo
+export function extractDateInSaoPaulo(orderDate: string): string {
+  return formatInTimeZone(
+    parseISO(orderDate), 
+    SAO_PAULO_TZ, 
+    "yyyy-MM-dd"
+  );
+}
 ```
 
-A resposta terá formato:
+---
+
+### 2. Corrigir `useOverviewCharts.ts`
+
+**Problema de Timezone:**
+```typescript
+// ANTES (linha 88-89)
+.gte("order_date", `${startStr}T00:00:00`)
+.lte("order_date", `${endStr}T23:59:59`);
+
+// DEPOIS - usar funções de timezone
+.gte("order_date", getStartOfDayInSaoPaulo(startDate))
+.lte("order_date", getEndOfDayInSaoPaulo(endDate));
+```
+
+**Problema de Produtos:**
+```typescript
+// ANTES (linha 113)
+productCount += p.qtd || p.quantidade || p.quantity || 1;
+
+// DEPOIS - forçar conversão numérica
+productCount += Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
+```
+
+**Extração de data por dia:**
+```typescript
+// ANTES (linha 108)
+const dateStr = order.order_date.split("T")[0];
+
+// DEPOIS - extrair data no timezone de SP
+const dateStr = extractDateInSaoPaulo(order.order_date);
+```
+
+---
+
+### 3. Corrigir `useSalesAnalysis.ts`
+
+**Linhas 222-226 - Formatação de datas de query:**
+```typescript
+// ANTES
+const startStr = format(startDate, "yyyy-MM-dd'T'00:00:00");
+const endStr = format(endDate, "yyyy-MM-dd'T'23:59:59");
+
+// DEPOIS
+const startStr = getStartOfDayInSaoPaulo(startDate);
+const endStr = getEndOfDayInSaoPaulo(endDate);
+```
+
+**Linha 412 e similares - Conversão de quantidade:**
+```typescript
+// ANTES
+const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
+// Esta linha já está correta, mas confirmar que TODAS as referências usam Number()
+```
+
+**Linhas 507, 515 - Extração de data:**
+```typescript
+// ANTES
+const date = format(new Date(order.order_date), "yyyy-MM-dd");
+
+// DEPOIS
+const date = extractDateInSaoPaulo(order.order_date);
+```
+
+**Linha 558 - Dia da semana:**
+```typescript
+// ANTES
+const dayOfWeek = getDay(new Date(order.order_date));
+
+// DEPOIS - usar data em SP timezone
+const dayOfWeek = getDay(parseISO(extractDateInSaoPaulo(order.order_date)));
+```
+
+---
+
+### 4. Instalar Dependência
+
+Adicionar `date-fns-tz` para manipulação de timezones:
 ```json
-{
-  "data": [{
-    "name": "follows_and_unfollows",
-    "total_value": {
-      "breakdowns": [{
-        "results": [
-          { "dimension_values": ["FOLLOWER"], "value": 4600 },
-          { "dimension_values": ["NON_FOLLOWER"], "value": 1817 }
-        ]
-      }]
-    }
-  }]
-}
+"date-fns-tz": "^3.1.3"
 ```
-
-### 3. Atualizar parsing de breakdowns
-
-Extrair corretamente:
-- `FOLLOWER` → novos seguidores (4.600 no exemplo)
-- `NON_FOLLOWER` → unfollows/saídas (1.817 no exemplo)
-
----
-
-## Código Atualizado do Edge Function
-
-### Modificar `getInstagramInsights()`
-
-```typescript
-async function getInstagramInsights(
-  accessToken: string,
-  instagramBusinessId: string,
-  startDate: Date,
-  endDate: Date
-): Promise<InstagramInsightsData> {
-  const metricsUrl = `https://graph.facebook.com/v21.0/${instagramBusinessId}/insights`;
-  
-  // 1. Fetch main metrics including new 'views' metric
-  const params = new URLSearchParams({
-    metric: "reach,views,profile_views,website_clicks,total_interactions",
-    period: "day",
-    metric_type: "total_value",
-    since: Math.floor(startDate.getTime() / 1000).toString(),
-    until: Math.floor(endDate.getTime() / 1000).toString(),
-    access_token: accessToken,
-  });
-
-  // ... parse reach, views, profile_views, website_clicks, total_interactions
-
-  // 2. Fetch follows_and_unfollows with breakdown
-  const followParams = new URLSearchParams({
-    metric: "follows_and_unfollows",
-    period: "day",
-    metric_type: "total_value",
-    breakdown: "follow_type",
-    since: Math.floor(startDate.getTime() / 1000).toString(),
-    until: Math.floor(endDate.getTime() / 1000).toString(),
-    access_token: accessToken,
-  });
-
-  const followResponse = await fetch(`${metricsUrl}?${followParams}`);
-  const followData = await followResponse.json();
-
-  let follows = 0;
-  let unfollows = 0;
-
-  if (followData.data?.[0]?.total_value?.breakdowns?.[0]?.results) {
-    for (const result of followData.data[0].total_value.breakdowns[0].results) {
-      if (result.dimension_values?.includes("FOLLOWER")) {
-        follows = result.value || 0;
-      } else if (result.dimension_values?.includes("NON_FOLLOWER")) {
-        unfollows = result.value || 0;
-      }
-    }
-  }
-
-  // 3. Reach breakdown by follow_type (já implementado)
-  // ...
-
-  return {
-    reach: totalReach,
-    impressions: totalViews, // Agora vem da métrica 'views'
-    profile_views: totalProfileViews,
-    website_clicks: totalWebsiteClicks,
-    follower_count: currentFollowerCount,
-    follows: follows,        // De follows_and_unfollows -> FOLLOWER
-    unfollows: unfollows,    // De follows_and_unfollows -> NON_FOLLOWER
-    total_interactions: totalInteractions,
-    // ...
-  };
-}
-```
-
----
-
-## Resultado Esperado
-
-Após as correções, os cards devem exibir:
-
-| Card | Valor Atual | Valor Esperado |
-|------|-------------|----------------|
-| Visualizações | 0 | ~2,2 mi |
-| Alcance | 219.685 ✅ | 223.400 |
-| Interações | 6.520 ✅ | 6.600 |
-| Novos Seguidores | 0 | ~4.600 |
-| Deixaram de seguir | 194 | ~1.817 |
 
 ---
 
@@ -168,49 +164,48 @@ Após as correções, os cards devem exibir:
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `supabase/functions/sync-instagram-insights/index.ts` | Adicionar `views`, usar `follows_and_unfollows` |
+| `package.json` | Adicionar `date-fns-tz` |
+| `src/lib/timezone.ts` | **NOVO** - Utilitários de fuso horário |
+| `src/hooks/useOverviewCharts.ts` | Corrigir timezone + Number() para qtd |
+| `src/hooks/useSalesAnalysis.ts` | Corrigir timezone em queries e extração de datas |
+| `src/hooks/useBreakdownAnalysis.ts` | Corrigir timezone em queries |
+| `src/hooks/useCustomerAnalysis.ts` | Corrigir timezone em queries |
+| `src/hooks/useProductAnalysis.ts` | Corrigir timezone em queries |
+
+---
+
+## Resultado Esperado
+
+| Cenário | Antes | Depois |
+|---------|-------|--------|
+| Selecionar "Hoje" | Mostra pedidos de ontem à noite (UTC) | Mostra apenas pedidos do dia atual em SP |
+| Produtos Vendidos por Dia | Valor absurdo (1.01e+66k) | Número correto (ex: 46) |
+| Gráficos diários | Datas deslocadas por 3h | Datas corretas no fuso de SP |
 
 ---
 
 ## Seção Técnica
 
-### Chamadas de API Necessárias
+### Lógica de Conversão de Timezone
 
-```
-1. GET /{ig_user_id}/insights
-   ?metric=reach,views,profile_views,website_clicks,total_interactions
-   &period=day
-   &metric_type=total_value
-   &since={start}&until={end}
+O fuso horário de São Paulo (America/Sao_Paulo) está **UTC-3** (durante horário padrão).
 
-2. GET /{ig_user_id}/insights
-   ?metric=follows_and_unfollows
-   &period=day
-   &metric_type=total_value
-   &breakdown=follow_type
-   &since={start}&until={end}
+Para garantir que "Hoje" em São Paulo inclua os pedidos corretos:
+- **Início do dia**: `2026-01-28T00:00:00-03:00` = `2026-01-28T03:00:00Z` em UTC
+- **Fim do dia**: `2026-01-28T23:59:59-03:00` = `2026-01-29T02:59:59Z` em UTC
 
-3. GET /{ig_user_id}/insights
-   ?metric=reach
-   &period=day
-   &metric_type=total_value
-   &breakdown=follow_type
-   &since={start}&until={end}
+Isso significa que pedidos entre meia-noite e 3h da manhã UTC **do dia 28** pertencem ao **dia 27** em São Paulo.
 
-4. GET /{ig_user_id}
-   ?fields=followers_count
+### Validação da Correção de Produtos
+
+O campo `qtd` no raw_data do Wbuy é armazenado como string:
+```json
+{ "qtd": "1" }
 ```
 
-### Mapeamento de Campos
+A concatenação ocorre porque:
+```javascript
+"1" + "1" = "11"  // string concatenation
+Number("1") + Number("1") = 2  // correct numeric addition
+```
 
-```
-API Response                 → Database Field
--------------------------------------------
-views (total_value)          → impressions
-reach (total_value)          → reach
-reach (FOLLOWER breakdown)   → reach_followers
-reach (NON_FOLLOWER)         → reach_non_followers
-follows_and_unfollows (FOLLOWER)     → new_followers
-follows_and_unfollows (NON_FOLLOWER) → lost_followers
-total_interactions           → total_interactions
-```
