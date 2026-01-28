@@ -14,7 +14,8 @@ import {
   Loader2,
   History,
   CheckCircle2,
-  Zap
+  Zap,
+  Instagram
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { IntegrationStatus, SyncProgress, SyncQueueJob } from "@/hooks/useIntegrations";
@@ -77,6 +78,9 @@ interface IntegrationCardProps {
   autoSyncFrequency?: number;
   // Sync from date for display
   syncFromDate?: string | null;
+  // Instagram status for Meta Ads card
+  instagramConnected?: boolean;
+  instagramUsername?: string | null;
   onConnect: () => void;
   onConfigure: () => void;
   onSync: () => void;
@@ -131,6 +135,8 @@ export function IntegrationCard({
   lastAutoSyncAt,
   autoSyncFrequency,
   syncFromDate,
+  instagramConnected,
+  instagramUsername,
   onConnect,
   onConfigure,
   onSync,
@@ -176,10 +182,38 @@ export function IntegrationCard({
               <CardDescription className="text-xs mt-0.5">{description}</CardDescription>
             </div>
           </div>
-          <Badge variant={config.variant} className="flex items-center gap-1">
-            {config.icon}
-            {config.label}
-          </Badge>
+          <div className="flex flex-col items-end gap-1">
+            <Badge variant={config.variant} className="flex items-center gap-1">
+              {config.icon}
+              {config.label}
+            </Badge>
+            {/* Instagram Status Badge for Meta Ads */}
+            {instagramConnected !== undefined && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Badge 
+                    variant={instagramConnected ? "outline" : "secondary"} 
+                    className={cn(
+                      "flex items-center gap-1 text-[10px] px-1.5 py-0.5",
+                      instagramConnected 
+                        ? "border-pink-300 text-pink-600 dark:border-pink-700 dark:text-pink-400" 
+                        : "text-muted-foreground"
+                    )}
+                  >
+                    <Instagram className="h-2.5 w-2.5" />
+                    {instagramConnected ? "IG" : "IG —"}
+                  </Badge>
+                </TooltipTrigger>
+                <TooltipContent side="left" className="text-xs">
+                  {instagramConnected ? (
+                    <span>Instagram conectado: @{instagramUsername}</span>
+                  ) : (
+                    <span>Instagram não configurado. Configure nas opções.</span>
+                  )}
+                </TooltipContent>
+              </Tooltip>
+            )}
+          </div>
         </div>
       </CardHeader>
       

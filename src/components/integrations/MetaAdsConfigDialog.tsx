@@ -17,9 +17,28 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
 import { AccountIntegration, useIntegrations, MetaAdAccount } from "@/hooks/useIntegrations";
+import { useApp } from "@/contexts/AppContext";
+import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { SyncPeriodSelector } from "./SyncPeriodSelector";
+import { Loader2, CheckCircle2, XCircle, Instagram } from "lucide-react";
+
+interface InstagramTestResult {
+  success: boolean;
+  error?: string;
+  details?: string;
+  profile?: {
+    id: string;
+    username: string;
+    name: string;
+    profilePictureUrl?: string;
+    followersCount?: number;
+    followsCount?: number;
+    mediaCount?: number;
+  };
+}
 
 interface MetaAdsConfigDialogProps {
   open: boolean;
@@ -33,6 +52,7 @@ export function MetaAdsConfigDialog({
   integration 
 }: MetaAdsConfigDialogProps) {
   const { upsertIntegration } = useIntegrations();
+  const { currentAccount } = useApp();
   
   const availableAccounts: MetaAdAccount[] = integration?.settings?.available_accounts || [];
   const hasAvailableAccounts = availableAccounts.length > 0;
@@ -55,6 +75,10 @@ export function MetaAdsConfigDialog({
     integration?.auto_sync_frequency ?? 15
   );
   const [useManualInput, setUseManualInput] = useState(false);
+  
+  // Instagram test connection state
+  const [instagramTestResult, setInstagramTestResult] = useState<InstagramTestResult | null>(null);
+  const [isTestingInstagram, setIsTestingInstagram] = useState(false);
 
   // Update local state when integration changes
   useEffect(() => {
@@ -78,6 +102,52 @@ export function MetaAdsConfigDialog({
     }
   }, [integration]);
 
+  // Clear test result when ID changes
+  useEffect(() => {
+    setInstagramTestResult(null);
+  }, [instagramBusinessId]);
+
+  // Test Instagram connection
+  const handleTestInstagramConnection = async () => {
+    if (!instagramBusinessId || !currentAccount?.id) {
+      toast.error("Insira um Instagram Business ID");
+      return;
+    }
+
+    setIsTestingInstagram(true);
+    setInstagramTestResult(null);
+
+    try {
+      const { data, error } = await supabase.functions.invoke("test-instagram-connection", {
+        body: {
+          accountId: currentAccount.id,
+          instagramBusinessId: instagramBusinessId,
+        },
+      });
+
+      if (error) {
+        setInstagramTestResult({
+          success: false,
+          error: "Erro ao testar conexão",
+          details: error.message,
+        });
+      } else {
+        setInstagramTestResult(data as InstagramTestResult);
+        if (data.success) {
+          toast.success(`Instagram conectado: @${data.profile?.username}`);
+        }
+      }
+    } catch (err) {
+      setInstagramTestResult({
+        success: false,
+        error: "Erro de conexão",
+        details: "Não foi possível conectar ao servidor",
+      });
+    } finally {
+      setIsTestingInstagram(false);
+    }
+  };
+
   // When selecting from dropdown, auto-fill the name
   const handleAccountSelect = (accountId: string) => {
     setSelectedAccountId(accountId);
@@ -98,6 +168,11 @@ export function MetaAdsConfigDialog({
     try {
       const isNewConnection = !integration?.settings?.ad_account_id;
       
+      // Include instagram_username if test was successful
+      const instagramUsername = instagramTestResult?.success 
+        ? instagramTestResult.profile?.username 
+        : integration?.settings?.instagram_username;
+      
       await upsertIntegration.mutateAsync({
         provider: "meta_ads",
         settings: {
@@ -105,6 +180,7 @@ export function MetaAdsConfigDialog({
           ad_account_name: adAccountName,
           available_accounts: availableAccounts, // preserve existing accounts
           instagram_business_id: instagramBusinessId || undefined,
+          instagram_username: instagramBusinessId ? instagramUsername : undefined,
         },
         sync_from_date: syncFromDate?.toISOString().split("T")[0] || null,
         incremental_sync_days: incrementalDays,
@@ -200,12 +276,68 @@ export function MetaAdsConfigDialog({
           {/* Instagram Business ID for Social Consulting */}
           <div className="space-y-2">
             <Label htmlFor="instagram-business-id">Instagram Business ID (opcional)</Label>
-            <Input
-              id="instagram-business-id"
-              placeholder="Ex: 17841400000000000"
-              value={instagramBusinessId}
-              onChange={(e) => setInstagramBusinessId(e.target.value)}
-            />
+            <div className="flex gap-2">
+              <Input
+                id="instagram-business-id"
+                placeholder="Ex: 17841400000000000"
+                value={instagramBusinessId}
+                onChange={(e) => setInstagramBusinessId(e.target.value)}
+                className="flex-1"
+              />
+              <Button 
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleTestInstagramConnection}
+                disabled={!instagramBusinessId || isTestingInstagram}
+                className="shrink-0"
+              >
+                {isTestingInstagram ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Instagram className="h-4 w-4" />
+                )}
+                <span className="ml-1 hidden sm:inline">Testar</span>
+              </Button>
+            </div>
+            
+            {/* Test Result Display */}
+            {instagramTestResult && (
+              <div className={`p-2 rounded-md text-xs ${
+                instagramTestResult.success 
+                  ? "bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-900" 
+                  : "bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900"
+              }`}>
+                {instagramTestResult.success ? (
+                  <div className="flex items-start gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400 mt-0.5 shrink-0" />
+                    <div>
+                      <p className="font-medium text-green-800 dark:text-green-300">
+                        @{instagramTestResult.profile?.username}
+                      </p>
+                      <p className="text-green-700 dark:text-green-400">
+                        {instagramTestResult.profile?.name} • {instagramTestResult.profile?.followersCount?.toLocaleString()} seguidores
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-start gap-2">
+                    <XCircle className="h-4 w-4 text-red-600 dark:text-red-400 mt-0.5 shrink-0" />
+                    <div>
+                      <p className="font-medium text-red-800 dark:text-red-300">
+                        {instagramTestResult.error}
+                      </p>
+                      {instagramTestResult.details && (
+                        <p className="text-red-700 dark:text-red-400">
+                          {instagramTestResult.details}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+            
             <p className="text-xs text-muted-foreground">
               Necessário para sincronizar dados do Instagram (Social Consulting). 
               Encontre o ID em Configurações do Instagram Business → Sobre esta conta.
