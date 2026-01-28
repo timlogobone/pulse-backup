@@ -18,7 +18,7 @@ interface InstagramInsightsData {
   total_interactions: number;
   avg_likes: number;
   avg_comments: number;
-  impressions: number;
+  views: number;
   reach_followers: number;
   reach_non_followers: number;
 }
@@ -36,18 +36,20 @@ async function getInstagramInsights(
 ): Promise<InstagramInsightsData> {
   const metricsUrl = `https://graph.facebook.com/v21.0/${instagramBusinessId}/insights`;
   
-  // Fetch main metrics - NOTE: 'impressions' is not a valid metric for Instagram Business accounts
-  // Valid metrics: reach, profile_views, website_clicks, total_interactions, accounts_engaged, etc.
-  const params = new URLSearchParams({
-    metric: "reach,profile_views,website_clicks,total_interactions",
-    period: "day",
-    metric_type: "total_value",
-    since: Math.floor(startDate.getTime() / 1000).toString(),
-    until: Math.floor(endDate.getTime() / 1000).toString(),
-    access_token: accessToken,
-  });
+  const startTimestamp = Math.floor(startDate.getTime() / 1000).toString();
+  const endTimestamp = Math.floor(endDate.getTime() / 1000).toString();
 
   console.log("Fetching Instagram insights for period:", startDate.toISOString(), "to", endDate.toISOString());
+
+  // 1. Fetch main metrics including new 'views' metric
+  const params = new URLSearchParams({
+    metric: "reach,views,profile_views,website_clicks,total_interactions",
+    period: "day",
+    metric_type: "total_value",
+    since: startTimestamp,
+    until: endTimestamp,
+    access_token: accessToken,
+  });
 
   const metricsResponse = await fetch(`${metricsUrl}?${params}`);
   const metricsData = await metricsResponse.json();
@@ -66,6 +68,7 @@ async function getInstagramInsights(
   }
 
   let totalReach = 0;
+  let totalViews = 0;
   let totalProfileViews = 0;
   let totalWebsiteClicks = 0;
   let totalInteractions = 0;
@@ -83,6 +86,9 @@ async function getInstagramInsights(
         case "reach":
           totalReach = sum;
           break;
+        case "views":
+          totalViews = sum;
+          break;
         case "profile_views":
           totalProfileViews = sum;
           break;
@@ -96,9 +102,46 @@ async function getInstagramInsights(
     }
   }
 
-  console.log("Aggregated metrics:", { totalReach, totalProfileViews, totalWebsiteClicks, totalInteractions });
+  console.log("Main metrics:", { totalReach, totalViews, totalProfileViews, totalWebsiteClicks, totalInteractions });
 
-  // Try to fetch reach breakdown by follower type
+  // 2. Fetch follows_and_unfollows with breakdown
+  let follows = 0;
+  let unfollows = 0;
+
+  try {
+    const followParams = new URLSearchParams({
+      metric: "follows_and_unfollows",
+      period: "day",
+      metric_type: "total_value",
+      breakdown: "follow_type",
+      since: startTimestamp,
+      until: endTimestamp,
+      access_token: accessToken,
+    });
+
+    console.log("Fetching follows_and_unfollows with breakdown...");
+    const followResponse = await fetch(`${metricsUrl}?${followParams}`);
+    const followData = await followResponse.json();
+
+    if (followData.error) {
+      console.error("Error fetching follows_and_unfollows:", followData.error);
+    } else if (followData.data?.[0]?.total_value?.breakdowns?.[0]?.results) {
+      for (const result of followData.data[0].total_value.breakdowns[0].results) {
+        if (result.dimension_values?.includes("FOLLOWER")) {
+          follows = result.value || 0;
+        } else if (result.dimension_values?.includes("NON_FOLLOWER")) {
+          unfollows = result.value || 0;
+        }
+      }
+      console.log("Follows/Unfollows from API:", { follows, unfollows });
+    } else {
+      console.log("No follows_and_unfollows breakdown data available");
+    }
+  } catch (e) {
+    console.error("Error fetching follows_and_unfollows:", e);
+  }
+
+  // 3. Fetch reach breakdown by follower type
   let reachFollowers = 0;
   let reachNonFollowers = 0;
 
@@ -108,8 +151,8 @@ async function getInstagramInsights(
       period: "day",
       metric_type: "total_value",
       breakdown: "follow_type",
-      since: Math.floor(startDate.getTime() / 1000).toString(),
-      until: Math.floor(endDate.getTime() / 1000).toString(),
+      since: startTimestamp,
+      until: endTimestamp,
       access_token: accessToken,
     });
 
@@ -138,7 +181,7 @@ async function getInstagramInsights(
     }
   }
 
-  // Fetch current follower count
+  // 4. Fetch current follower count
   const followerUrl = `https://graph.facebook.com/v21.0/${instagramBusinessId}`;
   const followerParams = new URLSearchParams({
     fields: "followers_count,follows_count",
@@ -153,44 +196,9 @@ async function getInstagramInsights(
   }
 
   const followerCount = followerData.followers_count || 0;
+  console.log("Current follower count:", followerCount);
 
-  // Try to get follower growth data
-  let follows = 0;
-  let unfollows = 0;
-
-  try {
-    const growthParams = new URLSearchParams({
-      metric: "follower_count",
-      period: "day",
-      since: Math.floor(startDate.getTime() / 1000).toString(),
-      until: Math.floor(endDate.getTime() / 1000).toString(),
-      access_token: accessToken,
-    });
-
-    const growthResponse = await fetch(`${metricsUrl}?${growthParams}`);
-    const growthData = await growthResponse.json();
-
-    if (growthData.data && growthData.data.length > 0) {
-      const followerMetric = growthData.data.find((m: any) => m.name === "follower_count");
-      if (followerMetric?.values && followerMetric.values.length >= 2) {
-        const firstValue = followerMetric.values[0]?.value || 0;
-        const lastValue = followerMetric.values[followerMetric.values.length - 1]?.value || 0;
-        const netChange = lastValue - firstValue;
-        
-        if (netChange >= 0) {
-          follows = netChange;
-          unfollows = 0;
-        } else {
-          follows = 0;
-          unfollows = Math.abs(netChange);
-        }
-      }
-    }
-  } catch (e) {
-    console.log("Could not fetch follower growth data:", e);
-  }
-
-  // Fetch media stats for avg likes/comments
+  // 5. Fetch media stats for avg likes/comments
   let avgLikes = 0;
   let avgComments = 0;
   
@@ -236,7 +244,7 @@ async function getInstagramInsights(
     total_interactions: totalInteractions,
     avg_likes: avgLikes,
     avg_comments: avgComments,
-    impressions: 0, // Not available via API, would need to be calculated from media insights
+    views: totalViews,
     reach_followers: reachFollowers,
     reach_non_followers: reachNonFollowers,
   };
@@ -381,7 +389,7 @@ Deno.serve(async (req) => {
           avg_comments: Math.round(insights.avg_comments),
           avg_likes_daily: avgLikesDaily,
           avg_comments_daily: avgCommentsDaily,
-          impressions: insights.impressions,
+          impressions: insights.views,
           reach_followers: insights.reach_followers,
           reach_non_followers: insights.reach_non_followers,
           updated_at: new Date().toISOString(),
