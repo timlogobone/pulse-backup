@@ -1,5 +1,5 @@
 import React from "react";
-import { Instagram, Save, Check } from "lucide-react";
+import { Instagram, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -41,40 +41,39 @@ export function SocialConsultingHeader({
   isSaving,
 }: SocialConsultingHeaderProps) {
   return (
-    <div className="space-y-4">
-      {/* Account info */}
-      <div className="flex items-center gap-2 text-sm text-foreground/70">
+    <div className="space-y-1">
+      {/* Account info line */}
+      <div className="flex items-center gap-2 text-sm text-foreground/60">
         <span className="font-medium text-foreground">{accountName}</span>
         <span>·</span>
-        <span className="flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-amber-500" />
-          Manual
+        <span className="flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-emerald-500" />
+          Sincronizado
         </span>
       </div>
 
-      {/* Title and controls */}
-      <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-        <div className="space-y-2">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-gradient-to-br from-pink-500 to-purple-600">
-              <Instagram className="h-5 w-5 text-white" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-foreground">Social Consulting</h1>
-              <p className="text-sm text-foreground/70">Check-in mensal de performance (Instagram)</p>
-            </div>
+      {/* Title row with controls */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="flex items-start gap-3">
+          {/* Instagram icon with pink/magenta gradient */}
+          <div className="p-2.5 rounded-xl bg-gradient-to-br from-[#E1306C] via-[#F77737] to-[#FCAF45] shadow-lg">
+            <Instagram className="h-5 w-5 text-white" />
           </div>
-          <p className="text-sm italic text-foreground/60 max-w-xl">
-            "Instagram bom não é o que cresce. É o que leva gente para o próximo passo."
-          </p>
+          <div className="space-y-0.5">
+            <h1 className="text-xl font-semibold text-foreground">Social Consulting</h1>
+            <p className="text-sm text-foreground/60">Check-in mensal de performance (Instagram)</p>
+            <p className="text-xs italic text-foreground/50 pt-1">
+              "Instagram bom não é o que cresce. É o que leva gente para o próximo passo."
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <Select value={month.toString()} onValueChange={(v) => onMonthChange(parseInt(v))}>
-            <SelectTrigger className="w-[130px]">
+            <SelectTrigger className="w-[120px] h-9 text-sm bg-background border-border">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="bg-popover border-border">
               {MONTHS.map((m) => (
                 <SelectItem key={m.value} value={m.value.toString()}>
                   {m.label}
@@ -84,10 +83,10 @@ export function SocialConsultingHeader({
           </Select>
 
           <Select value={year.toString()} onValueChange={(v) => onYearChange(parseInt(v))}>
-            <SelectTrigger className="w-[100px]">
+            <SelectTrigger className="w-[90px] h-9 text-sm bg-background border-border">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="bg-popover border-border">
               {YEARS.map((y) => (
                 <SelectItem key={y} value={y.toString()}>
                   {y}
@@ -96,12 +95,13 @@ export function SocialConsultingHeader({
             </SelectContent>
           </Select>
 
-          <Button onClick={onSave} disabled={isSaving}>
-            {isSaving ? (
-              <Check className="h-4 w-4 mr-2" />
-            ) : (
-              <Save className="h-4 w-4 mr-2" />
-            )}
+          <Button 
+            onClick={onSave} 
+            disabled={isSaving}
+            size="sm"
+            className="h-9 px-4 bg-primary hover:bg-primary/90"
+          >
+            <Save className="h-4 w-4 mr-1.5" />
             Salvar
           </Button>
         </div>

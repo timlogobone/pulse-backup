@@ -1,7 +1,7 @@
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { TrendingUp, Users, Link2, UserPlus, UserMinus } from "lucide-react";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
+import { TrendingUp } from "lucide-react";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { SocialInstagramData } from "@/hooks/useSocialInstagram";
 
 interface SocialAnnualOverviewProps {
@@ -32,137 +32,129 @@ export function SocialAnnualOverview({ year, yearData, annualTotals, avgChurnRat
     return {
       month: monthName,
       Alcance: monthData?.reach || 0,
-      Visitas: monthData?.profile_visits || 0,
-      Cliques: monthData?.link_clicks || 0,
-      Novos: monthData?.new_followers || 0,
+      "Visitas ao Perfil": monthData?.profile_visits || 0,
+      "Cliques no Link": monthData?.link_clicks || 0,
+      "Novos Seguidores": monthData?.new_followers || 0,
+      "Churn (%)": monthData ? 
+        (monthData.new_followers > 0 ? (monthData.lost_followers / monthData.new_followers) * 100 : 0) : 0,
     };
   });
 
-  const cards = [
-    {
-      title: "Alcance",
-      value: annualTotals.reach,
-      icon: TrendingUp,
-      color: "text-blue-500",
-      bgColor: "bg-blue-500/10",
-    },
-    {
-      title: "Visitas",
-      value: annualTotals.profile_visits,
-      icon: Users,
-      color: "text-purple-500",
-      bgColor: "bg-purple-500/10",
-    },
-    {
-      title: "Cliques",
-      value: annualTotals.link_clicks,
-      icon: Link2,
-      color: "text-green-500",
-      bgColor: "bg-green-500/10",
-    },
-    {
-      title: "Novos",
-      value: annualTotals.new_followers,
-      icon: UserPlus,
-      color: "text-emerald-500",
-      bgColor: "bg-emerald-500/10",
-    },
-    {
-      title: "Churn Médio",
-      value: avgChurnRate,
-      isPercentage: true,
-      icon: UserMinus,
-      color: avgChurnRate > 30 ? "text-red-500" : avgChurnRate > 15 ? "text-amber-500" : "text-green-500",
-      bgColor: avgChurnRate > 30 ? "bg-red-500/10" : avgChurnRate > 15 ? "bg-amber-500/10" : "bg-green-500/10",
-    },
+  const summaryCards = [
+    { label: "ALCANCE", value: formatNumber(annualTotals.reach) },
+    { label: "VISITAS", value: formatNumber(annualTotals.profile_visits) },
+    { label: "CLIQUES", value: formatNumber(annualTotals.link_clicks) },
+    { label: "NOVOS", value: formatNumber(annualTotals.new_followers) },
+    { label: "CHURN (MÉDIA)", value: `${avgChurnRate.toFixed(1)}%` },
   ];
 
   return (
     <Card className="glass-card">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-lg font-semibold flex items-center gap-2">
-          <TrendingUp className="h-5 w-5 text-primary" />
-          Evolução do Ano ({year})
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {/* Summary Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-          {cards.map((card) => (
-            <div
-              key={card.title}
-              className={`rounded-lg p-3 ${card.bgColor} border border-border/50`}
-            >
-              <div className="flex items-center gap-2 mb-1">
-                <card.icon className={`h-4 w-4 ${card.color}`} />
-                <span className="text-xs text-foreground/70">{card.title}</span>
+      <CardHeader className="pb-3 pt-4 px-5">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-base font-medium flex items-center gap-2 text-foreground/90">
+            <TrendingUp className="h-4 w-4 text-primary" />
+            Evolução do ano ({year})
+          </CardTitle>
+          
+          {/* Inline summary cards */}
+          <div className="hidden lg:flex items-center gap-6">
+            {summaryCards.map((card) => (
+              <div key={card.label} className="text-right">
+                <p className="text-[10px] uppercase tracking-wider text-foreground/50 mb-0.5">{card.label}</p>
+                <p className="text-sm font-semibold tabular-nums text-foreground">{card.value}</p>
               </div>
-              <p className={`text-xl font-bold tabular-nums ${card.color}`}>
-                {card.isPercentage 
-                  ? `${card.value.toFixed(1)}%` 
-                  : formatNumber(card.value)
-                }
-              </p>
+            ))}
+          </div>
+        </div>
+        <p className="text-xs text-foreground/50 mt-1">
+          Visão mês a mês do Instagram (independente do mês selecionado acima)
+        </p>
+      </CardHeader>
+      
+      <CardContent className="px-5 pb-5">
+        {/* Mobile summary cards */}
+        <div className="grid grid-cols-5 gap-2 mb-4 lg:hidden">
+          {summaryCards.map((card) => (
+            <div key={card.label} className="text-center p-2 bg-muted/30 rounded-lg">
+              <p className="text-[9px] uppercase tracking-wider text-foreground/50 mb-0.5">{card.label}</p>
+              <p className="text-xs font-semibold tabular-nums text-foreground">{card.value}</p>
             </div>
           ))}
         </div>
 
         {/* Line Chart */}
-        <div className="h-[280px] w-full">
+        <div className="h-[200px] w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.3} />
+            <LineChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.4} />
               <XAxis 
                 dataKey="month" 
-                tick={{ fill: "hsl(var(--foreground))", fontSize: 12 }}
+                tick={{ fill: "hsl(var(--foreground) / 0.5)", fontSize: 10 }}
                 axisLine={{ stroke: "hsl(var(--border))" }}
+                tickLine={false}
               />
               <YAxis 
-                tick={{ fill: "hsl(var(--foreground))", fontSize: 12 }}
-                axisLine={{ stroke: "hsl(var(--border))" }}
+                tick={{ fill: "hsl(var(--foreground) / 0.5)", fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
                 tickFormatter={(v) => formatNumber(v)}
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "hsl(var(--card))",
+                  backgroundColor: "hsl(var(--popover))",
                   border: "1px solid hsl(var(--border))",
                   borderRadius: "8px",
+                  fontSize: "12px",
                 }}
-                labelStyle={{ color: "hsl(var(--foreground))" }}
+                labelStyle={{ color: "hsl(var(--foreground))", fontWeight: 500 }}
                 formatter={(value: number) => [formatNumber(value), ""]}
               />
-              <Legend />
+              <Legend 
+                wrapperStyle={{ fontSize: "10px", paddingTop: "8px" }}
+                iconType="circle"
+                iconSize={6}
+              />
               <Line 
                 type="monotone" 
                 dataKey="Alcance" 
-                stroke="#3b82f6" 
-                strokeWidth={2}
-                dot={{ fill: "#3b82f6", r: 3 }}
-                activeDot={{ r: 5 }}
+                stroke="#ef4444" 
+                strokeWidth={1.5}
+                dot={{ fill: "#ef4444", r: 2 }}
+                activeDot={{ r: 4 }}
               />
               <Line 
                 type="monotone" 
-                dataKey="Visitas" 
-                stroke="#a855f7" 
-                strokeWidth={2}
-                dot={{ fill: "#a855f7", r: 3 }}
-                activeDot={{ r: 5 }}
+                dataKey="Visitas ao Perfil" 
+                stroke="#f97316" 
+                strokeWidth={1.5}
+                dot={{ fill: "#f97316", r: 2 }}
+                activeDot={{ r: 4 }}
               />
               <Line 
                 type="monotone" 
-                dataKey="Cliques" 
+                dataKey="Cliques no Link" 
+                stroke="#eab308" 
+                strokeWidth={1.5}
+                dot={{ fill: "#eab308", r: 2 }}
+                activeDot={{ r: 4 }}
+              />
+              <Line 
+                type="monotone" 
+                dataKey="Novos Seguidores" 
                 stroke="#22c55e" 
-                strokeWidth={2}
-                dot={{ fill: "#22c55e", r: 3 }}
-                activeDot={{ r: 5 }}
+                strokeWidth={1.5}
+                dot={{ fill: "#22c55e", r: 2 }}
+                activeDot={{ r: 4 }}
               />
               <Line 
                 type="monotone" 
-                dataKey="Novos" 
-                stroke="#10b981" 
-                strokeWidth={2}
-                dot={{ fill: "#10b981", r: 3 }}
-                activeDot={{ r: 5 }}
+                dataKey="Churn (%)" 
+                stroke="#ec4899" 
+                strokeWidth={1.5}
+                dot={{ fill: "#ec4899", r: 2 }}
+                activeDot={{ r: 4 }}
+                yAxisId={0}
               />
             </LineChart>
           </ResponsiveContainer>
