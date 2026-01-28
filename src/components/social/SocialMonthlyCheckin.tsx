@@ -5,11 +5,13 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Sparkles, HelpCircle } from "lucide-react";
 import { SocialInstagramData, FunnelRates } from "@/hooks/useSocialInstagram";
 import { Badge } from "@/components/ui/badge";
+import { VariationBadge } from "@/components/shared/VariationBadge";
 
 interface SocialMonthlyCheckinProps {
   month: number;
   year: number;
   data: Partial<SocialInstagramData>;
+  previousMonthData?: SocialInstagramData;
   onChange: (field: keyof SocialInstagramData, value: number) => void;
   funnelRates?: FunnelRates;
 }
@@ -22,12 +24,13 @@ const MONTHS = [
 interface InputRowProps {
   label: string;
   value: number;
+  previousValue?: number;
   onChange: (value: number) => void;
   tooltip: string;
   percentBadge?: string;
 }
 
-function InputRow({ label, value, onChange, tooltip, percentBadge }: InputRowProps) {
+function InputRow({ label, value, previousValue, onChange, tooltip, percentBadge }: InputRowProps) {
   return (
     <div className="flex items-center justify-between gap-4 py-2">
       <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -44,6 +47,9 @@ function InputRow({ label, value, onChange, tooltip, percentBadge }: InputRowPro
         </TooltipProvider>
       </div>
       <div className="flex items-center gap-2">
+        {previousValue !== undefined && previousValue > 0 && (
+          <VariationBadge current={value} previous={previousValue} className="text-[10px]" />
+        )}
         {percentBadge && (
           <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5 bg-muted/50 text-foreground/60 border-border/50">
             {percentBadge}
@@ -62,9 +68,10 @@ function InputRow({ label, value, onChange, tooltip, percentBadge }: InputRowPro
   );
 }
 
-export function SocialMonthlyCheckin({ month, year, data, onChange, funnelRates }: SocialMonthlyCheckinProps) {
+export function SocialMonthlyCheckin({ month, year, data, previousMonthData, onChange, funnelRates }: SocialMonthlyCheckinProps) {
   const monthName = MONTHS[month] || `Mês ${month}`;
   const hasData = (data.reach || 0) > 0;
+  const hasPreviousData = previousMonthData && (previousMonthData.reach || 0) > 0;
 
   return (
     <Card className="glass-card h-full">
@@ -86,7 +93,10 @@ export function SocialMonthlyCheckin({ month, year, data, onChange, funnelRates 
           </Badge>
         </div>
         <p className="text-xs text-foreground/50 mt-1">
-          Preencha os números do mês para atualizar funil (minutos)
+          {hasPreviousData 
+            ? `Comparando com ${MONTHS[previousMonthData?.month || 0]} (mês anterior)`
+            : "Preencha os números do mês para atualizar funil"
+          }
         </p>
       </CardHeader>
       
@@ -101,6 +111,7 @@ export function SocialMonthlyCheckin({ month, year, data, onChange, funnelRates 
           <InputRow
             label="Contas alcançadas"
             value={data.reach || 0}
+            previousValue={previousMonthData?.reach}
             onChange={(v) => onChange("reach", v)}
             tooltip="Instagram Insights > Conteúdo > Contas alcançadas (últimos 30 dias)"
           />
@@ -116,6 +127,7 @@ export function SocialMonthlyCheckin({ month, year, data, onChange, funnelRates 
           <InputRow
             label="Visitas ao perfil"
             value={data.profile_visits || 0}
+            previousValue={previousMonthData?.profile_visits}
             onChange={(v) => onChange("profile_visits", v)}
             tooltip="Instagram Insights > Sua conta > Contas que visitaram o perfil"
             percentBadge={funnelRates ? `${funnelRates.reachToProfile.toFixed(1)}%` : undefined}
@@ -123,6 +135,7 @@ export function SocialMonthlyCheckin({ month, year, data, onChange, funnelRates 
           <InputRow
             label="Cliques no link da bio"
             value={data.link_clicks || 0}
+            previousValue={previousMonthData?.link_clicks}
             onChange={(v) => onChange("link_clicks", v)}
             tooltip="Instagram Insights > Sua conta > Toques no link externo"
             percentBadge={funnelRates ? `${funnelRates.profileToLink.toFixed(1)}%` : undefined}
@@ -139,6 +152,7 @@ export function SocialMonthlyCheckin({ month, year, data, onChange, funnelRates 
           <InputRow
             label="Novos seguidores no período"
             value={data.new_followers || 0}
+            previousValue={previousMonthData?.new_followers}
             onChange={(v) => onChange("new_followers", v)}
             tooltip="Instagram Insights > Total de seguidores > Novos seguidores"
             percentBadge={funnelRates ? `${funnelRates.reachToFollowers.toFixed(2)}%` : undefined}
@@ -146,6 +160,7 @@ export function SocialMonthlyCheckin({ month, year, data, onChange, funnelRates 
           <InputRow
             label="Seguidores perdidos"
             value={data.lost_followers || 0}
+            previousValue={previousMonthData?.lost_followers}
             onChange={(v) => onChange("lost_followers", v)}
             tooltip="Instagram Insights > Total de seguidores > Deixaram de seguir"
             percentBadge={funnelRates ? `${funnelRates.churnRate.toFixed(1)}%` : undefined}
@@ -161,6 +176,7 @@ export function SocialMonthlyCheckin({ month, year, data, onChange, funnelRates 
           <InputRow
             label="Gasto em impulsionamento"
             value={data.boost_spend || 0}
+            previousValue={previousMonthData?.boost_spend}
             onChange={(v) => onChange("boost_spend", v)}
             tooltip="Valor total investido em impulsionamento de posts no mês (R$)"
           />

@@ -183,6 +183,7 @@ export default function SocialConsultingPage() {
             month={month}
             year={year}
             data={formData}
+            previousMonthData={previousMonthData}
             onChange={handleFieldChange}
             funnelRates={funnelRates}
           />
