@@ -184,6 +184,16 @@ export default function SocialConsultingPage() {
           />
         )}
 
+        {/* Quick Stats - Original cards */}
+        {isLoading ? (
+          <Skeleton className="h-24 w-full rounded-lg" />
+        ) : (
+          <SocialQuickStats
+            data={formData}
+            previousMonthData={previousMonthData}
+          />
+        )}
+
         {/* Data Card (simplified) + Funnel Analysis - side by side */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <SocialInstagramDataCard
