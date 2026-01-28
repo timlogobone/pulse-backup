@@ -8,3 +8,6 @@ export { SocialProfileAnalyzer } from "./SocialProfileAnalyzer";
 export { SocialInstagramDataCard } from "./SocialInstagramDataCard";
 export { SocialQuickStats } from "./SocialQuickStats";
 export { SocialFollowersEvolutionChart } from "./SocialFollowersEvolutionChart";
+export { SocialSparkline } from "./SocialSparkline";
+export { SocialMetricCard } from "./SocialMetricCard";
+export { SocialInsightsCards } from "./SocialInsightsCards";

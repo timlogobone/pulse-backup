@@ -15,6 +15,8 @@ export interface SocialInstagramDailyData {
   avg_likes: number;
   avg_comments: number;
   created_at: string;
+  // Instagram Insights fields
+  impressions?: number;
 }
 
 export function useSocialInstagramDaily(year: number, month: number) {

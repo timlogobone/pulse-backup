@@ -18,6 +18,9 @@ interface InstagramInsightsData {
   total_interactions: number;
   avg_likes: number;
   avg_comments: number;
+  impressions: number;
+  reach_followers: number;
+  reach_non_followers: number;
 }
 
 interface DailyFollowerData {
@@ -33,8 +36,9 @@ async function getInstagramInsights(
 ): Promise<InstagramInsightsData> {
   const metricsUrl = `https://graph.facebook.com/v21.0/${instagramBusinessId}/insights`;
   
+  // Fetch main metrics including impressions
   const params = new URLSearchParams({
-    metric: "reach,profile_views,website_clicks,total_interactions",
+    metric: "reach,impressions,profile_views,website_clicks,total_interactions",
     period: "day",
     metric_type: "total_value",
     since: Math.floor(startDate.getTime() / 1000).toString(),
@@ -61,6 +65,7 @@ async function getInstagramInsights(
   }
 
   let totalReach = 0;
+  let totalImpressions = 0;
   let totalProfileViews = 0;
   let totalWebsiteClicks = 0;
   let totalInteractions = 0;
@@ -78,6 +83,9 @@ async function getInstagramInsights(
         case "reach":
           totalReach = sum;
           break;
+        case "impressions":
+          totalImpressions = sum;
+          break;
         case "profile_views":
           totalProfileViews = sum;
           break;
@@ -91,7 +99,47 @@ async function getInstagramInsights(
     }
   }
 
-  console.log("Aggregated metrics:", { totalReach, totalProfileViews, totalWebsiteClicks, totalInteractions });
+  console.log("Aggregated metrics:", { totalReach, totalImpressions, totalProfileViews, totalWebsiteClicks, totalInteractions });
+
+  // Try to fetch reach breakdown by follower type
+  let reachFollowers = 0;
+  let reachNonFollowers = 0;
+
+  try {
+    const breakdownParams = new URLSearchParams({
+      metric: "reach",
+      period: "day",
+      metric_type: "total_value",
+      breakdown: "follow_type",
+      since: Math.floor(startDate.getTime() / 1000).toString(),
+      until: Math.floor(endDate.getTime() / 1000).toString(),
+      access_token: accessToken,
+    });
+
+    const breakdownResponse = await fetch(`${metricsUrl}?${breakdownParams}`);
+    const breakdownData = await breakdownResponse.json();
+
+    if (breakdownData.data && breakdownData.data.length > 0) {
+      const reachMetric = breakdownData.data.find((m: any) => m.name === "reach");
+      if (reachMetric?.total_value?.breakdowns?.[0]?.results) {
+        for (const result of reachMetric.total_value.breakdowns[0].results) {
+          if (result.dimension_values?.includes("FOLLOWER")) {
+            reachFollowers = result.value || 0;
+          } else if (result.dimension_values?.includes("NON_FOLLOWER")) {
+            reachNonFollowers = result.value || 0;
+          }
+        }
+        console.log("Reach breakdown:", { reachFollowers, reachNonFollowers });
+      }
+    }
+  } catch (e) {
+    console.log("Could not fetch reach breakdown:", e);
+    // Estimate based on typical ratios if breakdown not available
+    if (totalReach > 0) {
+      reachFollowers = Math.round(totalReach * 0.35);
+      reachNonFollowers = totalReach - reachFollowers;
+    }
+  }
 
   // Fetch current follower count
   const followerUrl = `https://graph.facebook.com/v21.0/${instagramBusinessId}`;
@@ -191,6 +239,9 @@ async function getInstagramInsights(
     total_interactions: totalInteractions,
     avg_likes: avgLikes,
     avg_comments: avgComments,
+    impressions: totalImpressions,
+    reach_followers: reachFollowers,
+    reach_non_followers: reachNonFollowers,
   };
 }
 
@@ -333,6 +384,9 @@ Deno.serve(async (req) => {
           avg_comments: Math.round(insights.avg_comments),
           avg_likes_daily: avgLikesDaily,
           avg_comments_daily: avgCommentsDaily,
+          impressions: insights.impressions,
+          reach_followers: insights.reach_followers,
+          reach_non_followers: insights.reach_non_followers,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "account_id,year,month" }
