@@ -5,3 +5,4 @@ export { SocialMonthlyCheckin } from "./SocialMonthlyCheckin";
 export { SocialFunnelAnalysis } from "./SocialFunnelAnalysis";
 export { SocialMonthlyEvolutionChart } from "./SocialMonthlyEvolutionChart";
 export { SocialProfileAnalyzer } from "./SocialProfileAnalyzer";
+export { SocialInstagramDataCard } from "./SocialInstagramDataCard";

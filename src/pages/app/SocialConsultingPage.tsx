@@ -16,6 +16,7 @@ import {
   SocialFunnelAnalysis,
   SocialMonthlyEvolutionChart,
   SocialProfileAnalyzer,
+  SocialInstagramDataCard,
 } from "@/components/social";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -191,14 +192,13 @@ export default function SocialConsultingPage() {
           onGenerateInsights={handleGenerateInsights}
         />
 
-        {/* Monthly Check-in and Funnel Analysis */}
+        {/* Instagram Data Card (Read-only from integration) and Funnel Analysis */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <SocialMonthlyCheckin
+          <SocialInstagramDataCard
             month={month}
             year={year}
             data={formData}
             previousMonthData={previousMonthData}
-            onChange={handleFieldChange}
             funnelRates={funnelRates}
           />
           
