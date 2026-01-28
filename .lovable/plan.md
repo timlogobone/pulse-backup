@@ -1,197 +1,216 @@
 
-# Plano: Reorganização do Layout — 2 Colunas
+# Plano: Correção das Métricas Instagram Insights
 
-## Situação Atual
+## Diagnóstico dos Problemas
 
-A página está organizada verticalmente com cards espalhados:
-1. SocialInsightsCards (4 cards 2x2)
-2. SocialQuickStats (6 cards horizontais)
-3. SocialInstagramDataCard + SocialFunnelAnalysis (lado a lado)
-4. Gráficos e AI tools abaixo
+Após análise da documentação oficial da API Instagram Graph v21/v22, identifiquei 3 problemas:
 
-**Problema:** O `SocialInstagramDataCard` repete dados que já estão nos Insights Cards (alcance, novos seguidores, etc.), sendo útil apenas a seção de **Conexão/Status** e **Investimento**.
+| Métrica | Problema | Solução |
+|---------|----------|---------|
+| **Visualizações** | `impressions` foi deprecado na v22.0 | Usar nova métrica `views` |
+| **Novos Seguidores** | Cálculo manual errado (diferença entre dias) | Usar `follows_and_unfollows` com breakdown `follow_type` |
+| **Lost Followers** | Mesmo problema acima | Extrair de `follows_and_unfollows` |
 
 ---
 
-## Nova Estrutura Proposta
+## Métricas Corretas (Documentação Oficial)
 
-Layout de 2 colunas principais com larguras 2:1 (métricas ocupa mais espaço):
+### Tabela de Métricas Disponíveis
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                         HEADER                                   │
-└─────────────────────────────────────────────────────────────────┘
-
-┌─────────────────────────────────────┬───────────────────────────┐
-│                                     │                           │
-│   COLUNA ESQUERDA (MÉTRICAS)        │  COLUNA DIREITA (FUNIL)   │
-│   flex-1 ou lg:col-span-3           │  lg:col-span-2            │
-│                                     │                           │
-│ ┌─────────────────────────────────┐ │ ┌───────────────────────┐ │
-│ │  Mini Card: Status + Sync       │ │ │                       │ │
-│ │  [Conectado ✓] [Atualizar]      │ │ │   SocialFunnel        │ │
-│ │  + Input de Investimento R$     │ │ │   Analysis            │ │
-│ └─────────────────────────────────┘ │ │                       │ │
-│                                     │ │   (sticky top)        │ │
-│ ┌─────────────────────────────────┐ │ │                       │ │
-│ │   SocialInsightsCards (2x2)     │ │ │   - Alcance           │ │
-│ │   Visualizações | Alcance       │ │ │   - Visitas           │ │
-│ │   Interações   | Seguidores     │ │ │   - Cliques           │ │
-│ └─────────────────────────────────┘ │ │   - Novos seg.        │ │
-│                                     │ │   - Interesse         │ │
-│ ┌─────────────────────────────────┐ │ │   - Churn             │ │
-│ │   SocialQuickStats              │ │ │   - Custo/seg         │ │
-│ │   (6 mini cards horizontais)    │ │ │   - Gargalo           │ │
-│ └─────────────────────────────────┘ │ │                       │ │
-│                                     │ └───────────────────────┘ │
-└─────────────────────────────────────┴───────────────────────────┘
-
-┌─────────────────────────────────────────────────────────────────┐
-│                 Gráficos (full width)                            │
-│   SocialFollowersEvolutionChart                                  │
-│   SocialAnnualOverview                                           │
-│   SocialMonthlyEvolutionChart                                    │
-└─────────────────────────────────────────────────────────────────┘
-
-┌─────────────────────────────┬───────────────────────────────────┐
-│      AI Insights Card       │       Profile Analyzer            │
-└─────────────────────────────┴───────────────────────────────────┘
+| Métrica                | Period | Breakdown                  | Descrição                              |
+|------------------------|--------|----------------------------|----------------------------------------|
+| views                  | day    | follower_type,             | Visualizações do conteúdo              |
+|                        |        | media_product_type         |                                        |
+| reach                  | day    | media_product_type,        | Alcance único de contas                |
+|                        |        | follow_type                |                                        |
+| total_interactions     | day    | media_product_type         | Curtidas + comentários + salvamentos   |
+| follows_and_unfollows  | day    | follow_type                | Seguidores ganhos e perdidos           |
 ```
 
 ---
 
-## Componentes a Criar/Modificar
+## Alterações no Edge Function
 
-### 1. Novo: `SocialConnectionCard.tsx`
-Card compacto com apenas:
-- Badge de status (Conectado/Não conectado)
-- Botão "Atualizar" para sincronizar
-- Última sincronização
-- Input de investimento em impulsionamento (R$)
+### 1. Buscar `views` em vez de `impressions`
 
-### 2. Modificar: `SocialConsultingPage.tsx`
-- Reorganizar em grid de 2 colunas (lg:grid-cols-5)
-- Coluna esquerda (lg:col-span-3): Cards de métricas
-- Coluna direita (lg:col-span-2): FunnelAnalysis com sticky
+A nova chamada deve usar:
+```typescript
+metric: "reach,views,profile_views,website_clicks,total_interactions"
+```
 
-### 3. Deprecar: `SocialInstagramDataCard.tsx`
-- Remover da página (dados já nos InsightsCards)
-- Manter arquivo para referência histórica
+### 2. Buscar `follows_and_unfollows` com breakdown
 
----
+Nova chamada dedicada:
+```typescript
+const followerParams = new URLSearchParams({
+  metric: "follows_and_unfollows",
+  period: "day",
+  metric_type: "total_value",
+  breakdown: "follow_type",
+  since: startTimestamp,
+  until: endTimestamp,
+  access_token: accessToken,
+});
+```
 
-## Detalhes Técnicos
-
-### Novo componente `SocialConnectionCard.tsx`
-
-```tsx
-// Componente compacto para status + investimento
-export function SocialConnectionCard({
-  month,
-  year,
-  boostSpend,
-  onBoostSpendChange,
-}: Props) {
-  const { integrationStatus, syncMonth, isSyncing } = useSocialInstagramSync();
-  
-  return (
-    <Card className="glass-card">
-      <CardContent className="p-4">
-        {/* Status row */}
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <Instagram className="h-4 w-4 text-pink-500" />
-            <span className="text-sm font-medium">Instagram</span>
-            <Badge>Conectado</Badge>
-          </div>
-          <Button size="sm" onClick={syncMonth}>
-            <RefreshCw /> Atualizar
-          </Button>
-        </div>
-        
-        {/* Investment row */}
-        <div className="flex items-center justify-between pt-3 border-t">
-          <span className="text-sm text-foreground/70">
-            Impulsionamento do mês
-          </span>
-          <div className="flex items-center gap-2">
-            <span>R$</span>
-            <Input 
-              value={boostSpend} 
-              onChange={onBoostSpendChange}
-              className="w-24"
-            />
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
+A resposta terá formato:
+```json
+{
+  "data": [{
+    "name": "follows_and_unfollows",
+    "total_value": {
+      "breakdowns": [{
+        "results": [
+          { "dimension_values": ["FOLLOWER"], "value": 4600 },
+          { "dimension_values": ["NON_FOLLOWER"], "value": 1817 }
+        ]
+      }]
+    }
+  }]
 }
 ```
 
-### Layout da página atualizado
+### 3. Atualizar parsing de breakdowns
 
-```tsx
-// SocialConsultingPage.tsx
-<div className="space-y-4">
-  <SocialConsultingHeader ... />
+Extrair corretamente:
+- `FOLLOWER` → novos seguidores (4.600 no exemplo)
+- `NON_FOLLOWER` → unfollows/saídas (1.817 no exemplo)
+
+---
+
+## Código Atualizado do Edge Function
+
+### Modificar `getInstagramInsights()`
+
+```typescript
+async function getInstagramInsights(
+  accessToken: string,
+  instagramBusinessId: string,
+  startDate: Date,
+  endDate: Date
+): Promise<InstagramInsightsData> {
+  const metricsUrl = `https://graph.facebook.com/v21.0/${instagramBusinessId}/insights`;
   
-  {/* Main 2-column layout */}
-  <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-    {/* Left column - Metrics */}
-    <div className="lg:col-span-3 space-y-4">
-      {/* Connection + Investment */}
-      <SocialConnectionCard
-        month={month}
-        year={year}
-        boostSpend={formData.boost_spend}
-        onBoostSpendChange={handleBoostSpendChange}
-      />
-      
-      {/* Instagram Insights Grid */}
-      <SocialInsightsCards ... />
-      
-      {/* Quick Stats */}
-      <SocialQuickStats ... />
-    </div>
-    
-    {/* Right column - Funnel (sticky) */}
-    <div className="lg:col-span-2">
-      <div className="lg:sticky lg:top-20">
-        <SocialFunnelAnalysis ... />
-      </div>
-    </div>
-  </div>
-  
-  {/* Charts (full width) */}
-  <SocialFollowersEvolutionChart ... />
-  <SocialAnnualOverview ... />
-  <SocialMonthlyEvolutionChart ... />
-  
-  {/* AI Tools */}
-  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-    <SocialAIInsightCard ... />
-    <SocialProfileAnalyzer />
-  </div>
-</div>
+  // 1. Fetch main metrics including new 'views' metric
+  const params = new URLSearchParams({
+    metric: "reach,views,profile_views,website_clicks,total_interactions",
+    period: "day",
+    metric_type: "total_value",
+    since: Math.floor(startDate.getTime() / 1000).toString(),
+    until: Math.floor(endDate.getTime() / 1000).toString(),
+    access_token: accessToken,
+  });
+
+  // ... parse reach, views, profile_views, website_clicks, total_interactions
+
+  // 2. Fetch follows_and_unfollows with breakdown
+  const followParams = new URLSearchParams({
+    metric: "follows_and_unfollows",
+    period: "day",
+    metric_type: "total_value",
+    breakdown: "follow_type",
+    since: Math.floor(startDate.getTime() / 1000).toString(),
+    until: Math.floor(endDate.getTime() / 1000).toString(),
+    access_token: accessToken,
+  });
+
+  const followResponse = await fetch(`${metricsUrl}?${followParams}`);
+  const followData = await followResponse.json();
+
+  let follows = 0;
+  let unfollows = 0;
+
+  if (followData.data?.[0]?.total_value?.breakdowns?.[0]?.results) {
+    for (const result of followData.data[0].total_value.breakdowns[0].results) {
+      if (result.dimension_values?.includes("FOLLOWER")) {
+        follows = result.value || 0;
+      } else if (result.dimension_values?.includes("NON_FOLLOWER")) {
+        unfollows = result.value || 0;
+      }
+    }
+  }
+
+  // 3. Reach breakdown by follow_type (já implementado)
+  // ...
+
+  return {
+    reach: totalReach,
+    impressions: totalViews, // Agora vem da métrica 'views'
+    profile_views: totalProfileViews,
+    website_clicks: totalWebsiteClicks,
+    follower_count: currentFollowerCount,
+    follows: follows,        // De follows_and_unfollows -> FOLLOWER
+    unfollows: unfollows,    // De follows_and_unfollows -> NON_FOLLOWER
+    total_interactions: totalInteractions,
+    // ...
+  };
+}
 ```
 
 ---
 
-## Benefícios do Novo Layout
+## Resultado Esperado
 
-1. **Hierarquia clara**: Métricas à esquerda, análise à direita
-2. **Funil sempre visível**: Com `sticky`, a leitura do funil acompanha o scroll
-3. **Sem duplicação**: Card de dados removido (já temos InsightsCards)
-4. **Investimento acessível**: Input de R$ no topo, fácil de preencher
-5. **Densidade otimizada**: Menos scroll, mais informação por viewport
+Após as correções, os cards devem exibir:
+
+| Card | Valor Atual | Valor Esperado |
+|------|-------------|----------------|
+| Visualizações | 0 | ~2,2 mi |
+| Alcance | 219.685 ✅ | 223.400 |
+| Interações | 6.520 ✅ | 6.600 |
+| Novos Seguidores | 0 | ~4.600 |
+| Deixaram de seguir | 194 | ~1.817 |
 
 ---
 
 ## Arquivos a Modificar
 
-| Arquivo | Ação |
-|---------|------|
-| **Novo** `src/components/social/SocialConnectionCard.tsx` | Criar card compacto |
-| `src/pages/app/SocialConsultingPage.tsx` | Reorganizar layout 2 colunas |
-| `src/components/social/index.ts` | Exportar novo componente |
+| Arquivo | Alteração |
+|---------|-----------|
+| `supabase/functions/sync-instagram-insights/index.ts` | Adicionar `views`, usar `follows_and_unfollows` |
+
+---
+
+## Seção Técnica
+
+### Chamadas de API Necessárias
+
+```
+1. GET /{ig_user_id}/insights
+   ?metric=reach,views,profile_views,website_clicks,total_interactions
+   &period=day
+   &metric_type=total_value
+   &since={start}&until={end}
+
+2. GET /{ig_user_id}/insights
+   ?metric=follows_and_unfollows
+   &period=day
+   &metric_type=total_value
+   &breakdown=follow_type
+   &since={start}&until={end}
+
+3. GET /{ig_user_id}/insights
+   ?metric=reach
+   &period=day
+   &metric_type=total_value
+   &breakdown=follow_type
+   &since={start}&until={end}
+
+4. GET /{ig_user_id}
+   ?fields=followers_count
+```
+
+### Mapeamento de Campos
+
+```
+API Response                 → Database Field
+-------------------------------------------
+views (total_value)          → impressions
+reach (total_value)          → reach
+reach (FOLLOWER breakdown)   → reach_followers
+reach (NON_FOLLOWER)         → reach_non_followers
+follows_and_unfollows (FOLLOWER)     → new_followers
+follows_and_unfollows (NON_FOLLOWER) → lost_followers
+total_interactions           → total_interactions
+```
