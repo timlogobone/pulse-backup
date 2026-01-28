@@ -17,6 +17,13 @@ export interface SocialInstagramData {
   notes?: string;
   created_at?: string;
   updated_at?: string;
+  // New fields for engagement metrics
+  total_followers?: number;
+  total_interactions?: number;
+  avg_likes?: number;
+  avg_comments?: number;
+  avg_likes_daily?: number;
+  avg_comments_daily?: number;
 }
 
 export interface FunnelRates {

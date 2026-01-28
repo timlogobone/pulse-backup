@@ -23,9 +23,7 @@ type ViewMode = "year" | "rolling12";
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
-function formatNumber(value: number): string {
-  if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
-  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`;
+function formatFullNumber(value: number): string {
   return value.toLocaleString("pt-BR");
 }
 
@@ -82,10 +80,10 @@ export function SocialAnnualOverview({ year, yearData, rolling12Data, annualTota
   }, [viewMode, yearData, rolling12Data, rolling12Labels]);
 
   const summaryCards = [
-    { label: "ALCANCE", value: formatNumber(annualTotals.reach) },
-    { label: "VISITAS", value: formatNumber(annualTotals.profile_visits) },
-    { label: "CLIQUES", value: formatNumber(annualTotals.link_clicks) },
-    { label: "NOVOS", value: formatNumber(annualTotals.new_followers) },
+    { label: "ALCANCE", value: formatFullNumber(annualTotals.reach) },
+    { label: "VISITAS", value: formatFullNumber(annualTotals.profile_visits) },
+    { label: "CLIQUES", value: formatFullNumber(annualTotals.link_clicks) },
+    { label: "NOVOS", value: formatFullNumber(annualTotals.new_followers) },
     { label: "CHURN (MÉDIA)", value: `${avgChurnRate.toFixed(1)}%` },
   ];
 
@@ -151,7 +149,7 @@ export function SocialAnnualOverview({ year, yearData, rolling12Data, annualTota
                 tick={{ fill: "hsl(var(--foreground) / 0.5)", fontSize: 10 }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={(v) => formatNumber(v)}
+                tickFormatter={(v) => formatFullNumber(v)}
               />
               <Tooltip
                 contentStyle={{
@@ -161,7 +159,7 @@ export function SocialAnnualOverview({ year, yearData, rolling12Data, annualTota
                   fontSize: "12px",
                 }}
                 labelStyle={{ color: "hsl(var(--foreground))", fontWeight: 500 }}
-                formatter={(value: number) => [formatNumber(value), ""]}
+                formatter={(value: number) => [formatFullNumber(value), ""]}
               />
               <Legend 
                 wrapperStyle={{ fontSize: "10px", paddingTop: "8px" }}

@@ -39,9 +39,7 @@ const WEEK_LABELS = ["S1 (1-7)", "S2 (8-15)", "S3 (16-23)", "S4 (24+)"];
 // Fixed weeks share model (approximate distribution)
 const WEEK_SHARES = [0.22, 0.26, 0.26, 0.26];
 
-function formatNumber(value: number): string {
-  if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
-  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`;
+function formatFullNumber(value: number): string {
   return value.toLocaleString("pt-BR");
 }
 
@@ -115,9 +113,9 @@ export function SocialMonthlyEvolutionChart({ month, year, data }: SocialMonthly
             )}
             {/* Summary stats inline */}
             <div className="hidden sm:flex items-center gap-4 text-xs">
-              <span className="text-rose-400 font-medium tabular-nums">{formatNumber(reach)}</span>
-              <span className="text-amber-400 font-medium tabular-nums">{formatNumber(profileVisits)}</span>
-              <span className="text-emerald-400 font-medium tabular-nums">{formatNumber(newFollowers)}</span>
+              <span className="text-rose-400 font-medium tabular-nums">{formatFullNumber(reach)}</span>
+              <span className="text-amber-400 font-medium tabular-nums">{formatFullNumber(profileVisits)}</span>
+              <span className="text-emerald-400 font-medium tabular-nums">{formatFullNumber(newFollowers)}</span>
             </div>
           </div>
         </div>
@@ -141,7 +139,7 @@ export function SocialMonthlyEvolutionChart({ month, year, data }: SocialMonthly
                 tick={{ fill: "hsl(var(--foreground) / 0.6)", fontSize: 11 }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={(v) => formatNumber(v)}
+                tickFormatter={(v) => formatFullNumber(v)}
               />
               <Tooltip
                 contentStyle={{
@@ -151,7 +149,7 @@ export function SocialMonthlyEvolutionChart({ month, year, data }: SocialMonthly
                   fontSize: "12px",
                 }}
                 labelStyle={{ color: "hsl(var(--foreground))", fontWeight: 500, marginBottom: "4px" }}
-                formatter={(value: number, name: string) => [formatNumber(value), name]}
+                formatter={(value: number, name: string) => [formatFullNumber(value), name]}
               />
               <Legend
                 wrapperStyle={{ fontSize: "11px", paddingTop: "8px" }}
