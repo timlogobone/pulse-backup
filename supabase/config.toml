@@ -50,3 +50,6 @@ verify_jwt = false
 
 [functions.sync-instagram-insights]
 verify_jwt = false
+
+[functions.test-instagram-connection]
+verify_jwt = false

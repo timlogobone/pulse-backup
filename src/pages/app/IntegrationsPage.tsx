@@ -224,6 +224,8 @@ export default function IntegrationsPage() {
               lastAutoSyncAt={metaAdsSyncTimes.lastAutoSyncAt}
               autoSyncFrequency={metaAds?.auto_sync_frequency ?? 15}
               syncFromDate={metaAds?.sync_from_date}
+              instagramConnected={!!metaAds?.settings?.instagram_business_id}
+              instagramUsername={metaAds?.settings?.instagram_username}
               onConnect={() => setConnectDialog("meta_ads")}
               onConfigure={() => setConfigDialog("meta_ads")}
               onSync={() => triggerSync.mutate({ provider: "meta_ads" })}
