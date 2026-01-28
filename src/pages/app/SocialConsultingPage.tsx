@@ -16,10 +16,10 @@ import {
   SocialFunnelAnalysis,
   SocialMonthlyEvolutionChart,
   SocialProfileAnalyzer,
-  SocialInstagramDataCard,
   SocialQuickStats,
   SocialFollowersEvolutionChart,
   SocialInsightsCards,
+  SocialConnectionCard,
 } from "@/components/social";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -169,53 +169,60 @@ export default function SocialConsultingPage() {
           isSaving={isSaving}
         />
 
-        {/* Instagram Insights Cards - 2x2 grid like Instagram native */}
-        {isLoading || isDailyLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {[...Array(4)].map((_, i) => (
-              <Skeleton key={i} className="h-36 rounded-xl" />
-            ))}
+        {/* Main 2-column layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+          {/* Left column - Metrics */}
+          <div className="lg:col-span-3 space-y-4">
+            {/* Connection + Investment */}
+            <SocialConnectionCard
+              month={month}
+              year={year}
+              boostSpend={formData.boost_spend}
+              onBoostSpendChange={handleBoostSpendChange}
+            />
+
+            {/* Instagram Insights Cards - 2x2 grid */}
+            {isLoading || isDailyLoading ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {[...Array(4)].map((_, i) => (
+                  <Skeleton key={i} className="h-36 rounded-xl" />
+                ))}
+              </div>
+            ) : (
+              <SocialInsightsCards
+                currentData={formData}
+                previousData={previousMonthData}
+                dailyData={dailyData}
+              />
+            )}
+
+            {/* Quick Stats */}
+            {isLoading ? (
+              <Skeleton className="h-24 w-full rounded-lg" />
+            ) : (
+              <SocialQuickStats
+                data={formData}
+                previousMonthData={previousMonthData}
+              />
+            )}
           </div>
-        ) : (
-          <SocialInsightsCards
-            currentData={formData}
-            previousData={previousMonthData}
-            dailyData={dailyData}
-          />
-        )}
 
-        {/* Quick Stats - Original cards */}
-        {isLoading ? (
-          <Skeleton className="h-24 w-full rounded-lg" />
-        ) : (
-          <SocialQuickStats
-            data={formData}
-            previousMonthData={previousMonthData}
-          />
-        )}
-
-        {/* Data Card (simplified) + Funnel Analysis - side by side */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <SocialInstagramDataCard
-            month={month}
-            year={year}
-            data={formData}
-            previousMonthData={previousMonthData}
-            funnelRates={funnelRates}
-            onBoostSpendChange={handleBoostSpendChange}
-          />
-          
-          <SocialFunnelAnalysis
-            hasData={hasData}
-            funnelRates={funnelRates}
-            bottleneck={bottleneck}
-            boostSpend={formData.boost_spend}
-            newFollowers={formData.new_followers}
-            reach={formData.reach}
-            profileVisits={formData.profile_visits}
-            linkClicks={formData.link_clicks}
-            lostFollowers={formData.lost_followers}
-          />
+          {/* Right column - Funnel (sticky) */}
+          <div className="lg:col-span-2">
+            <div className="lg:sticky lg:top-20">
+              <SocialFunnelAnalysis
+                hasData={hasData}
+                funnelRates={funnelRates}
+                bottleneck={bottleneck}
+                boostSpend={formData.boost_spend}
+                newFollowers={formData.new_followers}
+                reach={formData.reach}
+                profileVisits={formData.profile_visits}
+                linkClicks={formData.link_clicks}
+                lostFollowers={formData.lost_followers}
+              />
+            </div>
+          </div>
         </div>
 
         {/* Followers Evolution Chart */}
