@@ -27,6 +27,7 @@ export interface IntegrationSettings {
   property_name?: string;
   // Meta Ads specific
   available_accounts?: MetaAdAccount[];
+  instagram_business_id?: string; // Instagram Business Account ID for insights
   // Wbuy specific settings
   revenue_source?: "total" | "products";
   orders_source?: "paid" | "invoiced";

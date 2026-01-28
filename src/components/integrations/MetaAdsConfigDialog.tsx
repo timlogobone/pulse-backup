@@ -42,6 +42,9 @@ export function MetaAdsConfigDialog({
   );
   const [manualAccountId, setManualAccountId] = useState("");
   const [adAccountName, setAdAccountName] = useState(integration?.settings?.ad_account_name || "");
+  const [instagramBusinessId, setInstagramBusinessId] = useState(
+    integration?.settings?.instagram_business_id || ""
+  );
   const [syncFromDate, setSyncFromDate] = useState<Date | undefined>(
     integration?.sync_from_date ? new Date(integration.sync_from_date) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
   );
@@ -60,6 +63,9 @@ export function MetaAdsConfigDialog({
     }
     if (integration?.settings?.ad_account_name) {
       setAdAccountName(integration.settings.ad_account_name);
+    }
+    if (integration?.settings?.instagram_business_id) {
+      setInstagramBusinessId(integration.settings.instagram_business_id);
     }
     if (integration?.sync_from_date) {
       setSyncFromDate(new Date(integration.sync_from_date));
@@ -98,6 +104,7 @@ export function MetaAdsConfigDialog({
           ad_account_id: finalAccountId.startsWith("act_") ? finalAccountId : finalAccountId,
           ad_account_name: adAccountName,
           available_accounts: availableAccounts, // preserve existing accounts
+          instagram_business_id: instagramBusinessId || undefined,
         },
         sync_from_date: syncFromDate?.toISOString().split("T")[0] || null,
         incremental_sync_days: incrementalDays,
@@ -188,6 +195,21 @@ export function MetaAdsConfigDialog({
               value={adAccountName}
               onChange={(e) => setAdAccountName(e.target.value)}
             />
+          </div>
+
+          {/* Instagram Business ID for Social Consulting */}
+          <div className="space-y-2">
+            <Label htmlFor="instagram-business-id">Instagram Business ID (opcional)</Label>
+            <Input
+              id="instagram-business-id"
+              placeholder="Ex: 17841400000000000"
+              value={instagramBusinessId}
+              onChange={(e) => setInstagramBusinessId(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Necessário para sincronizar dados do Instagram (Social Consulting). 
+              Encontre o ID em Configurações do Instagram Business → Sobre esta conta.
+            </p>
           </div>
 
           <SyncPeriodSelector
