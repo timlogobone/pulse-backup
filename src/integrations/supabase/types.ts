@@ -1042,6 +1042,62 @@ export type Database = {
           },
         ]
       }
+      social_instagram_monthly: {
+        Row: {
+          account_id: string
+          boost_spend: number | null
+          created_at: string
+          id: string
+          link_clicks: number | null
+          lost_followers: number | null
+          month: number
+          new_followers: number | null
+          notes: string | null
+          profile_visits: number | null
+          reach: number | null
+          updated_at: string
+          year: number
+        }
+        Insert: {
+          account_id: string
+          boost_spend?: number | null
+          created_at?: string
+          id?: string
+          link_clicks?: number | null
+          lost_followers?: number | null
+          month: number
+          new_followers?: number | null
+          notes?: string | null
+          profile_visits?: number | null
+          reach?: number | null
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          account_id?: string
+          boost_spend?: number | null
+          created_at?: string
+          id?: string
+          link_clicks?: number | null
+          lost_followers?: number | null
+          month?: number
+          new_followers?: number | null
+          notes?: string | null
+          profile_visits?: number | null
+          reach?: number | null
+          updated_at?: string
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_instagram_monthly_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscriptions: {
         Row: {
           canceled_at: string | null

@@ -1,29 +1,196 @@
-import React from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { AppLayout } from "@/components/layouts/AppLayout";
-import { PageHeader } from "@/components/shared/PageHeader";
-import { Instagram, Construction } from "lucide-react";
+import { useApp } from "@/contexts/AppContext";
+import { 
+  useSocialInstagram, 
+  calculateFunnelRates, 
+  findBottleneck,
+  SocialInstagramData 
+} from "@/hooks/useSocialInstagram";
+import { useSocialInsights } from "@/hooks/useSocialInsights";
+import {
+  SocialConsultingHeader,
+  SocialAnnualOverview,
+  SocialAIInsightCard,
+  SocialMonthlyCheckin,
+  SocialFunnelAnalysis,
+} from "@/components/social";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function SocialConsultingPage() {
+  const { currentAccount } = useApp();
+  const currentDate = new Date();
+  
+  const [month, setMonth] = useState(currentDate.getMonth() + 1);
+  const [year, setYear] = useState(currentDate.getFullYear());
+  
+  // Form state for current month
+  const [formData, setFormData] = useState<Partial<SocialInstagramData>>({
+    reach: 0,
+    profile_visits: 0,
+    link_clicks: 0,
+    new_followers: 0,
+    lost_followers: 0,
+    boost_spend: 0,
+  });
+
+  const { 
+    yearData, 
+    isLoading, 
+    getMonthData, 
+    annualTotals, 
+    avgChurnRate,
+    saveData,
+    isSaving,
+  } = useSocialInstagram(year);
+
+  const {
+    insights,
+    isLoading: isGeneratingInsights,
+    error: insightsError,
+    generateInsights,
+    clearInsights,
+  } = useSocialInsights();
+
+  // Load month data when month/year changes
+  useEffect(() => {
+    const monthData = getMonthData(month);
+    if (monthData) {
+      setFormData({
+        reach: monthData.reach || 0,
+        profile_visits: monthData.profile_visits || 0,
+        link_clicks: monthData.link_clicks || 0,
+        new_followers: monthData.new_followers || 0,
+        lost_followers: monthData.lost_followers || 0,
+        boost_spend: monthData.boost_spend || 0,
+      });
+    } else {
+      setFormData({
+        reach: 0,
+        profile_visits: 0,
+        link_clicks: 0,
+        new_followers: 0,
+        lost_followers: 0,
+        boost_spend: 0,
+      });
+    }
+    clearInsights();
+  }, [month, year, yearData]);
+
+  const handleFieldChange = (field: keyof SocialInstagramData, value: number) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+  };
+
+  const handleSave = () => {
+    if (!currentAccount?.id) return;
+    
+    saveData({
+      account_id: currentAccount.id,
+      year,
+      month,
+      reach: formData.reach || 0,
+      profile_visits: formData.profile_visits || 0,
+      link_clicks: formData.link_clicks || 0,
+      new_followers: formData.new_followers || 0,
+      lost_followers: formData.lost_followers || 0,
+      boost_spend: formData.boost_spend || 0,
+    });
+  };
+
+  // Check if we have meaningful data
+  const hasData = (formData.reach || 0) > 0 || (formData.new_followers || 0) > 0;
+
+  // Calculate funnel rates
+  const funnelRates = useMemo(() => {
+    return calculateFunnelRates({
+      ...formData,
+      account_id: currentAccount?.id || "",
+      year,
+      month,
+    } as SocialInstagramData);
+  }, [formData, currentAccount?.id, year, month]);
+
+  // Find bottleneck
+  const bottleneck = useMemo(() => findBottleneck(funnelRates), [funnelRates]);
+
+  // Get previous month data for comparison
+  const previousMonthData = useMemo(() => {
+    const prevMonth = month === 1 ? 12 : month - 1;
+    return yearData.find(d => d.month === prevMonth);
+  }, [yearData, month]);
+
+  const handleGenerateInsights = () => {
+    generateInsights({
+      year,
+      month,
+      data: formData as SocialInstagramData,
+      funnelRates,
+      bottleneck: bottleneck.step,
+      previousMonth: previousMonthData,
+    });
+  };
+
+  if (!currentAccount) {
+    return (
+      <AppLayout>
+        <div className="flex items-center justify-center h-64">
+          <p className="text-foreground/60">Selecione uma conta para continuar</p>
+        </div>
+      </AppLayout>
+    );
+  }
+
   return (
     <AppLayout>
-      <PageHeader 
-        title="Social Consulting" 
-        description="Check-in mensal do Instagram e análise de funil social" 
-      />
-      <div className="glass-card p-12 text-center">
-        <div className="flex justify-center mb-4">
-          <div className="p-4 rounded-full bg-primary/10">
-            <Instagram className="h-12 w-12 text-primary" />
-          </div>
-        </div>
-        <h2 className="text-xl font-semibold text-foreground mb-2">Em Desenvolvimento</h2>
-        <p className="text-foreground/70 max-w-md mx-auto mb-4">
-          Alcance, visitas, cliques, seguidores, churn e leitura de funil social. 
-          Transforme Instagram em funil de conversão.
-        </p>
-        <div className="inline-flex items-center gap-2 text-sm text-muted-foreground bg-muted/50 px-3 py-1.5 rounded-full">
-          <Construction className="h-4 w-4" />
-          Funcionalidade em implementação
+      <div className="space-y-6">
+        {/* Header */}
+        <SocialConsultingHeader
+          accountName={currentAccount.name}
+          month={month}
+          year={year}
+          onMonthChange={setMonth}
+          onYearChange={setYear}
+          onSave={handleSave}
+          isSaving={isSaving}
+        />
+
+        {/* Annual Overview */}
+        {isLoading ? (
+          <Skeleton className="h-[400px] w-full rounded-lg" />
+        ) : (
+          <SocialAnnualOverview
+            year={year}
+            yearData={yearData}
+            annualTotals={annualTotals}
+            avgChurnRate={avgChurnRate}
+          />
+        )}
+
+        {/* AI Insights */}
+        <SocialAIInsightCard
+          month={month}
+          year={year}
+          hasData={hasData}
+          insights={insights}
+          isLoading={isGeneratingInsights}
+          error={insightsError}
+          onGenerateInsights={handleGenerateInsights}
+        />
+
+        {/* Monthly Check-in and Funnel Analysis */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <SocialMonthlyCheckin
+            month={month}
+            year={year}
+            data={formData}
+            onChange={handleFieldChange}
+          />
+          
+          <SocialFunnelAnalysis
+            hasData={hasData}
+            funnelRates={funnelRates}
+            bottleneck={bottleneck}
+          />
         </div>
       </div>
     </AppLayout>
