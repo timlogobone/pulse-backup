@@ -1,316 +1,310 @@
 
-# Plano: Social Consulting - Check-in Mensal de Performance do Instagram
+# Plano: Melhorias Avançadas da Página Social Consulting
 
 ## Resumo
-Criar uma ferramenta de Social Consulting focada em analise estrategica mensal do Instagram, permitindo check-in de metricas, calculo automatico de funil e geracao de insights por IA. A pagina segue uma logica consultiva (nao relatorio), priorizando leitura, decisao e acao.
+Este plano aborda 6 melhorias principais na página Social Consulting: (1) Integração com Instagram Insights API, (2) Toggle ano atual vs últimos 12 meses, (3) Gráfico de evolução dentro do mês, (4) Análise de perfil por IA via link, (5) Atualização das margens/tooltips do funil, e (6) Layout visual aprimorado da leitura do funil.
 
 ---
 
-## Estrutura Visual (baseada no PDF)
+## 1. Integração com Instagram Insights API
 
+### Desafio Técnico
+A API do Instagram Graph requer:
+- Uma conta Business ou Creator conectada a uma Facebook Page
+- OAuth via Facebook Login com scopes específicos: `instagram_basic`, `instagram_manage_insights`, `pages_read_engagement`
+- Um Instagram Business Account ID vinculado
+
+### Métricas Disponíveis via API
 ```text
-┌──────────────────────────────────────────────────────────────────┐
-│ Social Consulting                                                │
-│ [Account Name] · Sincronizado                                    │
-├──────────────────────────────────────────────────────────────────┤
-│ 📱 Social Consulting                         [Janeiro ▼] [2026 ▼]│
-│    Check-in mensal de performance (Instagram)           [Salvar] │
-│    "Instagram bom nao e o que cresce.                            │
-│     E o que leva gente para o proximo passo."                    │
-├──────────────────────────────────────────────────────────────────┤
-│ 📈 Evolucao do ano (2026)                                        │
-│                                                                  │
-│ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────────┐       │
-│ │ALCANCE │ │VISITAS │ │CLIQUES │ │ NOVOS  │ │CHURN MEDIA │       │
-│ │  125k  │ │  8.5k  │ │  1.2k  │ │  450   │ │   12.5%    │       │
-│ └────────┘ └────────┘ └────────┘ └────────┘ └────────────┘       │
-│                                                                  │
-│ [Grafico de Linhas últimos 12 meses com todas as metricas)       │
-├──────────────────────────────────────────────────────────────────┤
-│ 💡 Insight da I.A. — Leitura do Funil (01/2026)           [▼]    │
-│ "Preencha os dados do mes para gerar insights estrategicos."     │
-├──────────────────────────────────────────────────────────────────┤
-│ ┌─────────────────────────┐  ┌─────────────────────────────────┐ │
-│ │ 📊 Dados do Instagram   │  │ 📈 Leitura do Funil             │ │
-│ │    Janeiro 2026         │  │                                 │ │
-│ │                         │  │  Alcance                        │ │
-│ │ ALCANCE                 │  │  ───────────────────────────    │ │
-│ │ Contas alcancadas [___] │  │  Visitas ao Perfil              │ │
-│ │                         │  │  ───────────────────────────    │ │
-│ │ INTERESSE               │  │  Cliques no Link                │ │
-│ │ Visitas ao perfil [___] │  │  ───────────────────────────    │ │
-│ │ Cliques link bio  [___] │  │  Novos Seguidores               │ │
-│ │                         │  │                                 │ │
-│ │ CRESCIMENTO             │  │  Alcance→Perfil: 6.8% ⓘ         │ │
-│ │ Novos seguidores  [___] │  │  Perfil→Link: 14.1% ⓘ          │ │
-│ │ Seguidores perdidos[__] │  │  Alcance→Seguid: 0.36% ⓘ        │ │
-│ │                         │  │  Perfil→Seguid: 5.3% ⓘ          │ │
-│ │                         │  │                                 │ │
-│ │                         │  │  Taxa de Churn: 15.2%           │ │
-│ │                         │  │  Custo por Seguidor: R$ 2.45    │ │
-│ │                         │  │                                 │ │
-│ │                         │  │  ⚠️ Gargalo do mes:              │ │
-│ │                         │  │  Alcance → Visitas ao Perfil    │ │
-│ │                         │  │                                 │ │
-│ │                         │  │  📝 Leitura do mes:              │ │
-│ │                         │  │  [Texto estrategico gerado]     │ │
-│ │                         │  │                                 │ │
-│ │                         │  │  🎯 Foco do proximo mes:         │ │
-│ │                         │  │  [Recomendacao de acao]         │ │
-│ └─────────────────────────┘  └─────────────────────────────────┘ │
-└──────────────────────────────────────────────────────────────────┘
+GET /{ig-user-id}/insights?metric=reach,profile_views,website_clicks,follower_count&period=day
 ```
 
----
+| Métrica API | Campo DB | Disponibilidade |
+|-------------|----------|-----------------|
+| reach | reach | Diário/Semanal/28 dias |
+| profile_views | profile_visits | Diário |
+| website_clicks | link_clicks | Diário |
+| follower_count | (calculado) | Lifetime |
+| follows_and_unfollows | new_followers, lost_followers | Lifetime (últimos 30 dias) |
 
-## Nova Tabela no Banco de Dados
+### Implementação
 
-### `social_instagram_monthly`
-Armazenara os dados mensais de Instagram por conta.
+#### 1.1 Atualizar OAuth Meta para incluir scopes do Instagram
+```typescript
+// supabase/functions/meta-oauth-start/index.ts
+const SCOPES = [
+  "ads_read",
+  "business_management", 
+  "public_profile",
+  // Novos scopes para Instagram
+  "instagram_basic",
+  "instagram_manage_insights",
+  "pages_read_engagement",
+].join(",");
+```
 
-| Coluna | Tipo | Descricao |
-|--------|------|-----------|
-| `id` | uuid | Chave primaria |
-| `account_id` | uuid | FK para ecommerce_accounts |
-| `year` | integer | Ano do check-in |
-| `month` | integer | Mes do check-in (1-12) |
-| `reach` | bigint | Contas alcancadas |
-| `profile_visits` | bigint | Visitas ao perfil |
-| `link_clicks` | bigint | Cliques no link da bio |
-| `new_followers` | bigint | Novos seguidores no periodo |
-| `lost_followers` | bigint | Seguidores perdidos |
-| `boost_spend` | numeric | Valor investido em impulsionamento (opcional) |
-| `notes` | text | Observacoes do mes |
-| `created_at` | timestamptz | Data de criacao |
-| `updated_at` | timestamptz | Data de atualizacao |
+#### 1.2 Nova Edge Function: `sync-instagram-insights`
+```typescript
+// Endpoint: GET /{ig-user-id}/insights
+// Métricas: reach, profile_views, website_clicks
+// Período: month (últimos 30 dias), agregado por dia
+```
 
-**Constraint Unico:** `account_id, year, month`
+#### 1.3 Nova Coluna na Tabela `account_integrations`
+Adicionar campo `instagram_business_id` no JSON `settings` para armazenar o ID da conta Instagram Business.
 
-**RLS Policies:** Mesma logica das outras tabelas (`can_access_account(account_id)`)
-
----
-
-## Arquivos a Serem Criados/Modificados
-
-### 1. **Migracao de Banco de Dados**
-Criar tabela `social_instagram_monthly` com RLS.
-
-### 2. **`src/hooks/useSocialInstagram.ts`** (NOVO)
-Hook para gerenciar dados de Instagram:
-- Buscar dados do ano inteiro
-- Salvar/atualizar mes especifico
-- Calcular metricas derivadas (taxas do funil, churn, etc.)
-
-### 3. **`src/hooks/useSocialInsights.ts`** (NOVO)
-Hook para gerar insights de IA baseado nos dados do mes:
-- Chamar edge function para analise
-- Retornar diagnostico, gargalo e foco recomendado
-
-### 4. **`supabase/functions/generate-social-insights/index.ts`** (NOVO)
-Edge function para gerar insights estrategicos:
-- Recebe metricas do funil
-- Identifica gargalo automaticamente
-- Gera leitura estrategica do mes
-- Sugere foco para proximo mes
-
-### 5. **`src/pages/app/SocialConsultingPage.tsx`** (ATUALIZAR)
-Componente principal da pagina, dividido em:
-- `SocialConsultingHeader` - Titulo, framing e controles
-- `SocialAnnualOverview` - Cards e grafico anual
-- `SocialAIInsightCard` - Bloco de insight da IA (colapsavel)
-- `SocialMonthlyCheckin` - Formulario de inputs
-- `SocialFunnelAnalysis` - Leitura automatica do funil
-
----
-
-## Detalhamento Tecnico
+#### 1.4 Cron Job Diário
+Configurar `pg_cron` para executar `sync-instagram-insights` diariamente às 06:00 (horário de Brasília).
 
 ### Componentes a Criar
+- `SocialInstagramConnectCard.tsx` - Card para conectar conta Instagram
+- `useSocialInstagramSync.ts` - Hook para gerenciar sincronização
 
-#### `SocialConsultingHeader.tsx`
-```typescript
-interface Props {
-  accountName: string;
-  isSync: boolean;
-  month: number;
-  year: number;
-  onMonthChange: (m: number) => void;
-  onYearChange: (y: number) => void;
-  onSave: () => void;
-  isSaving: boolean;
-}
+---
+
+## 2. Toggle Ano Atual vs Últimos 12 Meses
+
+### Lógica
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│ Evolução (2026)                    [Ano ▼] [Últimos 12m ○]      │
+│                                                                 │
+│ Quando "Ano": Jan-Dez do ano selecionado                        │
+│ Quando "Últimos 12m": Fev/25-Jan/26 (rolling 12 months)         │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-#### `SocialAnnualOverview.tsx`
-- 5 cards com totais do ano (Alcance, Visitas, Cliques, Novos, Churn Media)
-- Grafico de linhas (Recharts) Jan-Dez com 5 series
+### Implementação
+- Adicionar ToggleGroup no `SocialAnnualOverview.tsx`
+- Modificar query no `useSocialInstagram.ts` para suportar "rolling 12 months"
+- Ajustar labels do eixo X para formato "Fev/25", "Mar/25", etc.
 
-#### `SocialMonthlyCheckin.tsx`
-- 3 secoes: Alcance, Interesse, Crescimento
-- Cada input com tooltip explicativo ("Onde encontro esse dado?")
-- Campos numericos com formatacao brasileira
+---
 
-#### `SocialFunnelAnalysis.tsx`
-- Visualizacao vertical do funil com percentuais entre cada etapa
-- Calculo automatico das taxas
-- Identificacao visual do gargalo (maior queda)
-- Exibicao de Churn e Custo por Seguidor (se houver investimento)
+## 3. Gráfico de Evolução Dentro do Mês
 
-#### `SocialAIInsightCard.tsx`
-- Card colapsavel
-- Estado vazio: "Preencha os dados do mes para gerar insights estrategicos."
-- Com dados: Leitura do mes + Gargalo + Foco recomendado
+### Desafio
+Atualmente os dados são mensais. Para ter evolução diária, precisamos:
+1. Uma nova tabela `social_instagram_daily` OU
+2. Usar dados diários da sincronização via API
 
-### Formulas de Calculo
+### Proposta
+Criar visualização simplificada mostrando:
+- Gráfico de barras com 4 semanas do mês (W1-W4)
+- Projeção linear baseada nos dias decorridos
 
-```typescript
-// Taxas do Funil
-const reachToProfile = (profile_visits / reach) * 100;
-const profileToLink = (link_clicks / profile_visits) * 100;
-const reachToFollowers = (new_followers / reach) * 100;
-const profileToFollowers = (new_followers / profile_visits) * 100;
+### Componente
+`SocialMonthlyEvolutionChart.tsx` - Gráfico de barras semanais dentro do mês selecionado.
 
-// Churn Rate
-const churnRate = (lost_followers / new_followers) * 100;
+---
 
-// Custo por Seguidor (se houver investimento)
-const costPerFollower = boost_spend / new_followers;
+## 4. Análise de Perfil por IA (Link do Instagram)
 
-// Gargalo = menor taxa de conversao entre etapas
-const bottleneck = findLowestRate([
-  { step: "Alcance → Perfil", rate: reachToProfile },
-  { step: "Perfil → Link", rate: profileToLink },
-  { step: "Alcance → Seguidores", rate: reachToFollowers },
-]);
+### Fluxo
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│ 🔍 Analisar Perfil                                              │
+│                                                                 │
+│ [https://instagram.com/exemplo_____] [Analisar]                 │
+│                                                                 │
+│ Análise completa do perfil por IA:                              │
+│ - Nota geral (0-10)                                             │
+│ - Bio (clareza, CTA)                                            │
+│ - Destaques                                                     │
+│ - Feed visual                                                   │
+│ - Frequência de posts                                           │
+│ - Sugestões de melhoria                                         │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-### Edge Function: `generate-social-insights`
+### Implementação
 
-**Entrada:**
+#### 4.1 Usar Firecrawl para Scraping
+O projeto já tem acesso ao Firecrawl connector. Usaremos para extrair dados públicos do perfil.
+
 ```typescript
-{
-  year: number;
-  month: number;
-  reach: number;
-  profile_visits: number;
-  link_clicks: number;
-  new_followers: number;
-  lost_followers: number;
-  boost_spend?: number;
-  funnelRates: {
-    reachToProfile: number;
-    profileToLink: number;
-    reachToFollowers: number;
-    profileToFollowers: number;
+// Edge Function: analyze-instagram-profile
+// 1. Usa Firecrawl para extrair dados do perfil público
+// 2. Envia para IA (Lovable AI) para análise
+// 3. Retorna score, análise e sugestões
+```
+
+#### 4.2 Nova Edge Function: `analyze-instagram-profile`
+```typescript
+interface ProfileAnalysis {
+  score: number; // 0-10
+  bio: {
+    score: number;
+    analysis: string;
+    suggestions: string[];
   };
-  bottleneck: string;
-  churnRate: number;
-  previousMonth?: SocialData; // Para comparacao
+  highlights: {
+    score: number;
+    analysis: string;
+  };
+  feed: {
+    score: number;
+    consistency: string;
+    suggestions: string[];
+  };
+  overallSuggestions: string[];
 }
 ```
 
-**Saida:**
+#### 4.3 Componente
+`SocialProfileAnalyzer.tsx` - Input de URL + card de resultados expandível.
+
+---
+
+## 5. Atualização das Margens e Tooltips do Funil
+
+### Novas Margens de Referência
 ```typescript
-{
-  monthlyReading: string;      // Leitura estrategica do mes (consultiva)
-  bottleneckInsight: string;   // Insight sobre o gargalo identificado
-  nextMonthFocus: string;      // Foco recomendado para proximo mes
-  severity: "low" | "medium" | "high";
-}
+const FUNNEL_THRESHOLDS = {
+  reachToProfile: { // Visitas ao perfil / Alcance
+    critical: 10, // 0-10% vermelho
+    warning: 25,  // 10-25% amarelo
+    // >25% verde
+  },
+  profileToLink: { // Cliques / Visitas
+    critical: 10,
+    warning: 25,
+  },
+  reachToFollowers: { // Novos seguidores / Alcance
+    critical: 10,
+    warning: 25,
+  },
+  profileToFollowers: { // Novos seguidores / Visitas
+    critical: 10,
+    warning: 25,
+  },
+  churnRate: { // Inverso: menor é melhor
+    good: 5,      // 0-5% verde
+    warning: 10,  // 6-10% amarelo
+    // >10% vermelho
+  },
+};
 ```
 
-**Prompt de IA:**
-```
-Voce e um consultor de social media especializado em Instagram para e-commerce.
-Analise os dados do funil social e forneca:
-1. Uma leitura estrategica do mes (linguagem consultiva, nao tecnica)
-2. Analise do gargalo identificado
-3. Recomendacao de foco para o proximo mes
-
-Nao use jargoes tecnicos. Fale como um consultor falaria para o dono do negocio.
-Priorize acao e decisao, nao apenas dados.
-```
-
----
-
-## UX e Tom
-
-### Diretrizes de Linguagem
-- **Consultiva:** "Seu Instagram esta convertendo bem interesse em acao..."
-- **Estrategica:** "O proximo mes deve focar em..."
-- **Simples:** Evitar termos como "CTR", "engagement rate" - usar "cliques", "interesse"
-
-### Estados da Pagina
-1. **Sem dados:** Cards zerados, grafico vazio, insight com mensagem padrao
-2. **Dados parciais:** Calculos funcionam com valores disponiveis
-3. **Dados completos:** Funil calculado, insight gerado
-
-### Tooltips Informativos
-Cada campo de input tera tooltip explicando onde encontrar o dado:
-- "Disponivel em Instagram Insights > Contas alcancadas"
-- "Disponivel em Instagram Insights > Interacoes > Visitas ao perfil"
-
----
-
-## Fluxo de Dados
-
-```
-┌─────────────────┐     ┌────────────────────┐     ┌───────────────────┐
-│ Usuario preenche│────▶│ useSocialInstagram │────▶│ Supabase          │
-│ check-in mensal │     │ (hook)             │     │ social_instagram  │
-└─────────────────┘     └────────────────────┘     │ _monthly          │
-                                │                  └───────────────────┘
-                                │
-                                ▼
-                        ┌────────────────────┐
-                        │ Calculos locais    │
-                        │ (taxas, gargalo)   │
-                        └────────────────────┘
-                                │
-                                ▼
-                        ┌────────────────────┐     ┌───────────────────┐
-                        │ useSocialInsights  │────▶│ Edge Function     │
-                        │ (hook)             │     │ generate-social-  │
-                        └────────────────────┘     │ insights          │
-                                │                  └───────────────────┘
-                                │
-                                ▼
-                        ┌────────────────────┐
-                        │ Renderiza insights │
-                        │ e recomendacoes    │
-                        └────────────────────┘
+### Tooltips Atualizados
+```typescript
+const FUNNEL_TOOLTIPS = {
+  reachToProfile: "De cada 100 contas alcançadas, quantas entram no seu perfil. Se estiver baixo, falta curiosidade/CTA no conteúdo para levar ao perfil.",
+  profileToLink: "De cada 100 visitas ao perfil, quantas viram clique no link. Mede clareza da bio, promessa do link e força do CTA.",
+  reachToFollowers: "De cada 100 contas alcançadas, quantas viraram seguidoras. É sua métrica de crescimento.",
+  profileToFollowers: "Percentual de visitantes do perfil que viraram seguidores. Mede o quão convincente é a página do perfil.",
+  churnRate: "Percentual de seguidores perdidos em relação aos novos. Seguidores perdidos ÷ Novos seguidores × 100.",
+};
 ```
 
 ---
 
-## Comparacao com Mes Anterior
+## 6. Layout Visual Aprimorado do Funil
 
-O toggle "Comparar mes anterior" ativara:
-- Exibicao de variacao percentual em cada metrica
-- Cores verde/vermelho indicando melhora/piora
-- Contexto adicional no insight da IA
+### Referência Visual (imagem clara enviada)
+O layout deve seguir o estilo "cards empilhados" com:
+- Fundo claro para os cards principais do funil
+- Cada etapa em um card separado com valor grande e badge de conversão
+- Cores semânticas baseadas nas margens (verde/amarelo/vermelho)
+- Seção de gargalo destacada em vermelho/rosa
+
+### Estrutura
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│ Alcance                                                         │
+│ 1.000                                                           │
+├─────────────────────────────────────────────────────────────────┤
+│ Visitas ao Perfil                    Alcance → Perfil [25.0%] ⓘ │
+│ 250                                                             │
+├─────────────────────────────────────────────────────────────────┤
+│ Cliques no Link                      Perfil → Link [40.0%] ⓘ    │
+│ 100                                                             │
+├─────────────────────────────────────────────────────────────────┤
+│ Novos Seguidores no Período   Alcance → Seguidores [5.0%] ⓘ     │
+│ 50                                        (PRINCIPAL)           │
+│ ─────────────────── BORDA DESTACADA (gargalo) ───────────────── │
+├─────────────────────────────────────────────────────────────────┤
+│ Interesse ao entrar no perfil        Perfil → Seguidores [20%]  │
+│ Relação entre Visitas e Novos Seguidores                        │
+├─────────────────────────────────────────────────────────────────┤
+│ Taxa de churn                                           40.0%   │
+│ Seguidores perdidos ÷ Novos seguidores × 100                    │
+├─────────────────────────────────────────────────────────────────┤
+│ Custo por Seguidor                                         —    │
+│ Impulsionamento (R$ 0,00) ÷ Novos seguidores (50)               │
+├─────────────────────────────────────────────────────────────────┤
+│ ⚠️ Gargalo do mês                                               │
+│    Maior perda no funil: Alcance → Novos Seguidores             │
+├─────────────────────────────────────────────────────────────────┤
+│ Leitura do mês                                                  │
+│ [Texto gerado pela IA com análise consultiva]                   │
+└─────────────────────────────────────────────────────────────────┘
+```
 
 ---
 
-## Sincronizacao de Dados (Futuro)
+## Arquivos a Modificar/Criar
 
-Atualmente os dados serao inseridos manualmente. No futuro:
-- Integracao com Instagram Graph API (requer aprovacao Meta)
-- Sincronizacao automatica mensal
-- O campo "Sincronizado" no header refletira o status
+### Edge Functions (Novas)
+1. `supabase/functions/sync-instagram-insights/index.ts` - Sincronização diária
+2. `supabase/functions/analyze-instagram-profile/index.ts` - Análise de perfil por IA
+
+### Hooks (Novos/Modificados)
+3. `src/hooks/useSocialInstagramSync.ts` - Gerenciar conexão e sync
+4. `src/hooks/useProfileAnalysis.ts` - Hook para análise de perfil
+5. `src/hooks/useSocialInstagram.ts` - Adicionar suporte a "rolling 12 months"
+
+### Componentes (Novos/Modificados)
+6. `src/components/social/SocialAnnualOverview.tsx` - Adicionar toggle ano/12m
+7. `src/components/social/SocialMonthlyEvolutionChart.tsx` (NOVO) - Evolução dentro do mês
+8. `src/components/social/SocialFunnelAnalysis.tsx` - Novo layout visual + margens
+9. `src/components/social/SocialProfileAnalyzer.tsx` (NOVO) - Analisador de perfil
+10. `src/components/social/SocialInstagramConnectCard.tsx` (NOVO) - Conexão Instagram
+
+### Página Principal
+11. `src/pages/app/SocialConsultingPage.tsx` - Integrar novos componentes
+
+### Configuração
+12. `supabase/functions/meta-oauth-start/index.ts` - Adicionar scopes Instagram
+13. `supabase/config.toml` - Registrar novas edge functions
+
+### Migração de Banco
+14. Adicionar campos para Instagram Business ID e sync status na tabela `account_integrations`
 
 ---
 
-## Ordem de Implementacao
+## Ordem de Implementação Sugerida
 
-1. Criar migracao da tabela `social_instagram_monthly`
-2. Criar hook `useSocialInstagram.ts`
-3. Criar edge function `generate-social-insights`
-4. Criar componentes da pagina:
-   - SocialConsultingHeader
-   - SocialAnnualOverview
-   - SocialMonthlyCheckin
-   - SocialFunnelAnalysis
-   - SocialAIInsightCard
-5. Atualizar `SocialConsultingPage.tsx` integrando tudo
-6. Atualizar `supabase/config.toml` para nova edge function
+### Fase 1 - Quick Wins (sem dependências de API)
+1. ✅ Toggle ano atual vs últimos 12 meses
+2. ✅ Atualização das margens e tooltips do funil
+3. ✅ Novo layout visual do funil (estilo cards claros)
+4. ✅ Gráfico de evolução mensal (simplificado)
+
+### Fase 2 - Análise de Perfil por IA
+5. Verificar connector Firecrawl disponível
+6. Criar edge function `analyze-instagram-profile`
+7. Criar componente `SocialProfileAnalyzer`
+
+### Fase 3 - Integração Instagram Insights API
+8. Atualizar OAuth Meta com scopes Instagram
+9. Criar edge function `sync-instagram-insights`
+10. Criar UI de conexão Instagram
+11. Configurar cron job diário
+
+---
+
+## Considerações Técnicas
+
+### Instagram API Limitations
+- Dados de insights só disponíveis para contas Business/Creator
+- Limite de 200 requisições/hora por usuário
+- Dados de follower_count são lifetime (não diários nativamente)
+- Dados de unfollows só disponíveis nos últimos 30 dias
+
+### Alternativa ao Scraping (Firecrawl)
+O Instagram pode bloquear scraping. A análise de perfil funcionará melhor com:
+1. Dados públicos do perfil (bio, número de posts)
+2. Screenshots para análise visual (não implementável via scraping)
+
+Recomendação: Limitar a análise a dados textuais (bio, quantidade de posts, proporção followers/following).
