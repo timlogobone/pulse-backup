@@ -1050,6 +1050,7 @@ export type Database = {
           created_at: string | null
           date: string
           id: string
+          impressions: number | null
           lost_followers: number | null
           new_followers: number | null
           reach: number | null
@@ -1063,6 +1064,7 @@ export type Database = {
           created_at?: string | null
           date: string
           id?: string
+          impressions?: number | null
           lost_followers?: number | null
           new_followers?: number | null
           reach?: number | null
@@ -1076,6 +1078,7 @@ export type Database = {
           created_at?: string | null
           date?: string
           id?: string
+          impressions?: number | null
           lost_followers?: number | null
           new_followers?: number | null
           reach?: number | null
@@ -1102,6 +1105,9 @@ export type Database = {
           boost_spend: number | null
           created_at: string
           id: string
+          impressions: number | null
+          interactions_followers: number | null
+          interactions_non_followers: number | null
           link_clicks: number | null
           lost_followers: number | null
           month: number
@@ -1109,6 +1115,8 @@ export type Database = {
           notes: string | null
           profile_visits: number | null
           reach: number | null
+          reach_followers: number | null
+          reach_non_followers: number | null
           total_followers: number | null
           total_interactions: number | null
           updated_at: string
@@ -1123,6 +1131,9 @@ export type Database = {
           boost_spend?: number | null
           created_at?: string
           id?: string
+          impressions?: number | null
+          interactions_followers?: number | null
+          interactions_non_followers?: number | null
           link_clicks?: number | null
           lost_followers?: number | null
           month: number
@@ -1130,6 +1141,8 @@ export type Database = {
           notes?: string | null
           profile_visits?: number | null
           reach?: number | null
+          reach_followers?: number | null
+          reach_non_followers?: number | null
           total_followers?: number | null
           total_interactions?: number | null
           updated_at?: string
@@ -1144,6 +1157,9 @@ export type Database = {
           boost_spend?: number | null
           created_at?: string
           id?: string
+          impressions?: number | null
+          interactions_followers?: number | null
+          interactions_non_followers?: number | null
           link_clicks?: number | null
           lost_followers?: number | null
           month?: number
@@ -1151,6 +1167,8 @@ export type Database = {
           notes?: string | null
           profile_visits?: number | null
           reach?: number | null
+          reach_followers?: number | null
+          reach_non_followers?: number | null
           total_followers?: number | null
           total_interactions?: number | null
           updated_at?: string

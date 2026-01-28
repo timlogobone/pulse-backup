@@ -7,6 +7,7 @@ import {
   findBottleneck,
   SocialInstagramData 
 } from "@/hooks/useSocialInstagram";
+import { useSocialInstagramDaily } from "@/hooks/useSocialInstagramDaily";
 import { useSocialInsights } from "@/hooks/useSocialInsights";
 import {
   SocialConsultingHeader,
@@ -18,6 +19,7 @@ import {
   SocialInstagramDataCard,
   SocialQuickStats,
   SocialFollowersEvolutionChart,
+  SocialInsightsCards,
 } from "@/components/social";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -56,6 +58,9 @@ export default function SocialConsultingPage() {
     generateInsights,
     clearInsights,
   } = useSocialInsights();
+
+  // Fetch daily data for sparklines
+  const { dailyData, isLoading: isDailyLoading } = useSocialInstagramDaily(year, month);
 
   // Load month data when month/year changes
   useEffect(() => {
@@ -164,21 +169,22 @@ export default function SocialConsultingPage() {
           isSaving={isSaving}
         />
 
-        {/* Quick Stats */}
-        {isLoading ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* Instagram Insights Cards - 2x2 grid like Instagram native */}
+        {isLoading || isDailyLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {[...Array(4)].map((_, i) => (
-              <Skeleton key={i} className="h-24 rounded-xl" />
+              <Skeleton key={i} className="h-36 rounded-xl" />
             ))}
           </div>
         ) : (
-          <SocialQuickStats
-            data={formData}
-            previousMonthData={previousMonthData}
+          <SocialInsightsCards
+            currentData={formData}
+            previousData={previousMonthData}
+            dailyData={dailyData}
           />
         )}
 
-        {/* Data Card + Funnel Analysis - side by side */}
+        {/* Data Card (simplified) + Funnel Analysis - side by side */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <SocialInstagramDataCard
             month={month}
