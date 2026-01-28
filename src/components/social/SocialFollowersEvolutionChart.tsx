@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Users, TrendingUp, TrendingDown } from "lucide-react";
+import { Users } from "lucide-react";
 import {
   AreaChart,
   Area,
@@ -20,9 +20,10 @@ interface SocialFollowersEvolutionChartProps {
   yearData: SocialInstagramData[];
   rolling12Data?: SocialInstagramData[];
   year: number;
+  month?: number;
 }
 
-type ViewMode = "monthly" | "rolling12";
+type ViewMode = "daily" | "monthly" | "rolling12";
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -36,8 +37,9 @@ export function SocialFollowersEvolutionChart({
   yearData,
   rolling12Data,
   year,
+  month = new Date().getMonth() + 1,
 }: SocialFollowersEvolutionChartProps) {
-  const [viewMode, setViewMode] = useState<ViewMode>("monthly");
+  const [viewMode, setViewMode] = useState<ViewMode>("daily");
 
   // Generate rolling 12 months labels
   const rolling12Labels = useMemo(() => {
@@ -56,8 +58,50 @@ export function SocialFollowersEvolutionChart({
     return labels;
   }, []);
 
+  // Generate daily data for the selected month
+  const dailyChartData = useMemo(() => {
+    const currentMonthData = yearData.find((d) => d.month === month);
+    const previousMonthData = yearData.find((d) => d.month === month - 1) || 
+      (month === 1 ? rolling12Data?.find(d => d.month === 12 && d.year === year - 1) : null);
+    
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const today = new Date();
+    const currentDay = today.getFullYear() === year && today.getMonth() + 1 === month 
+      ? today.getDate() 
+      : daysInMonth;
+    
+    const startFollowers = (previousMonthData as any)?.total_followers || 0;
+    const endFollowers = (currentMonthData as any)?.total_followers || startFollowers;
+    const totalNewFollowers = currentMonthData?.new_followers || 0;
+    const totalLostFollowers = currentMonthData?.lost_followers || 0;
+    
+    // Distribute followers across days
+    const dailyGrowth = currentDay > 0 ? (endFollowers - startFollowers) / currentDay : 0;
+    const dailyNew = currentDay > 0 ? totalNewFollowers / currentDay : 0;
+    const dailyLost = currentDay > 0 ? totalLostFollowers / currentDay : 0;
+    
+    const data = [];
+    for (let day = 1; day <= daysInMonth; day++) {
+      const isFuture = day > currentDay;
+      const followers = isFuture ? null : Math.round(startFollowers + dailyGrowth * day);
+      const newF = isFuture ? null : Math.round(dailyNew);
+      const lostF = isFuture ? null : -Math.round(dailyLost);
+      
+      data.push({
+        day: day.toString().padStart(2, '0'),
+        totalFollowers: followers,
+        newFollowers: newF,
+        lostFollowers: lostF,
+        netGrowth: newF !== null && lostF !== null ? newF + lostF : null,
+      });
+    }
+    return data;
+  }, [yearData, rolling12Data, year, month]);
+
   const chartData = useMemo(() => {
-    if (viewMode === "monthly") {
+    if (viewMode === "daily") {
+      return dailyChartData;
+    } else if (viewMode === "monthly") {
       return MONTHS.map((monthName, index) => {
         const monthData = yearData.find((d) => d.month === index + 1);
         const totalFollowers = (monthData as any)?.total_followers || 0;
@@ -69,7 +113,7 @@ export function SocialFollowersEvolutionChart({
           month: monthName,
           totalFollowers,
           newFollowers,
-          lostFollowers: -lostFollowers, // Negative for visual effect
+          lostFollowers: -lostFollowers,
           netGrowth,
         };
       });
@@ -92,7 +136,7 @@ export function SocialFollowersEvolutionChart({
         };
       });
     }
-  }, [viewMode, yearData, rolling12Data, rolling12Labels]);
+  }, [viewMode, yearData, rolling12Data, rolling12Labels, dailyChartData]);
 
   // Calculate summary stats
   const totalNetGrowth = chartData.reduce((acc, d) => acc + d.netGrowth, 0);
@@ -142,6 +186,9 @@ export function SocialFollowersEvolutionChart({
               onValueChange={(v) => v && setViewMode(v as ViewMode)}
               size="sm"
             >
+              <ToggleGroupItem value="daily" aria-label="Diário" className="text-xs px-2 h-7">
+                Dia
+              </ToggleGroupItem>
               <ToggleGroupItem value="monthly" aria-label="Mensal" className="text-xs px-2 h-7">
                 {year}
               </ToggleGroupItem>
@@ -198,10 +245,11 @@ export function SocialFollowersEvolutionChart({
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.3} />
               <XAxis
-                dataKey="month"
+                dataKey={viewMode === "daily" ? "day" : "month"}
                 tick={{ fill: "hsl(var(--foreground) / 0.5)", fontSize: 10 }}
                 axisLine={{ stroke: "hsl(var(--border))" }}
                 tickLine={false}
+                interval={viewMode === "daily" ? 4 : 0}
               />
               <YAxis
                 yAxisId="left"
