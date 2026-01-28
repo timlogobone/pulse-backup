@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
-import { format, parseISO, eachDayOfInterval, isBefore, isEqual } from "date-fns";
+import { format, eachDayOfInterval, isBefore, isEqual } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { getStartOfDayInSaoPaulo, getEndOfDayInSaoPaulo, extractDateInSaoPaulo } from "@/lib/timezone";
 
 export interface DailyChartPoint {
   date: string;
@@ -85,8 +86,8 @@ export function useOverviewCharts(
         .select("order_date, subtotal, total, is_paid, raw_data")
         .eq("account_id", currentAccount.id)
         .eq("is_paid", true)
-        .gte("order_date", `${startStr}T00:00:00`)
-        .lte("order_date", `${endStr}T23:59:59`);
+        .gte("order_date", getStartOfDayInSaoPaulo(startDate))
+        .lte("order_date", getEndOfDayInSaoPaulo(endDate));
 
       if (ordersError) throw ordersError;
 
@@ -96,21 +97,22 @@ export function useOverviewCharts(
         .select("order_date, subtotal, total, is_paid, raw_data")
         .eq("account_id", currentAccount.id)
         .eq("is_paid", true)
-        .gte("order_date", `${prevStartStr}T00:00:00`)
-        .lte("order_date", `${prevEndStr}T23:59:59`);
+        .gte("order_date", getStartOfDayInSaoPaulo(compStartDate))
+        .lte("order_date", getEndOfDayInSaoPaulo(compEndDate));
 
       if (prevOrdersError) throw prevOrdersError;
 
-      // Helper to count products per day
+      // Helper to count products per day (using São Paulo timezone)
       const countProductsByDay = (orders: typeof ordersData) => {
         const map = new Map<string, number>();
         (orders || []).forEach(order => {
-          const dateStr = order.order_date.split("T")[0];
+          const dateStr = extractDateInSaoPaulo(order.order_date);
           const rawData = order.raw_data as any;
           const products = rawData?.produtos || rawData?.items || [];
           let productCount = 0;
           products.forEach((p: any) => {
-            productCount += p.qtd || p.quantidade || p.quantity || 1;
+            // Force numeric conversion to prevent string concatenation
+            productCount += Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
           });
           map.set(dateStr, (map.get(dateStr) || 0) + productCount);
         });

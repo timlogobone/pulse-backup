@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { format, startOfMonth, endOfMonth, eachMonthOfInterval, subMonths, getDay, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { getStartOfDayInSaoPaulo, getEndOfDayInSaoPaulo, extractDateInSaoPaulo } from "@/lib/timezone";
 
 export interface DailySalesData {
   date: string;
@@ -219,11 +220,11 @@ export function useSalesAnalysis(
 ) {
   const { currentAccount } = useApp();
 
-  const startStr = format(startDate, "yyyy-MM-dd'T'00:00:00");
-  const endStr = format(endDate, "yyyy-MM-dd'T'23:59:59");
+  const startStr = getStartOfDayInSaoPaulo(startDate);
+  const endStr = getEndOfDayInSaoPaulo(endDate);
   
-  const compStartStr = compStartDate ? format(compStartDate, "yyyy-MM-dd'T'00:00:00") : null;
-  const compEndStr = compEndDate ? format(compEndDate, "yyyy-MM-dd'T'23:59:59") : null;
+  const compStartStr = compStartDate ? getStartOfDayInSaoPaulo(compStartDate) : null;
+  const compEndStr = compEndDate ? getEndOfDayInSaoPaulo(compEndDate) : null;
 
   return useQuery({
     queryKey: ["sales-analysis", currentAccount?.id, startStr, endStr, compStartStr, compEndStr, filters?.category, filters?.paymentMethod],
@@ -500,11 +501,11 @@ function processOrders(
     compCityMap.set(city, (compCityMap.get(city) || 0) + 1);
   });
 
-  // Daily aggregation (for all orders - captured & paid)
+  // Daily aggregation (for all orders - captured & paid) using São Paulo timezone
   const dailyMap = new Map<string, { paid: DailySalesData; all: { orders: number; revenue: number; shipping: number } }>();
   
   orders.forEach(order => {
-    const date = format(new Date(order.order_date), "yyyy-MM-dd");
+    const date = extractDateInSaoPaulo(order.order_date);
     const existing = dailyMap.get(date) || { 
       paid: { date, revenue: 0, orders: 0, products: 0, ticket: 0 },
       all: { orders: 0, revenue: 0, shipping: 0 }
@@ -552,10 +553,11 @@ function processOrders(
   dailyData.sort((a, b) => a.date.localeCompare(b.date));
   dailyTableData.sort((a, b) => a.date.localeCompare(b.date));
 
-  // Weekday revenue aggregation (profitable days)
+  // Weekday revenue aggregation (profitable days) using São Paulo timezone
   const weekdayMap = new Map<number, number>();
   paidOrders.forEach(order => {
-    const dayOfWeek = getDay(new Date(order.order_date));
+    const dateInSP = extractDateInSaoPaulo(order.order_date);
+    const dayOfWeek = getDay(parseISO(dateInSP));
     weekdayMap.set(dayOfWeek, (weekdayMap.get(dayOfWeek) || 0) + (order.subtotal || 0));
   });
   
