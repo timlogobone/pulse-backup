@@ -44,3 +44,9 @@ verify_jwt = false
 
 [functions.generate-social-insights]
 verify_jwt = false
+
+[functions.analyze-instagram-profile]
+verify_jwt = false
+
+[functions.sync-instagram-insights]
+verify_jwt = false

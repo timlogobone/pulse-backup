@@ -8,11 +8,15 @@ const corsHeaders = {
 const META_APP_ID = Deno.env.get("META_APP_ID")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
-// Scopes for Meta Ads API read access
+// Scopes for Meta Ads API and Instagram Insights API
 const SCOPES = [
   "ads_read",
   "business_management",
   "public_profile",
+  // Instagram Insights scopes
+  "instagram_basic",
+  "instagram_manage_insights",
+  "pages_read_engagement",
 ].join(",");
 
 Deno.serve(async (req) => {

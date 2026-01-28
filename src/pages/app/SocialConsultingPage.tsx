@@ -14,6 +14,8 @@ import {
   SocialAIInsightCard,
   SocialMonthlyCheckin,
   SocialFunnelAnalysis,
+  SocialMonthlyEvolutionChart,
+  SocialProfileAnalyzer,
 } from "@/components/social";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -35,7 +37,8 @@ export default function SocialConsultingPage() {
   });
 
   const { 
-    yearData, 
+    yearData,
+    rolling12Data,
     isLoading, 
     getMonthData, 
     annualTotals, 
@@ -161,10 +164,21 @@ export default function SocialConsultingPage() {
           <SocialAnnualOverview
             year={year}
             yearData={yearData}
+            rolling12Data={rolling12Data}
             annualTotals={annualTotals}
             avgChurnRate={avgChurnRate}
           />
         )}
+
+        {/* Monthly Evolution Chart */}
+        <SocialMonthlyEvolutionChart
+          month={month}
+          year={year}
+          data={getMonthData(month)}
+        />
+
+        {/* AI Profile Analyzer */}
+        <SocialProfileAnalyzer />
 
         {/* AI Insights */}
         <SocialAIInsightCard
@@ -194,6 +208,10 @@ export default function SocialConsultingPage() {
             bottleneck={bottleneck}
             boostSpend={formData.boost_spend}
             newFollowers={formData.new_followers}
+            reach={formData.reach}
+            profileVisits={formData.profile_visits}
+            linkClicks={formData.link_clicks}
+            lostFollowers={formData.lost_followers}
           />
         </div>
       </div>

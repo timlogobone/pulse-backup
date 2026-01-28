@@ -1,11 +1,10 @@
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Target, AlertTriangle, HelpCircle, ArrowRight } from "lucide-react";
+import { Target, AlertTriangle, HelpCircle, TrendingDown, DollarSign, Users, Eye, Link, UserPlus } from "lucide-react";
 import { FunnelRates, Bottleneck } from "@/hooks/useSocialInstagram";
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 interface SocialFunnelAnalysisProps {
   hasData: boolean;
@@ -13,84 +12,133 @@ interface SocialFunnelAnalysisProps {
   bottleneck: Bottleneck;
   boostSpend?: number;
   newFollowers?: number;
+  reach?: number;
+  profileVisits?: number;
+  linkClicks?: number;
+  lostFollowers?: number;
 }
 
-interface FunnelStepRowProps {
+// Thresholds based on user specifications
+const FUNNEL_THRESHOLDS = {
+  reachToProfile: { critical: 10, warning: 25 },
+  profileToLink: { critical: 10, warning: 25 },
+  reachToFollowers: { critical: 10, warning: 25 },
+  profileToFollowers: { critical: 10, warning: 25 },
+  churnRate: { good: 5, warning: 10 }, // Inverse: lower is better
+};
+
+const FUNNEL_TOOLTIPS = {
+  reachToProfile: "De cada 100 contas alcançadas, quantas entram no seu perfil. Se estiver baixo, falta curiosidade/CTA no conteúdo para levar ao perfil.",
+  profileToLink: "De cada 100 visitas ao perfil, quantas viram clique no link. Mede clareza da bio, promessa do link e força do CTA (ex.: 'baixe', 'compre', 'fale comigo').",
+  reachToFollowers: "De cada 100 contas alcançadas, quantas viraram seguidoras. É sua métrica de crescimento: conteúdo certo + CTA de seguir + consistência.",
+  profileToFollowers: "Percentual de visitantes do perfil que viraram seguidores. Mede o quão convincente é a página do perfil (bio, destaques, posts fixados, prova social).",
+  churnRate: "Percentual de seguidores perdidos em relação aos novos seguidores do mês. Seguidores perdidos ÷ Novos seguidores no período × 100.",
+};
+
+function getStatusColor(value: number, thresholds: { critical: number; warning: number }, inverse = false): "critical" | "warning" | "good" {
+  if (inverse) {
+    // For churn: lower is better
+    if (value <= thresholds.critical) return "good"; // 0-5% good
+    if (value <= thresholds.warning) return "warning"; // 6-10% warning
+    return "critical"; // >10% critical
+  }
+  // Standard: higher is better
+  if (value < thresholds.critical) return "critical"; // 0-10% critical
+  if (value < thresholds.warning) return "warning"; // 10-25% warning
+  return "good"; // >25% good
+}
+
+function getChurnStatus(value: number): "critical" | "warning" | "good" {
+  if (value <= 5) return "good";
+  if (value <= 10) return "warning";
+  return "critical";
+}
+
+const statusStyles = {
+  critical: {
+    badge: "bg-red-500/15 text-red-400 border-red-500/30",
+    bar: "bg-red-400",
+    text: "text-red-400",
+  },
+  warning: {
+    badge: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+    bar: "bg-amber-400",
+    text: "text-amber-400",
+  },
+  good: {
+    badge: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+    bar: "bg-emerald-400",
+    text: "text-emerald-400",
+  },
+};
+
+interface FunnelCardProps {
+  icon: React.ReactNode;
   label: string;
   value: number;
-  tooltip?: string;
-  conversionLabel?: string;
-  conversionValue?: string;
+  conversionLabel: string;
+  conversionValue: number;
+  tooltip: string;
+  status: "critical" | "warning" | "good";
   isBottleneck?: boolean;
-  showBar?: boolean;
-  barColor?: string;
 }
 
-function FunnelStepRow({ 
-  label, 
-  value, 
-  tooltip, 
-  conversionLabel, 
-  conversionValue,
-  isBottleneck,
-  showBar = true,
-  barColor = "bg-primary"
-}: FunnelStepRowProps) {
-  const barWidth = Math.min(Math.max(value * 10, 5), 100);
-
+function FunnelCard({ icon, label, value, conversionLabel, conversionValue, tooltip, status, isBottleneck }: FunnelCardProps) {
+  const styles = statusStyles[status];
+  
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs text-foreground/70">{label}</span>
-          {tooltip && (
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <HelpCircle className="h-3 w-3 text-foreground/30 cursor-help" />
-                </TooltipTrigger>
-                <TooltipContent side="top" className="max-w-[250px] bg-popover border-border">
-                  <p className="text-[10px]">{tooltip}</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          )}
+    <div className={cn(
+      "p-3 rounded-lg bg-card/50 border transition-all",
+      isBottleneck ? "border-rose-500/40 bg-rose-500/5" : "border-border/50"
+    )}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          <div className={cn("p-1.5 rounded-md", isBottleneck ? "bg-rose-500/10" : "bg-muted/50")}>
+            {icon}
+          </div>
+          <div className="min-w-0">
+            <span className="text-xs font-medium text-foreground/80 block">{label}</span>
+            <span className="text-lg font-bold tabular-nums text-foreground">{value.toLocaleString("pt-BR")}</span>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {conversionLabel && (
-            <span className="text-[10px] text-foreground/50">{conversionLabel}</span>
-          )}
-          <Badge 
-            variant="outline" 
-            className={`text-[10px] px-1.5 py-0 h-5 font-medium tabular-nums ${
-              isBottleneck 
-                ? "bg-rose-500/10 text-rose-400 border-rose-500/30" 
-                : "bg-rose-500/10 text-rose-400 border-rose-500/30"
-            }`}
-          >
-            {conversionValue || `${value.toFixed(2)}%`}
-          </Badge>
+        
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          <div className="text-right">
+            <span className="text-[10px] text-foreground/50 block">{conversionLabel}</span>
+            <Badge variant="outline" className={cn("text-xs px-1.5 py-0 h-5 font-semibold tabular-nums", styles.badge)}>
+              {conversionValue.toFixed(1)}%
+            </Badge>
+          </div>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <HelpCircle className="h-3.5 w-3.5 text-foreground/30 cursor-help flex-shrink-0" />
+              </TooltipTrigger>
+              <TooltipContent side="left" className="max-w-[280px] bg-popover border-border">
+                <p className="text-xs leading-relaxed">{tooltip}</p>
+                <div className="mt-2 pt-2 border-t border-border/50 text-[10px] text-foreground/60">
+                  <span className="text-red-400">0-10% crítico</span> • <span className="text-amber-400">10-25% atenção</span> • <span className="text-emerald-400">&gt;25% bom</span>
+                </div>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
       </div>
-      {showBar && (
-        <div className="h-1.5 bg-muted/50 rounded-full overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all ${isBottleneck ? "bg-rose-400" : barColor}`}
-            style={{ width: `${barWidth}%` }}
-          />
+      
+      {/* Progress bar */}
+      <div className="mt-2 h-1 bg-muted/30 rounded-full overflow-hidden">
+        <div
+          className={cn("h-full rounded-full transition-all", styles.bar)}
+          style={{ width: `${Math.min(Math.max(conversionValue * 4, 2), 100)}%` }}
+        />
+      </div>
+      
+      {isBottleneck && (
+        <div className="mt-2 flex items-center gap-1">
+          <AlertTriangle className="h-3 w-3 text-rose-400" />
+          <span className="text-[10px] text-rose-400 font-medium">Principal gargalo</span>
         </div>
       )}
-    </div>
-  );
-}
-
-function FunnelStage({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="flex items-center gap-2 py-2 border-b border-border/30">
-      <div className="flex-1">
-        <span className="text-xs text-foreground/60">{label}</span>
-      </div>
-      <span className="text-lg font-semibold tabular-nums text-foreground">{value}</span>
     </div>
   );
 }
@@ -100,10 +148,16 @@ export function SocialFunnelAnalysis({
   funnelRates, 
   bottleneck,
   boostSpend = 0,
-  newFollowers = 0
+  newFollowers = 0,
+  reach = 0,
+  profileVisits = 0,
+  linkClicks = 0,
+  lostFollowers = 0,
 }: SocialFunnelAnalysisProps) {
-  const [compareMode, setCompareMode] = React.useState(false);
   const costPerFollower = newFollowers > 0 && boostSpend > 0 ? boostSpend / newFollowers : null;
+  
+  // Determine which step is the bottleneck based on metric name matching
+  const isBottleneck = (step: string) => bottleneck.step.includes(step);
 
   if (!hasData) {
     return (
@@ -118,10 +172,10 @@ export function SocialFunnelAnalysis({
           <div className="flex flex-col items-center justify-center py-8 text-center">
             <Target className="h-10 w-10 text-foreground/15 mb-3" />
             <p className="text-sm text-foreground/40">
-              Preencha números do mês para atualizar funil (minutos)
+              Preencha números do mês para atualizar funil
             </p>
             <p className="text-xs text-foreground/30 mt-1">
-              Leitura estratégica orientada à decisão (não é relatório)
+              Leitura estratégica orientada à decisão
             </p>
           </div>
         </CardContent>
@@ -129,138 +183,167 @@ export function SocialFunnelAnalysis({
     );
   }
 
+  const reachToProfileStatus = getStatusColor(funnelRates.reachToProfile, FUNNEL_THRESHOLDS.reachToProfile);
+  const profileToLinkStatus = getStatusColor(funnelRates.profileToLink, FUNNEL_THRESHOLDS.profileToLink);
+  const reachToFollowersStatus = getStatusColor(funnelRates.reachToFollowers, FUNNEL_THRESHOLDS.reachToFollowers);
+  const profileToFollowersStatus = getStatusColor(funnelRates.profileToFollowers, FUNNEL_THRESHOLDS.profileToFollowers);
+  const churnStatus = getChurnStatus(funnelRates.churnRate);
+
   return (
     <Card className="glass-card h-full">
-      <CardHeader className="pb-2 pt-4 px-5">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-base font-medium flex items-center gap-2 text-foreground/90">
-            <Target className="h-4 w-4 text-primary" />
-            Leitura do Funil
-          </CardTitle>
-          <div className="flex items-center gap-2">
-            <Label htmlFor="compare-mode" className="text-[10px] text-foreground/50">
-              Comparar mês anterior
-            </Label>
-            <Switch 
-              id="compare-mode" 
-              checked={compareMode} 
-              onCheckedChange={setCompareMode}
-              className="scale-75"
-            />
-          </div>
-        </div>
+      <CardHeader className="pb-3 pt-4 px-5">
+        <CardTitle className="text-base font-medium flex items-center gap-2 text-foreground/90">
+          <Target className="h-4 w-4 text-primary" />
+          Leitura do Funil
+        </CardTitle>
         <p className="text-xs text-foreground/50 mt-1">
-          Leitura estratégica orientada à decisão (não é relatório)
+          Leitura estratégica orientada à decisão
         </p>
       </CardHeader>
       
-      <CardContent className="px-5 pb-5 space-y-4">
-        {/* Funnel Conversion Rates */}
-        <div className="space-y-3">
-          <FunnelStepRow
-            label="Alcance → Perfil"
-            value={funnelRates.reachToProfile}
-            tooltip="% de pessoas alcançadas que visitaram o perfil"
-            conversionLabel="Alcance → Perfil"
-            isBottleneck={bottleneck.step === "Alcance → Perfil"}
-            barColor="bg-orange-400"
-          />
-          <FunnelStepRow
-            label="Perfil → Link"
-            value={funnelRates.profileToLink}
-            tooltip="% de visitantes do perfil que clicaram no link"
-            conversionLabel="Perfil → Link"
-            isBottleneck={bottleneck.step === "Perfil → Link"}
-            barColor="bg-yellow-400"
-          />
-          <FunnelStepRow
-            label="Alcance → Seguidores (principal)"
-            value={funnelRates.reachToFollowers}
-            tooltip="% de pessoas alcançadas que viraram seguidores"
-            conversionLabel="Alcance → Seguidores"
-            isBottleneck={bottleneck.step === "Alcance → Seguidores"}
-            barColor="bg-emerald-400"
-          />
+      <CardContent className="px-5 pb-5 space-y-3">
+        {/* Main Funnel Metrics */}
+        <div className="p-3 rounded-lg bg-primary/5 border border-primary/20">
+          <div className="flex items-center gap-2">
+            <Eye className="h-4 w-4 text-primary" />
+            <span className="text-xs font-medium text-foreground/70">Alcance</span>
+          </div>
+          <span className="text-2xl font-bold tabular-nums text-foreground mt-1 block">
+            {reach.toLocaleString("pt-BR")}
+          </span>
         </div>
 
-        {/* Additional metrics section */}
-        <div className="space-y-3 pt-3 border-t border-border/30">
-          <div className="space-y-2">
-            <div className="flex items-start gap-2">
-              <span className="text-xs font-medium text-foreground/70">Interesse ao entrar no perfil</span>
+        <FunnelCard
+          icon={<Users className="h-4 w-4 text-orange-400" />}
+          label="Visitas ao Perfil"
+          value={profileVisits}
+          conversionLabel="Alcance → Perfil"
+          conversionValue={funnelRates.reachToProfile}
+          tooltip={FUNNEL_TOOLTIPS.reachToProfile}
+          status={reachToProfileStatus}
+          isBottleneck={isBottleneck("Perfil")}
+        />
+
+        <FunnelCard
+          icon={<Link className="h-4 w-4 text-yellow-400" />}
+          label="Cliques no Link"
+          value={linkClicks}
+          conversionLabel="Perfil → Link"
+          conversionValue={funnelRates.profileToLink}
+          tooltip={FUNNEL_TOOLTIPS.profileToLink}
+          status={profileToLinkStatus}
+          isBottleneck={isBottleneck("Link")}
+        />
+
+        <FunnelCard
+          icon={<UserPlus className="h-4 w-4 text-emerald-400" />}
+          label="Novos Seguidores no Período"
+          value={newFollowers}
+          conversionLabel="Alcance → Seguidores"
+          conversionValue={funnelRates.reachToFollowers}
+          tooltip={FUNNEL_TOOLTIPS.reachToFollowers}
+          status={reachToFollowersStatus}
+          isBottleneck={isBottleneck("Seguidores")}
+        />
+
+        {/* Interest metric */}
+        <div className="p-3 rounded-lg bg-muted/30 border border-border/30">
+          <div className="flex items-center justify-between mb-1">
+            <div>
+              <span className="text-xs font-medium text-foreground/70 block">Interesse ao entrar no perfil</span>
+              <span className="text-[10px] text-foreground/40">
+                Relação entre Visitas ao Perfil e Novos Seguidores
+              </span>
             </div>
-            <p className="text-[10px] text-foreground/40 leading-relaxed">
-              Relação entre Visitas ao Perfil e Novos Seguidores é a métrica.
-            </p>
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-foreground/60">Perfil → Seguidores</span>
-              <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5 bg-rose-500/10 text-rose-400 border-rose-500/30">
-                {funnelRates.profileToFollowers.toFixed(2)}%
+            <div className="flex items-center gap-1.5">
+              <Badge variant="outline" className={cn("text-xs px-1.5 py-0 h-5 font-semibold tabular-nums", statusStyles[profileToFollowersStatus].badge)}>
+                {funnelRates.profileToFollowers.toFixed(1)}%
               </Badge>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <HelpCircle className="h-3.5 w-3.5 text-foreground/30 cursor-help" />
+                  </TooltipTrigger>
+                  <TooltipContent side="left" className="max-w-[280px] bg-popover border-border">
+                    <p className="text-xs leading-relaxed">{FUNNEL_TOOLTIPS.profileToFollowers}</p>
+                    <div className="mt-2 pt-2 border-t border-border/50 text-[10px] text-foreground/60">
+                      <span className="text-red-400">0-10% crítico</span> • <span className="text-amber-400">10-25% atenção</span> • <span className="text-emerald-400">&gt;25% bom</span>
+                    </div>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
             </div>
           </div>
         </div>
 
-        {/* Taxa de Churn */}
-        <div className="space-y-2 pt-3 border-t border-border/30">
+        {/* Churn Rate */}
+        <div className="p-3 rounded-lg bg-muted/30 border border-border/30">
           <div className="flex items-center justify-between">
             <div>
-              <span className="text-xs font-medium text-foreground/70">Taxa de churn</span>
-              <p className="text-[10px] text-foreground/40">
-                Percentual de seguidores perdidos em relação aos novos seguidores do mês.
-              </p>
+              <span className="text-xs font-medium text-foreground/70 block">Taxa de Churn</span>
+              <span className="text-[10px] text-foreground/40">
+                Seguidores perdidos ÷ Novos seguidores × 100
+              </span>
             </div>
-            <span className={`text-sm font-semibold tabular-nums ${
-              funnelRates.churnRate > 50 ? "text-red-400" : 
-              funnelRates.churnRate > 25 ? "text-amber-400" : "text-emerald-400"
-            }`}>
-              {funnelRates.churnRate.toFixed(1)}%
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className={cn("text-lg font-bold tabular-nums", statusStyles[churnStatus].text)}>
+                {funnelRates.churnRate.toFixed(1)}%
+              </span>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <HelpCircle className="h-3.5 w-3.5 text-foreground/30 cursor-help" />
+                  </TooltipTrigger>
+                  <TooltipContent side="left" className="max-w-[280px] bg-popover border-border">
+                    <p className="text-xs leading-relaxed">{FUNNEL_TOOLTIPS.churnRate}</p>
+                    <div className="mt-2 pt-2 border-t border-border/50 text-[10px] text-foreground/60">
+                      <span className="text-emerald-400">0-5% bom</span> • <span className="text-amber-400">6-10% atenção</span> • <span className="text-red-400">&gt;10% crítico</span>
+                    </div>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </div>
           </div>
-          <p className="text-[10px] text-foreground/40 font-mono">
-            Seguidores perdidos ÷ Novos seguidores no período × 100
-          </p>
+          <div className="mt-1.5 text-[10px] text-foreground/40 font-mono">
+            {lostFollowers.toLocaleString("pt-BR")} perdidos ÷ {newFollowers.toLocaleString("pt-BR")} novos
+          </div>
         </div>
 
-        {/* Custo por Seguidor */}
-        <div className="space-y-2 pt-3 border-t border-border/30">
+        {/* Cost per Follower */}
+        <div className="p-3 rounded-lg bg-muted/30 border border-border/30">
           <div className="flex items-center justify-between">
-            <div>
-              <span className="text-xs font-medium text-foreground/70">Custo por Seguidor</span>
-              <p className="text-[10px] text-foreground/40">
-                Valor investido em impulsionamento dividido pelos novos seguidores.
-              </p>
+            <div className="flex items-center gap-2">
+              <DollarSign className="h-4 w-4 text-foreground/40" />
+              <div>
+                <span className="text-xs font-medium text-foreground/70 block">Custo por Seguidor</span>
+                <span className="text-[10px] text-foreground/40">
+                  Impulsionamento ÷ Novos seguidores
+                </span>
+              </div>
             </div>
-            <span className="text-sm font-semibold tabular-nums text-foreground">
+            <span className="text-lg font-bold tabular-nums text-foreground">
               {costPerFollower !== null ? `R$ ${costPerFollower.toFixed(2)}` : "—"}
             </span>
           </div>
-          <p className="text-[10px] text-foreground/40 font-mono">
-            Impulsionamento (R$ {boostSpend.toFixed(2)}) ÷ Novos seguidores ({newFollowers})
-          </p>
-        </div>
-
-        {/* Bottleneck Alert */}
-        <div className="p-3 rounded-lg bg-rose-500/5 border border-rose-500/20">
-          <div className="flex items-start gap-2">
-            <AlertTriangle className="h-4 w-4 text-rose-400 mt-0.5 flex-shrink-0" />
-            <div>
-              <p className="text-xs font-medium text-rose-400">Gargalo do mês</p>
-              <p className="text-xs text-foreground/60 mt-0.5 flex items-center gap-1.5">
-                Maior perda no funil: 
-                <span className="font-medium text-foreground/80">{bottleneck.step}</span>
-              </p>
-            </div>
+          <div className="mt-1.5 text-[10px] text-foreground/40 font-mono">
+            R$ {boostSpend.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} ÷ {newFollowers.toLocaleString("pt-BR")} seguidores
           </div>
         </div>
 
-        {/* Leitura do mês */}
-        <div className="space-y-2 pt-3 border-t border-border/30">
-          <span className="text-xs font-medium text-foreground/70">Leitura do mês</span>
-          <p className="text-xs text-foreground/60 leading-relaxed">
-            Leitura do mês: sem dados preenchidos. Preencha o check-in para destravar a leitura do funil.
-            <span className="font-medium text-foreground/80"> Foco do próximo mês:</span> preencher os números do Instagram Insights.
-          </p>
+        {/* Bottleneck Alert */}
+        <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="h-4 w-4 text-rose-400 mt-0.5 flex-shrink-0" />
+            <div>
+              <p className="text-xs font-semibold text-rose-400">Gargalo do mês</p>
+              <p className="text-xs text-foreground/60 mt-0.5">
+                Maior perda no funil: <span className="font-medium text-foreground/80">{bottleneck.step}</span>
+              </p>
+              <p className="text-[10px] text-foreground/40 mt-1">
+                Taxa de conversão: <span className="font-medium">{bottleneck.rate.toFixed(1)}%</span>
+              </p>
+            </div>
+          </div>
         </div>
       </CardContent>
     </Card>
