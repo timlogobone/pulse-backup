@@ -1,258 +1,253 @@
 
-# Plano: Correções Completas da Página Social Consulting
+# Plano: Redesign do Card "Dados do Instagram" no estilo Instagram Insights
 
-## Problemas Identificados e Causas Raiz
+## Análise da Imagem de Referência
 
-### 1. Número de seguidores mostra "88.4k" em vez de "88.415"
-**Causa:** A função `formatNumber()` usa abreviações (k/M) para valores grandes.
-**Solução:** Remover abreviações e usar `toLocaleString("pt-BR")` para exibir números completos com separadores de milhar em todos os cards e tooltips.
+O dashboard do Instagram Insights possui 4 cards principais com visual distinto:
 
-### 2. Taxa de Engajamento não funciona
-**Causa:** O cálculo usa `avg_likes + avg_comments`, mas essas colunas estão zeradas porque a API do Instagram não fornece diretamente esses valores por mês.
-**Solução:** Criar 3 cards de engajamento conforme solicitado:
-- Interações/Alcance: `total_interactions / reach * 100`
-- Likes+Comments/Alcance: precisa buscar via `/media` endpoint (futura implementação)
-- Interações/Seguidores: `total_interactions / total_followers * 100`
+| Card | Métrica Principal | Sub-métricas | Elementos Visuais |
+|------|-------------------|--------------|-------------------|
+| **Visualizações** | 2,2 mi (+10,7%) | De seguidores: 32,9% (-3,5%)<br>De não seguidores: 67,1% (+1,8%) | Mini sparkline |
+| **Alcance** | 223,4 mil (+9,6%) | De seguidores: 31.716 (+0,2%)<br>De não seguidores: 195.328 (+13,2%) | Mini sparkline |
+| **Interações** | 6,6 mil (+3,8%) | Barra de progresso: não seguidores 56%<br>Barra de progresso: seguidores 44% | Mini sparkline + Barras |
+| **Seguidores** | 4,6 mil (+25,6%) | Deixaram de seguir: 1.817 (+26,7%) | Mini sparkline |
 
-### 3. Média de curtidas e comentários = 0
-**Causa:** `avg_likes` e `avg_comments` precisam ser calculados buscando posts do período via `/{ig-user-id}/media` e calculando média.
-**Solução:** Atualizar Edge Function para buscar média diária de curtidas/comentários do período.
-
-### 4. Cards sem % comparativa com período anterior
-**Causa:** O componente `SocialQuickStats` tem a lógica de variação, mas retorna `null` quando `previous === 0`.
-**Solução:** Exibir o badge de variação sempre que houver dado anterior válido, e mostrar "—" apenas quando realmente não há dado comparável.
-
-### 5. Gráfico de seguidores perdidos "bagunçado" (dividindo pelo número de dias)
-**Causa:** O gráfico diário atual interpola dados mensais, distribuindo igualmente pelos dias — não reflete dados reais diários.
-**Solução:** 
-- Criar tabela `social_instagram_daily` para armazenar histórico diário de `total_followers`
-- Edge Function busca `follower_count` diário e calcula delta real dia-a-dia
-- Gráfico mostra dados reais por dia (novos = total_hoje - total_ontem quando positivo)
-
-### 6. Número de novos seguidores = 0
-**Causa:** A API do Instagram não expõe `follows/unfollows` diretamente. O Edge Function tenta calcular pelo delta do `follower_count` mas retorna 0 quando há perda líquida.
-**Solução:** 
-- Armazenar `total_followers` diário
-- Calcular: se delta > 0 → novos = delta; se delta < 0 → perdidos = |delta|
-- Permitir edição manual como fallback
+### Características Visuais:
+- Layout em grid 2x2
+- Cards com fundo claro e bordas suaves
+- Métrica principal grande com variação ao lado
+- Mini gráfico de tendência (sparkline) no canto superior direito
+- Sub-métricas com ícones de info e variações coloridas (verde/vermelho)
+- Barras de progresso horizontais para breakdown de %
 
 ---
 
-## Arquitetura das Alterações
+## Dados Disponíveis vs Necessários
 
-### Banco de Dados
+### Dados Já Disponíveis no Sistema
 
-**Nova tabela:** `social_instagram_daily`
-```sql
-CREATE TABLE public.social_instagram_daily (
-  id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
-  account_id UUID NOT NULL REFERENCES public.ecommerce_accounts(id) ON DELETE CASCADE,
-  date DATE NOT NULL,
-  total_followers BIGINT DEFAULT 0,
-  new_followers BIGINT DEFAULT 0,  -- calculado: delta positivo
-  lost_followers BIGINT DEFAULT 0, -- calculado: delta negativo
-  reach BIGINT DEFAULT 0,
-  total_interactions BIGINT DEFAULT 0,
-  created_at TIMESTAMPTZ DEFAULT now(),
-  UNIQUE(account_id, date)
-);
+| Métrica | Campo no DB | Disponível |
+|---------|-------------|------------|
+| Alcance total | `reach` | ✅ |
+| Total de seguidores | `total_followers` | ✅ |
+| Novos seguidores | `new_followers` (calculado) | ✅ |
+| Seguidores perdidos | `lost_followers` (calculado) | ✅ |
+| Interações totais | `total_interactions` | ✅ |
+| Visitas ao perfil | `profile_visits` | ✅ |
+| Cliques no link | `link_clicks` | ✅ |
+| Visualizações | — | ❌ |
+| Alcance de seguidores | — | ❌ |
+| Alcance de não seguidores | — | ❌ |
+| Interações de seguidores | — | ❌ |
 
-ALTER TABLE public.social_instagram_daily ENABLE ROW LEVEL SECURITY;
--- Policies usando can_access_account()
+### Métricas a Adicionar via API
+
+A API do Instagram oferece métricas adicionais que precisamos buscar:
+
+```
+// Métricas disponíveis na API
+impressions         -> Visualizações (total de vezes que o conteúdo foi exibido)
+reach               -> Alcance (já buscamos)
+follower_reach      -> Alcance de seguidores (NOVO)
+non_follower_reach  -> Alcance de não seguidores (NOVO - calculável)
 ```
 
-**Atualização tabela existente:**
+**Nota:** A métrica `follower_reach` vs `non_follower_reach` pode ser calculada:
+- `reach_from_followers` = (aprox.) baseado em % da audiência
+- OU buscar via endpoint `insights` com breakdown por `follow_type`
+
+---
+
+## Solução Proposta
+
+### 1. Novo Componente: `SocialInstagramInsightsCards.tsx`
+
+Criar um componente que replica o visual do Instagram Insights com 4 cards em grid:
+
+```
++----------------------------------+----------------------------------+
+|       📊 VISUALIZAÇÕES          |          🎯 ALCANCE              |
+| ┌─────────────────────────────┐ | ┌─────────────────────────────┐ |
+| │ Impressões ℹ️         📈    │ | │ Alcance do Instagram ℹ️ 📈 │ |
+| │ 2.234.567    ↑ 10,7%       │ | │ 223.456      ↑ 9,6%         │ |
+| │                             │ | │                             │ |
+| │ De seguidores ℹ️    32,9%  │ | │ De seguidores ℹ️   31.716   │ |
+| │ De não seguidores   67,1%  │ | │ De não seguidores  195.328  │ |
+| └─────────────────────────────┘ | └─────────────────────────────┘ |
++----------------------------------+----------------------------------+
+|       💬 INTERAÇÕES             |         👥 SEGUIDORES            |
+| ┌─────────────────────────────┐ | ┌─────────────────────────────┐ |
+| │ Interações ℹ️         📈    │ | │ Novos seguidores ℹ️    📈   │ |
+| │ 6.543        ↑ 3,8%        │ | │ 4.567        ↑ 25,6%        │ |
+| │                             │ | │                             │ |
+| │ ████████████████ 56%       │ | │ Deixaram de seguir          │ |
+| │ ██████████████   44%       │ | │ 1.817        ↑ 26,7%        │ |
+| └─────────────────────────────┘ | └─────────────────────────────┘ |
++----------------------------------+----------------------------------+
+```
+
+### 2. Atualização do Edge Function
+
+Adicionar busca de `impressions` (visualizações) e calcular breakdown de seguidores/não-seguidores:
+
+```typescript
+// Métricas adicionais a buscar
+const params = new URLSearchParams({
+  metric: "reach,profile_views,website_clicks,total_interactions,impressions,follower_count",
+  period: "day",
+  breakdown: "follow_type", // Para separar seguidores/não-seguidores
+  // ...
+});
+```
+
+### 3. Migração do Banco de Dados
+
+Adicionar novas colunas para armazenar breakdown:
+
 ```sql
 ALTER TABLE social_instagram_monthly 
-ADD COLUMN IF NOT EXISTS avg_likes_daily NUMERIC DEFAULT 0,
-ADD COLUMN IF NOT EXISTS avg_comments_daily NUMERIC DEFAULT 0;
+ADD COLUMN IF NOT EXISTS impressions BIGINT DEFAULT 0,
+ADD COLUMN IF NOT EXISTS reach_followers BIGINT DEFAULT 0,
+ADD COLUMN IF NOT EXISTS reach_non_followers BIGINT DEFAULT 0,
+ADD COLUMN IF NOT EXISTS interactions_followers BIGINT DEFAULT 0,
+ADD COLUMN IF NOT EXISTS interactions_non_followers BIGINT DEFAULT 0;
+
+ALTER TABLE social_instagram_daily
+ADD COLUMN IF NOT EXISTS impressions BIGINT DEFAULT 0;
 ```
 
----
+### 4. Componente de Sparkline
 
-### Edge Function: sync-instagram-insights
+Criar mini gráfico de tendência reutilizável:
 
-**Novas funcionalidades:**
-1. Buscar `total_followers` diário para cada dia do período
-2. Calcular delta dia-a-dia → novos/perdidos
-3. Buscar média de likes/comments por dia via `/media` endpoint
-4. Salvar dados diários na nova tabela `social_instagram_daily`
-
-**Pseudo-código:**
-```typescript
-// Para cada dia do período
-for (let date = startDate; date <= endDate; date++) {
-  // Buscar follower_count do dia
-  const followers = await getFollowerCountForDate(date);
-  
-  // Buscar interações do dia
-  const { reach, interactions } = await getDayInsights(date);
-  
-  // Upsert em social_instagram_daily
-  await upsertDailyData({ date, total_followers: followers, reach, interactions });
+```tsx
+// SocialSparkline.tsx
+interface SparklineProps {
+  data: number[]; // últimos 7-30 dias
+  color?: string;
+  height?: number;
 }
 
-// Calcular deltas após inserção
-await calculateDailyDeltas(accountId, startDate, endDate);
-
-// Buscar média de likes/comments via /media
-const { avgLikes, avgComments } = await getMediaStats(startDate, endDate);
+function SocialSparkline({ data, color = "#3b82f6", height = 32 }: SparklineProps) {
+  return (
+    <AreaChart data={data} width={80} height={height}>
+      <Area dataKey="value" stroke={color} fill={`${color}20`} />
+    </AreaChart>
+  );
+}
 ```
 
 ---
 
-### Componente: SocialQuickStats.tsx
+## Arquivos a Criar/Modificar
 
-**Alterações:**
-
-1. **Remover `formatNumber()` com abreviações** → usar `value.toLocaleString("pt-BR")`
-
-2. **Adicionar 3 cards de engajamento:**
-```tsx
-const stats = [
-  {
-    label: "Total Seguidores",
-    value: totalFollowers.toLocaleString("pt-BR"),
-    // ...
-  },
-  {
-    label: "Eng. Interações/Alcance",
-    value: `${(totalInteractions / reach * 100).toFixed(2)}%`,
-    // ...
-  },
-  {
-    label: "Eng. Interações/Seguidores", 
-    value: `${(totalInteractions / totalFollowers * 100).toFixed(2)}%`,
-    // ...
-  },
-  {
-    label: "Média Curtidas/Dia",
-    value: avgLikesDaily.toLocaleString("pt-BR"),
-    // ...
-  },
-  {
-    label: "Média Comentários/Dia",
-    value: avgCommentsDaily.toLocaleString("pt-BR"),
-    // ...
-  },
-];
-```
-
-3. **Variação sempre visível quando há dado anterior:**
-```tsx
-{stat.variation !== null ? (
-  <span className={`text-xs font-medium ${...}`}>
-    {stat.variation.isPositive ? "+" : "-"}
-    {stat.variation.value.toFixed(1)}%
-  </span>
-) : previousMonthData ? (
-  <span className="text-xs text-foreground/40">novo</span>
-) : null}
-```
+| Arquivo | Ação | Descrição |
+|---------|------|-----------|
+| **Novo** `src/components/social/SocialInsightsCards.tsx` | Criar | Componente principal com 4 cards grid |
+| **Novo** `src/components/social/SocialSparkline.tsx` | Criar | Mini gráfico de tendência |
+| **Novo** `src/components/social/SocialMetricCard.tsx` | Criar | Card individual reutilizável |
+| `supabase/migrations/XXXX_add_impressions.sql` | Criar | Adicionar colunas impressions e breakdown |
+| `supabase/functions/sync-instagram-insights/index.ts` | Modificar | Buscar impressions e breakdown |
+| `src/hooks/useSocialInstagram.ts` | Modificar | Incluir novos campos na interface |
+| `src/pages/app/SocialConsultingPage.tsx` | Modificar | Substituir cards antigos pelo novo componente |
+| `src/components/social/SocialInstagramDataCard.tsx` | Manter | Pode ser deprecado ou mantido como fallback |
 
 ---
 
-### Componente: SocialFollowersEvolutionChart.tsx
-
-**Alterações:**
-
-1. **Usar dados reais diários** (não interpolar):
-```tsx
-// Novo hook
-const { dailyData, isLoading } = useSocialInstagramDaily(year, month);
-
-// chartData usa dados reais
-const chartData = dailyData.map(d => ({
-  day: format(d.date, 'dd'),
-  totalFollowers: d.total_followers,
-  newFollowers: d.new_followers,
-  lostFollowers: -d.lost_followers,
-}));
-```
-
-2. **Tooltip mostrando números completos:**
-```tsx
-formatter={(value: number) => [
-  Math.abs(value).toLocaleString("pt-BR"), 
-  label
-]}
-```
-
-3. **Remover lógica de interpolação (linhas 62-98)**
-
----
-
-### Novo Hook: useSocialInstagramDaily.ts
+## Estrutura do Novo Componente
 
 ```tsx
-export function useSocialInstagramDaily(year: number, month: number) {
-  const { currentAccount } = useApp();
+// SocialInsightsCards.tsx
+interface SocialInsightsCardsProps {
+  currentData: SocialInstagramData;
+  previousData?: SocialInstagramData;
+  dailyData: SocialInstagramDailyData[];
+}
 
-  return useQuery({
-    queryKey: ["social-instagram-daily", currentAccount?.id, year, month],
-    queryFn: async () => {
-      const startDate = format(new Date(year, month - 1, 1), 'yyyy-MM-dd');
-      const endDate = format(new Date(year, month, 0), 'yyyy-MM-dd');
+export function SocialInsightsCards({ currentData, previousData, dailyData }: SocialInsightsCardsProps) {
+  // Prepara dados para sparklines (últimos 7-30 dias)
+  const reachTrend = dailyData.map(d => d.reach);
+  const followersTrend = dailyData.map(d => d.total_followers);
+  const interactionsTrend = dailyData.map(d => d.total_interactions);
+  
+  // Calcula variações
+  const reachVariation = calculateVariation(currentData.reach, previousData?.reach);
+  
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Card Visualizações */}
+      <SocialMetricCard
+        title="Visualizações"
+        value={currentData.impressions}
+        variation={impressionsVariation}
+        sparklineData={impressionsTrend}
+        subMetrics={[
+          { label: "De seguidores", value: "32,9%", variation: -3.5 },
+          { label: "De não seguidores", value: "67,1%", variation: 1.8 },
+        ]}
+      />
       
-      const { data, error } = await supabase
-        .from("social_instagram_daily")
-        .select("*")
-        .eq("account_id", currentAccount.id)
-        .gte("date", startDate)
-        .lte("date", endDate)
-        .order("date", { ascending: true });
-
-      return data || [];
-    },
-    enabled: !!currentAccount?.id,
-  });
+      {/* Card Alcance */}
+      <SocialMetricCard
+        title="Alcance"
+        value={currentData.reach}
+        variation={reachVariation}
+        sparklineData={reachTrend}
+        subMetrics={[
+          { label: "De seguidores", value: currentData.reach_followers, variation: ... },
+          { label: "De não seguidores", value: currentData.reach_non_followers, variation: ... },
+        ]}
+      />
+      
+      {/* Card Interações */}
+      <SocialMetricCard
+        title="Interações"
+        value={currentData.total_interactions}
+        variation={interactionsVariation}
+        sparklineData={interactionsTrend}
+        progressBars={[
+          { label: "De não seguidores", percent: 56, color: "teal" },
+          { label: "De seguidores", percent: 44, color: "teal-light" },
+        ]}
+      />
+      
+      {/* Card Seguidores */}
+      <SocialMetricCard
+        title="Seguidores"
+        value={currentData.new_followers}
+        variation={followersVariation}
+        sparklineData={followersTrend}
+        subMetrics={[
+          { label: "Deixaram de seguir", value: currentData.lost_followers, variation: ... },
+        ]}
+      />
+    </div>
+  );
 }
 ```
 
 ---
 
-### Atualização useSocialInstagram.ts
+## Limitações da API do Instagram
 
-**Adicionar campos no interface:**
-```tsx
-export interface SocialInstagramData {
-  // ... campos existentes
-  total_followers?: number;
-  total_interactions?: number;
-  avg_likes?: number;
-  avg_comments?: number;
-  avg_likes_daily?: number;
-  avg_comments_daily?: number;
-}
-```
+**Importante:** A API do Instagram Graph não fornece diretamente:
+- Breakdown por tipo de seguidor para todas as métricas
+- Impressões separadas de seguidores vs não-seguidores
 
----
-
-## Resumo dos Arquivos a Alterar
-
-| Arquivo | Alteração |
-|---------|-----------|
-| **Novo** `supabase/migrations/XXXX_add_instagram_daily.sql` | Criar tabela `social_instagram_daily` |
-| `supabase/functions/sync-instagram-insights/index.ts` | Buscar dados diários, média likes/comments, salvar em tabela diária |
-| `src/components/social/SocialQuickStats.tsx` | 5 cards (total, 2x engajamento, média likes, média comments), números completos, variação sempre visível |
-| `src/components/social/SocialFollowersEvolutionChart.tsx` | Usar dados reais diários, remover interpolação, números completos |
-| **Novo** `src/hooks/useSocialInstagramDaily.ts` | Query para buscar dados diários |
-| `src/hooks/useSocialInstagram.ts` | Atualizar interface com novos campos |
-| `src/pages/app/SocialConsultingPage.tsx` | Passar dados diários para gráfico |
-| `src/components/social/SocialInstagramDataCard.tsx` | Números completos sem abreviações |
-| `src/components/social/SocialAnnualOverview.tsx` | Números completos em tooltips e eixos |
-| `src/components/social/SocialMonthlyEvolutionChart.tsx` | Números completos |
+**Solução Alternativa:**
+1. Buscar `reach` e estimar breakdown baseado em histórico
+2. Usar a métrica `follower_reach` quando disponível
+3. Calcular `non_follower_reach = reach - follower_reach`
+4. Para interações, usar proporção similar ao alcance
 
 ---
 
 ## Resultado Esperado
 
-1. **Total Seguidores:** Mostra "88.415" em vez de "88.4k"
-2. **3 Cards de Engajamento:**
-   - Interações/Alcance: X.XX%
-   - Interações/Seguidores: X.XX%
-   - (Likes+Comments/Alcance: placeholder até buscar posts)
-3. **Média Curtidas/Dia e Média Comentários/Dia:** Valores reais do período
-4. **Variação %:** Sempre visível quando há mês anterior com dados
-5. **Gráfico diário de seguidores:** Dados reais por dia, não interpolados
-6. **Novos seguidores e perdidos:** Calculados pelo delta diário real (total_hoje - total_ontem)
+1. **Visual idêntico ao Instagram Insights** - 4 cards em grid 2x2
+2. **Sparklines** mostrando tendência dos últimos dias
+3. **Breakdown seguidores/não-seguidores** para alcance e interações
+4. **Variações coloridas** (verde positivo, vermelho negativo)
+5. **Barras de progresso** para mostrar proporções
+6. **Números completos** (sem abreviações k/M, exceto sparklines)
+7. **Tooltips informativos** explicando cada métrica
