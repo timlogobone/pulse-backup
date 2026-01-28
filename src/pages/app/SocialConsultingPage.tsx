@@ -210,6 +210,7 @@ export default function SocialConsultingPage() {
             yearData={yearData}
             rolling12Data={rolling12Data}
             year={year}
+            month={month}
           />
         )}
 
