@@ -80,6 +80,33 @@ export function useSocialInstagram(year: number) {
     enabled: !!currentAccount?.id,
   });
 
+  // Query for rolling 12 months data
+  const { data: rolling12Data = [] } = useQuery({
+    queryKey: ["social-instagram-rolling12", currentAccount?.id],
+    queryFn: async () => {
+      if (!currentAccount?.id) return [];
+
+      const currentDate = new Date();
+      const startDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - 11, 1);
+      const startYear = startDate.getFullYear();
+      const startMonth = startDate.getMonth() + 1;
+
+      const { data, error } = await supabase
+        .from("social_instagram_monthly")
+        .select("*")
+        .eq("account_id", currentAccount.id)
+        .or(
+          `and(year.eq.${startYear},month.gte.${startMonth}),and(year.eq.${currentDate.getFullYear()},month.lte.${currentDate.getMonth() + 1})`
+        )
+        .order("year", { ascending: true })
+        .order("month", { ascending: true });
+
+      if (error) throw error;
+      return (data || []) as SocialInstagramData[];
+    },
+    enabled: !!currentAccount?.id,
+  });
+
   const getMonthData = (month: number): SocialInstagramData | undefined => {
     return yearData.find(d => d.month === month);
   };
@@ -158,6 +185,7 @@ export function useSocialInstagram(year: number) {
 
   return {
     yearData,
+    rolling12Data,
     isLoading,
     error,
     getMonthData,

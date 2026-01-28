@@ -1,12 +1,14 @@
-import React from "react";
+import React, { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { TrendingUp } from "lucide-react";
+import { TrendingUp, Calendar } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { SocialInstagramData } from "@/hooks/useSocialInstagram";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 interface SocialAnnualOverviewProps {
   year: number;
   yearData: SocialInstagramData[];
+  rolling12Data?: SocialInstagramData[];
   annualTotals: {
     reach: number;
     profile_visits: number;
@@ -17,6 +19,8 @@ interface SocialAnnualOverviewProps {
   avgChurnRate: number;
 }
 
+type ViewMode = "year" | "rolling12";
+
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
 function formatNumber(value: number): string {
@@ -25,20 +29,57 @@ function formatNumber(value: number): string {
   return value.toLocaleString("pt-BR");
 }
 
-export function SocialAnnualOverview({ year, yearData, annualTotals, avgChurnRate }: SocialAnnualOverviewProps) {
-  // Prepare chart data with all 12 months
-  const chartData = MONTHS.map((monthName, index) => {
-    const monthData = yearData.find((d) => d.month === index + 1);
-    return {
-      month: monthName,
-      Alcance: monthData?.reach || 0,
-      "Visitas ao Perfil": monthData?.profile_visits || 0,
-      "Cliques no Link": monthData?.link_clicks || 0,
-      "Novos Seguidores": monthData?.new_followers || 0,
-      "Churn (%)": monthData ? 
-        (monthData.new_followers > 0 ? (monthData.lost_followers / monthData.new_followers) * 100 : 0) : 0,
-    };
-  });
+export function SocialAnnualOverview({ year, yearData, rolling12Data, annualTotals, avgChurnRate }: SocialAnnualOverviewProps) {
+  const [viewMode, setViewMode] = useState<ViewMode>("year");
+
+  // Generate rolling 12 months labels
+  const rolling12Labels = useMemo(() => {
+    const labels: string[] = [];
+    const currentDate = new Date();
+    for (let i = 11; i >= 0; i--) {
+      const date = new Date(currentDate.getFullYear(), currentDate.getMonth() - i, 1);
+      const monthShort = MONTHS[date.getMonth()];
+      const yearShort = date.getFullYear().toString().slice(2);
+      labels.push(`${monthShort}/${yearShort}`);
+    }
+    return labels;
+  }, []);
+
+  // Prepare chart data based on view mode
+  const chartData = useMemo(() => {
+    if (viewMode === "year") {
+      return MONTHS.map((monthName, index) => {
+        const monthData = yearData.find((d) => d.month === index + 1);
+        return {
+          month: monthName,
+          Alcance: monthData?.reach || 0,
+          "Visitas ao Perfil": monthData?.profile_visits || 0,
+          "Cliques no Link": monthData?.link_clicks || 0,
+          "Novos Seguidores": monthData?.new_followers || 0,
+          "Churn (%)": monthData ? 
+            (monthData.new_followers > 0 ? (monthData.lost_followers / monthData.new_followers) * 100 : 0) : 0,
+        };
+      });
+    } else {
+      // Rolling 12 months
+      const currentDate = new Date();
+      return rolling12Labels.map((label, index) => {
+        const targetDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - (11 - index), 1);
+        const monthData = rolling12Data?.find(
+          (d) => d.month === targetDate.getMonth() + 1 && d.year === targetDate.getFullYear()
+        );
+        return {
+          month: label,
+          Alcance: monthData?.reach || 0,
+          "Visitas ao Perfil": monthData?.profile_visits || 0,
+          "Cliques no Link": monthData?.link_clicks || 0,
+          "Novos Seguidores": monthData?.new_followers || 0,
+          "Churn (%)": monthData ? 
+            (monthData.new_followers > 0 ? (monthData.lost_followers / monthData.new_followers) * 100 : 0) : 0,
+        };
+      });
+    }
+  }, [viewMode, yearData, rolling12Data, rolling12Labels]);
 
   const summaryCards = [
     { label: "ALCANCE", value: formatNumber(annualTotals.reach) },
@@ -51,11 +92,23 @@ export function SocialAnnualOverview({ year, yearData, annualTotals, avgChurnRat
   return (
     <Card className="glass-card">
       <CardHeader className="pb-3 pt-4 px-5">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-base font-medium flex items-center gap-2 text-foreground/90">
-            <TrendingUp className="h-4 w-4 text-primary" />
-            Evolução do ano ({year})
-          </CardTitle>
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-3">
+            <CardTitle className="text-base font-medium flex items-center gap-2 text-foreground/90">
+              <TrendingUp className="h-4 w-4 text-primary" />
+              Evolução {viewMode === "year" ? `do ano (${year})` : "últimos 12 meses"}
+            </CardTitle>
+            
+            <ToggleGroup type="single" value={viewMode} onValueChange={(v) => v && setViewMode(v as ViewMode)} size="sm">
+              <ToggleGroupItem value="year" aria-label="Ano atual" className="text-xs px-2 h-7">
+                <Calendar className="h-3 w-3 mr-1" />
+                Ano
+              </ToggleGroupItem>
+              <ToggleGroupItem value="rolling12" aria-label="Últimos 12 meses" className="text-xs px-2 h-7">
+                12m
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
           
           {/* Inline summary cards */}
           <div className="hidden lg:flex items-center gap-6">
@@ -68,7 +121,7 @@ export function SocialAnnualOverview({ year, yearData, annualTotals, avgChurnRat
           </div>
         </div>
         <p className="text-xs text-foreground/50 mt-1">
-          Visão mês a mês do Instagram (independente do mês selecionado acima)
+          Visão mês a mês do Instagram {viewMode === "rolling12" && "(rolling)"}
         </p>
       </CardHeader>
       
