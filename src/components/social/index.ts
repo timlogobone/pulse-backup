@@ -6,3 +6,5 @@ export { SocialFunnelAnalysis } from "./SocialFunnelAnalysis";
 export { SocialMonthlyEvolutionChart } from "./SocialMonthlyEvolutionChart";
 export { SocialProfileAnalyzer } from "./SocialProfileAnalyzer";
 export { SocialInstagramDataCard } from "./SocialInstagramDataCard";
+export { SocialQuickStats } from "./SocialQuickStats";
+export { SocialFollowersEvolutionChart } from "./SocialFollowersEvolutionChart";

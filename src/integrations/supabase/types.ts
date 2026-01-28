@@ -1045,6 +1045,8 @@ export type Database = {
       social_instagram_monthly: {
         Row: {
           account_id: string
+          avg_comments: number | null
+          avg_likes: number | null
           boost_spend: number | null
           created_at: string
           id: string
@@ -1055,11 +1057,15 @@ export type Database = {
           notes: string | null
           profile_visits: number | null
           reach: number | null
+          total_followers: number | null
+          total_interactions: number | null
           updated_at: string
           year: number
         }
         Insert: {
           account_id: string
+          avg_comments?: number | null
+          avg_likes?: number | null
           boost_spend?: number | null
           created_at?: string
           id?: string
@@ -1070,11 +1076,15 @@ export type Database = {
           notes?: string | null
           profile_visits?: number | null
           reach?: number | null
+          total_followers?: number | null
+          total_interactions?: number | null
           updated_at?: string
           year: number
         }
         Update: {
           account_id?: string
+          avg_comments?: number | null
+          avg_likes?: number | null
           boost_spend?: number | null
           created_at?: string
           id?: string
@@ -1085,6 +1095,8 @@ export type Database = {
           notes?: string | null
           profile_visits?: number | null
           reach?: number | null
+          total_followers?: number | null
+          total_interactions?: number | null
           updated_at?: string
           year?: number
         }
