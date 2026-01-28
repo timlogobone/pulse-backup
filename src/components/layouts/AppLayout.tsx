@@ -125,7 +125,7 @@ const accountNavGroups: NavGroup[] = [
     label: "Social",
     icon: Instagram,
     items: [
-      { path: "social-consulting", label: "Social Consulting", icon: Instagram, isNew: true },
+      { path: "social-consulting", label: "Social Consulting", icon: Instagram },
       { path: "social-content", label: "Conteúdo Social", icon: LayoutGrid, isNew: true },
     ],
   },
