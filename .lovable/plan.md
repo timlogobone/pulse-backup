@@ -1,185 +1,258 @@
 
-# Plano: Correções e Melhorias da Página Social Consulting
+# Plano: Correções Completas da Página Social Consulting
 
-## Problemas Identificados
+## Problemas Identificados e Causas Raiz
 
-1. **Gráfico "Evolução Semanal" ilegível** - Escala muito grande para valores pequenos e problemas de contraste (ex: 48.1k alcance vs 0 seguidores)
-2. **Métricas importantes faltando** - Total de seguidores, taxa de engajamento, média de curtidas/comentários
-3. **Novos seguidores = 0** - A API do Instagram não retorna dados de crescimento de seguidores corretamente via endpoint `/insights`
-4. **Investimento não editável** - O campo está read-only quando deveria ser manual/editável
-5. **Falta gráfico de evolução de seguidores** - Por dia ou por mês
-6. **Layout desorganizado** - Componentes mal distribuídos
+### 1. Número de seguidores mostra "88.4k" em vez de "88.415"
+**Causa:** A função `formatNumber()` usa abreviações (k/M) para valores grandes.
+**Solução:** Remover abreviações e usar `toLocaleString("pt-BR")` para exibir números completos com separadores de milhar em todos os cards e tooltips.
 
----
+### 2. Taxa de Engajamento não funciona
+**Causa:** O cálculo usa `avg_likes + avg_comments`, mas essas colunas estão zeradas porque a API do Instagram não fornece diretamente esses valores por mês.
+**Solução:** Criar 3 cards de engajamento conforme solicitado:
+- Interações/Alcance: `total_interactions / reach * 100`
+- Likes+Comments/Alcance: precisa buscar via `/media` endpoint (futura implementação)
+- Interações/Seguidores: `total_interactions / total_followers * 100`
 
-## Soluções Propostas
+### 3. Média de curtidas e comentários = 0
+**Causa:** `avg_likes` e `avg_comments` precisam ser calculados buscando posts do período via `/{ig-user-id}/media` e calculando média.
+**Solução:** Atualizar Edge Function para buscar média diária de curtidas/comentários do período.
 
-### 1. Corrigir Gráfico "Evolução Semanal"
+### 4. Cards sem % comparativa com período anterior
+**Causa:** O componente `SocialQuickStats` tem a lógica de variação, mas retorna `null` quando `previous === 0`.
+**Solução:** Exibir o badge de variação sempre que houver dado anterior válido, e mostrar "—" apenas quando realmente não há dado comparável.
 
-**Problema:** O gráfico atual usa escala única para métricas com magnitudes muito diferentes (48k alcance vs 0 seguidores), tornando barras pequenas invisíveis.
+### 5. Gráfico de seguidores perdidos "bagunçado" (dividindo pelo número de dias)
+**Causa:** O gráfico diário atual interpola dados mensais, distribuindo igualmente pelos dias — não reflete dados reais diários.
+**Solução:** 
+- Criar tabela `social_instagram_daily` para armazenar histórico diário de `total_followers`
+- Edge Function busca `follower_count` diário e calcula delta real dia-a-dia
+- Gráfico mostra dados reais por dia (novos = total_hoje - total_ontem quando positivo)
 
-**Solução:**
-- Adicionar largura mínima para o gráfico (min-width)
-- Usar YAxis separado para métricas de escalas diferentes
-- Adicionar legenda com valores totais
-- Alternativa: converter para gráfico de linhas múltiplas com tooltips informativos
-- Ajustar cores e contraste
-```text
-+------------------------+
-|   Evolução Semanal     |
-|  [Gráfico com escala   |
-|   ajustada + tooltips] |
-|  Legend: Alcance 218k  |
-|          Visitas 35k   |
-|          Novos Seg. 0  |
-+------------------------+
-```
-
-### 2. Adicionar Métricas Faltantes
-
-**Métricas a adicionar:**
-- **Total de Seguidores** (já buscado via API: `followers_count`)
-- **Taxa de Engajamento** = (Curtidas + Comentários) / Alcance × 100
-- **Média de Curtidas** (requer busca por post)
-- **Média de Comentários** (requer busca por post)
-
-**Alterações no banco de dados:**
-```sql
-ALTER TABLE social_instagram_monthly 
-ADD COLUMN total_followers bigint DEFAULT 0,
-ADD COLUMN avg_likes integer DEFAULT 0,
-ADD COLUMN avg_comments integer DEFAULT 0,
-ADD COLUMN total_interactions bigint DEFAULT 0;
-```
-
-**Alterações no Edge Function:**
-- Já retorna `follower_count`, precisa salvar em nova coluna
-- Adicionar busca de `total_interactions` e média de engajamento
-
-### 3. Corrigir Sync de Novos Seguidores
-
-**Problema atual:** A API do Instagram não disponibiliza diretamente "novos seguidores" e "seguidores perdidos" como métricas de insights.
-
-**Solução:**
-- Usar histórico de `follower_count` para calcular delta
-- Armazenar `total_followers` de cada dia
-- Calcular `new_followers` = total_current - total_previous + lost_followers (estimado)
+### 6. Número de novos seguidores = 0
+**Causa:** A API do Instagram não expõe `follows/unfollows` diretamente. O Edge Function tenta calcular pelo delta do `follower_count` mas retorna 0 quando há perda líquida.
+**Solução:** 
+- Armazenar `total_followers` diário
+- Calcular: se delta > 0 → novos = delta; se delta < 0 → perdidos = |delta|
 - Permitir edição manual como fallback
 
-**Nota:** Instagram não expõe diretamente follows/unfollows via API. A métrica mais confiável é calcular pelo delta de `follower_count` entre períodos.
+---
 
-### 4. Campo de Investimento Editável
+## Arquitetura das Alterações
 
-**Arquivo:** `SocialInstagramDataCard.tsx`
+### Banco de Dados
 
-**Alteração:**
-- Converter o campo "Gasto em impulsionamento" de read-only para Input editável
-- Adicionar handler `onChange` para atualizar `formData.boost_spend`
-- Integrar com o sistema de salvamento existente
+**Nova tabela:** `social_instagram_daily`
+```sql
+CREATE TABLE public.social_instagram_daily (
+  id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+  account_id UUID NOT NULL REFERENCES public.ecommerce_accounts(id) ON DELETE CASCADE,
+  date DATE NOT NULL,
+  total_followers BIGINT DEFAULT 0,
+  new_followers BIGINT DEFAULT 0,  -- calculado: delta positivo
+  lost_followers BIGINT DEFAULT 0, -- calculado: delta negativo
+  reach BIGINT DEFAULT 0,
+  total_interactions BIGINT DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  UNIQUE(account_id, date)
+);
 
-```tsx
-// De:
-<span className="text-sm font-semibold">R$ {formatNumber(data.boost_spend)}</span>
-
-// Para:
-<Input 
-  type="number"
-  value={data.boost_spend}
-  onChange={(e) => onBoostSpendChange(parseFloat(e.target.value))}
-  className="w-24 text-right"
-/>
+ALTER TABLE public.social_instagram_daily ENABLE ROW LEVEL SECURITY;
+-- Policies usando can_access_account()
 ```
 
-### 5. Novo Gráfico de Evolução de Seguidores
-
-Criar componente `SocialFollowersEvolutionChart.tsx`:
-
-**Funcionalidades:**
-- Toggle entre visualização diária e mensal
-- Linha de total de seguidores ao longo do tempo
-- Barras de novos/perdidos por período
-- Mini-cards com resumo (crescimento líquido, média diária)
-
-```text
-+--------------------------------+
-| Evolução de Seguidores         |
-| [Diário | Mensal]              |
-|                                |
-| Total: 45.2k  Crescimento: +2k |
-|                                |
-| [AreaChart com linha de total] |
-| [Barras verde/vermelho delta]  |
-+--------------------------------+
-```
-
-### 6. Reorganização do Layout
-
-**Layout Atual (problemático):**
-```text
-1. Header
-2. Annual Overview (grande)
-3. Monthly Evolution Chart
-4. Profile Analyzer
-5. AI Insights
-6. [Data Card | Funnel] lado a lado
-```
-
-**Novo Layout (proposto):**
-```text
-1. Header + Quick Stats (Total Followers, Engagement Rate)
-
-2. [Data Card c/ campos editáveis] | [Funnel Analysis]
-   (lado a lado, métricas principais primeiro)
-
-3. [Followers Evolution Chart]
-   (novo gráfico de evolução de seguidores)
-
-4. [Annual Overview]
-   (gráfico de evolução anual)
-
-5. [AI Insights] | [Profile Analyzer]
-   (ferramentas de IA lado a lado)
+**Atualização tabela existente:**
+```sql
+ALTER TABLE social_instagram_monthly 
+ADD COLUMN IF NOT EXISTS avg_likes_daily NUMERIC DEFAULT 0,
+ADD COLUMN IF NOT EXISTS avg_comments_daily NUMERIC DEFAULT 0;
 ```
 
 ---
 
-## Resumo Técnico das Alterações
+### Edge Function: sync-instagram-insights
 
-### Arquivos a Modificar:
+**Novas funcionalidades:**
+1. Buscar `total_followers` diário para cada dia do período
+2. Calcular delta dia-a-dia → novos/perdidos
+3. Buscar média de likes/comments por dia via `/media` endpoint
+4. Salvar dados diários na nova tabela `social_instagram_daily`
+
+**Pseudo-código:**
+```typescript
+// Para cada dia do período
+for (let date = startDate; date <= endDate; date++) {
+  // Buscar follower_count do dia
+  const followers = await getFollowerCountForDate(date);
+  
+  // Buscar interações do dia
+  const { reach, interactions } = await getDayInsights(date);
+  
+  // Upsert em social_instagram_daily
+  await upsertDailyData({ date, total_followers: followers, reach, interactions });
+}
+
+// Calcular deltas após inserção
+await calculateDailyDeltas(accountId, startDate, endDate);
+
+// Buscar média de likes/comments via /media
+const { avgLikes, avgComments } = await getMediaStats(startDate, endDate);
+```
+
+---
+
+### Componente: SocialQuickStats.tsx
+
+**Alterações:**
+
+1. **Remover `formatNumber()` com abreviações** → usar `value.toLocaleString("pt-BR")`
+
+2. **Adicionar 3 cards de engajamento:**
+```tsx
+const stats = [
+  {
+    label: "Total Seguidores",
+    value: totalFollowers.toLocaleString("pt-BR"),
+    // ...
+  },
+  {
+    label: "Eng. Interações/Alcance",
+    value: `${(totalInteractions / reach * 100).toFixed(2)}%`,
+    // ...
+  },
+  {
+    label: "Eng. Interações/Seguidores", 
+    value: `${(totalInteractions / totalFollowers * 100).toFixed(2)}%`,
+    // ...
+  },
+  {
+    label: "Média Curtidas/Dia",
+    value: avgLikesDaily.toLocaleString("pt-BR"),
+    // ...
+  },
+  {
+    label: "Média Comentários/Dia",
+    value: avgCommentsDaily.toLocaleString("pt-BR"),
+    // ...
+  },
+];
+```
+
+3. **Variação sempre visível quando há dado anterior:**
+```tsx
+{stat.variation !== null ? (
+  <span className={`text-xs font-medium ${...}`}>
+    {stat.variation.isPositive ? "+" : "-"}
+    {stat.variation.value.toFixed(1)}%
+  </span>
+) : previousMonthData ? (
+  <span className="text-xs text-foreground/40">novo</span>
+) : null}
+```
+
+---
+
+### Componente: SocialFollowersEvolutionChart.tsx
+
+**Alterações:**
+
+1. **Usar dados reais diários** (não interpolar):
+```tsx
+// Novo hook
+const { dailyData, isLoading } = useSocialInstagramDaily(year, month);
+
+// chartData usa dados reais
+const chartData = dailyData.map(d => ({
+  day: format(d.date, 'dd'),
+  totalFollowers: d.total_followers,
+  newFollowers: d.new_followers,
+  lostFollowers: -d.lost_followers,
+}));
+```
+
+2. **Tooltip mostrando números completos:**
+```tsx
+formatter={(value: number) => [
+  Math.abs(value).toLocaleString("pt-BR"), 
+  label
+]}
+```
+
+3. **Remover lógica de interpolação (linhas 62-98)**
+
+---
+
+### Novo Hook: useSocialInstagramDaily.ts
+
+```tsx
+export function useSocialInstagramDaily(year: number, month: number) {
+  const { currentAccount } = useApp();
+
+  return useQuery({
+    queryKey: ["social-instagram-daily", currentAccount?.id, year, month],
+    queryFn: async () => {
+      const startDate = format(new Date(year, month - 1, 1), 'yyyy-MM-dd');
+      const endDate = format(new Date(year, month, 0), 'yyyy-MM-dd');
+      
+      const { data, error } = await supabase
+        .from("social_instagram_daily")
+        .select("*")
+        .eq("account_id", currentAccount.id)
+        .gte("date", startDate)
+        .lte("date", endDate)
+        .order("date", { ascending: true });
+
+      return data || [];
+    },
+    enabled: !!currentAccount?.id,
+  });
+}
+```
+
+---
+
+### Atualização useSocialInstagram.ts
+
+**Adicionar campos no interface:**
+```tsx
+export interface SocialInstagramData {
+  // ... campos existentes
+  total_followers?: number;
+  total_interactions?: number;
+  avg_likes?: number;
+  avg_comments?: number;
+  avg_likes_daily?: number;
+  avg_comments_daily?: number;
+}
+```
+
+---
+
+## Resumo dos Arquivos a Alterar
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `SocialInstagramDataCard.tsx` | Adicionar campo editável para boost_spend, exibir total_followers |
-| `SocialMonthlyEvolutionChart.tsx` | Corrigir escalas do gráfico, melhorar legibilidade |
-| `SocialConsultingPage.tsx` | Reorganizar layout, adicionar novo gráfico de seguidores |
-| `useSocialInstagram.ts` | Adicionar suporte a novas métricas (total_followers, avg_likes, etc.) |
-| `sync-instagram-insights/index.ts` | Salvar total_followers, calcular novos/perdidos por delta |
-
-### Novos Arquivos:
-
-| Arquivo | Descrição |
-|---------|-----------|
-| `SocialFollowersEvolutionChart.tsx` | Gráfico de evolução de seguidores (diário/mensal) |
-| `SocialQuickStats.tsx` | Cards de resumo rápido (total followers, engagement) |
-
-### Migração de Banco:
-
-```sql
--- Adicionar colunas para métricas adicionais
-ALTER TABLE social_instagram_monthly 
-ADD COLUMN IF NOT EXISTS total_followers bigint DEFAULT 0,
-ADD COLUMN IF NOT EXISTS avg_likes integer DEFAULT 0,
-ADD COLUMN IF NOT EXISTS avg_comments integer DEFAULT 0,
-ADD COLUMN IF NOT EXISTS total_interactions bigint DEFAULT 0;
-```
+| **Novo** `supabase/migrations/XXXX_add_instagram_daily.sql` | Criar tabela `social_instagram_daily` |
+| `supabase/functions/sync-instagram-insights/index.ts` | Buscar dados diários, média likes/comments, salvar em tabela diária |
+| `src/components/social/SocialQuickStats.tsx` | 5 cards (total, 2x engajamento, média likes, média comments), números completos, variação sempre visível |
+| `src/components/social/SocialFollowersEvolutionChart.tsx` | Usar dados reais diários, remover interpolação, números completos |
+| **Novo** `src/hooks/useSocialInstagramDaily.ts` | Query para buscar dados diários |
+| `src/hooks/useSocialInstagram.ts` | Atualizar interface com novos campos |
+| `src/pages/app/SocialConsultingPage.tsx` | Passar dados diários para gráfico |
+| `src/components/social/SocialInstagramDataCard.tsx` | Números completos sem abreviações |
+| `src/components/social/SocialAnnualOverview.tsx` | Números completos em tooltips e eixos |
+| `src/components/social/SocialMonthlyEvolutionChart.tsx` | Números completos |
 
 ---
 
 ## Resultado Esperado
 
-1. Gráfico semanal legível com escalas apropriadas
-2. Métricas de engajamento visíveis (total followers, engagement rate)
-3. Campo de investimento editável manualmente
-4. Novo gráfico de evolução de seguidores
-5. Layout otimizado com dados principais em destaque
-6. Cálculo de novos/perdidos baseado em delta de total_followers
+1. **Total Seguidores:** Mostra "88.415" em vez de "88.4k"
+2. **3 Cards de Engajamento:**
+   - Interações/Alcance: X.XX%
+   - Interações/Seguidores: X.XX%
+   - (Likes+Comments/Alcance: placeholder até buscar posts)
+3. **Média Curtidas/Dia e Média Comentários/Dia:** Valores reais do período
+4. **Variação %:** Sempre visível quando há mês anterior com dados
+5. **Gráfico diário de seguidores:** Dados reais por dia, não interpolados
+6. **Novos seguidores e perdidos:** Calculados pelo delta diário real (total_hoje - total_ontem)
