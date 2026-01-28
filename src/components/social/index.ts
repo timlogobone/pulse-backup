@@ -11,3 +11,4 @@ export { SocialFollowersEvolutionChart } from "./SocialFollowersEvolutionChart";
 export { SocialSparkline } from "./SocialSparkline";
 export { SocialMetricCard } from "./SocialMetricCard";
 export { SocialInsightsCards } from "./SocialInsightsCards";
+export { SocialConnectionCard } from "./SocialConnectionCard";
