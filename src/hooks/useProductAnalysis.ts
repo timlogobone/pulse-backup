@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
-import { format } from "date-fns";
+import { getStartOfDayInSaoPaulo, getEndOfDayInSaoPaulo } from "@/lib/timezone";
 
 export interface ProductItem {
   name: string;
@@ -28,9 +28,9 @@ export interface ProductAnalysisData {
 export function useProductAnalysis(startDate: Date, endDate: Date) {
   const { currentAccount } = useApp();
   
-  const startDateStr = format(startDate, "yyyy-MM-dd'T'00:00:00");
-  const endDateStr = format(endDate, "yyyy-MM-dd'T'23:59:59");
-  const beforeStartDateStr = format(startDate, "yyyy-MM-dd'T'00:00:00");
+  const startDateStr = getStartOfDayInSaoPaulo(startDate);
+  const endDateStr = getEndOfDayInSaoPaulo(endDate);
+  const beforeStartDateStr = getStartOfDayInSaoPaulo(startDate);
 
   return useQuery({
     queryKey: ["product-analysis", currentAccount?.id, startDateStr, endDateStr],

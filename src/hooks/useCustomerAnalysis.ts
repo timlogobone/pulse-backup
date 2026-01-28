@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { format } from "date-fns";
+import { getStartOfDayInSaoPaulo, getEndOfDayInSaoPaulo } from "@/lib/timezone";
 
 export interface CustomerSegment {
   revenue: number;
@@ -24,8 +25,8 @@ export interface CustomerAnalysisData {
 export function useCustomerAnalysis(startDate: Date, endDate: Date) {
   const { currentAccount } = useApp();
   
-  const startDateStr = format(startDate, "yyyy-MM-dd'T'00:00:00");
-  const endDateStr = format(endDate, "yyyy-MM-dd'T'23:59:59");
+  const startDateStr = getStartOfDayInSaoPaulo(startDate);
+  const endDateStr = getEndOfDayInSaoPaulo(endDate);
   const kpiStartDate = format(startDate, "yyyy-MM-dd");
   const kpiEndDate = format(endDate, "yyyy-MM-dd");
 

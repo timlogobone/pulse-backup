@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
-import { format } from "date-fns";
+import { getStartOfDayInSaoPaulo, getEndOfDayInSaoPaulo } from "@/lib/timezone";
 
 export interface BreakdownItem {
   name: string;
@@ -18,8 +18,8 @@ export interface BreakdownData {
 export function useBreakdownAnalysis(startDate: Date, endDate: Date) {
   const { currentAccount } = useApp();
   
-  const startDateStr = format(startDate, "yyyy-MM-dd'T'00:00:00");
-  const endDateStr = format(endDate, "yyyy-MM-dd'T'23:59:59");
+  const startDateStr = getStartOfDayInSaoPaulo(startDate);
+  const endDateStr = getEndOfDayInSaoPaulo(endDate);
 
   return useQuery({
     queryKey: ["breakdown-analysis", currentAccount?.id, startDateStr, endDateStr],
