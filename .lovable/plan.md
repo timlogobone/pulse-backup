@@ -1,253 +1,197 @@
 
-# Plano: Redesign do Card "Dados do Instagram" no estilo Instagram Insights
+# Plano: Reorganização do Layout — 2 Colunas
 
-## Análise da Imagem de Referência
+## Situação Atual
 
-O dashboard do Instagram Insights possui 4 cards principais com visual distinto:
+A página está organizada verticalmente com cards espalhados:
+1. SocialInsightsCards (4 cards 2x2)
+2. SocialQuickStats (6 cards horizontais)
+3. SocialInstagramDataCard + SocialFunnelAnalysis (lado a lado)
+4. Gráficos e AI tools abaixo
 
-| Card | Métrica Principal | Sub-métricas | Elementos Visuais |
-|------|-------------------|--------------|-------------------|
-| **Visualizações** | 2,2 mi (+10,7%) | De seguidores: 32,9% (-3,5%)<br>De não seguidores: 67,1% (+1,8%) | Mini sparkline |
-| **Alcance** | 223,4 mil (+9,6%) | De seguidores: 31.716 (+0,2%)<br>De não seguidores: 195.328 (+13,2%) | Mini sparkline |
-| **Interações** | 6,6 mil (+3,8%) | Barra de progresso: não seguidores 56%<br>Barra de progresso: seguidores 44% | Mini sparkline + Barras |
-| **Seguidores** | 4,6 mil (+25,6%) | Deixaram de seguir: 1.817 (+26,7%) | Mini sparkline |
-
-### Características Visuais:
-- Layout em grid 2x2
-- Cards com fundo claro e bordas suaves
-- Métrica principal grande com variação ao lado
-- Mini gráfico de tendência (sparkline) no canto superior direito
-- Sub-métricas com ícones de info e variações coloridas (verde/vermelho)
-- Barras de progresso horizontais para breakdown de %
+**Problema:** O `SocialInstagramDataCard` repete dados que já estão nos Insights Cards (alcance, novos seguidores, etc.), sendo útil apenas a seção de **Conexão/Status** e **Investimento**.
 
 ---
 
-## Dados Disponíveis vs Necessários
+## Nova Estrutura Proposta
 
-### Dados Já Disponíveis no Sistema
-
-| Métrica | Campo no DB | Disponível |
-|---------|-------------|------------|
-| Alcance total | `reach` | ✅ |
-| Total de seguidores | `total_followers` | ✅ |
-| Novos seguidores | `new_followers` (calculado) | ✅ |
-| Seguidores perdidos | `lost_followers` (calculado) | ✅ |
-| Interações totais | `total_interactions` | ✅ |
-| Visitas ao perfil | `profile_visits` | ✅ |
-| Cliques no link | `link_clicks` | ✅ |
-| Visualizações | — | ❌ |
-| Alcance de seguidores | — | ❌ |
-| Alcance de não seguidores | — | ❌ |
-| Interações de seguidores | — | ❌ |
-
-### Métricas a Adicionar via API
-
-A API do Instagram oferece métricas adicionais que precisamos buscar:
+Layout de 2 colunas principais com larguras 2:1 (métricas ocupa mais espaço):
 
 ```
-// Métricas disponíveis na API
-impressions         -> Visualizações (total de vezes que o conteúdo foi exibido)
-reach               -> Alcance (já buscamos)
-follower_reach      -> Alcance de seguidores (NOVO)
-non_follower_reach  -> Alcance de não seguidores (NOVO - calculável)
-```
+┌─────────────────────────────────────────────────────────────────┐
+│                         HEADER                                   │
+└─────────────────────────────────────────────────────────────────┘
 
-**Nota:** A métrica `follower_reach` vs `non_follower_reach` pode ser calculada:
-- `reach_from_followers` = (aprox.) baseado em % da audiência
-- OU buscar via endpoint `insights` com breakdown por `follow_type`
+┌─────────────────────────────────────┬───────────────────────────┐
+│                                     │                           │
+│   COLUNA ESQUERDA (MÉTRICAS)        │  COLUNA DIREITA (FUNIL)   │
+│   flex-1 ou lg:col-span-3           │  lg:col-span-2            │
+│                                     │                           │
+│ ┌─────────────────────────────────┐ │ ┌───────────────────────┐ │
+│ │  Mini Card: Status + Sync       │ │ │                       │ │
+│ │  [Conectado ✓] [Atualizar]      │ │ │   SocialFunnel        │ │
+│ │  + Input de Investimento R$     │ │ │   Analysis            │ │
+│ └─────────────────────────────────┘ │ │                       │ │
+│                                     │ │   (sticky top)        │ │
+│ ┌─────────────────────────────────┐ │ │                       │ │
+│ │   SocialInsightsCards (2x2)     │ │ │   - Alcance           │ │
+│ │   Visualizações | Alcance       │ │ │   - Visitas           │ │
+│ │   Interações   | Seguidores     │ │ │   - Cliques           │ │
+│ └─────────────────────────────────┘ │ │   - Novos seg.        │ │
+│                                     │ │   - Interesse         │ │
+│ ┌─────────────────────────────────┐ │ │   - Churn             │ │
+│ │   SocialQuickStats              │ │ │   - Custo/seg         │ │
+│ │   (6 mini cards horizontais)    │ │ │   - Gargalo           │ │
+│ └─────────────────────────────────┘ │ │                       │ │
+│                                     │ └───────────────────────┘ │
+└─────────────────────────────────────┴───────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────┐
+│                 Gráficos (full width)                            │
+│   SocialFollowersEvolutionChart                                  │
+│   SocialAnnualOverview                                           │
+│   SocialMonthlyEvolutionChart                                    │
+└─────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────┬───────────────────────────────────┐
+│      AI Insights Card       │       Profile Analyzer            │
+└─────────────────────────────┴───────────────────────────────────┘
+```
 
 ---
 
-## Solução Proposta
+## Componentes a Criar/Modificar
 
-### 1. Novo Componente: `SocialInstagramInsightsCards.tsx`
+### 1. Novo: `SocialConnectionCard.tsx`
+Card compacto com apenas:
+- Badge de status (Conectado/Não conectado)
+- Botão "Atualizar" para sincronizar
+- Última sincronização
+- Input de investimento em impulsionamento (R$)
 
-Criar um componente que replica o visual do Instagram Insights com 4 cards em grid:
+### 2. Modificar: `SocialConsultingPage.tsx`
+- Reorganizar em grid de 2 colunas (lg:grid-cols-5)
+- Coluna esquerda (lg:col-span-3): Cards de métricas
+- Coluna direita (lg:col-span-2): FunnelAnalysis com sticky
 
-```
-+----------------------------------+----------------------------------+
-|       📊 VISUALIZAÇÕES          |          🎯 ALCANCE              |
-| ┌─────────────────────────────┐ | ┌─────────────────────────────┐ |
-| │ Impressões ℹ️         📈    │ | │ Alcance do Instagram ℹ️ 📈 │ |
-| │ 2.234.567    ↑ 10,7%       │ | │ 223.456      ↑ 9,6%         │ |
-| │                             │ | │                             │ |
-| │ De seguidores ℹ️    32,9%  │ | │ De seguidores ℹ️   31.716   │ |
-| │ De não seguidores   67,1%  │ | │ De não seguidores  195.328  │ |
-| └─────────────────────────────┘ | └─────────────────────────────┘ |
-+----------------------------------+----------------------------------+
-|       💬 INTERAÇÕES             |         👥 SEGUIDORES            |
-| ┌─────────────────────────────┐ | ┌─────────────────────────────┐ |
-| │ Interações ℹ️         📈    │ | │ Novos seguidores ℹ️    📈   │ |
-| │ 6.543        ↑ 3,8%        │ | │ 4.567        ↑ 25,6%        │ |
-| │                             │ | │                             │ |
-| │ ████████████████ 56%       │ | │ Deixaram de seguir          │ |
-| │ ██████████████   44%       │ | │ 1.817        ↑ 26,7%        │ |
-| └─────────────────────────────┘ | └─────────────────────────────┘ |
-+----------------------------------+----------------------------------+
-```
+### 3. Deprecar: `SocialInstagramDataCard.tsx`
+- Remover da página (dados já nos InsightsCards)
+- Manter arquivo para referência histórica
 
-### 2. Atualização do Edge Function
+---
 
-Adicionar busca de `impressions` (visualizações) e calcular breakdown de seguidores/não-seguidores:
+## Detalhes Técnicos
 
-```typescript
-// Métricas adicionais a buscar
-const params = new URLSearchParams({
-  metric: "reach,profile_views,website_clicks,total_interactions,impressions,follower_count",
-  period: "day",
-  breakdown: "follow_type", // Para separar seguidores/não-seguidores
-  // ...
-});
-```
-
-### 3. Migração do Banco de Dados
-
-Adicionar novas colunas para armazenar breakdown:
-
-```sql
-ALTER TABLE social_instagram_monthly 
-ADD COLUMN IF NOT EXISTS impressions BIGINT DEFAULT 0,
-ADD COLUMN IF NOT EXISTS reach_followers BIGINT DEFAULT 0,
-ADD COLUMN IF NOT EXISTS reach_non_followers BIGINT DEFAULT 0,
-ADD COLUMN IF NOT EXISTS interactions_followers BIGINT DEFAULT 0,
-ADD COLUMN IF NOT EXISTS interactions_non_followers BIGINT DEFAULT 0;
-
-ALTER TABLE social_instagram_daily
-ADD COLUMN IF NOT EXISTS impressions BIGINT DEFAULT 0;
-```
-
-### 4. Componente de Sparkline
-
-Criar mini gráfico de tendência reutilizável:
+### Novo componente `SocialConnectionCard.tsx`
 
 ```tsx
-// SocialSparkline.tsx
-interface SparklineProps {
-  data: number[]; // últimos 7-30 dias
-  color?: string;
-  height?: number;
-}
-
-function SocialSparkline({ data, color = "#3b82f6", height = 32 }: SparklineProps) {
+// Componente compacto para status + investimento
+export function SocialConnectionCard({
+  month,
+  year,
+  boostSpend,
+  onBoostSpendChange,
+}: Props) {
+  const { integrationStatus, syncMonth, isSyncing } = useSocialInstagramSync();
+  
   return (
-    <AreaChart data={data} width={80} height={height}>
-      <Area dataKey="value" stroke={color} fill={`${color}20`} />
-    </AreaChart>
+    <Card className="glass-card">
+      <CardContent className="p-4">
+        {/* Status row */}
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <Instagram className="h-4 w-4 text-pink-500" />
+            <span className="text-sm font-medium">Instagram</span>
+            <Badge>Conectado</Badge>
+          </div>
+          <Button size="sm" onClick={syncMonth}>
+            <RefreshCw /> Atualizar
+          </Button>
+        </div>
+        
+        {/* Investment row */}
+        <div className="flex items-center justify-between pt-3 border-t">
+          <span className="text-sm text-foreground/70">
+            Impulsionamento do mês
+          </span>
+          <div className="flex items-center gap-2">
+            <span>R$</span>
+            <Input 
+              value={boostSpend} 
+              onChange={onBoostSpendChange}
+              className="w-24"
+            />
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 ```
 
----
-
-## Arquivos a Criar/Modificar
-
-| Arquivo | Ação | Descrição |
-|---------|------|-----------|
-| **Novo** `src/components/social/SocialInsightsCards.tsx` | Criar | Componente principal com 4 cards grid |
-| **Novo** `src/components/social/SocialSparkline.tsx` | Criar | Mini gráfico de tendência |
-| **Novo** `src/components/social/SocialMetricCard.tsx` | Criar | Card individual reutilizável |
-| `supabase/migrations/XXXX_add_impressions.sql` | Criar | Adicionar colunas impressions e breakdown |
-| `supabase/functions/sync-instagram-insights/index.ts` | Modificar | Buscar impressions e breakdown |
-| `src/hooks/useSocialInstagram.ts` | Modificar | Incluir novos campos na interface |
-| `src/pages/app/SocialConsultingPage.tsx` | Modificar | Substituir cards antigos pelo novo componente |
-| `src/components/social/SocialInstagramDataCard.tsx` | Manter | Pode ser deprecado ou mantido como fallback |
-
----
-
-## Estrutura do Novo Componente
+### Layout da página atualizado
 
 ```tsx
-// SocialInsightsCards.tsx
-interface SocialInsightsCardsProps {
-  currentData: SocialInstagramData;
-  previousData?: SocialInstagramData;
-  dailyData: SocialInstagramDailyData[];
-}
-
-export function SocialInsightsCards({ currentData, previousData, dailyData }: SocialInsightsCardsProps) {
-  // Prepara dados para sparklines (últimos 7-30 dias)
-  const reachTrend = dailyData.map(d => d.reach);
-  const followersTrend = dailyData.map(d => d.total_followers);
-  const interactionsTrend = dailyData.map(d => d.total_interactions);
+// SocialConsultingPage.tsx
+<div className="space-y-4">
+  <SocialConsultingHeader ... />
   
-  // Calcula variações
-  const reachVariation = calculateVariation(currentData.reach, previousData?.reach);
-  
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {/* Card Visualizações */}
-      <SocialMetricCard
-        title="Visualizações"
-        value={currentData.impressions}
-        variation={impressionsVariation}
-        sparklineData={impressionsTrend}
-        subMetrics={[
-          { label: "De seguidores", value: "32,9%", variation: -3.5 },
-          { label: "De não seguidores", value: "67,1%", variation: 1.8 },
-        ]}
+  {/* Main 2-column layout */}
+  <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+    {/* Left column - Metrics */}
+    <div className="lg:col-span-3 space-y-4">
+      {/* Connection + Investment */}
+      <SocialConnectionCard
+        month={month}
+        year={year}
+        boostSpend={formData.boost_spend}
+        onBoostSpendChange={handleBoostSpendChange}
       />
       
-      {/* Card Alcance */}
-      <SocialMetricCard
-        title="Alcance"
-        value={currentData.reach}
-        variation={reachVariation}
-        sparklineData={reachTrend}
-        subMetrics={[
-          { label: "De seguidores", value: currentData.reach_followers, variation: ... },
-          { label: "De não seguidores", value: currentData.reach_non_followers, variation: ... },
-        ]}
-      />
+      {/* Instagram Insights Grid */}
+      <SocialInsightsCards ... />
       
-      {/* Card Interações */}
-      <SocialMetricCard
-        title="Interações"
-        value={currentData.total_interactions}
-        variation={interactionsVariation}
-        sparklineData={interactionsTrend}
-        progressBars={[
-          { label: "De não seguidores", percent: 56, color: "teal" },
-          { label: "De seguidores", percent: 44, color: "teal-light" },
-        ]}
-      />
-      
-      {/* Card Seguidores */}
-      <SocialMetricCard
-        title="Seguidores"
-        value={currentData.new_followers}
-        variation={followersVariation}
-        sparklineData={followersTrend}
-        subMetrics={[
-          { label: "Deixaram de seguir", value: currentData.lost_followers, variation: ... },
-        ]}
-      />
+      {/* Quick Stats */}
+      <SocialQuickStats ... />
     </div>
-  );
-}
+    
+    {/* Right column - Funnel (sticky) */}
+    <div className="lg:col-span-2">
+      <div className="lg:sticky lg:top-20">
+        <SocialFunnelAnalysis ... />
+      </div>
+    </div>
+  </div>
+  
+  {/* Charts (full width) */}
+  <SocialFollowersEvolutionChart ... />
+  <SocialAnnualOverview ... />
+  <SocialMonthlyEvolutionChart ... />
+  
+  {/* AI Tools */}
+  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <SocialAIInsightCard ... />
+    <SocialProfileAnalyzer />
+  </div>
+</div>
 ```
 
 ---
 
-## Limitações da API do Instagram
+## Benefícios do Novo Layout
 
-**Importante:** A API do Instagram Graph não fornece diretamente:
-- Breakdown por tipo de seguidor para todas as métricas
-- Impressões separadas de seguidores vs não-seguidores
-
-**Solução Alternativa:**
-1. Buscar `reach` e estimar breakdown baseado em histórico
-2. Usar a métrica `follower_reach` quando disponível
-3. Calcular `non_follower_reach = reach - follower_reach`
-4. Para interações, usar proporção similar ao alcance
+1. **Hierarquia clara**: Métricas à esquerda, análise à direita
+2. **Funil sempre visível**: Com `sticky`, a leitura do funil acompanha o scroll
+3. **Sem duplicação**: Card de dados removido (já temos InsightsCards)
+4. **Investimento acessível**: Input de R$ no topo, fácil de preencher
+5. **Densidade otimizada**: Menos scroll, mais informação por viewport
 
 ---
 
-## Resultado Esperado
+## Arquivos a Modificar
 
-1. **Visual idêntico ao Instagram Insights** - 4 cards em grid 2x2
-2. **Sparklines** mostrando tendência dos últimos dias
-3. **Breakdown seguidores/não-seguidores** para alcance e interações
-4. **Variações coloridas** (verde positivo, vermelho negativo)
-5. **Barras de progresso** para mostrar proporções
-6. **Números completos** (sem abreviações k/M, exceto sparklines)
-7. **Tooltips informativos** explicando cada métrica
+| Arquivo | Ação |
+|---------|------|
+| **Novo** `src/components/social/SocialConnectionCard.tsx` | Criar card compacto |
+| `src/pages/app/SocialConsultingPage.tsx` | Reorganizar layout 2 colunas |
+| `src/components/social/index.ts` | Exportar novo componente |
