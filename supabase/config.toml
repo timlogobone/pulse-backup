@@ -41,3 +41,6 @@ verify_jwt = false
 
 [functions.generate-contextual-insights]
 verify_jwt = false
+
+[functions.generate-social-insights]
+verify_jwt = false
