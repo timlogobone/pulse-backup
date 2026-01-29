@@ -195,14 +195,15 @@ export function useOverviewMetrics(
       const cOrdersCaptured = sumKpi(currentKpi, "orders_captured");
       const cOrdersPaid = sumKpi(currentKpi, "orders_paid");
 
-      // Receita Captada - ALWAYS from kpi_daily (source of truth)
+      // Receita Captada = subtotal dos produtos de todos os pedidos
       const cRevenueCaptured = sumKpi(currentKpi, "revenue_products_captured") || sumKpi(currentKpi, "revenue_captured") || 0;
 
-      // Vendas Aprovadas - ALWAYS from kpi_daily (source of truth)
-      const cRevenueApproved = sumKpi(currentKpi, "revenue_products") || sumKpi(currentKpi, "revenue") || 0;
+      // Vendas Aprovadas = valor TOTAL dos pedidos pagos (subtotal + frete - desconto)
+      const cRevenueApproved = sumKpi(currentKpi, "revenue") || 0;
 
-      // Lucro Ilíquido = same as approved revenue
-      const cGrossProfit = cRevenueApproved;
+      // Lucro Ilíquido = subtotal dos PRODUTOS dos pedidos pagos (sem frete, sem taxas)
+      // Equivalente a "Lucro Itens do Pedido" na Wbuy
+      const cGrossProfit = sumKpi(currentKpi, "revenue_products") || 0;
 
       // ========================================
       // COMPARISON PERIOD - ALL FROM kpi_daily
@@ -216,8 +217,8 @@ export function useOverviewMetrics(
       const pOrdersPaid = sumKpi(prevKpi, "orders_paid");
 
       const pRevenueCaptured = sumKpi(prevKpi, "revenue_products_captured") || sumKpi(prevKpi, "revenue_captured") || 0;
-      const pRevenueApproved = sumKpi(prevKpi, "revenue_products") || sumKpi(prevKpi, "revenue") || 0;
-      const pGrossProfit = pRevenueApproved;
+      const pRevenueApproved = sumKpi(prevKpi, "revenue") || 0;
+      const pGrossProfit = sumKpi(prevKpi, "revenue_products") || 0;
 
       // ========================================
       // SECONDARY METRICS - From ecommerce_orders (with fallback)
