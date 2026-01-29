@@ -73,7 +73,12 @@ serve(async (req) => {
       );
     }
 
-    const inputData = JSON.stringify({ context, kpis, creatives, benchmarks }, null, 2);
+    // Limit creatives to top 30 by spend to avoid AI response truncation
+    const topCreatives = [...creatives]
+      .sort((a: any, b: any) => (b.spend || 0) - (a.spend || 0))
+      .slice(0, 30);
+
+    const inputData = JSON.stringify({ context, kpis, creatives: topCreatives, benchmarks }, null, 2);
 
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
@@ -251,7 +256,34 @@ serve(async (req) => {
       );
     }
 
-    const insights = JSON.parse(toolCall.function.arguments);
+    let insights;
+    try {
+      insights = JSON.parse(toolCall.function.arguments);
+    } catch (parseError) {
+      console.error("Failed to parse AI response:", toolCall.function.arguments);
+      // Return fallback response
+      return new Response(
+        JSON.stringify({
+          quick_read: {
+            going_well: "Análise parcialmente concluída",
+            stuck: "Resposta da IA foi truncada",
+            hidden_risk: "Tente novamente ou reduza o período de análise",
+          },
+          creative_diagnosis: {
+            format_patterns: "Dados insuficientes para análise completa",
+            bottleneck: "Hook",
+          },
+          ranking: [],
+          opportunities: [],
+          budget_rules: {
+            scale_rules: [],
+            pause_rules: [],
+          },
+          missing_data: ["Resposta da IA foi truncada - tente novamente"],
+        }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     return new Response(JSON.stringify(insights), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
