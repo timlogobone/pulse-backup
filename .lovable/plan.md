@@ -1,50 +1,94 @@
 
 
-# Plano: Correção do Isolamento de Dados no Creative Radar
+# Plano: Melhorias no Creative Radar - Ordenação, Filtros e Visual
 
-## Diagnóstico
+## Resumo dos Problemas Identificados
 
-Após investigação detalhada, identifiquei que:
-
-1. **Os dados no banco estão corretos** - Apenas a conta Criare tem registros em `meta_ad_insights`
-2. **As políticas RLS estão corretas** - Filtram por `account_id` usando `can_access_account()`
-3. **O hook `useCreativeRadar` filtra por `accountId`** - A query inclui `.eq("account_id", accountId)`
-
-O problema está no **timing de atualização do React Query** quando o usuário troca de conta. A queryKey `["creative-radar", accountId, ...]` deveria invalidar automaticamente, mas pode haver um estado stale sendo exibido momentaneamente.
-
----
-
-## Causa Raiz
-
-O hook `useCreativeRadar` usa:
-
-```typescript
-const { currentAccount } = useApp();
-const accountId = currentAccount?.id;
-```
-
-Quando a conta muda:
-1. O `accountId` na queryKey muda
-2. Mas o React Query pode mostrar dados em cache da query anterior enquanto busca os novos dados
-3. Se a nova conta não tem dados, pode parecer que ainda está mostrando a conta anterior
-
-Além disso, a aba "Histórico" no Integrações está funcionando corretamente (confirmado pela requisição de rede mostrando filtro correto).
+| # | Problema | Causa |
+|---|----------|-------|
+| 1 | Cards não ordenam por métrica principal | Ordenação fixa por `spend`, não considera métrica selecionada |
+| 2 | Falta botão para filtrar ads ativos | Não implementado |
+| 3 | Falta filtro de busca por nome | Não implementado |
+| 4 | Nome do ad cortado | CSS `truncate` limita a 1 linha |
+| 5 | Nome do adset não aparece | Card mostra só `campaign_name` |
+| 6 | Player de vídeo não funciona | Modal mostra apenas thumbnail, não tem player real |
+| 7 | Visual dos cards pode melhorar | Design básico, pode ser mais atraente |
+| 8 | ROAS e Vendas mostrando 0 | Meta API não retorna `action_values` (revenue) na sync |
 
 ---
 
-## Soluções
+## Soluções Propostas
 
-### 1. Limpar Cache ao Trocar de Conta
+### 1. Ordenação por Métrica Principal
 
-Adicionar lógica para resetar os dados quando o `accountId` muda para evitar mostrar dados stale.
+Adicionar lógica para ordenar os criativos pela métrica principal selecionada, com opção de ordem crescente/decrescente.
 
-### 2. Adicionar `placeholderData: undefined` 
+**Alterações:**
+- `CreativeRadarFilters.tsx`: Adicionar botão de toggle ASC/DESC
+- `CreativeRadarPage.tsx`: Adicionar estado `sortDirection` 
+- `useCreativeRadar.ts` ou página: Aplicar ordenação dinâmica
 
-Evitar que o React Query use dados de cache de outras contas.
+### 2. Filtro de Ads Ativos
 
-### 3. Validar Estado de Loading
+Adicionar toggle para mostrar apenas ads com `status=ACTIVE` (atualmente a API busca ACTIVE e PAUSED).
 
-Mostrar skeleton/loading enquanto busca dados da nova conta em vez de mostrar dados antigos.
+**Alterações:**
+- `CreativeRadarFilters.tsx`: Adicionar Switch "Apenas Ativos"
+- Passar filtro para lógica de exibição
+
+### 3. Filtro de Busca por Nome
+
+Adicionar campo de busca para filtrar ads pelo nome.
+
+**Alterações:**
+- `CreativeRadarFilters.tsx`: Adicionar Input de busca
+- `CreativeRadarPage.tsx`: Filtrar lista de criativos localmente
+
+### 4. Nome do Ad em 2 Linhas
+
+Alterar CSS do título para permitir 2 linhas com elipse.
+
+**Alterações:**
+- `CreativeCard.tsx`: Mudar de `truncate` para `line-clamp-2`
+
+### 5. Mostrar Nome do Adset
+
+Exibir adset_name além do campaign_name no card.
+
+**Alterações:**
+- `CreativeCard.tsx`: Adicionar linha para adset_name
+
+### 6. Player de Vídeo Funcional
+
+Atualmente o modal mostra apenas a thumbnail. Para vídeos funcionar, precisa:
+- Buscar `video_id` do creative na API Meta
+- Usar esse ID para obter a source URL do vídeo
+- Renderizar player HTML5 ou embed
+
+**Alterações:**
+- `sync-meta-ads-creatives/index.ts`: Adicionar `video_id` à busca e salvar no DB
+- Migração SQL: Adicionar coluna `video_source_url` na tabela
+- `CreativeMediaModal.tsx`: Renderizar `<video>` tag para vídeos
+
+### 7. Melhoria Visual dos Cards
+
+Aplicar design mais moderno e atrativo:
+- Thumbnail maior
+- Cores e badges mais destacados
+- Métricas com visual melhorado
+- Hover effects
+
+**Alterações:**
+- `CreativeCard.tsx`: Redesign completo
+
+### 8. Corrigir ROAS e Vendas (Revenue)
+
+O Meta API retorna revenue em `action_values` (não `actions`). A Edge Function precisa:
+- Adicionar `action_values` aos campos solicitados
+- Extrair o valor de purchase de `action_values`
+
+**Alterações:**
+- `sync-meta-ads-creatives/index.ts`: Adicionar `action_values` e extrair revenue
 
 ---
 
@@ -52,90 +96,188 @@ Mostrar skeleton/loading enquanto busca dados da nova conta em vez de mostrar da
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `src/hooks/useCreativeRadar.ts` | Adicionar `placeholderData: undefined` e melhorar lógica de reset |
-| `src/pages/app/CreativeRadarPage.tsx` | Resetar estado de filtros ao trocar de conta |
+| `src/components/creative/CreativeRadarFilters.tsx` | Adicionar ordenação, busca, filtro ativos |
+| `src/components/creative/CreativeCard.tsx` | Redesign visual, 2 linhas no título, mostrar adset |
+| `src/components/creative/CreativeMediaModal.tsx` | Adicionar player de vídeo funcional |
+| `src/pages/app/CreativeRadarPage.tsx` | Estados de ordenação, busca e filtros |
+| `supabase/functions/sync-meta-ads-creatives/index.ts` | Buscar action_values, video_source_url |
 
 ---
 
-## Mudanças Detalhadas
+## Detalhes de Implementação
 
-### 1. `src/hooks/useCreativeRadar.ts`
-
-Adicionar opções ao React Query para evitar mostrar dados stale:
+### 1. Ordenação por Métrica
 
 ```typescript
-return useQuery({
-  queryKey: ["creative-radar", accountId, days, campaignId, adsetId],
-  queryFn: async () => {
-    // ... existing code ...
-  },
-  enabled: !!accountId,
-  staleTime: 5 * 60 * 1000,
-  // NOVO: Evitar dados de cache de outras contas
-  placeholderData: undefined,
-  // NOVO: Refetch quando a conta mudar
-  refetchOnMount: "always",
-});
+// CreativeRadarPage.tsx
+const [sortDirection, setSortDirection] = useState<"desc" | "asc">("desc");
+
+// Ordenar criativos
+const sortedCreatives = useMemo(() => {
+  if (!data?.creatives) return [];
+  return [...data.creatives].sort((a, b) => {
+    const aVal = a[primaryMetric as keyof Creative] as number;
+    const bVal = b[primaryMetric as keyof Creative] as number;
+    return sortDirection === "desc" ? bVal - aVal : aVal - bVal;
+  });
+}, [data?.creatives, primaryMetric, sortDirection]);
+
+// CreativeRadarFilters.tsx - Adicionar botão
+<Button
+  variant="outline"
+  size="sm"
+  onClick={() => setSortDirection(prev => prev === "desc" ? "asc" : "desc")}
+>
+  {sortDirection === "desc" ? <ArrowDown /> : <ArrowUp />}
+</Button>
 ```
 
-### 2. `src/pages/app/CreativeRadarPage.tsx`
-
-Resetar filtros quando a conta muda:
+### 2. Filtro de Busca e Ativos
 
 ```typescript
-import { useEffect } from "react";
-
-// Dentro do componente:
-const previousAccountId = useRef(currentAccount?.id);
-
-useEffect(() => {
-  if (previousAccountId.current !== currentAccount?.id) {
-    // Reset filters when account changes
-    setCampaignId(null);
-    setAdsetId(null);
-    previousAccountId.current = currentAccount?.id;
-  }
-}, [currentAccount?.id]);
-```
-
-### 3. Adicionar Indicador Visual de Conta Atual
-
-Para evitar confusão, podemos adicionar um badge mostrando qual conta está sendo visualizada:
-
-```typescript
-<PageHeader
-  title="Creative Radar"
-  description={`Monitore os criativos de ${currentAccount?.name || "..."}`}
+// CreativeRadarFilters.tsx
+<Input
+  placeholder="Buscar por nome..."
+  value={searchQuery}
+  onChange={(e) => setSearchQuery(e.target.value)}
+  className="w-[200px]"
 />
+
+<div className="flex items-center gap-2">
+  <Switch checked={showOnlyActive} onCheckedChange={setShowOnlyActive} />
+  <Label>Apenas ativos</Label>
+</div>
+```
+
+### 3. Nome em 2 Linhas + Adset
+
+```typescript
+// CreativeCard.tsx
+<h4 className="font-medium text-sm line-clamp-2" title={creative.ad_name}>
+  {creative.ad_name}
+</h4>
+<p className="text-xs text-muted-foreground truncate" title={creative.adset_name}>
+  {creative.adset_name}
+</p>
+<p className="text-xs text-muted-foreground/70 truncate" title={creative.campaign_name}>
+  {creative.campaign_name}
+</p>
+```
+
+### 4. Player de Vídeo
+
+```typescript
+// CreativeMediaModal.tsx
+{isVideo && creative.video_source_url ? (
+  <video
+    src={creative.video_source_url}
+    controls
+    autoPlay
+    className="w-full h-full object-contain"
+  />
+) : (
+  <img ... />
+)}
+```
+
+### 5. Buscar Revenue (action_values)
+
+```typescript
+// sync-meta-ads-creatives/index.ts
+const insightFields = [
+  "ad_id",
+  "ad_name",
+  // ... existing fields
+  "action_values", // ADICIONAR
+].join(",");
+
+// Extrair revenue
+const actionValues = row.action_values || [];
+const revenue = actionValues.find(
+  (a: any) => a.action_type === "purchase" || a.action_type === "omni_purchase"
+)?.value || 0;
+```
+
+### 6. Visual Melhorado do Card
+
+```typescript
+// CreativeCard.tsx - Novo design
+<Card className="bg-card border-border/50 hover:border-primary/50 transition-all hover:shadow-lg">
+  <CardContent className="p-0">
+    {/* Thumbnail maior no topo */}
+    <div className="relative aspect-square w-full">
+      <img src={creative.thumbnail_url} className="w-full h-full object-cover" />
+      {/* Overlay com formato e status */}
+      <div className="absolute top-2 left-2">
+        <Badge variant="secondary">{creative.format}</Badge>
+      </div>
+    </div>
+    
+    {/* Info section */}
+    <div className="p-4 space-y-3">
+      <h4 className="font-medium text-sm line-clamp-2">{creative.ad_name}</h4>
+      <div className="text-xs text-muted-foreground">
+        <p className="truncate">{creative.adset_name}</p>
+        <p className="truncate text-muted-foreground/60">{creative.campaign_name}</p>
+      </div>
+      
+      {/* Metrics grid */}
+      <div className="grid grid-cols-2 gap-2 pt-2 border-t">
+        {metricOrder.map(metricId => (
+          <CreativeMetricRow key={metricId} ... />
+        ))}
+      </div>
+    </div>
+  </CardContent>
+</Card>
 ```
 
 ---
 
 ## Seção Técnica
 
-### React Query e Cache por QueryKey
+### Meta API: action_values para Revenue
 
-O React Query cacheia dados por `queryKey`. Quando o `accountId` muda:
-1. A nova queryKey é `["creative-radar", "novo-id", 30, null, null]`
-2. Se não há cache para essa key, mostra `undefined` ou loading
-3. Se há cache (de visita anterior), pode mostrar dados antigos
+O campo `actions` retorna contagens (ex: 5 purchases), mas o valor monetário está em `action_values`:
 
-A opção `placeholderData: undefined` força o React Query a não usar nenhum dado placeholder enquanto busca os novos dados.
+```json
+{
+  "actions": [{ "action_type": "purchase", "value": "5" }],
+  "action_values": [{ "action_type": "purchase", "value": "150.00" }]
+}
+```
 
-### Problema de Timing com useApp
+### Video Source URL
 
-O hook `useApp` pode ter um delay entre o clique no seletor de conta e a atualização do estado. Durante esse delay, queries podem ser executadas com o `accountId` antigo.
+Para obter a URL do vídeo, após ter o `video_id`:
 
-A solução adicional seria:
-1. Usar `isFetching` para mostrar loading durante a transição
-2. Ou usar `isPreviousData` do React Query para detectar dados stale
+```
+GET /{video_id}?fields=source&access_token=...
+```
+
+Retorna:
+```json
+{ "source": "https://video.xx.fbcdn.net/..." }
+```
+
+Esta URL pode ser usada diretamente em uma tag `<video>`.
+
+### Nota sobre Status de Ads
+
+A Edge Function atual busca `effective_status=["ACTIVE","PAUSED"]`. Para filtrar no frontend:
+- Precisaríamos adicionar coluna `status` na tabela `meta_ad_insights`
+- Ou filtrar por ads que tiveram spend > 0 no período
 
 ---
 
 ## Resultado Esperado
 
-1. Ao trocar de conta, os dados do Creative Radar serão limpos imediatamente
-2. Um loading será exibido enquanto busca os dados da nova conta
-3. Os filtros de campanha/adset serão resetados ao trocar de conta
-4. O nome da conta atual será exibido no header para evitar confusão
+1. Cards ordenados pela métrica principal selecionada (maior/menor)
+2. Toggle para ver apenas ads ativos
+3. Campo de busca funcional por nome do ad
+4. Títulos exibidos em até 2 linhas
+5. Nome do adset visível junto com campanha
+6. Vídeos reproduzem ao clicar no modal
+7. Cards com visual moderno e atrativo
+8. ROAS e Vendas exibindo valores corretos
 
