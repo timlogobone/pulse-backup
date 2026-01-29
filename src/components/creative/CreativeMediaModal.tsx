@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -6,7 +6,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Play, Image as ImageIcon, Layers, ExternalLink } from "lucide-react";
+import { Play, Image as ImageIcon, Layers, AlertCircle } from "lucide-react";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Creative } from "@/hooks/useCreativeRadar";
 import { cn } from "@/lib/utils";
@@ -24,10 +24,13 @@ const formatIcons = {
 };
 
 export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaModalProps) {
+  const [videoError, setVideoError] = useState(false);
+  
   if (!creative) return null;
 
   const FormatIcon = formatIcons[creative.format as keyof typeof formatIcons] || ImageIcon;
   const isVideo = creative.format === "video";
+  const hasVideoSource = isVideo && creative.video_source_url && !videoError;
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -43,38 +46,67 @@ export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaM
         </DialogHeader>
 
         <div className="relative bg-black">
-          {creative.thumbnail_url ? (
-            <AspectRatio ratio={1}>
-              {isVideo ? (
-                // For videos, show thumbnail with explanation
-                // Note: Meta API doesn't provide direct video URLs, only thumbnails
-                <div className="relative w-full h-full">
+          {hasVideoSource ? (
+            // Native video player when source is available
+            <AspectRatio ratio={16 / 9}>
+              <video
+                controls
+                autoPlay
+                playsInline
+                className="w-full h-full object-contain"
+                poster={creative.thumbnail_url || undefined}
+                onError={() => setVideoError(true)}
+              >
+                <source src={creative.video_source_url!} type="video/mp4" />
+                Seu navegador não suporta vídeo HTML5.
+              </video>
+            </AspectRatio>
+          ) : isVideo ? (
+            // Video thumbnail with play overlay (no source available)
+            <AspectRatio ratio={16 / 9}>
+              <div className="relative w-full h-full">
+                {creative.thumbnail_url ? (
                   <img
                     src={creative.thumbnail_url}
                     alt={creative.ad_name}
                     className="w-full h-full object-contain"
                   />
-                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
-                    <div className="bg-white/20 backdrop-blur-sm rounded-full p-6 mb-4">
-                      <Play className="h-12 w-12 text-white" fill="white" />
-                    </div>
-                    <p className="text-white/80 text-sm text-center px-4">
-                      Preview do vídeo
-                    </p>
-                    <p className="text-white/60 text-xs text-center px-4 mt-1">
-                      Para assistir o vídeo completo, acesse o Gerenciador de Anúncios
-                    </p>
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center bg-muted">
+                    <Play className="h-16 w-16 text-muted-foreground/50" />
                   </div>
+                )}
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
+                  <div className="bg-white/20 backdrop-blur-sm rounded-full p-6 mb-4">
+                    {videoError ? (
+                      <AlertCircle className="h-12 w-12 text-white" />
+                    ) : (
+                      <Play className="h-12 w-12 text-white" fill="white" />
+                    )}
+                  </div>
+                  <p className="text-white/80 text-sm text-center px-4">
+                    {videoError ? "Erro ao carregar vídeo" : "Preview do vídeo"}
+                  </p>
+                  <p className="text-white/60 text-xs text-center px-4 mt-1">
+                    {videoError 
+                      ? "A URL do vídeo pode ter expirado. Sincronize novamente os criativos."
+                      : "Para assistir o vídeo completo, sincronize os criativos ou acesse o Gerenciador de Anúncios"
+                    }
+                  </p>
                 </div>
-              ) : (
-                <img
-                  src={creative.thumbnail_url}
-                  alt={creative.ad_name}
-                  className="w-full h-full object-contain"
-                />
-              )}
+              </div>
+            </AspectRatio>
+          ) : creative.thumbnail_url ? (
+            // Image display
+            <AspectRatio ratio={1}>
+              <img
+                src={creative.thumbnail_url}
+                alt={creative.ad_name}
+                className="w-full h-full object-contain"
+              />
             </AspectRatio>
           ) : (
+            // No media available
             <AspectRatio ratio={1}>
               <div className="w-full h-full flex items-center justify-center bg-muted">
                 <FormatIcon className="h-16 w-16 text-muted-foreground/50" />

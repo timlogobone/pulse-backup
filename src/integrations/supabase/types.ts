@@ -736,6 +736,7 @@ export type Database = {
           thumbnail_url: string | null
           video_plays: number | null
           video_plays_3s: number | null
+          video_source_url: string | null
         }
         Insert: {
           account_id: string
@@ -762,6 +763,7 @@ export type Database = {
           thumbnail_url?: string | null
           video_plays?: number | null
           video_plays_3s?: number | null
+          video_source_url?: string | null
         }
         Update: {
           account_id?: string
@@ -788,6 +790,7 @@ export type Database = {
           thumbnail_url?: string | null
           video_plays?: number | null
           video_plays_3s?: number | null
+          video_source_url?: string | null
         }
         Relationships: [
           {
@@ -1681,6 +1684,7 @@ export type Database = {
     }
     Functions: {
       can_access_account: { Args: { _account_id: string }; Returns: boolean }
+      clean_old_creative_insights: { Args: never; Returns: undefined }
       complete_sync_job: {
         Args: { _error?: string; _job_id: string; _success: boolean }
         Returns: undefined

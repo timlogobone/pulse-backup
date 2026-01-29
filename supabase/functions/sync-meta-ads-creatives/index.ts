@@ -26,6 +26,7 @@ interface AdInsight {
   video_plays_3s: number;
   thruplays: number;
   thumbnail_url: string | null;
+  video_source_url: string | null;
   format: string;
 }
 
@@ -37,6 +38,7 @@ interface AdInfo {
   campaign_id: string;
   campaign_name: string;
   thumbnail_url: string | null;
+  video_source_url: string | null;
   format: string;
   video_id: string | null;
 }
@@ -192,7 +194,7 @@ serve(async (req) => {
       );
     }
 
-    // Build ad info map with thumbnails and format
+    // Build ad info map with thumbnails, format, and fetch video source URLs
     const adInfoMap = new Map<string, AdInfo>();
     for (const ad of allAds) {
       const creative = ad.creative;
@@ -205,6 +207,20 @@ serve(async (req) => {
         thumbnailUrl = thumbnailUrl.replace('/p64x64/', '/p720x720/');
       }
 
+      // Fetch video source URL for video ads
+      let videoSourceUrl: string | null = null;
+      if (videoId) {
+        try {
+          const videoRes = await fetch(
+            `https://graph.facebook.com/v21.0/${videoId}?fields=source&access_token=${accessToken}`
+          );
+          const videoData = await videoRes.json();
+          videoSourceUrl = videoData.source || null;
+        } catch (e) {
+          console.warn(`Failed to fetch video source for ${videoId}:`, e);
+        }
+      }
+
       adInfoMap.set(ad.id, {
         id: ad.id,
         name: ad.name,
@@ -213,6 +229,7 @@ serve(async (req) => {
         campaign_id: ad.campaign_id,
         campaign_name: ad.campaign?.name || "",
         thumbnail_url: thumbnailUrl,
+        video_source_url: videoSourceUrl,
         format,
         video_id: videoId,
       });
@@ -291,8 +308,11 @@ serve(async (req) => {
           console.log(`  action_values sample:`, JSON.stringify(actionValues.slice(0, 3)));
         }
         
-        const videoPlays = videoActions.find((a: any) => a.action_type === "video_view")?.value || 0;
-        const video3s = actions.find((a: any) => a.action_type === "video_view" && a.action_video_type === "3_second")?.value || videoPlays;
+        // TSR fix: video_view in actions is already 3-second views per Meta docs
+        // Only use video_play_actions fallback if actions doesn't have video_view
+        const video3sFromActions = actions.find((a: any) => a.action_type === "video_view")?.value || 0;
+        const videoPlays = videoActions.find((a: any) => a.action_type === "video_view")?.value || video3sFromActions;
+        const video3s = video3sFromActions || videoPlays; // video_view = 3s views
         const thruplays = actions.find((a: any) => a.action_type === "video_view" && a.action_video_type === "thruplay")?.value || 0;
 
         insights.push({
@@ -315,6 +335,7 @@ serve(async (req) => {
           video_plays_3s: parseInt(video3s) || 0,
           thruplays: parseInt(thruplays) || 0,
           thumbnail_url: adInfo?.thumbnail_url || null,
+          video_source_url: adInfo?.video_source_url || null,
           format: adInfo?.format || "image",
         });
       }
@@ -349,6 +370,7 @@ serve(async (req) => {
         video_plays_3s: insight.video_plays_3s,
         thruplays: insight.thruplays,
         thumbnail_url: insight.thumbnail_url,
+        video_source_url: insight.video_source_url,
         format: insight.format,
       }));
 

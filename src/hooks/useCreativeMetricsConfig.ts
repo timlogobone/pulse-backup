@@ -18,6 +18,8 @@ export const AVAILABLE_METRICS: MetricDefinition[] = [
   { id: "cpa", label: "Custo por Compra", format: "currency", decimals: 2 },
   { id: "connect_rate", label: "Connect Rate", format: "percent", decimals: 1 },
   { id: "conv_rate", label: "Taxa Conversão", format: "percent", decimals: 2 },
+  { id: "clicks", label: "Cliques", format: "number" },
+  { id: "link_clicks", label: "Cliques no Link", format: "number" },
   { id: "video_play_rate", label: "Video Play Rate", format: "percent", decimals: 1 },
   { id: "video_3s_rate", label: "3s Rate", format: "percent", decimals: 1 },
   { id: "thruplay_rate", label: "ThruPlay Rate", format: "percent", decimals: 1 },
