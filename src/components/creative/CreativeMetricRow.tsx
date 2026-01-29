@@ -1,9 +1,15 @@
 import React from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical } from "lucide-react";
+import { GripVertical, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AVAILABLE_METRICS, CREATIVE_BENCHMARKS } from "@/hooks/useCreativeMetricsConfig";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 interface CreativeMetricRowProps {
   metricId: string;
@@ -11,7 +17,10 @@ interface CreativeMetricRowProps {
   isPrimary: boolean;
   benchmarkStatus?: "low" | "avg" | "high";
   isDragging?: boolean;
+  impressions?: number;
 }
+
+const SMALL_SAMPLE_THRESHOLD = 50;
 
 function formatMetricValue(metricId: string, value: number): string {
   const metric = AVAILABLE_METRICS.find((m) => m.id === metricId);
@@ -48,6 +57,7 @@ export function CreativeMetricRow({
   isPrimary,
   benchmarkStatus = "avg",
   isDragging = false,
+  impressions = 0,
 }: CreativeMetricRowProps) {
   const {
     attributes,
@@ -68,12 +78,15 @@ export function CreativeMetricRow({
     high: "text-green-400",
   };
 
+  // Check if this is TSR with small sample
+  const isTsrWithSmallSample = metricId === "tsr" && impressions < SMALL_SAMPLE_THRESHOLD;
+
   return (
     <div
       ref={setNodeRef}
       style={style}
       className={cn(
-        "flex items-center gap-2 py-1.5 px-2 rounded-md text-sm",
+        "flex items-center gap-2 py-1 px-2 rounded-md text-sm",
         "hover:bg-muted/30 transition-colors group",
         isDragging && "opacity-50 bg-muted/50"
       )}
@@ -83,19 +96,36 @@ export function CreativeMetricRow({
         {...listeners}
         className="opacity-0 group-hover:opacity-60 hover:opacity-100 cursor-grab active:cursor-grabbing touch-none"
       >
-        <GripVertical className="h-3.5 w-3.5 text-muted-foreground" />
+        <GripVertical className="h-3 w-3 text-muted-foreground" />
       </button>
       <span className="flex-1 text-muted-foreground truncate text-xs">
         {getMetricLabel(metricId)}
       </span>
-      <span
-        className={cn(
-          "font-medium tabular-nums",
-          isPrimary && CREATIVE_BENCHMARKS[metricId] && benchmarkColors[benchmarkStatus]
+      <div className="flex items-center gap-1">
+        <span
+          className={cn(
+            "font-medium tabular-nums text-xs",
+            isPrimary && CREATIVE_BENCHMARKS[metricId] && benchmarkColors[benchmarkStatus]
+          )}
+        >
+          {formatMetricValue(metricId, value)}
+        </span>
+        {isTsrWithSmallSample && (
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <AlertTriangle className="h-3 w-3 text-amber-500" />
+              </TooltipTrigger>
+              <TooltipContent side="left" className="max-w-[200px]">
+                <p className="text-xs">
+                  Amostra pequena ({impressions} impressões). 
+                  O TSR pode não ser representativo.
+                </p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         )}
-      >
-        {formatMetricValue(metricId, value)}
-      </span>
+      </div>
     </div>
   );
 }

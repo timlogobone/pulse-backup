@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
@@ -25,6 +25,11 @@ const formatIcons = {
 
 export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaModalProps) {
   const [videoError, setVideoError] = useState(false);
+  
+  // Reset video error state when creative changes
+  useEffect(() => {
+    setVideoError(false);
+  }, [creative?.ad_id]);
   
   if (!creative) return null;
 
