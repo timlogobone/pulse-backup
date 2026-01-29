@@ -48,6 +48,7 @@ import {
   PanelLeftClose,
   PanelLeft,
   Plug,
+  Radar,
   RefreshCw,
   Settings,
   ShieldCheck,
@@ -127,6 +128,7 @@ const accountNavGroups: NavGroup[] = [
     items: [
       { path: "social-consulting", label: "Social Consulting", icon: Instagram },
       { path: "social-content", label: "Conteúdo Social", icon: LayoutGrid, isNew: true },
+      { path: "creative-radar", label: "Creative Radar", icon: Radar, isNew: true },
     ],
   },
   {

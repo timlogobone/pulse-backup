@@ -1,0 +1,145 @@
+import React, { useState } from "react";
+import { AppLayout } from "@/components/layouts/AppLayout";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { RefreshCw, Radar } from "lucide-react";
+import { useCreativeRadar } from "@/hooks/useCreativeRadar";
+import { useCreativeMetricsConfig } from "@/hooks/useCreativeMetricsConfig";
+import {
+  CreativeRadarFilters,
+  CreativeRadarSummaryCards,
+  CreativeCard,
+  CreativeRadarAIInsights,
+} from "@/components/creative";
+
+export default function CreativeRadarPage() {
+  const [days, setDays] = useState(30);
+  const [campaignId, setCampaignId] = useState<string | null>(null);
+  const [adsetId, setAdsetId] = useState<string | null>(null);
+
+  const { data, isLoading, refetch, isFetching } = useCreativeRadar({
+    days,
+    campaignId,
+    adsetId,
+  });
+
+  const {
+    visibleMetrics,
+    primaryMetric,
+    setPrimaryMetric,
+    setMetricOrder,
+    toggleMetric,
+    getOrderedVisibleMetrics,
+    getBenchmarkStatus,
+  } = useCreativeMetricsConfig();
+
+  const orderedMetrics = getOrderedVisibleMetrics();
+
+  const handleMetricReorder = (newOrder: string[]) => {
+    setMetricOrder(newOrder);
+  };
+
+  // Mock insights for now - will be populated by AI later
+  const mockInsights = data?.creatives.length ? [
+    {
+      type: "destaque" as const,
+      title: "Creative com TSR excepcional",
+      description: `${data.creatives[0]?.ad_name || "Top criativo"} apresenta alta taxa de retenção nos primeiros 3 segundos.`,
+      metric_value: `${data.creatives[0]?.tsr.toFixed(1)}%`,
+      metric_comparison: "vs média do período",
+      recommendation: "Considere criar variações deste criativo mantendo o hook inicial.",
+    },
+  ] : [];
+
+  return (
+    <AppLayout>
+      <div className="flex flex-col gap-6 p-6">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <PageHeader
+            title="Creative Radar"
+            description="Monitore a performance dos seus criativos Meta Ads em tempo real"
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => refetch()}
+            disabled={isFetching}
+          >
+            <RefreshCw className={`h-4 w-4 mr-2 ${isFetching ? "animate-spin" : ""}`} />
+            Atualizar
+          </Button>
+        </div>
+
+        {/* Filters */}
+        <CreativeRadarFilters
+          days={days}
+          setDays={setDays}
+          campaignId={campaignId}
+          setCampaignId={setCampaignId}
+          adsetId={adsetId}
+          setAdsetId={setAdsetId}
+          campaigns={data?.campaigns || []}
+          adsets={data?.adsets || []}
+          primaryMetric={primaryMetric}
+          setPrimaryMetric={setPrimaryMetric}
+          visibleMetrics={visibleMetrics}
+          toggleMetric={toggleMetric}
+        />
+
+        {/* Summary Cards */}
+        {isLoading ? (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+            {[...Array(5)].map((_, i) => (
+              <Skeleton key={i} className="h-24" />
+            ))}
+          </div>
+        ) : data?.summary ? (
+          <CreativeRadarSummaryCards summary={data.summary} />
+        ) : null}
+
+        {/* Creatives Grid */}
+        <div>
+          <h3 className="text-sm font-medium text-muted-foreground mb-3">
+            Criativos Ativos ({data?.creatives.length || 0})
+          </h3>
+          {isLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              {[...Array(8)].map((_, i) => (
+                <Skeleton key={i} className="h-64" />
+              ))}
+            </div>
+          ) : data?.creatives && data.creatives.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              {data.creatives.map((creative) => (
+                <CreativeCard
+                  key={creative.ad_id}
+                  creative={creative}
+                  metricOrder={orderedMetrics}
+                  primaryMetric={primaryMetric}
+                  onReorder={handleMetricReorder}
+                  getBenchmarkStatus={getBenchmarkStatus}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-12 text-muted-foreground">
+              <Radar className="h-12 w-12 mx-auto mb-4 opacity-50" />
+              <p>Nenhum criativo encontrado.</p>
+              <p className="text-sm mt-1">
+                Configure a integração com Meta Ads para sincronizar seus criativos.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* AI Insights */}
+        <CreativeRadarAIInsights
+          insights={mockInsights}
+          isLoading={isLoading}
+        />
+      </div>
+    </AppLayout>
+  );
+}
