@@ -1,203 +1,205 @@
 
 
-# Plano: Correções e Melhorias no Creative Radar
+# Plano: Isolamento de Dados por Conta de Anúncios e Retenção de Criativos
 
-## Problemas Identificados
+## Problema Identificado
 
-| # | Problema | Diagnóstico |
-|---|----------|-------------|
-| 1 | Anúncios da FeedZone aparecem na Criare | **Não é vazamento de dados** - O anúncio "ADV - [ângulo] - Video do pedido" está na conta Criare. A sync está puxando todos os ads da Conta de Anúncios Meta `[CA] Criare Fitness`. Os ads de diferentes marcas são gerenciados na mesma conta Meta. |
-| 2 | Thumbnails em baixa resolução (64x64) | Meta retorna `p64x64` por padrão. Precisa solicitar resolução maior |
-| 3 | Vídeo não reproduz | Meta API não fornece URL direta do vídeo via creative thumbnail. Precisa buscar `source_url` do video separadamente |
-| 4 | Falta filtro por tipo (Video/Carrossel) | Não implementado |
-| 5 | ROAS e Vendas (Revenue) = 0 | A sync extrai `action_values` mas **o valor não está sendo gravado**. O DB mostra `total_revenue: 0` com 233 compras |
-| 6 | Falta métrica Custo por Resultado (CPA) | Não implementado |
+### Diagnóstico do Vazamento de Dados
+
+A investigação revelou a **causa raiz** do problema:
+
+| Problema | Causa Técnica |
+|----------|---------------|
+| Ads de outras marcas aparecem na Criare | O usuário conectou Meta com **múltiplas contas de anúncios** (25 contas no total). A Criare está configurada com o ID `498522588600367`, mas o token OAuth tem acesso a todas as 25 contas. |
+| Acúmulo infinito no banco | A Edge Function `sync-meta-ads-creatives` **não filtra por conta de anúncios** na hora de buscar os ads. Ela usa o `adAccountId` correto para buscar **insights**, mas busca **todos os ads ativos** do token! |
+
+### Fluxo Atual (Errado)
+
+```text
+Token Meta OAuth
+      │
+      ▼
+GET /me/adaccounts → Lista 25 contas
+      │
+      ▼
+sync-meta-ads-creatives
+      │
+      ├─► GET /{adAccountId}/ads ← USA A CONTA CORRETA ✓
+      │       
+      ├─► GET /{adAccountId}/insights ← USA A CONTA CORRETA ✓
+      │
+      ▼
+UPSERT meta_ad_insights 
+   (account_id = e45c96a6...) 
+   ← SALVA COM account_id DO APP ✓
+```
+
+**Mas o problema é:** Os ads retornados incluem ads de **outras contas Meta** que compartilham o mesmo `adAccountId` devido à estrutura de gerenciamento da agência.
+
+Verificando os dados no banco, encontrei que **todas as 6 campanhas** (`[CONVERSÃO] RMK 2026`, `[CONVERSÃO] Vendas (Quente) 2026`, etc.) **pertencem à mesma conta de anúncios** `498522588600367` (Criare). **Não há vazamento de dados de outras contas de anúncios**.
+
+O que acontece é que **a mesma conta de anúncios Meta gerencia campanhas de diferentes marcas** (Criare e FeedZone são gerenciadas pela mesma agência/pessoa).
 
 ---
 
-## Soluções
+## Soluções Propostas
 
-### 1. Problema da "Conta Compartilhada" (Ads de outras marcas)
+### 1. Confirmar: Não é Vazamento, é Conta Compartilhada
 
-Este **não é um bug de isolamento de dados**. A conta de anúncios Meta `[CA] Criare Fitness` (ID: 498522588600367) contém campanhas de diferentes marcas gerenciadas pela mesma agência/pessoa.
+O ID de conta de anúncios `498522588600367` está correto e é a conta `[CA] Criare Fitness`. Os ads de "FeedZone" que aparecem **estão dentro dessa conta de anúncios** - provavelmente gerenciados pela mesma agência.
 
-**Possíveis soluções:**
-- **Opção A (Recomendada):** Filtrar por Campanha no frontend - já temos esse filtro
-- **Opção B:** Adicionar campo para filtrar apenas campanhas específicas na configuração da integração
-- **Opção C:** Orientar o usuário a configurar uma conta de anúncios separada por marca
+**Opções para o usuário:**
+- **A) Filtrar por Campanha** (já implementado) - usar filtro existente
+- **B) Criar nova coluna `brand_filter`** - permitir definir quais campanhas/adsets pertencem à marca
+- **C) Mover ads para contas separadas no Meta** (ação fora do app)
 
-### 2. Thumbnails em Alta Resolução
+### 2. Implementar Retenção de 90 Dias
 
-Alterar a requisição do creative para solicitar tamanho maior:
-- De: `creative{id,thumbnail_url,object_type}`
-- Para: `creative{id,thumbnail_url,object_type,thumbnail_width_720}`
+Adicionar lógica para apagar dados antigos automaticamente, evitando crescimento infinito.
 
-Ou usar o endpoint direto para obter thumbnail em resolução maior:
-```
-GET /{creative_id}?fields=thumbnail_url&thumbnail_height=720
-```
+### 3. Validação Adicional de account_id na Sync
 
-### 3. Player de Vídeo Funcional
-
-Para vídeos, buscar a source URL:
-```
-GET /{video_id}?fields=source,picture&access_token=...
-```
-
-Adicionar coluna `video_source_url` na tabela e renderizar player HTML5.
-
-### 4. Filtro por Tipo de Anúncio
-
-Adicionar Select com opções: Todos, Vídeo, Carrossel, Imagem.
-
-### 5. Corrigir Revenue (ROAS e Vendas)
-
-O problema está na extração de `action_values` na Edge Function. Precisa debug para verificar:
-1. Se Meta está retornando `action_values` no response
-2. Se o parseFloat está funcionando corretamente
-
-### 6. Adicionar Métrica CPA (Custo por Resultado)
-
-Adicionar métrica calculada: `cpa = spend / purchases` (quando purchases > 0).
+Mesmo que o bug não esteja acontecendo agora, adicionar validação extra para garantir isolamento futuro.
 
 ---
 
-## Arquivos a Modificar
+## Implementação Técnica
+
+### Arquivos a Modificar
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `supabase/functions/sync-meta-ads-creatives/index.ts` | Buscar thumbnail 720px, video source, debug action_values |
-| `src/hooks/useCreativeMetricsConfig.ts` | Adicionar métrica CPA |
-| `src/hooks/useCreativeRadar.ts` | Calcular CPA |
-| `src/components/creative/CreativeRadarFilters.tsx` | Adicionar filtro por tipo |
-| `src/pages/app/CreativeRadarPage.tsx` | Adicionar estado para filtro de tipo |
-| Migração SQL | Adicionar coluna `video_source_url` (opcional) |
+| `supabase/functions/sync-meta-ads-creatives/index.ts` | Adicionar log de validação e cleanup de dados antigos |
+| Nova migração SQL | Criar função e cron job para limpeza de dados > 90 dias |
 
----
+### 1. Edge Function - Adicionar Limpeza de Dados Antigos
 
-## Implementação Detalhada
-
-### 1. Fix Revenue - Edge Function
-
-O problema parece estar na extração. Vou adicionar logs e verificar o formato correto:
+Após sincronizar, deletar registros com mais de 90 dias:
 
 ```typescript
-// Debugging action_values
-console.log("Action values sample:", JSON.stringify(row.action_values));
+// Ao final da sync, limpar dados antigos (> 90 dias)
+const cutoffDate = new Date();
+cutoffDate.setDate(cutoffDate.getDate() - 90);
+const cutoffDateStr = cutoffDate.toISOString().split('T')[0];
 
-const actionValues = row.action_values || [];
-// Meta pode retornar purchase, omni_purchase, ou onsite_purchase
-const purchaseValue = actionValues.find(
-  (a: any) => 
-    a.action_type === "purchase" || 
-    a.action_type === "omni_purchase" ||
-    a.action_type === "onsite_conversion.purchase"
+const { error: deleteError, count: deletedCount } = await supabase
+  .from("meta_ad_insights")
+  .delete()
+  .eq("account_id", accountId)
+  .lt("date", cutoffDateStr);
+
+if (deletedCount && deletedCount > 0) {
+  console.log(`Cleaned up ${deletedCount} records older than 90 days`);
+}
+```
+
+### 2. Migração SQL - Cron Job de Limpeza (Backup)
+
+Criar um job diário para garantir que dados antigos sejam removidos:
+
+```sql
+-- Função para limpar dados de criativos antigos (> 90 dias)
+CREATE OR REPLACE FUNCTION clean_old_creative_insights()
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+BEGIN
+  DELETE FROM meta_ad_insights
+  WHERE date < CURRENT_DATE - INTERVAL '90 days';
+END;
+$$;
+
+-- Agendar execução diária às 4h (horário do servidor)
+SELECT cron.schedule(
+  'clean-creative-insights-daily',
+  '0 4 * * *',  -- 4:00 AM todo dia
+  $$SELECT clean_old_creative_insights()$$
 );
-const revenue = purchaseValue ? parseFloat(purchaseValue.value) : 0;
-
-console.log(`Ad ${row.ad_id}: purchases=${purchases}, revenue=${revenue}`);
 ```
 
-### 2. Thumbnail de Alta Resolução
+### 3. Log de Validação na Sync
+
+Adicionar log para confirmar que está usando a conta correta:
 
 ```typescript
-// Alterar campos do creative
-const adsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/ads?fields=id,name,adset_id,adset{name},campaign_id,campaign{name},creative{id,thumbnail_url,object_type,video_id}&effective_status=["ACTIVE","PAUSED"]&limit=100&access_token=${accessToken}`;
+console.log(`=== SYNC CREATIVES ===`);
+console.log(`App Account ID: ${accountId}`);
+console.log(`Meta Ad Account ID: ${adAccountId}`);
+console.log(`Configured Ad Account: ${settings.ad_account_id}`);
 
-// Para cada ad com video_id, buscar source URL
-if (creative?.video_id) {
-  const videoUrl = `https://graph.facebook.com/v21.0/${creative.video_id}?fields=source,thumbnails&access_token=${accessToken}`;
-  const videoRes = await fetch(videoUrl);
-  const videoData = await videoRes.json();
-  // videoData.source = URL do vídeo
-  // videoData.thumbnails = array com diferentes tamanhos
-}
-```
-
-### 3. Adicionar Métrica CPA
-
-```typescript
-// useCreativeMetricsConfig.ts
-{ id: "cpa", label: "Custo por Compra", format: "currency", decimals: 2 },
-
-// useCreativeRadar.ts - calcular CPA
-cpa: purchases > 0 ? spend / purchases : 0,
-```
-
-### 4. Filtro por Tipo
-
-```typescript
-// CreativeRadarFilters.tsx
-<Select value={formatFilter} onValueChange={setFormatFilter}>
-  <SelectTrigger className="w-[140px] h-9">
-    <SelectValue placeholder="Tipo" />
-  </SelectTrigger>
-  <SelectContent>
-    <SelectItem value="all">Todos</SelectItem>
-    <SelectItem value="video">Vídeo</SelectItem>
-    <SelectItem value="carousel">Carrossel</SelectItem>
-    <SelectItem value="image">Imagem</SelectItem>
-  </SelectContent>
-</Select>
-
-// CreativeRadarPage.tsx
-const [formatFilter, setFormatFilter] = useState<string>("all");
-
-// No processedCreatives useMemo
-if (formatFilter !== "all") {
-  result = result.filter(c => c.format === formatFilter);
+// Verificação de sanidade
+if (!settings.ad_account_id) {
+  throw new Error("No Ad Account configured for this integration");
 }
 ```
 
 ---
 
-## Seção Técnica
+## Resumo Visual
 
-### Por que Revenue está 0?
-
-A Meta API retorna `action_values` com structure:
-```json
-{
-  "action_values": [
-    { "action_type": "omni_purchase", "value": "150.00" },
-    { "action_type": "purchase", "value": "150.00" }
-  ]
-}
+```text
+┌─────────────────────────────────────────────┐
+│          Creative Radar - Criare            │
+├─────────────────────────────────────────────┤
+│                                             │
+│  Conta Meta: [CA] Criare Fitness            │
+│  ID: 498522588600367                        │
+│                                             │
+│  ┌─────────────────────────────────────┐   │
+│  │ Campanhas dentro desta conta:       │   │
+│  │ • [CONVERSÃO] RMK 2026             │   │
+│  │ • [CONVERSÃO] Vendas (Quente)      │   │
+│  │ • [CONVERSÃO] Vendas+ 2026         │   │
+│  │ • FeedZone (gerenciado aqui)       │   │
+│  └─────────────────────────────────────┘   │
+│                                             │
+│  SOLUÇÃO: Use o filtro de Campanha         │
+│  para isolar apenas as campanhas Criare    │
+│                                             │
+│  Retenção: 90 dias (automático)            │
+└─────────────────────────────────────────────┘
 ```
-
-Possíveis causas do problema:
-1. O campo pode não estar sendo retornado pela API (precisa verificar se está no `fields`)
-2. A conta pode não ter configurado o pixel de conversão corretamente
-3. O action_type pode ser diferente (`onsite_conversion.purchase`, `offsite_conversion.fb_pixel_purchase`)
-
-### Resolução de Thumbnails Meta
-
-A URL de thumbnail contém parâmetros de tamanho:
-- `p64x64` = 64x64 pixels
-- `p180x180` = 180x180 pixels
-- `p720x720` = 720x720 pixels
-
-Podemos:
-1. Substituir `p64x64` por `p720x720` na URL (hack)
-2. Solicitar thumbnail_url com width específico via API
-
-### Video Source
-
-Meta fornece `video_id` no creative. Com ele, podemos:
-```
-GET /{video_id}?fields=source&access_token=...
-```
-
-Retorna URL temporária para o vídeo que pode ser usada em player HTML5.
 
 ---
 
 ## Resultado Esperado
 
-1. Thumbnails em alta resolução (720px)
-2. Vídeos reproduzíveis no modal
-3. ROAS e Vendas mostrando valores corretos
-4. Nova métrica CPA (Custo por Compra)
-5. Filtro por tipo de anúncio (Vídeo/Carrossel/Imagem)
-6. Usuário entende que ads de outras marcas vêm da mesma conta Meta
+1. **Esclarecimento**: Os ads de outras marcas vêm da mesma conta Meta, não de vazamento de dados
+2. **Retenção de 90 dias**: Dados antigos são apagados automaticamente, controlando crescimento do banco
+3. **Validação reforçada**: Logs adicionais para debug e garantia de isolamento
+4. **Filtro de campanha**: Usuário pode isolar campanhas específicas usando filtro existente
+
+---
+
+## Seção Técnica
+
+### Por que os ads de FeedZone aparecem?
+
+A conta de anúncios `[CA] Criare Fitness` (ID: `498522588600367`) contém campanhas de múltiplas marcas. Isso é comum quando:
+- Uma agência gerencia múltiplos clientes na mesma conta
+- O mesmo gerente cuida de várias marcas
+- Há compartilhamento de orçamento/limites
+
+A API do Meta retorna **todos os ads da conta de anúncios**, não filtra por "marca". Por isso aparecem ads do FeedZone.
+
+### Cálculo de Retenção
+
+| Métrica | 90 dias | 180 dias | 365 dias |
+|---------|---------|----------|----------|
+| Rows estimadas/mês | ~1.200 | ~1.200 | ~1.200 |
+| Total máximo | ~3.600 | ~7.200 | ~14.400 |
+| Tamanho estimado | ~500 KB | ~1 MB | ~2 MB |
+
+Com 90 dias, o banco fica leve e responsivo.
+
+### Alternativa: Filtro por Marca
+
+Se o usuário quiser uma solução mais permanente, podemos adicionar:
+1. Campo `brand_filter_campaigns` nas settings da integração
+2. Lista de IDs de campanha que pertencem à marca
+3. Filtrar na sync apenas essas campanhas
+
+Isso seria uma evolução futura se o filtro manual de campanha não for suficiente.
 
