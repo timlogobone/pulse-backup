@@ -202,9 +202,9 @@ serve(async (req) => {
       const format = mapObjectType(creative?.object_type);
       const videoId = creative?.video_id || null;
 
-      // Upgrade thumbnail resolution from 64x64 to 720x720
-      if (thumbnailUrl && thumbnailUrl.includes('/p64x64/')) {
-        thumbnailUrl = thumbnailUrl.replace('/p64x64/', '/p720x720/');
+      // Upgrade thumbnail resolution to 720x720 (handles any pNNxNN pattern)
+      if (thumbnailUrl) {
+        thumbnailUrl = thumbnailUrl.replace(/\/p\d+x\d+\//g, '/p720x720/');
       }
 
       // Fetch video source URL for video ads
