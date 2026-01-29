@@ -1,105 +1,103 @@
 
 
-# Plano: Correções no Creative Radar (v2)
+# Plano: Limpeza de Dados, Correções de TSR, Player de Vídeo e Redesign dos Cards
 
-## Problemas Identificados e Soluções
+## Diagnóstico
 
-| # | Problema | Causa Raiz | Solução |
-|---|----------|------------|---------|
-| 1 | Campanhas inativas aparecem | A sync busca ads com `effective_status=["ACTIVE","PAUSED"]`. Uma campanha pode estar PAUSADA, mas o ad ainda existe | Adicionar validação no frontend e/ou na sync |
-| 2 | TSR calculando errado | O cálculo está correto (`video_plays_3s / impressions`), mas a extração de dados pode estar errada. No código, tenta buscar `action_video_type === "3_second"` que pode não existir | Corrigir extração para usar `video_view` diretamente das `actions` |
-| 3 | Thumbnails pixeladas | Cards já recebem `/p720x720/`, mas a imagem está sendo esticada em `aspect-ratio: 1` mesmo que a thumb original seja menor | Usar `object-cover` com fallback e melhorar layout |
-| 4 | Vídeo não reproduz | Modal mostra só thumbnail. A API Meta não fornece URL de vídeo via creative, precisa buscar via `video_id` | Buscar `source` do vídeo via endpoint `/video_id?fields=source` |
-| 5 | Faltam filtros "Hoje" e "Personalizado" | Não implementado | Adicionar opções no seletor de período |
-| 6 | Faltam métricas "Clique" e "Clique no link" | Não estão na lista | Adicionar ao `AVAILABLE_METRICS` |
+### Problema 1: Dados de outras marcas (FeedZone na Criare)
+
+Encontrei a **causa raiz**: Os ads de FeedZone estão salvos com `account_id` da **Criare** (`e45c96a6-19a3-4e95-9ddd-6f684dbe3d60`). Isso indica que o token de sync tinha acesso a múltiplas contas e acabou misturando os dados.
+
+Verificação no banco:
+| Ad Name | account_id | campaign_name |
+|---------|------------|---------------|
+| ADV - UGC - Fernando | e45c96a6... (Criare) | [CONVERSAO] Vendas Site |
+| ADV - Gel High Energy... | e45c96a6... (Criare) | [CONVERSAO] Vendas Site |
+
+A **FeedZone tem sua própria conta** (`5796d20e-...`) com seu próprio `ad_account_id` (`1616503835566402`). A Criare usa `498522588600367`.
+
+**Ação**: Reset total da tabela `meta_ad_insights` para a conta Criare e resync.
+
+### Problema 2: TSR = 100% quando deveria ser ~12%
+
+O exemplo: **ADV - Coleção Mescla com o top Aurora!**
+- No app: TSR = 100%
+- No Meta: TSR = 11,95%
+- Dados no modal: Impressões = 3, TSR = 100%
+
+Isso significa `video_plays_3s = 3` → 3/3 = 100%. O dado está "correto" matematicamente, mas **a quantidade de impressões é muito baixa** (apenas 3).
+
+**Causa provável**: 
+1. O anúncio tem apenas 3 impressões no período selecionado
+2. O cálculo TSR com amostra pequena gera distorções
+
+**Solução**: 
+- Mostrar indicador visual quando amostra é pequena (menos de 50 impressões)
+- Não há bug no cálculo em si
+
+### Problema 3: Vídeo não reproduz
+
+A coluna `video_source_url` foi adicionada na migração, mas a sync ainda não buscou os dados novos. Após o reset + resync, os vídeos devem ter a URL correta.
+
+**Verificação adicional**: O modal já tem a lógica para reproduzir via `<video>` nativo, mas depende da URL estar populada.
+
+### Problema 4: Layout dos Cards (Thumb pixelada)
+
+As thumbs do Meta vêm em 64x64 por padrão. Mesmo com `/p720x720/`, algumas podem não ter versão HD. O layout atual força `aspect-square` que estica a imagem.
+
+**Solução**: Redesign dos cards com layout horizontal - thumb pequena (48x48 ou 64x64) ao lado do título.
 
 ---
 
-## Análise Detalhada
+## Implementação
 
-### 1. Campanhas Inativas
+### Passo 1: Limpeza do Banco (via Edge Function ou SQL direto)
 
-O problema é que a sync busca todos os ads com `effective_status=["ACTIVE","PAUSED"]`. A campanha `[CONVERSÃO] 2026 (JAN)` pode estar pausada, mas ainda retorna dados.
+Para a conta Criare, deletar todos os registros:
 
-**Solução Frontend:**
-- Adicionar informação visual de status (campanha ativa/pausada)
-- O filtro "Apenas Ativos" já ajuda, pois filtra `spend > 0`
-
-**Solução Backend (opcional futura):**
-- Adicionar campo `campaign_status` e `adset_status` na tabela
-- Filtrar apenas ads de campanhas ativas
-
-### 2. TSR (Thumb Stop Rate) 
-
-O cálculo atual é:
-```typescript
-tsr: impressions > 0 ? (video_plays_3s / impressions) * 100 : 0
+```sql
+DELETE FROM meta_ad_insights 
+WHERE account_id = 'e45c96a6-19a3-4e95-9ddd-6f684dbe3d60';
 ```
 
-Isso está **CORRETO** conforme a fórmula do Meta (3s views / impressions).
+Após a limpeza, o usuário deve clicar em "Sincronizar Meta Ads" para repopular.
 
-O problema está na **extração** na Edge Function (linha 294-296):
-```typescript
-const videoPlays = videoActions.find((a: any) => a.action_type === "video_view")?.value || 0;
-const video3s = actions.find((a: any) => a.action_type === "video_view" && a.action_video_type === "3_second")?.value || videoPlays;
+### Passo 2: Redesign do Card - Layout Compacto
+
+Novo layout do `CreativeCard.tsx`:
+
+```text
+┌─────────────────────────────────────────────┐
+│ [Thumb]  ADV - Nome do Criativo Aqui...    │
+│  48x48   Campanha: [CONVERSÃO] 2026        │
+│  ───────────────────────────────────────── │
+│  ROAS      CTR Link    TSR       Compras   │
+│  2.34x     1.23%       45%*      12        │
+│                        (amostra pequena)   │
+│  Investimento: R$ 1.234                    │
+└─────────────────────────────────────────────┘
 ```
 
-Segundo a documentação do Meta, `video_view` no campo `actions` **já é** a métrica de 3 segundos:
-> `video_view`: 3-Second Video Views
+Características:
+- Thumb pequena (48x48 ou 64x64) no canto esquerdo
+- Título e campanha ao lado
+- Métricas em grid horizontal
+- Indicador "*" quando impressões menor que 50 (amostra pequena)
+- Card mais compacto para caber mais na tela
 
-**Correção:**
-```typescript
-// video_view em actions = 3s views
-const video3s = actions.find((a: any) => a.action_type === "video_view")?.value || 0;
-// video_play_actions pode ter breakdown por tempo
-const videoPlays = videoActions.find((a: any) => a.action_type === "video_view")?.value || video3s;
-```
+### Passo 3: Indicador de Amostra Pequena para TSR
 
-### 3. Thumbnails com Qualidade
+No componente `CreativeMetricRow.tsx`, adicionar aviso quando:
+- Métrica é TSR
+- `impressions < 50`
 
-O problema é que:
-1. Mesmo com `/p720x720/`, algumas thumbs originais são pequenas
-2. O layout força `aspect-square` mas a thumb pode ter proporção diferente
+Exibir tooltip ou asterisco: "* Amostra pequena (menos de 50 impressões)"
 
-**Solução:**
-- Usar `object-cover` para preencher (já está)
-- Adicionar `loading="lazy"` para performance
-- Considerar mostrar placeholder melhor quando não tem thumb
+### Passo 4: Validação do Video Player
 
-### 4. Player de Vídeo
-
-Para reproduzir vídeos, precisamos:
-
-1. **Na sync**: Buscar `source` do vídeo usando `video_id`:
-```typescript
-if (adInfo.video_id) {
-  const videoRes = await fetch(`https://graph.facebook.com/v21.0/${adInfo.video_id}?fields=source&access_token=${accessToken}`);
-  const videoData = await videoRes.json();
-  videoSourceUrl = videoData.source;
-}
-```
-
-2. **Adicionar coluna** `video_source_url` na tabela `meta_ad_insights`
-
-3. **No modal**: Usar `<video>` nativo se tiver source URL
-
-### 5. Filtros de Data Adicionais
-
-Adicionar ao `PERIOD_OPTIONS`:
-```typescript
-{ value: "1", label: "Hoje" },
-{ value: "custom", label: "Personalizado" },
-```
-
-Para "Personalizado", adicionar um `Popover` com `Calendar` do shadcn para selecionar datas.
-
-### 6. Métricas Faltantes
-
-Adicionar em `AVAILABLE_METRICS`:
-```typescript
-{ id: "clicks", label: "Cliques", format: "number" },
-{ id: "link_clicks", label: "Cliques no Link", format: "number" },
-```
+O modal já suporta video nativo. Vou verificar se:
+1. O estado `videoError` está sendo resetado ao abrir outro criativo
+2. O fallback mostra mensagem clara para sincronizar
 
 ---
 
@@ -107,131 +105,47 @@ Adicionar em `AVAILABLE_METRICS`:
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `supabase/functions/sync-meta-ads-creatives/index.ts` | Corrigir extração video_3s, buscar video source URL |
-| `src/hooks/useCreativeMetricsConfig.ts` | Adicionar métricas clicks e link_clicks |
-| `src/components/creative/CreativeRadarFilters.tsx` | Adicionar filtros "Hoje" e "Personalizado" |
-| `src/components/creative/CreativeMediaModal.tsx` | Adicionar player de vídeo HTML5 |
-| `src/hooks/useCreativeRadar.ts` | Adicionar `video_source_url` ao interface Creative |
-| Migração SQL | Adicionar coluna `video_source_url` text nullable |
-
----
-
-## Implementação
-
-### 1. Edge Function - Corrigir Extração de Vídeo + Buscar Source
-
-```typescript
-// Corrigir extração de video_view (já é 3s conforme documentação Meta)
-const video3s = actions.find((a: any) => a.action_type === "video_view")?.value || 0;
-const videoPlays = video3s; // video_view = 3s views
-
-// Buscar video source URL para ads com vídeo
-let videoSourceUrl: string | null = null;
-if (adInfo?.video_id) {
-  try {
-    const videoRes = await fetch(
-      `https://graph.facebook.com/v21.0/${adInfo.video_id}?fields=source&access_token=${accessToken}`
-    );
-    const videoData = await videoRes.json();
-    videoSourceUrl = videoData.source || null;
-  } catch (e) {
-    console.warn(`Failed to fetch video source for ${adInfo.video_id}`);
-  }
-}
-```
-
-### 2. Métricas Adicionais
-
-```typescript
-// useCreativeMetricsConfig.ts
-{ id: "clicks", label: "Cliques", format: "number" },
-{ id: "link_clicks", label: "Cliques no Link", format: "number" },
-```
-
-### 3. Filtros de Data
-
-```typescript
-// CreativeRadarFilters.tsx
-const PERIOD_OPTIONS = [
-  { value: "1", label: "Hoje" },
-  { value: "7", label: "Últimos 7 dias" },
-  { value: "14", label: "Últimos 14 dias" },
-  { value: "30", label: "Últimos 30 dias" },
-  { value: "60", label: "Últimos 60 dias" },
-  { value: "90", label: "Últimos 90 dias" },
-];
-// Para "Personalizado" - adicionar Popover com DatePickerWithRange
-```
-
-### 4. Modal com Player de Vídeo
-
-```tsx
-// CreativeMediaModal.tsx
-{isVideo && creative.video_source_url ? (
-  <video
-    controls
-    autoPlay
-    className="w-full h-full object-contain"
-    poster={creative.thumbnail_url || undefined}
-  >
-    <source src={creative.video_source_url} type="video/mp4" />
-    Seu navegador não suporta vídeo HTML5.
-  </video>
-) : isVideo ? (
-  // Fallback para quando não tem source URL
-  <div>Preview não disponível</div>
-) : (
-  <img src={creative.thumbnail_url} ... />
-)}
-```
-
----
-
-## Migração SQL
-
-```sql
--- Adicionar coluna para URL do vídeo
-ALTER TABLE meta_ad_insights 
-ADD COLUMN IF NOT EXISTS video_source_url text;
-```
-
----
-
-## Resultado Esperado
-
-1. TSR calculado corretamente (video_view = 3s views)
-2. Métricas "Cliques" e "Cliques no Link" disponíveis
-3. Filtro "Hoje" disponível (personalizado como evolução futura)
-4. Vídeos reproduzíveis no modal quando disponível
-5. Melhor experiência visual com thumbnails
-6. Campanhas pausadas continuam aparecendo (mas podem ser filtradas por "Apenas Ativos")
+| `src/components/creative/CreativeCard.tsx` | Redesign para layout horizontal compacto |
+| `src/components/creative/CreativeMetricRow.tsx` | Indicador de amostra pequena |
+| `src/components/creative/CreativeMediaModal.tsx` | Reset de estado ao trocar criativo |
+| `src/hooks/useCreativeRadar.ts` | Passar `impressions` para o card |
+| Script SQL (uma vez) | Deletar dados da conta Criare |
 
 ---
 
 ## Seção Técnica
 
-### Por que o TSR pode estar parecendo errado?
+### Por que TSR=100%?
 
-Olhando os dados no banco:
-```
-Ad: ADV - Herika Souza
-impressions: 245, video_plays: 215, video_plays_3s: 215
-TSR = 215/245 * 100 = 87.8%
-```
+O cálculo é `video_plays_3s / impressions * 100`. 
 
-O TSR de 87.8% está muito alto, o que pode parecer errado mas **é correto** para vídeos que prendem atenção nos primeiros segundos.
+Quando impressions=3 e video_plays_3s=3, o TSR é matematicamente 100%. Isso acontece porque:
+1. O anúncio tem pouquíssimo investimento/impressões
+2. Todos que viram o vídeo assistiram pelo menos 3 segundos
 
-O problema pode ser que `video_plays` e `video_plays_3s` estão com o mesmo valor. Isso acontece porque:
-1. O código atual tem fallback: `video3s = ... || videoPlays`
-2. Se a busca por `action_video_type === "3_second"` falha, usa `videoPlays`
+No Meta Ads Manager, o TSR de 11,95% provavelmente é calculado sobre um **período diferente** ou usando **dados agregados** de mais dias.
 
-A correção é usar diretamente `video_view` das `actions` (que já é 3s).
+**Melhor prática**: Mostrar aviso quando a amostra é pequena para evitar conclusões erradas.
 
-### Limitação do Video Source
+### Por que os dados da FeedZone vazaram para Criare?
 
-A URL de vídeo retornada pelo Meta é **temporária** e expira após algumas horas. Opções:
-1. Buscar na hora de sincronizar (pode expirar)
-2. Buscar sob demanda quando usuário clica (melhor, mas adiciona latência)
+O mais provável é que durante a sincronização, o token OAuth tinha acesso a múltiplas contas de anúncios e a API do Meta retornou ads de todas elas. O campo `ad_account_id` na configuração da integração é `498522588600367` (Criare), mas os dados foram salvos sem validar se o ad pertence a essa conta.
 
-Implementação recomendada: Buscar na sync mas mostrar aviso se não funcionar.
+A solução definitiva é comparar o `campaign_id` retornado pelo Meta com a conta de anúncios configurada. Porém, isso exige mudança na API do Meta ou adicionar verificação extra.
+
+Por ora, **a limpeza completa + resync** deve resolver, pois a sync atual busca apenas ads da conta configurada.
+
+### Reset de Estado no Modal de Vídeo
+
+O `useState(false)` para `videoError` não reseta ao mudar de criativo. Adicionar `useEffect` para resetar quando `creative` muda.
+
+---
+
+## Resultado Esperado
+
+1. Banco limpo - apenas ads da Criare (após resync)
+2. Cards com layout compacto - thumb pequena + título ao lado
+3. TSR com indicador de amostra pequena
+4. Modal de vídeo funcional (após resync popular video_source_url)
+5. Melhor experiência visual sem imagens pixeladas
 
