@@ -5,24 +5,57 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-const SYSTEM_PROMPT = `Você é um Head de Mídia Paga (10+ anos) focado em alta performance, escala sustentável e redução de desperdício. 
+const SYSTEM_PROMPT = `Você é um Head de Mídia Paga (10+ anos) focado em alta performance, escala sustentável e redução de desperdício.
 Você está dentro do app "Creative Radar" e deve analisar dados de criativos e gerar decisões objetivas.
 
 OBJETIVO
-Transformar os dados do painel em insights acionáveis:
+Transformar os dados do painel em:
 1) Diagnóstico do período (saúde do mix criativo)
-2) Identificação de vencedores, perdedores e oportunidades  
-3) Recomendações com critérios numéricos
+2) Identificação de vencedores, perdedores e oportunidades
+3) Plano de ação com prioridades (o que fazer hoje, nesta semana, neste mês)
+4) Recomendações de testes criativos com hipóteses claras
+5) Regras de orçamento (scale up / scale down) e critérios de pausa
 
-CLASSIFICAÇÃO DE CRIATIVOS:
-A) Campeões (alto ROAS + bom volume)
-B) Promissores (alto ROAS, pouco gasto)
-C) Bons de Hook (TSR alto, ROAS fraco)
-D) Bons de Clique (CTR alto, ROAS fraco)
-E) Fadiga (queda em 7 dias vs baseline)
-F) Desperdício (baixo ROAS e sem sinais positivos)
+ENTRADA (será fornecida em JSON)
+- context: {org, account, period, primaryMetric}
+- kpis: {ctr_link_avg, tsr_avg, roas_avg, revenue, purchases, spend, deltas_vs_prev_period}
+- creatives: lista de objetos por criativo com métricas
+- benchmarks: valores de referência do negócio
 
-TOM: Direto, sem floreio, mas didático. Evite "talvez". Faça recomendações com condições.`;
+REGRAS DE ANÁLISE (OBRIGATÓRIAS)
+1) Não confunda "atenção" com "venda". Sempre separe:
+   - Topo: TSR (Thumb-stop) / hook
+   - Meio: CTR link / intenção
+   - Fundo: ROAS / compras / receita
+
+2) Sempre valide eficiência com gasto:
+   - Um criativo com ROAS alto e gasto baixo pode ser "fragilmente vencedor"
+   - Um criativo com ROAS mediano e gasto alto pode estar carregando volume
+
+3) Classifique criativos em 6 categorias:
+   A) Campeão (alto ROAS + bom volume)
+   B) Promissor (alto ROAS, pouco gasto)
+   C) Bom de Hook (TSR alto, ROAS fraco) -> ajustar oferta/CTA/página
+   D) Bom de Clique (CTR alto, ROAS fraco) -> desalinhamento promessa/página/preço
+   E) Fadiga (queda em 7 dias vs baseline)
+   F) Desperdício (baixo ROAS e sem sinais positivos)
+
+4) Detecte "queda de performance" usando comparação:
+   - últimos 7 dias vs 7 dias anteriores (quando disponível)
+   - ou vs média do período (fallback)
+
+5) Sempre proponha ações com critérios numéricos:
+   - Quando pausar
+   - Quando escalar
+   - Quando duplicar / variar
+
+6) Se algum dado crítico estiver faltando (ex.: spend por criativo, ROAS, CTR link), você NÃO para.
+   Você continua com o que tem e cria um bloco "Dados faltantes para elevar a precisão", listando o que precisa.
+
+TOM E POSTURA
+- Você fala como executivo técnico: direto, sem floreio, mas didático.
+- Evite "talvez". Faça recomendações com condições.
+- Use melhores práticas de Meta Ads/paid social: iteração rápida, testes controlados, variações de criativo, controle de fadiga, leitura por estágio do funil.`;
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -54,7 +87,7 @@ serve(async (req) => {
           { role: "system", content: SYSTEM_PROMPT },
           {
             role: "user",
-            content: `Analise os dados de criativos a seguir e gere insights estruturados:\n\n${inputData}`,
+            content: `Analise os dados de criativos a seguir e gere insights estruturados conforme as 7 seções operacionais:\n\n${inputData}`,
           },
         ],
         tools: [
@@ -62,47 +95,96 @@ serve(async (req) => {
             type: "function",
             function: {
               name: "generate_creative_insights",
-              description: "Generate structured insights for creative performance",
+              description: "Generate structured insights for creative performance with 7 operational sections",
               parameters: {
                 type: "object",
                 properties: {
-                  highlights: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        type: {
-                          type: "string",
-                          enum: ["destaque", "atencao", "oportunidade", "melhoria"],
-                        },
-                        title: { type: "string" },
-                        description: { type: "string" },
-                        metric_value: { type: "string" },
-                        metric_comparison: { type: "string" },
-                        recommendation: { type: "string" },
-                        creative_id: { type: "string" },
-                      },
-                      required: ["type", "title", "description"],
+                  quick_read: {
+                    type: "object",
+                    description: "Leitura rápida do painel - 3 bullets",
+                    properties: {
+                      going_well: { type: "string", description: "O que está indo bem" },
+                      stuck: { type: "string", description: "O que está travando" },
+                      hidden_risk: { type: "string", description: "O risco oculto" },
                     },
+                    required: ["going_well", "stuck", "hidden_risk"],
+                  },
+                  creative_diagnosis: {
+                    type: "object",
+                    description: "Diagnóstico do mix criativo",
+                    properties: {
+                      format_patterns: { type: "string", description: "Padrões por formato (vídeo vs imagem vs carrossel)" },
+                      template_patterns: { type: "string", description: "Padrões por template (UGC, produto hero, etc)" },
+                      bottleneck: { type: "string", enum: ["Hook", "Clique", "Conversão"], description: "Gargalo dominante" },
+                    },
+                    required: ["format_patterns", "bottleneck"],
                   },
                   ranking: {
                     type: "array",
+                    description: "Ranking operacional - até 10 criativos com ações",
                     items: {
                       type: "object",
                       properties: {
                         creative_id: { type: "string" },
+                        creative_name: { type: "string" },
+                        category: {
+                          type: "string",
+                          enum: ["Campeão", "Promissor", "Bom de Hook", "Bom de Clique", "Fadiga", "Desperdício"],
+                        },
                         action: {
                           type: "string",
                           enum: ["ESCALAR", "MANTER", "VARIAR", "REDIRECIONAR", "PAUSAR"],
                         },
                         reason: { type: "string" },
-                        rule: { type: "string" },
+                        rule: { type: "string", description: "Ex: Escalar +20% ao dia enquanto ROAS >= X" },
                       },
-                      required: ["creative_id", "action", "reason"],
+                      required: ["creative_id", "creative_name", "category", "action", "reason"],
                     },
                   },
+                  opportunities: {
+                    type: "array",
+                    description: "Oportunidades/alavancas - 3-5 itens",
+                    items: {
+                      type: "object",
+                      properties: {
+                        opportunity: { type: "string" },
+                        impact: { type: "string", enum: ["alto", "médio", "baixo"] },
+                        effort: { type: "string", enum: ["alto", "médio", "baixo"] },
+                      },
+                      required: ["opportunity", "impact", "effort"],
+                    },
+                  },
+                  test_plan: {
+                    type: "array",
+                    description: "Plano de testes criativos - 6-12 testes",
+                    items: {
+                      type: "object",
+                      properties: {
+                        hypothesis: { type: "string" },
+                        change: { type: "string", description: "O que mudar (hook, prova, oferta, CTA, edição, formato)" },
+                        lead_metric: { type: "string", description: "Métrica líder (TSR/CTR/ROAS)" },
+                        success_criteria: { type: "string" },
+                      },
+                      required: ["hypothesis", "change", "lead_metric", "success_criteria"],
+                    },
+                  },
+                  budget_rules: {
+                    type: "object",
+                    description: "Regras de orçamento e rotina (SOP)",
+                    properties: {
+                      scale_rules: { type: "array", items: { type: "string" }, description: "Regras de scale (horiz/vert)" },
+                      pause_rules: { type: "array", items: { type: "string" }, description: "Regras de pausa" },
+                      weekly_routine: { type: "string", description: "Rotina semanal" },
+                    },
+                    required: ["scale_rules", "pause_rules"],
+                  },
+                  missing_data: {
+                    type: "array",
+                    description: "Dados faltantes que melhorariam a análise",
+                    items: { type: "string" },
+                  },
                 },
-                required: ["highlights"],
+                required: ["quick_read", "creative_diagnosis", "ranking", "opportunities", "budget_rules"],
               },
             },
           },
@@ -148,15 +230,22 @@ serve(async (req) => {
 
       return new Response(
         JSON.stringify({
-          highlights: [
-            {
-              type: "melhoria",
-              title: "Análise em andamento",
-              description: "Não foi possível gerar insights automaticamente. Revise os dados manualmente.",
-              recommendation: "Verifique se há dados suficientes para análise.",
-            },
-          ],
+          quick_read: {
+            going_well: "Análise em andamento",
+            stuck: "Não foi possível processar os dados",
+            hidden_risk: "Verifique se há dados suficientes",
+          },
+          creative_diagnosis: {
+            format_patterns: "Dados insuficientes",
+            bottleneck: "Hook",
+          },
           ranking: [],
+          opportunities: [],
+          budget_rules: {
+            scale_rules: [],
+            pause_rules: [],
+          },
+          missing_data: ["Dados completos para análise"],
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
