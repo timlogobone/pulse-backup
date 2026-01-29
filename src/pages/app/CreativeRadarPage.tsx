@@ -28,6 +28,7 @@ export default function CreativeRadarPage() {
   const [sortDirection, setSortDirection] = useState<"desc" | "asc">("desc");
   const [searchQuery, setSearchQuery] = useState("");
   const [showOnlyWithSpend, setShowOnlyWithSpend] = useState(false);
+  const [formatFilter, setFormatFilter] = useState<string>("all");
   
   // Track previous account to reset filters on account change
   const previousAccountId = useRef(currentAccount?.id);
@@ -40,6 +41,8 @@ export default function CreativeRadarPage() {
       setSelectedCreative(null);
       setSearchQuery("");
       setShowOnlyWithSpend(false);
+      setFormatFilter("all");
+      previousAccountId.current = currentAccount?.id;
       previousAccountId.current = currentAccount?.id;
     }
   }, [currentAccount?.id]);
@@ -99,6 +102,11 @@ export default function CreativeRadarPage() {
       result = result.filter(c => c.spend > 0);
     }
     
+    // Filter by format
+    if (formatFilter !== "all") {
+      result = result.filter(c => c.format === formatFilter);
+    }
+    
     // Sort by primary metric
     result.sort((a, b) => {
       const aVal = (a[primaryMetric as keyof Creative] as number) || 0;
@@ -107,7 +115,7 @@ export default function CreativeRadarPage() {
     });
     
     return result;
-  }, [data?.creatives, searchQuery, showOnlyWithSpend, primaryMetric, sortDirection]);
+  }, [data?.creatives, searchQuery, showOnlyWithSpend, formatFilter, primaryMetric, sortDirection]);
 
   const handleMetricReorder = (newOrder: string[]) => {
     setMetricOrder(newOrder);
@@ -172,6 +180,8 @@ export default function CreativeRadarPage() {
           setSearchQuery={setSearchQuery}
           showOnlyWithSpend={showOnlyWithSpend}
           setShowOnlyWithSpend={setShowOnlyWithSpend}
+          formatFilter={formatFilter}
+          setFormatFilter={setFormatFilter}
         />
 
         {/* Summary Cards */}

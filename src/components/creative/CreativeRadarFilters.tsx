@@ -42,6 +42,9 @@ interface CreativeRadarFiltersProps {
   setSearchQuery: (query: string) => void;
   showOnlyWithSpend: boolean;
   setShowOnlyWithSpend: (value: boolean) => void;
+  // Format filter
+  formatFilter: string;
+  setFormatFilter: (format: string) => void;
 }
 
 const PERIOD_OPTIONS = [
@@ -50,6 +53,13 @@ const PERIOD_OPTIONS = [
   { value: "30", label: "Últimos 30 dias" },
   { value: "60", label: "Últimos 60 dias" },
   { value: "90", label: "Últimos 90 dias" },
+];
+
+const FORMAT_OPTIONS = [
+  { value: "all", label: "Todos os tipos" },
+  { value: "video", label: "Vídeo" },
+  { value: "carousel", label: "Carrossel" },
+  { value: "image", label: "Imagem" },
 ];
 
 export function CreativeRadarFilters({
@@ -71,6 +81,8 @@ export function CreativeRadarFilters({
   setSearchQuery,
   showOnlyWithSpend,
   setShowOnlyWithSpend,
+  formatFilter,
+  setFormatFilter,
 }: CreativeRadarFiltersProps) {
   // Filter adsets by selected campaign
   const filteredAdsets = campaignId
@@ -81,7 +93,7 @@ export function CreativeRadarFilters({
 
   return (
     <div className="space-y-4">
-      {/* First row: Period, Campaign, Adset filters */}
+      {/* First row: Period, Campaign, Adset, Format filters */}
       <div className="flex flex-wrap items-center gap-3">
         {/* Period selector */}
         <Select value={String(days)} onValueChange={(v) => setDays(Number(v))}>
@@ -131,7 +143,21 @@ export function CreativeRadarFilters({
             <SelectItem value="all">Todos os conjuntos</SelectItem>
             {filteredAdsets.map((a) => (
               <SelectItem key={a.id} value={a.id}>
-                {a.name}
+            {a.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {/* Format filter */}
+        <Select value={formatFilter} onValueChange={setFormatFilter}>
+          <SelectTrigger className="w-[150px] h-9">
+            <SelectValue placeholder="Tipo" />
+          </SelectTrigger>
+          <SelectContent>
+            {FORMAT_OPTIONS.map((opt) => (
+              <SelectItem key={opt.value} value={opt.value}>
+                {opt.label}
               </SelectItem>
             ))}
           </SelectContent>

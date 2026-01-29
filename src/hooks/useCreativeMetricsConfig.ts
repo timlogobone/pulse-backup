@@ -15,6 +15,7 @@ export const AVAILABLE_METRICS: MetricDefinition[] = [
   { id: "ctr_link", label: "CTR Link", format: "percent", decimals: 2 },
   { id: "spend", label: "Investimento", format: "currency" },
   { id: "roas", label: "ROAS", format: "multiplier", decimals: 2 },
+  { id: "cpa", label: "Custo por Compra", format: "currency", decimals: 2 },
   { id: "connect_rate", label: "Connect Rate", format: "percent", decimals: 1 },
   { id: "conv_rate", label: "Taxa Conversão", format: "percent", decimals: 2 },
   { id: "video_play_rate", label: "Video Play Rate", format: "percent", decimals: 1 },
