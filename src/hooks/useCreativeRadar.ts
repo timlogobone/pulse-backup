@@ -285,5 +285,9 @@ export function useCreativeRadar(options: UseCreativeRadarOptions = {}) {
     },
     enabled: !!accountId,
     staleTime: 5 * 60 * 1000, // 5 minutes
+    // Prevent showing stale data from other accounts
+    placeholderData: undefined,
+    // Always refetch when component mounts (account may have changed)
+    refetchOnMount: "always",
   });
 }
