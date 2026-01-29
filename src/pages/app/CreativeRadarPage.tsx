@@ -4,15 +4,17 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RefreshCw, Radar, CloudDownload } from "lucide-react";
-import { useCreativeRadar } from "@/hooks/useCreativeRadar";
+import { useCreativeRadar, Creative } from "@/hooks/useCreativeRadar";
 import { useCreativeMetricsConfig } from "@/hooks/useCreativeMetricsConfig";
 import { useCreativeSync } from "@/hooks/useCreativeSync";
+import { useCreativeAIInsights } from "@/hooks/useCreativeAIInsights";
 import { useApp } from "@/contexts/AppContext";
 import {
   CreativeRadarFilters,
   CreativeRadarSummaryCards,
   CreativeCard,
   CreativeRadarAIInsights,
+  CreativeMediaModal,
 } from "@/components/creative";
 
 export default function CreativeRadarPage() {
@@ -20,6 +22,7 @@ export default function CreativeRadarPage() {
   const [days, setDays] = useState(30);
   const [campaignId, setCampaignId] = useState<string | null>(null);
   const [adsetId, setAdsetId] = useState<string | null>(null);
+  const [selectedCreative, setSelectedCreative] = useState<Creative | null>(null);
 
   const { data, isLoading, refetch, isFetching } = useCreativeRadar({
     days,
@@ -42,6 +45,17 @@ export default function CreativeRadarPage() {
     getBenchmarkStatus,
   } = useCreativeMetricsConfig();
 
+  const {
+    data: aiInsights,
+    isLoading: isLoadingInsights,
+    regenerate,
+    isRegenerating,
+  } = useCreativeAIInsights({
+    creatives: data?.creatives || [],
+    summary: data?.summary || null,
+    enabled: !!data?.creatives?.length,
+  });
+
   const orderedMetrics = getOrderedVisibleMetrics();
 
   const handleMetricReorder = (newOrder: string[]) => {
@@ -52,17 +66,9 @@ export default function CreativeRadarPage() {
     syncCreatives(days);
   };
 
-  // Mock insights for now - will be populated by AI later
-  const mockInsights = data?.creatives.length ? [
-    {
-      type: "destaque" as const,
-      title: "Creative com TSR excepcional",
-      description: `${data.creatives[0]?.ad_name || "Top criativo"} apresenta alta taxa de retenção nos primeiros 3 segundos.`,
-      metric_value: `${data.creatives[0]?.tsr.toFixed(1)}%`,
-      metric_comparison: "vs média do período",
-      recommendation: "Considere criar variações deste criativo mantendo o hook inicial.",
-    },
-  ] : [];
+  const handleMediaClick = (creative: Creative) => {
+    setSelectedCreative(creative);
+  };
 
   return (
     <AppLayout>
@@ -143,6 +149,7 @@ export default function CreativeRadarPage() {
                   primaryMetric={primaryMetric}
                   onReorder={handleMetricReorder}
                   getBenchmarkStatus={getBenchmarkStatus}
+                  onMediaClick={handleMediaClick}
                 />
               ))}
             </div>
@@ -159,8 +166,17 @@ export default function CreativeRadarPage() {
 
         {/* AI Insights */}
         <CreativeRadarAIInsights
-          insights={mockInsights}
-          isLoading={isLoading}
+          insights={aiInsights || null}
+          isLoading={isLoadingInsights}
+          onRegenerate={regenerate}
+          isRegenerating={isRegenerating}
+        />
+
+        {/* Media Modal */}
+        <CreativeMediaModal
+          isOpen={!!selectedCreative}
+          onClose={() => setSelectedCreative(null)}
+          creative={selectedCreative}
         />
       </div>
     </AppLayout>

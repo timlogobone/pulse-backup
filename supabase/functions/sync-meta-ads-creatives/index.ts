@@ -24,6 +24,36 @@ interface AdInsight {
   video_plays: number;
   video_plays_3s: number;
   thruplays: number;
+  thumbnail_url: string | null;
+  format: string;
+}
+
+interface AdInfo {
+  id: string;
+  name: string;
+  adset_id: string;
+  adset_name: string;
+  campaign_id: string;
+  campaign_name: string;
+  thumbnail_url: string | null;
+  format: string;
+}
+
+function mapObjectType(objectType: string | undefined): string {
+  switch (objectType?.toUpperCase()) {
+    case 'VIDEO':
+    case 'AD_VIDEO':
+      return 'video';
+    case 'SHARE':
+    case 'CAROUSEL_LINK':
+    case 'CAROUSEL':
+      return 'carousel';
+    case 'PHOTO':
+    case 'LINK':
+    case 'IMAGE':
+    default:
+      return 'image';
+  }
 }
 
 serve(async (req) => {
@@ -76,8 +106,59 @@ serve(async (req) => {
       ? settings.ad_account_id
       : `act_${settings.ad_account_id}`;
 
-    // Fetch ads insights from Meta Graph API
-    const fields = [
+    console.log(`Fetching ads for account ${adAccountId}`);
+
+    // Step 1: Fetch all active ads with creative info
+    const adsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/ads?fields=id,name,adset_id,adset{name},campaign_id,campaign{name},creative{id,thumbnail_url,object_type}&effective_status=["ACTIVE","PAUSED"]&limit=500&access_token=${accessToken}`;
+
+    const adsResponse = await fetch(adsUrl);
+    const adsData = await adsResponse.json();
+
+    if (adsData.error) {
+      console.error("Meta API error fetching ads:", adsData.error);
+      return new Response(
+        JSON.stringify({ error: adsData.error.message }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Build ad info map with thumbnails and format
+    const adInfoMap = new Map<string, AdInfo>();
+    for (const ad of adsData.data || []) {
+      const creative = ad.creative;
+      let thumbnailUrl = creative?.thumbnail_url || null;
+      const format = mapObjectType(creative?.object_type);
+
+      // If no thumbnail, try to fetch it with specific dimensions
+      if (creative?.id && !thumbnailUrl) {
+        try {
+          const thumbUrl = `https://graph.facebook.com/v21.0/${creative.id}?fields=thumbnail_url&thumbnail_width=400&thumbnail_height=400&access_token=${accessToken}`;
+          const thumbResponse = await fetch(thumbUrl);
+          const thumbData = await thumbResponse.json();
+          if (thumbData.thumbnail_url) {
+            thumbnailUrl = thumbData.thumbnail_url;
+          }
+        } catch (e) {
+          console.warn(`Failed to fetch thumbnail for creative ${creative.id}:`, e);
+        }
+      }
+
+      adInfoMap.set(ad.id, {
+        id: ad.id,
+        name: ad.name,
+        adset_id: ad.adset_id,
+        adset_name: ad.adset?.name || "",
+        campaign_id: ad.campaign_id,
+        campaign_name: ad.campaign?.name || "",
+        thumbnail_url: thumbnailUrl,
+        format,
+      });
+    }
+
+    console.log(`Found ${adInfoMap.size} ads with metadata`);
+
+    // Step 2: Fetch ads insights from Meta Graph API
+    const insightFields = [
       "ad_id",
       "ad_name",
       "adset_id",
@@ -92,7 +173,7 @@ serve(async (req) => {
       "video_play_actions",
     ].join(",");
 
-    const insightsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/insights?fields=${fields}&level=ad&time_range={"since":"${dateFrom}","until":"${dateTo}"}&time_increment=1&limit=500&access_token=${accessToken}`;
+    const insightsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/insights?fields=${insightFields}&level=ad&time_range={"since":"${dateFrom}","until":"${dateTo}"}&time_increment=1&limit=500&access_token=${accessToken}`;
 
     const response = await fetch(insightsUrl);
     const responseData = await response.json();
@@ -111,7 +192,10 @@ serve(async (req) => {
     for (const row of dataRows) {
       // Capture actual date from Meta API response
       const rowDate = row.date_start || dateFrom;
-      
+
+      // Get ad info with thumbnail and format
+      const adInfo = adInfoMap.get(row.ad_id);
+
       // Parse actions
       const actions = row.actions || [];
       const videoActions = row.video_play_actions || [];
@@ -141,9 +225,11 @@ serve(async (req) => {
         video_plays: parseInt(videoPlays) || 0,
         video_plays_3s: parseInt(video3s) || 0,
         thruplays: parseInt(thruplays) || 0,
+        thumbnail_url: adInfo?.thumbnail_url || null,
+        format: adInfo?.format || "image",
       });
     }
-    
+
     console.log(`Parsed ${insights.length} insight records across dates`);
 
     // Upsert insights to database
@@ -171,20 +257,27 @@ serve(async (req) => {
             video_plays: insight.video_plays,
             video_plays_3s: insight.video_plays_3s,
             thruplays: insight.thruplays,
+            thumbnail_url: insight.thumbnail_url,
+            format: insight.format,
           },
           { onConflict: "account_id,ad_id,date" }
         );
 
       if (!upsertError) {
         recordsSynced++;
+      } else {
+        console.warn(`Upsert error for ad ${insight.ad_id}:`, upsertError.message);
       }
     }
+
+    console.log(`Synced ${recordsSynced} records to database`);
 
     return new Response(
       JSON.stringify({
         success: true,
         recordsSynced,
-        totalAds: insights.length,
+        totalAds: adInfoMap.size,
+        totalInsights: insights.length,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
