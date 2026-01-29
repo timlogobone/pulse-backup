@@ -1,4 +1,4 @@
-import React from "react";
+import React, { forwardRef } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { TrendingUp, TrendingDown } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -11,38 +11,42 @@ interface SummaryCardProps {
   prefix?: string;
 }
 
-function SummaryCard({ label, value, delta, prefix }: SummaryCardProps) {
-  const isPositive = delta >= 0;
+const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
+  ({ label, value, delta, prefix }, ref) => {
+    const isPositive = delta >= 0;
 
-  return (
-    <Card className="bg-card border-border/50">
-      <CardContent className="p-4">
-        <p className="text-xs text-muted-foreground mb-1">{label}</p>
-        <p className="text-xl font-semibold tabular-nums">
-          {prefix}
-          {value}
-        </p>
-        <div
-          className={cn(
-            "flex items-center gap-1 text-xs mt-1",
-            isPositive ? "text-green-400" : "text-red-400"
-          )}
-        >
-          {isPositive ? (
-            <TrendingUp className="h-3 w-3" />
-          ) : (
-            <TrendingDown className="h-3 w-3" />
-          )}
-          <span className="tabular-nums">
-            {isPositive ? "+" : ""}
-            {delta.toFixed(1)}%
-          </span>
-          <span className="text-muted-foreground">vs anterior</span>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
+    return (
+      <Card ref={ref} className="bg-card border-border/50">
+        <CardContent className="p-4">
+          <p className="text-xs text-muted-foreground mb-1">{label}</p>
+          <p className="text-xl font-semibold tabular-nums">
+            {prefix}
+            {value}
+          </p>
+          <div
+            className={cn(
+              "flex items-center gap-1 text-xs mt-1",
+              isPositive ? "text-green-400" : "text-red-400"
+            )}
+          >
+            {isPositive ? (
+              <TrendingUp className="h-3 w-3" />
+            ) : (
+              <TrendingDown className="h-3 w-3" />
+            )}
+            <span className="tabular-nums">
+              {isPositive ? "+" : ""}
+              {delta.toFixed(1)}%
+            </span>
+            <span className="text-muted-foreground">vs anterior</span>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+);
+
+SummaryCard.displayName = "SummaryCard";
 
 interface CreativeRadarSummaryCardsProps {
   summary: CreativeRadarSummary;
