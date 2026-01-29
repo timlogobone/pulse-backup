@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,11 @@ export default function CreativeRadarPage() {
   const [adsetId, setAdsetId] = useState<string | null>(null);
   const [selectedCreative, setSelectedCreative] = useState<Creative | null>(null);
   
+  // Sorting and filtering state
+  const [sortDirection, setSortDirection] = useState<"desc" | "asc">("desc");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [showOnlyWithSpend, setShowOnlyWithSpend] = useState(false);
+  
   // Track previous account to reset filters on account change
   const previousAccountId = useRef(currentAccount?.id);
   
@@ -33,6 +38,8 @@ export default function CreativeRadarPage() {
       setCampaignId(null);
       setAdsetId(null);
       setSelectedCreative(null);
+      setSearchQuery("");
+      setShowOnlyWithSpend(false);
       previousAccountId.current = currentAccount?.id;
     }
   }, [currentAccount?.id]);
@@ -70,6 +77,37 @@ export default function CreativeRadarPage() {
   });
 
   const orderedMetrics = getOrderedVisibleMetrics();
+
+  // Apply sorting and filtering to creatives
+  const processedCreatives = useMemo(() => {
+    if (!data?.creatives) return [];
+    
+    let result = [...data.creatives];
+    
+    // Filter by search query
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      result = result.filter(c => 
+        c.ad_name.toLowerCase().includes(query) ||
+        c.adset_name.toLowerCase().includes(query) ||
+        c.campaign_name.toLowerCase().includes(query)
+      );
+    }
+    
+    // Filter only active (with spend in period)
+    if (showOnlyWithSpend) {
+      result = result.filter(c => c.spend > 0);
+    }
+    
+    // Sort by primary metric
+    result.sort((a, b) => {
+      const aVal = (a[primaryMetric as keyof Creative] as number) || 0;
+      const bVal = (b[primaryMetric as keyof Creative] as number) || 0;
+      return sortDirection === "desc" ? bVal - aVal : aVal - bVal;
+    });
+    
+    return result;
+  }, [data?.creatives, searchQuery, showOnlyWithSpend, primaryMetric, sortDirection]);
 
   const handleMetricReorder = (newOrder: string[]) => {
     setMetricOrder(newOrder);
@@ -128,6 +166,12 @@ export default function CreativeRadarPage() {
           setPrimaryMetric={setPrimaryMetric}
           visibleMetrics={visibleMetrics}
           toggleMetric={toggleMetric}
+          sortDirection={sortDirection}
+          setSortDirection={setSortDirection}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          showOnlyWithSpend={showOnlyWithSpend}
+          setShowOnlyWithSpend={setShowOnlyWithSpend}
         />
 
         {/* Summary Cards */}
@@ -144,17 +188,18 @@ export default function CreativeRadarPage() {
         {/* Creatives Grid */}
         <div>
           <h3 className="text-sm font-medium text-muted-foreground mb-3">
-            Criativos Ativos ({data?.creatives.length || 0})
+            Criativos {showOnlyWithSpend ? "Ativos" : ""} ({processedCreatives.length})
+            {searchQuery && ` • Busca: "${searchQuery}"`}
           </h3>
           {isLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {[...Array(8)].map((_, i) => (
-                <Skeleton key={i} className="h-64" />
+                <Skeleton key={i} className="h-[400px]" />
               ))}
             </div>
-          ) : data?.creatives && data.creatives.length > 0 ? (
+          ) : processedCreatives.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {data.creatives.map((creative) => (
+              {processedCreatives.map((creative) => (
                 <CreativeCard
                   key={creative.ad_id}
                   creative={creative}
@@ -169,10 +214,19 @@ export default function CreativeRadarPage() {
           ) : (
             <div className="text-center py-12 text-muted-foreground">
               <Radar className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              <p>Nenhum criativo encontrado.</p>
-              <p className="text-sm mt-1">
-                Configure a integração com Meta Ads para sincronizar seus criativos.
+              <p>
+                {searchQuery 
+                  ? `Nenhum criativo encontrado para "${searchQuery}".`
+                  : showOnlyWithSpend
+                    ? "Nenhum criativo ativo no período."
+                    : "Nenhum criativo encontrado."
+                }
               </p>
+              {!searchQuery && !data?.creatives?.length && (
+                <p className="text-sm mt-1">
+                  Configure a integração com Meta Ads para sincronizar seus criativos.
+                </p>
+              )}
             </div>
           )}
         </div>
