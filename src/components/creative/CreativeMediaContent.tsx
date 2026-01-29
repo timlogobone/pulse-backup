@@ -96,20 +96,29 @@ export function CreativeMediaContent({
     );
   }
 
-  // 2) Video fallback: render Meta preview inside an iframe (more reliable than mp4 URLs)
+  // 2) Video fallback: render Meta preview inside an iframe
   if (isVideo) {
+    // When preview is loaded, let iframe take natural height (Meta previews are usually vertical)
+    if (previewHtml) {
+      return (
+        <div className="w-full flex items-center justify-center" style={{ minHeight: 400, maxHeight: "70vh" }}>
+          <iframe
+            title={creative.ad_name}
+            className="w-full h-full rounded-sm"
+            style={{ minHeight: 400, maxHeight: "70vh" }}
+            srcDoc={previewHtml}
+            sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+          />
+        </div>
+      );
+    }
+
+    // Loading / error state with thumbnail
     return (
       <AspectRatio ratio={16 / 9}>
         <div className="relative w-full h-full">
-          {previewHtml ? (
-            <iframe
-              title={creative.ad_name}
-              className="w-full h-full"
-              srcDoc={previewHtml}
-              sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
-              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-            />
-          ) : creative.thumbnail_url ? (
+          {creative.thumbnail_url ? (
             <img src={creative.thumbnail_url} alt={creative.ad_name} className="w-full h-full object-contain" />
           ) : (
             <div className="w-full h-full flex items-center justify-center bg-muted">
@@ -117,42 +126,37 @@ export function CreativeMediaContent({
             </div>
           )}
 
-          {!previewHtml && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
-              <div className="bg-white/20 backdrop-blur-sm rounded-full p-6 mb-4">
-                {videoError ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
+            {isLoadingPreview ? (
+              <>
+                <Loader2 className="h-12 w-12 text-white animate-spin mb-4" />
+                <p className="text-white/80 text-sm">Carregando preview...</p>
+              </>
+            ) : previewError ? (
+              <>
+                <div className="bg-white/20 backdrop-blur-sm rounded-full p-6 mb-4">
                   <AlertCircle className="h-12 w-12 text-white" />
-                ) : (
-                  <Play className="h-12 w-12 text-white" fill="white" />
-                )}
-              </div>
-              <p className="text-white/80 text-sm text-center px-4">
-                {videoError ? "Erro ao carregar vídeo" : "Preview do vídeo"}
-              </p>
-              <p className="text-white/60 text-xs text-center px-4 mt-1">
-                {videoError
-                  ? "A URL do vídeo pode ter expirado. Tente carregar o preview do anúncio."
-                  : "Se o play não aparecer, carregue o preview do anúncio (mais estável)."}
-              </p>
-
-              <div className="mt-4 flex flex-col items-center gap-2 px-4">
+                </div>
+                <p className="text-white/80 text-sm text-center px-4">Erro ao carregar preview</p>
+                <p className="text-white/60 text-xs text-center px-4 mt-1 max-w-xs">{previewError}</p>
                 <Button
                   type="button"
                   variant="secondary"
                   onClick={loadPreview}
-                  disabled={isLoadingPreview}
-                  className="gap-2"
+                  className="mt-4 gap-2"
                 >
-                  {isLoadingPreview ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  Carregar preview do anúncio
+                  Tentar novamente
                 </Button>
-
-                {previewError ? (
-                  <p className={cn("text-xs text-center", "text-white/70")}>{previewError}</p>
-                ) : null}
-              </div>
-            </div>
-          )}
+              </>
+            ) : (
+              <>
+                <div className="bg-white/20 backdrop-blur-sm rounded-full p-6 mb-4">
+                  <Play className="h-12 w-12 text-white" fill="white" />
+                </div>
+                <p className="text-white/80 text-sm text-center px-4">Carregando preview do anúncio...</p>
+              </>
+            )}
+          </div>
         </div>
       </AspectRatio>
     );
