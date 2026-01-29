@@ -13,6 +13,7 @@ interface AdInsight {
   adset_name: string;
   campaign_id: string;
   campaign_name: string;
+  date: string;
   spend: number;
   impressions: number;
   clicks: number;
@@ -108,6 +109,9 @@ serve(async (req) => {
     const dataRows = responseData.data || [];
 
     for (const row of dataRows) {
+      // Capture actual date from Meta API response
+      const rowDate = row.date_start || dateFrom;
+      
       // Parse actions
       const actions = row.actions || [];
       const videoActions = row.video_play_actions || [];
@@ -126,6 +130,7 @@ serve(async (req) => {
         adset_name: row.adset_name,
         campaign_id: row.campaign_id,
         campaign_name: row.campaign_name,
+        date: rowDate,
         spend: parseFloat(row.spend) || 0,
         impressions: parseInt(row.impressions) || 0,
         clicks: parseInt(row.clicks) || 0,
@@ -138,6 +143,8 @@ serve(async (req) => {
         thruplays: parseInt(thruplays) || 0,
       });
     }
+    
+    console.log(`Parsed ${insights.length} insight records across dates`);
 
     // Upsert insights to database
     let recordsSynced = 0;
@@ -153,7 +160,7 @@ serve(async (req) => {
             adset_name: insight.adset_name,
             campaign_id: insight.campaign_id,
             campaign_name: insight.campaign_name,
-            date: dateFrom, // Note: For daily data, we'd need to parse the date_start from row
+            date: insight.date,
             spend: insight.spend,
             impressions: insight.impressions,
             clicks: insight.clicks,
