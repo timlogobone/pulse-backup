@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,19 @@ export default function CreativeRadarPage() {
   const [campaignId, setCampaignId] = useState<string | null>(null);
   const [adsetId, setAdsetId] = useState<string | null>(null);
   const [selectedCreative, setSelectedCreative] = useState<Creative | null>(null);
+  
+  // Track previous account to reset filters on account change
+  const previousAccountId = useRef(currentAccount?.id);
+  
+  // Reset filters when account changes
+  useEffect(() => {
+    if (previousAccountId.current !== currentAccount?.id) {
+      setCampaignId(null);
+      setAdsetId(null);
+      setSelectedCreative(null);
+      previousAccountId.current = currentAccount?.id;
+    }
+  }, [currentAccount?.id]);
 
   const { data, isLoading, refetch, isFetching } = useCreativeRadar({
     days,
@@ -77,7 +90,7 @@ export default function CreativeRadarPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <PageHeader
             title="Creative Radar"
-            description="Monitore a performance dos seus criativos Meta Ads em tempo real"
+            description={`Monitore os criativos de ${currentAccount?.name || "..."}`}
           />
           <div className="flex gap-2">
             <Button
