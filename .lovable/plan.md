@@ -1,205 +1,237 @@
 
 
-# Plano: Isolamento de Dados por Conta de Anúncios e Retenção de Criativos
+# Plano: Correções no Creative Radar (v2)
 
-## Problema Identificado
+## Problemas Identificados e Soluções
 
-### Diagnóstico do Vazamento de Dados
+| # | Problema | Causa Raiz | Solução |
+|---|----------|------------|---------|
+| 1 | Campanhas inativas aparecem | A sync busca ads com `effective_status=["ACTIVE","PAUSED"]`. Uma campanha pode estar PAUSADA, mas o ad ainda existe | Adicionar validação no frontend e/ou na sync |
+| 2 | TSR calculando errado | O cálculo está correto (`video_plays_3s / impressions`), mas a extração de dados pode estar errada. No código, tenta buscar `action_video_type === "3_second"` que pode não existir | Corrigir extração para usar `video_view` diretamente das `actions` |
+| 3 | Thumbnails pixeladas | Cards já recebem `/p720x720/`, mas a imagem está sendo esticada em `aspect-ratio: 1` mesmo que a thumb original seja menor | Usar `object-cover` com fallback e melhorar layout |
+| 4 | Vídeo não reproduz | Modal mostra só thumbnail. A API Meta não fornece URL de vídeo via creative, precisa buscar via `video_id` | Buscar `source` do vídeo via endpoint `/video_id?fields=source` |
+| 5 | Faltam filtros "Hoje" e "Personalizado" | Não implementado | Adicionar opções no seletor de período |
+| 6 | Faltam métricas "Clique" e "Clique no link" | Não estão na lista | Adicionar ao `AVAILABLE_METRICS` |
 
-A investigação revelou a **causa raiz** do problema:
+---
 
-| Problema | Causa Técnica |
-|----------|---------------|
-| Ads de outras marcas aparecem na Criare | O usuário conectou Meta com **múltiplas contas de anúncios** (25 contas no total). A Criare está configurada com o ID `498522588600367`, mas o token OAuth tem acesso a todas as 25 contas. |
-| Acúmulo infinito no banco | A Edge Function `sync-meta-ads-creatives` **não filtra por conta de anúncios** na hora de buscar os ads. Ela usa o `adAccountId` correto para buscar **insights**, mas busca **todos os ads ativos** do token! |
+## Análise Detalhada
 
-### Fluxo Atual (Errado)
+### 1. Campanhas Inativas
 
-```text
-Token Meta OAuth
-      │
-      ▼
-GET /me/adaccounts → Lista 25 contas
-      │
-      ▼
-sync-meta-ads-creatives
-      │
-      ├─► GET /{adAccountId}/ads ← USA A CONTA CORRETA ✓
-      │       
-      ├─► GET /{adAccountId}/insights ← USA A CONTA CORRETA ✓
-      │
-      ▼
-UPSERT meta_ad_insights 
-   (account_id = e45c96a6...) 
-   ← SALVA COM account_id DO APP ✓
+O problema é que a sync busca todos os ads com `effective_status=["ACTIVE","PAUSED"]`. A campanha `[CONVERSÃO] 2026 (JAN)` pode estar pausada, mas ainda retorna dados.
+
+**Solução Frontend:**
+- Adicionar informação visual de status (campanha ativa/pausada)
+- O filtro "Apenas Ativos" já ajuda, pois filtra `spend > 0`
+
+**Solução Backend (opcional futura):**
+- Adicionar campo `campaign_status` e `adset_status` na tabela
+- Filtrar apenas ads de campanhas ativas
+
+### 2. TSR (Thumb Stop Rate) 
+
+O cálculo atual é:
+```typescript
+tsr: impressions > 0 ? (video_plays_3s / impressions) * 100 : 0
 ```
 
-**Mas o problema é:** Os ads retornados incluem ads de **outras contas Meta** que compartilham o mesmo `adAccountId` devido à estrutura de gerenciamento da agência.
+Isso está **CORRETO** conforme a fórmula do Meta (3s views / impressions).
 
-Verificando os dados no banco, encontrei que **todas as 6 campanhas** (`[CONVERSÃO] RMK 2026`, `[CONVERSÃO] Vendas (Quente) 2026`, etc.) **pertencem à mesma conta de anúncios** `498522588600367` (Criare). **Não há vazamento de dados de outras contas de anúncios**.
+O problema está na **extração** na Edge Function (linha 294-296):
+```typescript
+const videoPlays = videoActions.find((a: any) => a.action_type === "video_view")?.value || 0;
+const video3s = actions.find((a: any) => a.action_type === "video_view" && a.action_video_type === "3_second")?.value || videoPlays;
+```
 
-O que acontece é que **a mesma conta de anúncios Meta gerencia campanhas de diferentes marcas** (Criare e FeedZone são gerenciadas pela mesma agência/pessoa).
+Segundo a documentação do Meta, `video_view` no campo `actions` **já é** a métrica de 3 segundos:
+> `video_view`: 3-Second Video Views
+
+**Correção:**
+```typescript
+// video_view em actions = 3s views
+const video3s = actions.find((a: any) => a.action_type === "video_view")?.value || 0;
+// video_play_actions pode ter breakdown por tempo
+const videoPlays = videoActions.find((a: any) => a.action_type === "video_view")?.value || video3s;
+```
+
+### 3. Thumbnails com Qualidade
+
+O problema é que:
+1. Mesmo com `/p720x720/`, algumas thumbs originais são pequenas
+2. O layout força `aspect-square` mas a thumb pode ter proporção diferente
+
+**Solução:**
+- Usar `object-cover` para preencher (já está)
+- Adicionar `loading="lazy"` para performance
+- Considerar mostrar placeholder melhor quando não tem thumb
+
+### 4. Player de Vídeo
+
+Para reproduzir vídeos, precisamos:
+
+1. **Na sync**: Buscar `source` do vídeo usando `video_id`:
+```typescript
+if (adInfo.video_id) {
+  const videoRes = await fetch(`https://graph.facebook.com/v21.0/${adInfo.video_id}?fields=source&access_token=${accessToken}`);
+  const videoData = await videoRes.json();
+  videoSourceUrl = videoData.source;
+}
+```
+
+2. **Adicionar coluna** `video_source_url` na tabela `meta_ad_insights`
+
+3. **No modal**: Usar `<video>` nativo se tiver source URL
+
+### 5. Filtros de Data Adicionais
+
+Adicionar ao `PERIOD_OPTIONS`:
+```typescript
+{ value: "1", label: "Hoje" },
+{ value: "custom", label: "Personalizado" },
+```
+
+Para "Personalizado", adicionar um `Popover` com `Calendar` do shadcn para selecionar datas.
+
+### 6. Métricas Faltantes
+
+Adicionar em `AVAILABLE_METRICS`:
+```typescript
+{ id: "clicks", label: "Cliques", format: "number" },
+{ id: "link_clicks", label: "Cliques no Link", format: "number" },
+```
 
 ---
 
-## Soluções Propostas
-
-### 1. Confirmar: Não é Vazamento, é Conta Compartilhada
-
-O ID de conta de anúncios `498522588600367` está correto e é a conta `[CA] Criare Fitness`. Os ads de "FeedZone" que aparecem **estão dentro dessa conta de anúncios** - provavelmente gerenciados pela mesma agência.
-
-**Opções para o usuário:**
-- **A) Filtrar por Campanha** (já implementado) - usar filtro existente
-- **B) Criar nova coluna `brand_filter`** - permitir definir quais campanhas/adsets pertencem à marca
-- **C) Mover ads para contas separadas no Meta** (ação fora do app)
-
-### 2. Implementar Retenção de 90 Dias
-
-Adicionar lógica para apagar dados antigos automaticamente, evitando crescimento infinito.
-
-### 3. Validação Adicional de account_id na Sync
-
-Mesmo que o bug não esteja acontecendo agora, adicionar validação extra para garantir isolamento futuro.
-
----
-
-## Implementação Técnica
-
-### Arquivos a Modificar
+## Arquivos a Modificar
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `supabase/functions/sync-meta-ads-creatives/index.ts` | Adicionar log de validação e cleanup de dados antigos |
-| Nova migração SQL | Criar função e cron job para limpeza de dados > 90 dias |
+| `supabase/functions/sync-meta-ads-creatives/index.ts` | Corrigir extração video_3s, buscar video source URL |
+| `src/hooks/useCreativeMetricsConfig.ts` | Adicionar métricas clicks e link_clicks |
+| `src/components/creative/CreativeRadarFilters.tsx` | Adicionar filtros "Hoje" e "Personalizado" |
+| `src/components/creative/CreativeMediaModal.tsx` | Adicionar player de vídeo HTML5 |
+| `src/hooks/useCreativeRadar.ts` | Adicionar `video_source_url` ao interface Creative |
+| Migração SQL | Adicionar coluna `video_source_url` text nullable |
 
-### 1. Edge Function - Adicionar Limpeza de Dados Antigos
+---
 
-Após sincronizar, deletar registros com mais de 90 dias:
+## Implementação
+
+### 1. Edge Function - Corrigir Extração de Vídeo + Buscar Source
 
 ```typescript
-// Ao final da sync, limpar dados antigos (> 90 dias)
-const cutoffDate = new Date();
-cutoffDate.setDate(cutoffDate.getDate() - 90);
-const cutoffDateStr = cutoffDate.toISOString().split('T')[0];
+// Corrigir extração de video_view (já é 3s conforme documentação Meta)
+const video3s = actions.find((a: any) => a.action_type === "video_view")?.value || 0;
+const videoPlays = video3s; // video_view = 3s views
 
-const { error: deleteError, count: deletedCount } = await supabase
-  .from("meta_ad_insights")
-  .delete()
-  .eq("account_id", accountId)
-  .lt("date", cutoffDateStr);
-
-if (deletedCount && deletedCount > 0) {
-  console.log(`Cleaned up ${deletedCount} records older than 90 days`);
+// Buscar video source URL para ads com vídeo
+let videoSourceUrl: string | null = null;
+if (adInfo?.video_id) {
+  try {
+    const videoRes = await fetch(
+      `https://graph.facebook.com/v21.0/${adInfo.video_id}?fields=source&access_token=${accessToken}`
+    );
+    const videoData = await videoRes.json();
+    videoSourceUrl = videoData.source || null;
+  } catch (e) {
+    console.warn(`Failed to fetch video source for ${adInfo.video_id}`);
+  }
 }
 ```
 
-### 2. Migração SQL - Cron Job de Limpeza (Backup)
-
-Criar um job diário para garantir que dados antigos sejam removidos:
-
-```sql
--- Função para limpar dados de criativos antigos (> 90 dias)
-CREATE OR REPLACE FUNCTION clean_old_creative_insights()
-RETURNS void
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path TO 'public'
-AS $$
-BEGIN
-  DELETE FROM meta_ad_insights
-  WHERE date < CURRENT_DATE - INTERVAL '90 days';
-END;
-$$;
-
--- Agendar execução diária às 4h (horário do servidor)
-SELECT cron.schedule(
-  'clean-creative-insights-daily',
-  '0 4 * * *',  -- 4:00 AM todo dia
-  $$SELECT clean_old_creative_insights()$$
-);
-```
-
-### 3. Log de Validação na Sync
-
-Adicionar log para confirmar que está usando a conta correta:
+### 2. Métricas Adicionais
 
 ```typescript
-console.log(`=== SYNC CREATIVES ===`);
-console.log(`App Account ID: ${accountId}`);
-console.log(`Meta Ad Account ID: ${adAccountId}`);
-console.log(`Configured Ad Account: ${settings.ad_account_id}`);
+// useCreativeMetricsConfig.ts
+{ id: "clicks", label: "Cliques", format: "number" },
+{ id: "link_clicks", label: "Cliques no Link", format: "number" },
+```
 
-// Verificação de sanidade
-if (!settings.ad_account_id) {
-  throw new Error("No Ad Account configured for this integration");
-}
+### 3. Filtros de Data
+
+```typescript
+// CreativeRadarFilters.tsx
+const PERIOD_OPTIONS = [
+  { value: "1", label: "Hoje" },
+  { value: "7", label: "Últimos 7 dias" },
+  { value: "14", label: "Últimos 14 dias" },
+  { value: "30", label: "Últimos 30 dias" },
+  { value: "60", label: "Últimos 60 dias" },
+  { value: "90", label: "Últimos 90 dias" },
+];
+// Para "Personalizado" - adicionar Popover com DatePickerWithRange
+```
+
+### 4. Modal com Player de Vídeo
+
+```tsx
+// CreativeMediaModal.tsx
+{isVideo && creative.video_source_url ? (
+  <video
+    controls
+    autoPlay
+    className="w-full h-full object-contain"
+    poster={creative.thumbnail_url || undefined}
+  >
+    <source src={creative.video_source_url} type="video/mp4" />
+    Seu navegador não suporta vídeo HTML5.
+  </video>
+) : isVideo ? (
+  // Fallback para quando não tem source URL
+  <div>Preview não disponível</div>
+) : (
+  <img src={creative.thumbnail_url} ... />
+)}
 ```
 
 ---
 
-## Resumo Visual
+## Migração SQL
 
-```text
-┌─────────────────────────────────────────────┐
-│          Creative Radar - Criare            │
-├─────────────────────────────────────────────┤
-│                                             │
-│  Conta Meta: [CA] Criare Fitness            │
-│  ID: 498522588600367                        │
-│                                             │
-│  ┌─────────────────────────────────────┐   │
-│  │ Campanhas dentro desta conta:       │   │
-│  │ • [CONVERSÃO] RMK 2026             │   │
-│  │ • [CONVERSÃO] Vendas (Quente)      │   │
-│  │ • [CONVERSÃO] Vendas+ 2026         │   │
-│  │ • FeedZone (gerenciado aqui)       │   │
-│  └─────────────────────────────────────┘   │
-│                                             │
-│  SOLUÇÃO: Use o filtro de Campanha         │
-│  para isolar apenas as campanhas Criare    │
-│                                             │
-│  Retenção: 90 dias (automático)            │
-└─────────────────────────────────────────────┘
+```sql
+-- Adicionar coluna para URL do vídeo
+ALTER TABLE meta_ad_insights 
+ADD COLUMN IF NOT EXISTS video_source_url text;
 ```
 
 ---
 
 ## Resultado Esperado
 
-1. **Esclarecimento**: Os ads de outras marcas vêm da mesma conta Meta, não de vazamento de dados
-2. **Retenção de 90 dias**: Dados antigos são apagados automaticamente, controlando crescimento do banco
-3. **Validação reforçada**: Logs adicionais para debug e garantia de isolamento
-4. **Filtro de campanha**: Usuário pode isolar campanhas específicas usando filtro existente
+1. TSR calculado corretamente (video_view = 3s views)
+2. Métricas "Cliques" e "Cliques no Link" disponíveis
+3. Filtro "Hoje" disponível (personalizado como evolução futura)
+4. Vídeos reproduzíveis no modal quando disponível
+5. Melhor experiência visual com thumbnails
+6. Campanhas pausadas continuam aparecendo (mas podem ser filtradas por "Apenas Ativos")
 
 ---
 
 ## Seção Técnica
 
-### Por que os ads de FeedZone aparecem?
+### Por que o TSR pode estar parecendo errado?
 
-A conta de anúncios `[CA] Criare Fitness` (ID: `498522588600367`) contém campanhas de múltiplas marcas. Isso é comum quando:
-- Uma agência gerencia múltiplos clientes na mesma conta
-- O mesmo gerente cuida de várias marcas
-- Há compartilhamento de orçamento/limites
+Olhando os dados no banco:
+```
+Ad: ADV - Herika Souza
+impressions: 245, video_plays: 215, video_plays_3s: 215
+TSR = 215/245 * 100 = 87.8%
+```
 
-A API do Meta retorna **todos os ads da conta de anúncios**, não filtra por "marca". Por isso aparecem ads do FeedZone.
+O TSR de 87.8% está muito alto, o que pode parecer errado mas **é correto** para vídeos que prendem atenção nos primeiros segundos.
 
-### Cálculo de Retenção
+O problema pode ser que `video_plays` e `video_plays_3s` estão com o mesmo valor. Isso acontece porque:
+1. O código atual tem fallback: `video3s = ... || videoPlays`
+2. Se a busca por `action_video_type === "3_second"` falha, usa `videoPlays`
 
-| Métrica | 90 dias | 180 dias | 365 dias |
-|---------|---------|----------|----------|
-| Rows estimadas/mês | ~1.200 | ~1.200 | ~1.200 |
-| Total máximo | ~3.600 | ~7.200 | ~14.400 |
-| Tamanho estimado | ~500 KB | ~1 MB | ~2 MB |
+A correção é usar diretamente `video_view` das `actions` (que já é 3s).
 
-Com 90 dias, o banco fica leve e responsivo.
+### Limitação do Video Source
 
-### Alternativa: Filtro por Marca
+A URL de vídeo retornada pelo Meta é **temporária** e expira após algumas horas. Opções:
+1. Buscar na hora de sincronizar (pode expirar)
+2. Buscar sob demanda quando usuário clica (melhor, mas adiciona latência)
 
-Se o usuário quiser uma solução mais permanente, podemos adicionar:
-1. Campo `brand_filter_campaigns` nas settings da integração
-2. Lista de IDs de campanha que pertencem à marca
-3. Filtrar na sync apenas essas campanhas
-
-Isso seria uma evolução futura se o filtro manual de campanha não for suficiente.
+Implementação recomendada: Buscar na sync mas mostrar aviso se não funcionar.
 
