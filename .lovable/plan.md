@@ -1,103 +1,78 @@
 
+# Plano: Redesign do Modal do Creative Radar em 2 Colunas
 
-# Plano: Limpeza de Dados, Correções de TSR, Player de Vídeo e Redesign dos Cards
+## Contexto Técnico
 
-## Diagnóstico
+### Por que não é possível puxar o vídeo diretamente?
 
-### Problema 1: Dados de outras marcas (FeedZone na Criare)
+A API do Meta **não fornece uma URL permanente** para vídeos de anúncios. Mesmo quando buscamos via `video_id` (que a sync já tenta fazer), a URL:
 
-Encontrei a **causa raiz**: Os ads de FeedZone estão salvos com `account_id` da **Criare** (`e45c96a6-19a3-4e95-9ddd-6f684dbe3d60`). Isso indica que o token de sync tinha acesso a múltiplas contas e acabou misturando os dados.
+1. **Expira em ~1 hora** - Não pode ser armazenada
+2. **Requer permissões específicas** - O token pode não ter acesso
+3. **Pode estar bloqueada por políticas do anúncio**
 
-Verificação no banco:
-| Ad Name | account_id | campaign_name |
-|---------|------------|---------------|
-| ADV - UGC - Fernando | e45c96a6... (Criare) | [CONVERSAO] Vendas Site |
-| ADV - Gel High Energy... | e45c96a6... (Criare) | [CONVERSAO] Vendas Site |
+Por isso os campos `video_source_url` estão todos NULL no banco:
+```
+ad_name: ADV - Coleção Mescla com o top Aurora!
+video_source_url: NULL
+```
 
-A **FeedZone tem sua própria conta** (`5796d20e-...`) com seu próprio `ad_account_id` (`1616503835566402`). A Criare usa `498522588600367`.
+### Solução Oficial do Meta
 
-**Ação**: Reset total da tabela `meta_ad_insights` para a conta Criare e resync.
-
-### Problema 2: TSR = 100% quando deveria ser ~12%
-
-O exemplo: **ADV - Coleção Mescla com o top Aurora!**
-- No app: TSR = 100%
-- No Meta: TSR = 11,95%
-- Dados no modal: Impressões = 3, TSR = 100%
-
-Isso significa `video_plays_3s = 3` → 3/3 = 100%. O dado está "correto" matematicamente, mas **a quantidade de impressões é muito baixa** (apenas 3).
-
-**Causa provável**: 
-1. O anúncio tem apenas 3 impressões no período selecionado
-2. O cálculo TSR com amostra pequena gera distorções
-
-**Solução**: 
-- Mostrar indicador visual quando amostra é pequena (menos de 50 impressões)
-- Não há bug no cálculo em si
-
-### Problema 3: Vídeo não reproduz
-
-A coluna `video_source_url` foi adicionada na migração, mas a sync ainda não buscou os dados novos. Após o reset + resync, os vídeos devem ter a URL correta.
-
-**Verificação adicional**: O modal já tem a lógica para reproduzir via `<video>` nativo, mas depende da URL estar populada.
-
-### Problema 4: Layout dos Cards (Thumb pixelada)
-
-As thumbs do Meta vêm em 64x64 por padrão. Mesmo com `/p720x720/`, algumas podem não ter versão HD. O layout atual força `aspect-square` que estica a imagem.
-
-**Solução**: Redesign dos cards com layout horizontal - thumb pequena (48x48 ou 64x64) ao lado do título.
+A forma recomendada pelo Meta para visualizar anúncios é através do endpoint **Ad Previews** (`/{ad-id}/previews`), que retorna um HTML renderizável com o vídeo embutido - **que já está funcionando!** (veja a screenshot).
 
 ---
 
-## Implementação
+## O que vamos implementar
 
-### Passo 1: Limpeza do Banco (via Edge Function ou SQL direto)
+### 1. Redesign do Modal em 2 Colunas
 
-Para a conta Criare, deletar todos os registros:
-
-```sql
-DELETE FROM meta_ad_insights 
-WHERE account_id = 'e45c96a6-19a3-4e95-9ddd-6f684dbe3d60';
-```
-
-Após a limpeza, o usuário deve clicar em "Sincronizar Meta Ads" para repopular.
-
-### Passo 2: Redesign do Card - Layout Compacto
-
-Novo layout do `CreativeCard.tsx`:
-
+Layout proposto:
 ```text
-┌─────────────────────────────────────────────┐
-│ [Thumb]  ADV - Nome do Criativo Aqui...    │
-│  48x48   Campanha: [CONVERSÃO] 2026        │
-│  ───────────────────────────────────────── │
-│  ROAS      CTR Link    TSR       Compras   │
-│  2.34x     1.23%       45%*      12        │
-│                        (amostra pequena)   │
-│  Investimento: R$ 1.234                    │
-└─────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────┐
+│ ▶ ADV - Nome do Criativo Aqui                       [video] X │
+├────────────────────────────────────────────────────────────────┤
+│                           │                                    │
+│                           │  Conjunto de Anúncio               │
+│                           │  LL2% Videos 75%                   │
+│     [PREVIEW DO META]     │                                    │
+│                           │  Campanha                          │
+│     (iframe completo      │  [CONVERSÃO] Vendas+ 2026          │
+│      sem rolagem)         │                                    │
+│                           │  ───────────────────────────────── │
+│                           │                                    │
+│                           │  Investimento      Compras         │
+│                           │  R$ 195            1               │
+│                           │                                    │
+│                           │  ROAS              CTR Link        │
+│                           │  3.62x             1.37%           │
+│                           │                                    │
+│                           │  Receita           Impressões      │
+│                           │  R$ 705,10         9.310           │
+│                           │                                    │
+│                           │  Cliques no Link   TSR             │
+│                           │  128               11.1%           │
+│                           │                                    │
+└────────────────────────────────────────────────────────────────┘
 ```
 
-Características:
-- Thumb pequena (48x48 ou 64x64) no canto esquerdo
-- Título e campanha ao lado
-- Métricas em grid horizontal
-- Indicador "*" quando impressões menor que 50 (amostra pequena)
-- Card mais compacto para caber mais na tela
+**Características:**
+- Largura máxima de `max-w-5xl` (1024px) para acomodar 2 colunas
+- Coluna esquerda: 60% - Preview do anúncio (iframe do Meta)
+- Coluna direita: 40% - Métricas e informações
+- Preview ocupa altura total disponível (sem rolagem interna)
+- Métricas organizadas em grid 2x4 à direita
+- Em mobile: layout empilhado (preview em cima, métricas embaixo)
 
-### Passo 3: Indicador de Amostra Pequena para TSR
+### 2. Corrigir Thumbnails na Sync
 
-No componente `CreativeMetricRow.tsx`, adicionar aviso quando:
-- Métrica é TSR
-- `impressions < 50`
+A substituição de `/p64x64/` por `/p720x720/` não está funcionando porque o padrão da URL mudou. Vamos verificar e corrigir na sync.
 
-Exibir tooltip ou asterisco: "* Amostra pequena (menos de 50 impressões)"
+### 3. Melhorar UX de Loading
 
-### Passo 4: Validação do Video Player
-
-O modal já suporta video nativo. Vou verificar se:
-1. O estado `videoError` está sendo resetado ao abrir outro criativo
-2. O fallback mostra mensagem clara para sincronizar
+- Mostrar skeleton enquanto carrega o preview
+- Mensagem clara se o preview falhar
+- Botão de retry visível
 
 ---
 
@@ -105,47 +80,81 @@ O modal já suporta video nativo. Vou verificar se:
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `src/components/creative/CreativeCard.tsx` | Redesign para layout horizontal compacto |
-| `src/components/creative/CreativeMetricRow.tsx` | Indicador de amostra pequena |
-| `src/components/creative/CreativeMediaModal.tsx` | Reset de estado ao trocar criativo |
-| `src/hooks/useCreativeRadar.ts` | Passar `impressions` para o card |
-| Script SQL (uma vez) | Deletar dados da conta Criare |
+| `src/components/creative/CreativeMediaModal.tsx` | Redesign para 2 colunas |
+| `src/components/creative/CreativeMediaContent.tsx` | Ajustar para flex fill |
+| `supabase/functions/sync-meta-ads-creatives/index.ts` | Corrigir regex de thumbnail |
 
 ---
 
-## Seção Técnica
+## Detalhes Técnicos
 
-### Por que TSR=100%?
+### Novo Layout do Modal
 
-O cálculo é `video_plays_3s / impressions * 100`. 
+```tsx
+<DialogContent className="max-w-5xl p-0 max-h-[90vh] overflow-hidden">
+  <DialogHeader>...</DialogHeader>
+  
+  <div className="flex flex-col md:flex-row h-[calc(90vh-80px)]">
+    {/* Coluna Esquerda - Preview */}
+    <div className="md:w-3/5 h-full bg-black flex items-center justify-center">
+      <CreativeMediaContent ... />
+    </div>
+    
+    {/* Coluna Direita - Métricas */}
+    <ScrollArea className="md:w-2/5 h-full">
+      <div className="p-6 space-y-6">
+        {/* Ad hierarchy */}
+        <div className="space-y-4">
+          <div>
+            <span className="text-muted-foreground text-xs">Conjunto de Anúncio</span>
+            <p className="font-medium">{creative.adset_name}</p>
+          </div>
+          <div>
+            <span className="text-muted-foreground text-xs">Campanha</span>
+            <p className="font-medium">{creative.campaign_name}</p>
+          </div>
+        </div>
+        
+        <Separator />
+        
+        {/* Metrics grid 2x4 */}
+        <div className="grid grid-cols-2 gap-4">
+          <MetricItem label="Investimento" value="R$ 195" />
+          <MetricItem label="Compras" value="1" />
+          <MetricItem label="ROAS" value="3.62x" highlight />
+          <MetricItem label="CTR Link" value="1.37%" />
+          ...
+        </div>
+      </div>
+    </ScrollArea>
+  </div>
+</DialogContent>
+```
 
-Quando impressions=3 e video_plays_3s=3, o TSR é matematicamente 100%. Isso acontece porque:
-1. O anúncio tem pouquíssimo investimento/impressões
-2. Todos que viram o vídeo assistiram pelo menos 3 segundos
+### Correção do Thumbnail
 
-No Meta Ads Manager, o TSR de 11,95% provavelmente é calculado sobre um **período diferente** ou usando **dados agregados** de mais dias.
+Atualmente:
+```typescript
+if (thumbnailUrl && thumbnailUrl.includes('/p64x64/')) {
+  thumbnailUrl = thumbnailUrl.replace('/p64x64/', '/p720x720/');
+}
+```
 
-**Melhor prática**: Mostrar aviso quando a amostra é pequena para evitar conclusões erradas.
-
-### Por que os dados da FeedZone vazaram para Criare?
-
-O mais provável é que durante a sincronização, o token OAuth tinha acesso a múltiplas contas de anúncios e a API do Meta retornou ads de todas elas. O campo `ad_account_id` na configuração da integração é `498522588600367` (Criare), mas os dados foram salvos sem validar se o ad pertence a essa conta.
-
-A solução definitiva é comparar o `campaign_id` retornado pelo Meta com a conta de anúncios configurada. Porém, isso exige mudança na API do Meta ou adicionar verificação extra.
-
-Por ora, **a limpeza completa + resync** deve resolver, pois a sync atual busca apenas ads da conta configurada.
-
-### Reset de Estado no Modal de Vídeo
-
-O `useState(false)` para `videoError` não reseta ao mudar de criativo. Adicionar `useEffect` para resetar quando `creative` muda.
+O problema é que o padrão inclui parâmetros extras. Vamos usar regex:
+```typescript
+if (thumbnailUrl) {
+  // Replace any pNNxNN pattern with p720x720
+  thumbnailUrl = thumbnailUrl.replace(/\/p\d+x\d+\//g, '/p720x720/');
+}
+```
 
 ---
 
 ## Resultado Esperado
 
-1. Banco limpo - apenas ads da Criare (após resync)
-2. Cards com layout compacto - thumb pequena + título ao lado
-3. TSR com indicador de amostra pequena
-4. Modal de vídeo funcional (após resync popular video_source_url)
-5. Melhor experiência visual sem imagens pixeladas
+1. Modal com layout profissional em 2 colunas
+2. Preview do vídeo visível por inteiro (sem rolagem)
+3. Métricas organizadas e fáceis de ler à direita
+4. Responsivo: empilha em mobile
+5. Thumbnails em melhor resolução (após resync)
 
