@@ -13,6 +13,7 @@ export interface Creative {
   format: string | null;
   template_tag: string | null;
   thumbnail_url: string | null;
+  video_source_url: string | null;
   // Raw metrics
   spend: number;
   impressions: number;
@@ -193,6 +194,7 @@ export function useCreativeRadar(options: UseCreativeRadarOptions = {}) {
             format: row.format,
             template_tag: row.template_tag,
             thumbnail_url: row.thumbnail_url,
+            video_source_url: row.video_source_url || null,
             spend: Number(row.spend) || 0,
             impressions: Number(row.impressions) || 0,
             clicks: Number(row.clicks) || 0,
