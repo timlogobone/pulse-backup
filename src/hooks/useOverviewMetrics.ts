@@ -184,89 +184,72 @@ export function useOverviewMetrics(
       const pOrdersCaptured = sumKpi(prevKpi, "orders_captured");
       const pOrdersPaid = sumKpi(prevKpi, "orders_paid");
 
-      // Orders aggregates - current
+      // Orders aggregates - current (only for detailed metrics like products, coupons)
       const cOrdersAll = currentOrders || [];
       const cOrdersPaidArr = cOrdersAll.filter(o => o.is_paid);
       const cFreeShipping = cOrdersAll.filter(o => (o.shipping || 0) === 0).length;
 
-      // Check if ecommerce_orders has data for this period (fallback to kpi_daily if empty)
-      const hasOrdersData = cOrdersAll.length > 0;
+      // PRIORITY: Always use kpi_daily for revenue/orders as it's the source of truth
+      // kpi_daily contains both imported CSV data AND synced data aggregated correctly
+      // ecommerce_orders may have incomplete sync data
+      
+      // Receita Captada - ALWAYS from kpi_daily (source of truth)
+      const cRevenueCaptured = sumKpi(currentKpi, "revenue_products_captured") || sumKpi(currentKpi, "revenue_captured") || 0;
 
-      // Receita Captada - fallback to kpi_daily if no orders (historical imported data)
-      const cRevenueCaptured = hasOrdersData
-        ? cOrdersAll.reduce((sum, o) => sum + (o.total || 0), 0)
-        : sumKpi(currentKpi, "revenue_products_captured") || sumKpi(currentKpi, "revenue_captured") || 0;
+      // Vendas Aprovadas - ALWAYS from kpi_daily
+      const cRevenueApproved = sumKpi(currentKpi, "revenue_products") || sumKpi(currentKpi, "revenue") || 0;
 
-      // Vendas Aprovadas - fallback to kpi_daily if no orders
-      const cRevenueApproved = hasOrdersData
-        ? cOrdersPaidArr.reduce((sum, o) => sum + (o.total || 0), 0)
-        : sumKpi(currentKpi, "revenue_products") || sumKpi(currentKpi, "revenue") || 0;
+      // Lucro Ilíquido (same as approved revenue for now, from kpi_daily)
+      const cSubtotalPaid = sumKpi(currentKpi, "revenue_products") || 0;
 
-      // Lucro Ilíquido (Subtotal paid) - fallback to revenue_products
-      const cSubtotalPaid = hasOrdersData
-        ? cOrdersPaidArr.reduce((sum, o) => sum + (o.subtotal || 0), 0)
-        : sumKpi(currentKpi, "revenue_products") || 0;
-
-      // Count products - only available from ecommerce_orders (shows 0 for historical imports)
+      // Count products - only available from ecommerce_orders
       let cTotalProducts = 0;
       let cProductValueSum = 0;
       let cOrdersWithCoupon = 0;
       
-      if (hasOrdersData) {
-        cOrdersPaidArr.forEach(order => {
-          const rawData = order.raw_data as any;
-          const products = rawData?.produtos || rawData?.items || [];
-          products.forEach((p: any) => {
-            const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
-            const valor = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
-            cTotalProducts += qty;
-            cProductValueSum += valor * qty;
-          });
-          const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code;
-          if (couponCode) cOrdersWithCoupon++;
+      // Only process product details from orders if we have order data
+      cOrdersPaidArr.forEach(order => {
+        const rawData = order.raw_data as any;
+        const products = rawData?.produtos || rawData?.items || [];
+        products.forEach((p: any) => {
+          const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
+          const valor = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
+          cTotalProducts += qty;
+          cProductValueSum += valor * qty;
         });
-      }
+        const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code;
+        if (couponCode) cOrdersWithCoupon++;
+      });
 
       // Orders aggregates - previous period
       const pOrdersAll = prevOrders || [];
       const pOrdersPaidArr = pOrdersAll.filter(o => o.is_paid);
       const pFreeShipping = pOrdersAll.filter(o => (o.shipping || 0) === 0).length;
 
-      // Check if comparison period has orders data
-      const hasCompOrdersData = pOrdersAll.length > 0;
+      // Previous period revenue - ALWAYS from kpi_daily (source of truth)
+      const pRevenueCaptured = sumKpi(prevKpi, "revenue_products_captured") || sumKpi(prevKpi, "revenue_captured") || 0;
 
-      // Previous period revenue - with fallback to kpi_daily
-      const pRevenueCaptured = hasCompOrdersData
-        ? pOrdersAll.reduce((sum, o) => sum + (o.total || 0), 0)
-        : sumKpi(prevKpi, "revenue_products_captured") || sumKpi(prevKpi, "revenue_captured") || 0;
+      const pRevenueApproved = sumKpi(prevKpi, "revenue_products") || sumKpi(prevKpi, "revenue") || 0;
 
-      const pRevenueApproved = hasCompOrdersData
-        ? pOrdersPaidArr.reduce((sum, o) => sum + (o.total || 0), 0)
-        : sumKpi(prevKpi, "revenue_products") || sumKpi(prevKpi, "revenue") || 0;
-
-      const pSubtotalPaid = hasCompOrdersData
-        ? pOrdersPaidArr.reduce((sum, o) => sum + (o.subtotal || 0), 0)
-        : sumKpi(prevKpi, "revenue_products") || 0;
+      const pSubtotalPaid = sumKpi(prevKpi, "revenue_products") || 0;
 
       // Previous period products - only available from ecommerce_orders
       let pTotalProducts = 0;
       let pProductValueSum = 0;
       let pOrdersWithCoupon = 0;
       
-      if (hasCompOrdersData) {
-        pOrdersPaidArr.forEach(order => {
-          const rawData = order.raw_data as any;
-          const products = rawData?.produtos || rawData?.items || [];
-          products.forEach((p: any) => {
-            const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
-            const valor = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
-            pTotalProducts += qty;
-            pProductValueSum += valor * qty;
-          });
-          const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code;
-          if (couponCode) pOrdersWithCoupon++;
+      pOrdersPaidArr.forEach(order => {
+        const rawData = order.raw_data as any;
+        const products = rawData?.produtos || rawData?.items || [];
+        products.forEach((p: any) => {
+          const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
+          const valor = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
+          pTotalProducts += qty;
+          pProductValueSum += valor * qty;
         });
-      }
+        const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code;
+        if (couponCode) pOrdersWithCoupon++;
+      });
 
       // Lucro Ilíquido Pedido = soma do subtotal (valor dos produtos) dos pedidos pagos
       const cGrossProfit = cSubtotalPaid;
