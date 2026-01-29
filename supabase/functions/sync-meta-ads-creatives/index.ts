@@ -160,12 +160,22 @@ serve(async (req) => {
       );
     }
 
+    // Validation logging for data isolation
+    console.log(`=== SYNC CREATIVES ===`);
+    console.log(`App Account ID: ${accountId}`);
+    console.log(`Configured Ad Account ID: ${settings.ad_account_id}`);
+
+    if (!settings.ad_account_id) {
+      throw new Error("No Ad Account configured for this integration");
+    }
+
     const accessToken = credentials.access_token;
     const adAccountId = settings.ad_account_id.startsWith("act_")
       ? settings.ad_account_id
       : `act_${settings.ad_account_id}`;
 
-    console.log(`Fetching ads for account ${adAccountId} from ${dateFrom} to ${dateTo}`);
+    console.log(`Meta Ad Account ID (with prefix): ${adAccountId}`);
+    console.log(`Date range: ${dateFrom} to ${dateTo}`);
 
     // Step 1: Fetch all active/paused ads with creative info (with pagination)
     // Request video_id for video ads so we can fetch the video source URL
@@ -355,12 +365,34 @@ serve(async (req) => {
 
     console.log(`Synced ${recordsSynced} records to database`);
 
+    // Clean up old data (retention policy: 90 days)
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - 90);
+    const cutoffDateStr = cutoffDate.toISOString().split('T')[0];
+
+    console.log(`Cleaning up records older than ${cutoffDateStr} for account ${accountId}`);
+
+    const { error: deleteError, count: deletedCount } = await supabase
+      .from("meta_ad_insights")
+      .delete({ count: "exact" })
+      .eq("account_id", accountId)
+      .lt("date", cutoffDateStr);
+
+    if (deleteError) {
+      console.warn(`Failed to clean up old records:`, deleteError.message);
+    } else if (deletedCount && deletedCount > 0) {
+      console.log(`Cleaned up ${deletedCount} records older than 90 days`);
+    } else {
+      console.log(`No old records to clean up`);
+    }
+
     return new Response(
       JSON.stringify({
         success: true,
         recordsSynced,
         totalAds: adInfoMap.size,
         totalInsights: insights.length,
+        recordsCleaned: deletedCount || 0,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
