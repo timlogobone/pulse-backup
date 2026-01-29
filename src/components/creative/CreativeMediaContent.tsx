@@ -13,6 +13,8 @@ interface CreativeMediaContentProps {
   accountId?: string;
   isOpen?: boolean;
   fallbackIcon: IconComp;
+  /** When true, fills the parent container instead of using fixed aspect ratios */
+  fillContainer?: boolean;
 }
 
 export function CreativeMediaContent({
@@ -20,6 +22,7 @@ export function CreativeMediaContent({
   accountId,
   isOpen,
   fallbackIcon: FallbackIcon,
+  fillContainer = false,
 }: CreativeMediaContentProps) {
   const isVideo = creative.format === "video";
   const hasVideoSource = isVideo && !!creative.video_source_url;
@@ -77,35 +80,42 @@ export function CreativeMediaContent({
     void loadPreview();
   }, [isOpen, isVideo, hasVideoSource, videoError, previewHtml, isLoadingPreview, loadPreview]);
 
+  // Wrapper component for fill mode vs aspect ratio mode
+  const MediaWrapper = ({ children, ratio = 16 / 9 }: { children: React.ReactNode; ratio?: number }) => {
+    if (fillContainer) {
+      return <div className="w-full h-full flex items-center justify-center">{children}</div>;
+    }
+    return <AspectRatio ratio={ratio}>{children}</AspectRatio>;
+  };
+
   // 1) Native mp4 player if available
   if (isVideo && hasVideoSource && !videoError && !previewHtml) {
     return (
-      <AspectRatio ratio={16 / 9}>
+      <MediaWrapper>
         <video
           controls
           autoPlay
           playsInline
-          className="w-full h-full object-contain"
+          className={cn("object-contain", fillContainer ? "max-w-full max-h-full" : "w-full h-full")}
           poster={creative.thumbnail_url || undefined}
           onError={() => setVideoError(true)}
         >
           <source src={creative.video_source_url!} type="video/mp4" />
           Seu navegador não suporta vídeo HTML5.
         </video>
-      </AspectRatio>
+      </MediaWrapper>
     );
   }
 
   // 2) Video fallback: render Meta preview inside an iframe
   if (isVideo) {
-    // When preview is loaded, let iframe take natural height (Meta previews are usually vertical)
     if (previewHtml) {
       return (
-        <div className="w-full flex items-center justify-center" style={{ minHeight: 400, maxHeight: "70vh" }}>
+        <div className={cn("w-full flex items-center justify-center", fillContainer ? "h-full" : "")} style={fillContainer ? {} : { minHeight: 400, maxHeight: "70vh" }}>
           <iframe
             title={creative.ad_name}
-            className="w-full h-full rounded-sm"
-            style={{ minHeight: 400, maxHeight: "70vh" }}
+            className={cn("rounded-sm", fillContainer ? "w-full h-full" : "w-full")}
+            style={fillContainer ? {} : { minHeight: 400, maxHeight: "70vh" }}
             srcDoc={previewHtml}
             sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
@@ -116,7 +126,7 @@ export function CreativeMediaContent({
 
     // Loading / error state with thumbnail
     return (
-      <AspectRatio ratio={16 / 9}>
+      <MediaWrapper>
         <div className="relative w-full h-full">
           {creative.thumbnail_url ? (
             <img src={creative.thumbnail_url} alt={creative.ad_name} className="w-full h-full object-contain" />
@@ -158,26 +168,30 @@ export function CreativeMediaContent({
             )}
           </div>
         </div>
-      </AspectRatio>
+      </MediaWrapper>
     );
   }
 
   // 3) Image
   if (creative.thumbnail_url) {
     return (
-      <AspectRatio ratio={1}>
-        <img src={creative.thumbnail_url} alt={creative.ad_name} className="w-full h-full object-contain" />
-      </AspectRatio>
+      <MediaWrapper ratio={1}>
+        <img 
+          src={creative.thumbnail_url} 
+          alt={creative.ad_name} 
+          className={cn("object-contain", fillContainer ? "max-w-full max-h-full" : "w-full h-full")} 
+        />
+      </MediaWrapper>
     );
   }
 
   // 4) No media
   return (
-    <AspectRatio ratio={1}>
-      <div className="w-full h-full flex items-center justify-center bg-muted">
+    <MediaWrapper ratio={1}>
+      <div className="w-full h-full flex items-center justify-center bg-muted relative">
         <FallbackIcon className="h-16 w-16 text-muted-foreground/50" />
         <span className="absolute bottom-4 text-sm text-muted-foreground">Thumbnail não disponível</span>
       </div>
-    </AspectRatio>
+    </MediaWrapper>
   );
 }

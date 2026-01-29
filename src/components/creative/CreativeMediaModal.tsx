@@ -6,6 +6,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Image as ImageIcon, Layers, Play } from "lucide-react";
 import { Creative } from "@/hooks/useCreativeRadar";
 import { cn } from "@/lib/utils";
@@ -24,6 +26,29 @@ const formatIcons = {
   carousel: Layers,
 };
 
+interface MetricItemProps {
+  label: string;
+  value: string | number;
+  highlight?: "positive" | "negative" | null;
+}
+
+function MetricItem({ label, value, highlight }: MetricItemProps) {
+  return (
+    <div className="space-y-1">
+      <span className="text-muted-foreground text-xs">{label}</span>
+      <p
+        className={cn(
+          "font-semibold tabular-nums text-lg",
+          highlight === "positive" && "text-green-500",
+          highlight === "negative" && "text-red-500"
+        )}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}
+
 export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaModalProps) {
   const { currentAccount } = useApp();
 
@@ -31,9 +56,21 @@ export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaM
 
   const FormatIcon = formatIcons[creative.format as keyof typeof formatIcons] || ImageIcon;
 
+  const formatCurrency = (value: number) =>
+    new Intl.NumberFormat("pt-BR", {
+      style: "currency",
+      currency: "BRL",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(value);
+
+  const formatNumber = (value: number) => value.toLocaleString("pt-BR");
+
+  const roasHighlight = creative.roas >= 3 ? "positive" : creative.roas < 1.5 ? "negative" : null;
+
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-3xl p-0 overflow-hidden">
+      <DialogContent className="max-w-5xl p-0 max-h-[90vh] overflow-hidden">
         <DialogHeader className="p-4 border-b border-border">
           <DialogTitle className="flex items-center gap-2 text-sm font-medium pr-8">
             <FormatIcon className="h-4 w-4 text-muted-foreground" />
@@ -44,90 +81,52 @@ export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaM
           </DialogTitle>
         </DialogHeader>
 
-        <div className="relative bg-black">
-          <CreativeMediaContent
-            creative={creative}
-            accountId={currentAccount?.id}
-            isOpen={isOpen}
-            fallbackIcon={FormatIcon}
-          />
-        </div>
-
-        <div className="p-4 space-y-4">
-          {/* Ad hierarchy */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-            <div className="space-y-1">
-              <span className="text-muted-foreground text-xs">Conjunto de Anúncio</span>
-              <p className="font-medium truncate" title={creative.adset_name}>
-                {creative.adset_name || "—"}
-              </p>
-            </div>
-            <div className="space-y-1">
-              <span className="text-muted-foreground text-xs">Campanha</span>
-              <p className="font-medium truncate" title={creative.campaign_name}>
-                {creative.campaign_name || "—"}
-              </p>
-            </div>
+        <div className="flex flex-col md:flex-row h-[calc(90vh-80px)]">
+          {/* Left Column - Preview */}
+          <div className="md:w-3/5 h-[50vh] md:h-full bg-black flex items-center justify-center overflow-hidden">
+            <CreativeMediaContent
+              creative={creative}
+              accountId={currentAccount?.id}
+              isOpen={isOpen}
+              fallbackIcon={FormatIcon}
+              fillContainer
+            />
           </div>
 
-          {/* Metrics grid */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 border-t border-border">
-            <div className="text-center">
-              <span className="text-xs text-muted-foreground block mb-1">Investimento</span>
-              <p className="font-semibold tabular-nums text-lg">
-                {new Intl.NumberFormat("pt-BR", {
-                  style: "currency",
-                  currency: "BRL",
-                  minimumFractionDigits: 0,
-                  maximumFractionDigits: 0,
-                }).format(creative.spend)}
-              </p>
-            </div>
-            <div className="text-center">
-              <span className="text-xs text-muted-foreground block mb-1">Compras</span>
-              <p className="font-semibold tabular-nums text-lg">{creative.purchases}</p>
-            </div>
-            <div className="text-center">
-              <span className="text-xs text-muted-foreground block mb-1">ROAS</span>
-              <p className={cn(
-                "font-semibold tabular-nums text-lg",
-                creative.roas >= 3 ? "text-green-400" : creative.roas < 1.5 ? "text-red-400" : ""
-              )}>
-                {creative.roas.toFixed(2)}x
-              </p>
-            </div>
-            <div className="text-center">
-              <span className="text-xs text-muted-foreground block mb-1">CTR Link</span>
-              <p className="font-semibold tabular-nums text-lg">{creative.ctr_link.toFixed(2)}%</p>
-            </div>
-          </div>
+          {/* Right Column - Metrics */}
+          <ScrollArea className="md:w-2/5 h-[40vh] md:h-full border-t md:border-t-0 md:border-l border-border">
+            <div className="p-6 space-y-6">
+              {/* Ad hierarchy */}
+              <div className="space-y-4">
+                <div className="space-y-1">
+                  <span className="text-muted-foreground text-xs">Conjunto de Anúncio</span>
+                  <p className="font-medium text-sm" title={creative.adset_name}>
+                    {creative.adset_name || "—"}
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-muted-foreground text-xs">Campanha</span>
+                  <p className="font-medium text-sm" title={creative.campaign_name}>
+                    {creative.campaign_name || "—"}
+                  </p>
+                </div>
+              </div>
 
-          {/* Additional metrics row */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 border-t border-border">
-            <div className="text-center">
-              <span className="text-xs text-muted-foreground block mb-1">Receita</span>
-              <p className="font-medium tabular-nums">
-                {new Intl.NumberFormat("pt-BR", {
-                  style: "currency",
-                  currency: "BRL",
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                }).format(creative.revenue)}
-              </p>
+              <Separator />
+
+              {/* Metrics grid 2x4 */}
+              <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+                <MetricItem label="Investimento" value={formatCurrency(creative.spend)} />
+                <MetricItem label="Compras" value={creative.purchases} />
+                <MetricItem label="ROAS" value={`${creative.roas.toFixed(2)}x`} highlight={roasHighlight} />
+                <MetricItem label="CTR Link" value={`${creative.ctr_link.toFixed(2)}%`} />
+                <MetricItem label="Receita" value={formatCurrency(creative.revenue)} />
+                <MetricItem label="Impressões" value={formatNumber(creative.impressions)} />
+                <MetricItem label="Cliques no Link" value={formatNumber(creative.link_clicks)} />
+                <MetricItem label="TSR" value={`${creative.tsr.toFixed(1)}%`} />
+              </div>
             </div>
-            <div className="text-center">
-              <span className="text-xs text-muted-foreground block mb-1">Impressões</span>
-              <p className="font-medium tabular-nums">{creative.impressions.toLocaleString("pt-BR")}</p>
-            </div>
-            <div className="text-center">
-              <span className="text-xs text-muted-foreground block mb-1">Cliques no Link</span>
-              <p className="font-medium tabular-nums">{creative.link_clicks.toLocaleString("pt-BR")}</p>
-            </div>
-            <div className="text-center">
-              <span className="text-xs text-muted-foreground block mb-1">TSR</span>
-              <p className="font-medium tabular-nums">{creative.tsr.toFixed(1)}%</p>
-            </div>
-          </div>
+          </ScrollArea>
         </div>
       </DialogContent>
     </Dialog>
