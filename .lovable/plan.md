@@ -1,94 +1,64 @@
 
 
-# Plano: Melhorias no Creative Radar - Ordenação, Filtros e Visual
+# Plano: Correções e Melhorias no Creative Radar
 
-## Resumo dos Problemas Identificados
+## Problemas Identificados
 
-| # | Problema | Causa |
-|---|----------|-------|
-| 1 | Cards não ordenam por métrica principal | Ordenação fixa por `spend`, não considera métrica selecionada |
-| 2 | Falta botão para filtrar ads ativos | Não implementado |
-| 3 | Falta filtro de busca por nome | Não implementado |
-| 4 | Nome do ad cortado | CSS `truncate` limita a 1 linha |
-| 5 | Nome do adset não aparece | Card mostra só `campaign_name` |
-| 6 | Player de vídeo não funciona | Modal mostra apenas thumbnail, não tem player real |
-| 7 | Visual dos cards pode melhorar | Design básico, pode ser mais atraente |
-| 8 | ROAS e Vendas mostrando 0 | Meta API não retorna `action_values` (revenue) na sync |
+| # | Problema | Diagnóstico |
+|---|----------|-------------|
+| 1 | Anúncios da FeedZone aparecem na Criare | **Não é vazamento de dados** - O anúncio "ADV - [ângulo] - Video do pedido" está na conta Criare. A sync está puxando todos os ads da Conta de Anúncios Meta `[CA] Criare Fitness`. Os ads de diferentes marcas são gerenciados na mesma conta Meta. |
+| 2 | Thumbnails em baixa resolução (64x64) | Meta retorna `p64x64` por padrão. Precisa solicitar resolução maior |
+| 3 | Vídeo não reproduz | Meta API não fornece URL direta do vídeo via creative thumbnail. Precisa buscar `source_url` do video separadamente |
+| 4 | Falta filtro por tipo (Video/Carrossel) | Não implementado |
+| 5 | ROAS e Vendas (Revenue) = 0 | A sync extrai `action_values` mas **o valor não está sendo gravado**. O DB mostra `total_revenue: 0` com 233 compras |
+| 6 | Falta métrica Custo por Resultado (CPA) | Não implementado |
 
 ---
 
-## Soluções Propostas
+## Soluções
 
-### 1. Ordenação por Métrica Principal
+### 1. Problema da "Conta Compartilhada" (Ads de outras marcas)
 
-Adicionar lógica para ordenar os criativos pela métrica principal selecionada, com opção de ordem crescente/decrescente.
+Este **não é um bug de isolamento de dados**. A conta de anúncios Meta `[CA] Criare Fitness` (ID: 498522588600367) contém campanhas de diferentes marcas gerenciadas pela mesma agência/pessoa.
 
-**Alterações:**
-- `CreativeRadarFilters.tsx`: Adicionar botão de toggle ASC/DESC
-- `CreativeRadarPage.tsx`: Adicionar estado `sortDirection` 
-- `useCreativeRadar.ts` ou página: Aplicar ordenação dinâmica
+**Possíveis soluções:**
+- **Opção A (Recomendada):** Filtrar por Campanha no frontend - já temos esse filtro
+- **Opção B:** Adicionar campo para filtrar apenas campanhas específicas na configuração da integração
+- **Opção C:** Orientar o usuário a configurar uma conta de anúncios separada por marca
 
-### 2. Filtro de Ads Ativos
+### 2. Thumbnails em Alta Resolução
 
-Adicionar toggle para mostrar apenas ads com `status=ACTIVE` (atualmente a API busca ACTIVE e PAUSED).
+Alterar a requisição do creative para solicitar tamanho maior:
+- De: `creative{id,thumbnail_url,object_type}`
+- Para: `creative{id,thumbnail_url,object_type,thumbnail_width_720}`
 
-**Alterações:**
-- `CreativeRadarFilters.tsx`: Adicionar Switch "Apenas Ativos"
-- Passar filtro para lógica de exibição
+Ou usar o endpoint direto para obter thumbnail em resolução maior:
+```
+GET /{creative_id}?fields=thumbnail_url&thumbnail_height=720
+```
 
-### 3. Filtro de Busca por Nome
+### 3. Player de Vídeo Funcional
 
-Adicionar campo de busca para filtrar ads pelo nome.
+Para vídeos, buscar a source URL:
+```
+GET /{video_id}?fields=source,picture&access_token=...
+```
 
-**Alterações:**
-- `CreativeRadarFilters.tsx`: Adicionar Input de busca
-- `CreativeRadarPage.tsx`: Filtrar lista de criativos localmente
+Adicionar coluna `video_source_url` na tabela e renderizar player HTML5.
 
-### 4. Nome do Ad em 2 Linhas
+### 4. Filtro por Tipo de Anúncio
 
-Alterar CSS do título para permitir 2 linhas com elipse.
+Adicionar Select com opções: Todos, Vídeo, Carrossel, Imagem.
 
-**Alterações:**
-- `CreativeCard.tsx`: Mudar de `truncate` para `line-clamp-2`
+### 5. Corrigir Revenue (ROAS e Vendas)
 
-### 5. Mostrar Nome do Adset
+O problema está na extração de `action_values` na Edge Function. Precisa debug para verificar:
+1. Se Meta está retornando `action_values` no response
+2. Se o parseFloat está funcionando corretamente
 
-Exibir adset_name além do campaign_name no card.
+### 6. Adicionar Métrica CPA (Custo por Resultado)
 
-**Alterações:**
-- `CreativeCard.tsx`: Adicionar linha para adset_name
-
-### 6. Player de Vídeo Funcional
-
-Atualmente o modal mostra apenas a thumbnail. Para vídeos funcionar, precisa:
-- Buscar `video_id` do creative na API Meta
-- Usar esse ID para obter a source URL do vídeo
-- Renderizar player HTML5 ou embed
-
-**Alterações:**
-- `sync-meta-ads-creatives/index.ts`: Adicionar `video_id` à busca e salvar no DB
-- Migração SQL: Adicionar coluna `video_source_url` na tabela
-- `CreativeMediaModal.tsx`: Renderizar `<video>` tag para vídeos
-
-### 7. Melhoria Visual dos Cards
-
-Aplicar design mais moderno e atrativo:
-- Thumbnail maior
-- Cores e badges mais destacados
-- Métricas com visual melhorado
-- Hover effects
-
-**Alterações:**
-- `CreativeCard.tsx`: Redesign completo
-
-### 8. Corrigir ROAS e Vendas (Revenue)
-
-O Meta API retorna revenue em `action_values` (não `actions`). A Edge Function precisa:
-- Adicionar `action_values` aos campos solicitados
-- Extrair o valor de purchase de `action_values`
-
-**Alterações:**
-- `sync-meta-ads-creatives/index.ts`: Adicionar `action_values` e extrair revenue
+Adicionar métrica calculada: `cpa = spend / purchases` (quando purchases > 0).
 
 ---
 
@@ -96,188 +66,138 @@ O Meta API retorna revenue em `action_values` (não `actions`). A Edge Function 
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `src/components/creative/CreativeRadarFilters.tsx` | Adicionar ordenação, busca, filtro ativos |
-| `src/components/creative/CreativeCard.tsx` | Redesign visual, 2 linhas no título, mostrar adset |
-| `src/components/creative/CreativeMediaModal.tsx` | Adicionar player de vídeo funcional |
-| `src/pages/app/CreativeRadarPage.tsx` | Estados de ordenação, busca e filtros |
-| `supabase/functions/sync-meta-ads-creatives/index.ts` | Buscar action_values, video_source_url |
+| `supabase/functions/sync-meta-ads-creatives/index.ts` | Buscar thumbnail 720px, video source, debug action_values |
+| `src/hooks/useCreativeMetricsConfig.ts` | Adicionar métrica CPA |
+| `src/hooks/useCreativeRadar.ts` | Calcular CPA |
+| `src/components/creative/CreativeRadarFilters.tsx` | Adicionar filtro por tipo |
+| `src/pages/app/CreativeRadarPage.tsx` | Adicionar estado para filtro de tipo |
+| Migração SQL | Adicionar coluna `video_source_url` (opcional) |
 
 ---
 
-## Detalhes de Implementação
+## Implementação Detalhada
 
-### 1. Ordenação por Métrica
+### 1. Fix Revenue - Edge Function
+
+O problema parece estar na extração. Vou adicionar logs e verificar o formato correto:
 
 ```typescript
-// CreativeRadarPage.tsx
-const [sortDirection, setSortDirection] = useState<"desc" | "asc">("desc");
+// Debugging action_values
+console.log("Action values sample:", JSON.stringify(row.action_values));
 
-// Ordenar criativos
-const sortedCreatives = useMemo(() => {
-  if (!data?.creatives) return [];
-  return [...data.creatives].sort((a, b) => {
-    const aVal = a[primaryMetric as keyof Creative] as number;
-    const bVal = b[primaryMetric as keyof Creative] as number;
-    return sortDirection === "desc" ? bVal - aVal : aVal - bVal;
-  });
-}, [data?.creatives, primaryMetric, sortDirection]);
+const actionValues = row.action_values || [];
+// Meta pode retornar purchase, omni_purchase, ou onsite_purchase
+const purchaseValue = actionValues.find(
+  (a: any) => 
+    a.action_type === "purchase" || 
+    a.action_type === "omni_purchase" ||
+    a.action_type === "onsite_conversion.purchase"
+);
+const revenue = purchaseValue ? parseFloat(purchaseValue.value) : 0;
 
-// CreativeRadarFilters.tsx - Adicionar botão
-<Button
-  variant="outline"
-  size="sm"
-  onClick={() => setSortDirection(prev => prev === "desc" ? "asc" : "desc")}
->
-  {sortDirection === "desc" ? <ArrowDown /> : <ArrowUp />}
-</Button>
+console.log(`Ad ${row.ad_id}: purchases=${purchases}, revenue=${revenue}`);
 ```
 
-### 2. Filtro de Busca e Ativos
+### 2. Thumbnail de Alta Resolução
+
+```typescript
+// Alterar campos do creative
+const adsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/ads?fields=id,name,adset_id,adset{name},campaign_id,campaign{name},creative{id,thumbnail_url,object_type,video_id}&effective_status=["ACTIVE","PAUSED"]&limit=100&access_token=${accessToken}`;
+
+// Para cada ad com video_id, buscar source URL
+if (creative?.video_id) {
+  const videoUrl = `https://graph.facebook.com/v21.0/${creative.video_id}?fields=source,thumbnails&access_token=${accessToken}`;
+  const videoRes = await fetch(videoUrl);
+  const videoData = await videoRes.json();
+  // videoData.source = URL do vídeo
+  // videoData.thumbnails = array com diferentes tamanhos
+}
+```
+
+### 3. Adicionar Métrica CPA
+
+```typescript
+// useCreativeMetricsConfig.ts
+{ id: "cpa", label: "Custo por Compra", format: "currency", decimals: 2 },
+
+// useCreativeRadar.ts - calcular CPA
+cpa: purchases > 0 ? spend / purchases : 0,
+```
+
+### 4. Filtro por Tipo
 
 ```typescript
 // CreativeRadarFilters.tsx
-<Input
-  placeholder="Buscar por nome..."
-  value={searchQuery}
-  onChange={(e) => setSearchQuery(e.target.value)}
-  className="w-[200px]"
-/>
+<Select value={formatFilter} onValueChange={setFormatFilter}>
+  <SelectTrigger className="w-[140px] h-9">
+    <SelectValue placeholder="Tipo" />
+  </SelectTrigger>
+  <SelectContent>
+    <SelectItem value="all">Todos</SelectItem>
+    <SelectItem value="video">Vídeo</SelectItem>
+    <SelectItem value="carousel">Carrossel</SelectItem>
+    <SelectItem value="image">Imagem</SelectItem>
+  </SelectContent>
+</Select>
 
-<div className="flex items-center gap-2">
-  <Switch checked={showOnlyActive} onCheckedChange={setShowOnlyActive} />
-  <Label>Apenas ativos</Label>
-</div>
-```
+// CreativeRadarPage.tsx
+const [formatFilter, setFormatFilter] = useState<string>("all");
 
-### 3. Nome em 2 Linhas + Adset
-
-```typescript
-// CreativeCard.tsx
-<h4 className="font-medium text-sm line-clamp-2" title={creative.ad_name}>
-  {creative.ad_name}
-</h4>
-<p className="text-xs text-muted-foreground truncate" title={creative.adset_name}>
-  {creative.adset_name}
-</p>
-<p className="text-xs text-muted-foreground/70 truncate" title={creative.campaign_name}>
-  {creative.campaign_name}
-</p>
-```
-
-### 4. Player de Vídeo
-
-```typescript
-// CreativeMediaModal.tsx
-{isVideo && creative.video_source_url ? (
-  <video
-    src={creative.video_source_url}
-    controls
-    autoPlay
-    className="w-full h-full object-contain"
-  />
-) : (
-  <img ... />
-)}
-```
-
-### 5. Buscar Revenue (action_values)
-
-```typescript
-// sync-meta-ads-creatives/index.ts
-const insightFields = [
-  "ad_id",
-  "ad_name",
-  // ... existing fields
-  "action_values", // ADICIONAR
-].join(",");
-
-// Extrair revenue
-const actionValues = row.action_values || [];
-const revenue = actionValues.find(
-  (a: any) => a.action_type === "purchase" || a.action_type === "omni_purchase"
-)?.value || 0;
-```
-
-### 6. Visual Melhorado do Card
-
-```typescript
-// CreativeCard.tsx - Novo design
-<Card className="bg-card border-border/50 hover:border-primary/50 transition-all hover:shadow-lg">
-  <CardContent className="p-0">
-    {/* Thumbnail maior no topo */}
-    <div className="relative aspect-square w-full">
-      <img src={creative.thumbnail_url} className="w-full h-full object-cover" />
-      {/* Overlay com formato e status */}
-      <div className="absolute top-2 left-2">
-        <Badge variant="secondary">{creative.format}</Badge>
-      </div>
-    </div>
-    
-    {/* Info section */}
-    <div className="p-4 space-y-3">
-      <h4 className="font-medium text-sm line-clamp-2">{creative.ad_name}</h4>
-      <div className="text-xs text-muted-foreground">
-        <p className="truncate">{creative.adset_name}</p>
-        <p className="truncate text-muted-foreground/60">{creative.campaign_name}</p>
-      </div>
-      
-      {/* Metrics grid */}
-      <div className="grid grid-cols-2 gap-2 pt-2 border-t">
-        {metricOrder.map(metricId => (
-          <CreativeMetricRow key={metricId} ... />
-        ))}
-      </div>
-    </div>
-  </CardContent>
-</Card>
+// No processedCreatives useMemo
+if (formatFilter !== "all") {
+  result = result.filter(c => c.format === formatFilter);
+}
 ```
 
 ---
 
 ## Seção Técnica
 
-### Meta API: action_values para Revenue
+### Por que Revenue está 0?
 
-O campo `actions` retorna contagens (ex: 5 purchases), mas o valor monetário está em `action_values`:
-
+A Meta API retorna `action_values` com structure:
 ```json
 {
-  "actions": [{ "action_type": "purchase", "value": "5" }],
-  "action_values": [{ "action_type": "purchase", "value": "150.00" }]
+  "action_values": [
+    { "action_type": "omni_purchase", "value": "150.00" },
+    { "action_type": "purchase", "value": "150.00" }
+  ]
 }
 ```
 
-### Video Source URL
+Possíveis causas do problema:
+1. O campo pode não estar sendo retornado pela API (precisa verificar se está no `fields`)
+2. A conta pode não ter configurado o pixel de conversão corretamente
+3. O action_type pode ser diferente (`onsite_conversion.purchase`, `offsite_conversion.fb_pixel_purchase`)
 
-Para obter a URL do vídeo, após ter o `video_id`:
+### Resolução de Thumbnails Meta
 
+A URL de thumbnail contém parâmetros de tamanho:
+- `p64x64` = 64x64 pixels
+- `p180x180` = 180x180 pixels
+- `p720x720` = 720x720 pixels
+
+Podemos:
+1. Substituir `p64x64` por `p720x720` na URL (hack)
+2. Solicitar thumbnail_url com width específico via API
+
+### Video Source
+
+Meta fornece `video_id` no creative. Com ele, podemos:
 ```
 GET /{video_id}?fields=source&access_token=...
 ```
 
-Retorna:
-```json
-{ "source": "https://video.xx.fbcdn.net/..." }
-```
-
-Esta URL pode ser usada diretamente em uma tag `<video>`.
-
-### Nota sobre Status de Ads
-
-A Edge Function atual busca `effective_status=["ACTIVE","PAUSED"]`. Para filtrar no frontend:
-- Precisaríamos adicionar coluna `status` na tabela `meta_ad_insights`
-- Ou filtrar por ads que tiveram spend > 0 no período
+Retorna URL temporária para o vídeo que pode ser usada em player HTML5.
 
 ---
 
 ## Resultado Esperado
 
-1. Cards ordenados pela métrica principal selecionada (maior/menor)
-2. Toggle para ver apenas ads ativos
-3. Campo de busca funcional por nome do ad
-4. Títulos exibidos em até 2 linhas
-5. Nome do adset visível junto com campanha
-6. Vídeos reproduzem ao clicar no modal
-7. Cards com visual moderno e atrativo
-8. ROAS e Vendas exibindo valores corretos
+1. Thumbnails em alta resolução (720px)
+2. Vídeos reproduzíveis no modal
+3. ROAS e Vendas mostrando valores corretos
+4. Nova métrica CPA (Custo por Compra)
+5. Filtro por tipo de anúncio (Vídeo/Carrossel/Imagem)
+6. Usuário entende que ads de outras marcas vêm da mesma conta Meta
 
