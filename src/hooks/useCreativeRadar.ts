@@ -30,6 +30,7 @@ export interface Creative {
   ctr_link: number;
   tsr: number;
   roas: number;
+  cpa: number;
   connect_rate: number;
   conv_rate: number;
   video_play_rate: number;
@@ -88,6 +89,7 @@ function calculateDerivedMetrics(raw: {
     ctr_link: impressions > 0 ? (link_clicks / impressions) * 100 : 0,
     tsr: impressions > 0 ? (video_plays_3s / impressions) * 100 : 0,
     roas: spend > 0 ? revenue / spend : 0,
+    cpa: purchases > 0 ? spend / purchases : 0,
     connect_rate: link_clicks > 0 ? (landing_page_views / link_clicks) * 100 : 0,
     conv_rate: link_clicks > 0 ? (purchases / link_clicks) * 100 : 0,
     video_play_rate: impressions > 0 ? (video_plays / impressions) * 100 : 0,
@@ -207,6 +209,7 @@ export function useCreativeRadar(options: UseCreativeRadarOptions = {}) {
             ctr_link: 0,
             tsr: 0,
             roas: 0,
+            cpa: 0,
             connect_rate: 0,
             conv_rate: 0,
             video_play_rate: 0,

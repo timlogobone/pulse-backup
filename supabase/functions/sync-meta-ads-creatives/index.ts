@@ -38,6 +38,7 @@ interface AdInfo {
   campaign_name: string;
   thumbnail_url: string | null;
   format: string;
+  video_id: string | null;
 }
 
 function mapObjectType(objectType: string | undefined): string {
@@ -167,7 +168,8 @@ serve(async (req) => {
     console.log(`Fetching ads for account ${adAccountId} from ${dateFrom} to ${dateTo}`);
 
     // Step 1: Fetch all active/paused ads with creative info (with pagination)
-    const adsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/ads?fields=id,name,adset_id,adset{name},campaign_id,campaign{name},creative{id,thumbnail_url,object_type}&effective_status=["ACTIVE","PAUSED"]&limit=100&access_token=${accessToken}`;
+    // Request video_id for video ads so we can fetch the video source URL
+    const adsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/ads?fields=id,name,adset_id,adset{name},campaign_id,campaign{name},creative{id,thumbnail_url,object_type,video_id}&effective_status=["ACTIVE","PAUSED"]&limit=100&access_token=${accessToken}`;
 
     let allAds: any[] = [];
     try {
@@ -184,8 +186,14 @@ serve(async (req) => {
     const adInfoMap = new Map<string, AdInfo>();
     for (const ad of allAds) {
       const creative = ad.creative;
-      const thumbnailUrl = creative?.thumbnail_url || null;
+      let thumbnailUrl = creative?.thumbnail_url || null;
       const format = mapObjectType(creative?.object_type);
+      const videoId = creative?.video_id || null;
+
+      // Upgrade thumbnail resolution from 64x64 to 720x720
+      if (thumbnailUrl && thumbnailUrl.includes('/p64x64/')) {
+        thumbnailUrl = thumbnailUrl.replace('/p64x64/', '/p720x720/');
+      }
 
       adInfoMap.set(ad.id, {
         id: ad.id,
@@ -196,6 +204,7 @@ serve(async (req) => {
         campaign_name: ad.campaign?.name || "",
         thumbnail_url: thumbnailUrl,
         format,
+        video_id: videoId,
       });
     }
 
@@ -247,9 +256,31 @@ serve(async (req) => {
 
         const linkClicks = actions.find((a: any) => a.action_type === "link_click")?.value || 0;
         const landingPageViews = actions.find((a: any) => a.action_type === "landing_page_view")?.value || 0;
-        const purchases = actions.find((a: any) => a.action_type === "purchase" || a.action_type === "omni_purchase")?.value || 0;
+        
+        // Meta can return purchase counts under different action types
+        const purchaseAction = actions.find((a: any) => 
+          a.action_type === "purchase" || 
+          a.action_type === "omni_purchase" ||
+          a.action_type === "onsite_conversion.purchase" ||
+          a.action_type === "offsite_conversion.fb_pixel_purchase"
+        );
+        const purchases = purchaseAction?.value || 0;
+        
         // Get revenue from action_values (monetary value of purchases)
-        const revenue = actionValues.find((a: any) => a.action_type === "purchase" || a.action_type === "omni_purchase")?.value || 0;
+        const revenueAction = actionValues.find((a: any) => 
+          a.action_type === "purchase" || 
+          a.action_type === "omni_purchase" ||
+          a.action_type === "onsite_conversion.purchase" ||
+          a.action_type === "offsite_conversion.fb_pixel_purchase"
+        );
+        const revenue = revenueAction?.value || 0;
+        
+        // Debug logging for first few rows with purchases
+        if (parseInt(purchases) > 0 && insights.length < 5) {
+          console.log(`Ad ${row.ad_id}: purchases=${purchases}, revenue=${revenue}`);
+          console.log(`  action_values sample:`, JSON.stringify(actionValues.slice(0, 3)));
+        }
+        
         const videoPlays = videoActions.find((a: any) => a.action_type === "video_view")?.value || 0;
         const video3s = actions.find((a: any) => a.action_type === "video_view" && a.action_video_type === "3_second")?.value || videoPlays;
         const thruplays = actions.find((a: any) => a.action_type === "video_view" && a.action_video_type === "thruplay")?.value || 0;
