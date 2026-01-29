@@ -710,6 +710,95 @@ export type Database = {
           },
         ]
       }
+      meta_ad_insights: {
+        Row: {
+          account_id: string
+          ad_id: string
+          ad_name: string | null
+          adset_id: string | null
+          adset_name: string | null
+          campaign_id: string | null
+          campaign_name: string | null
+          clicks: number | null
+          created_at: string
+          date: string
+          format: string | null
+          id: string
+          impressions: number | null
+          landing_page_views: number | null
+          link_clicks: number | null
+          purchases: number | null
+          reach: number | null
+          revenue: number | null
+          spend: number | null
+          template_tag: string | null
+          thruplays: number | null
+          thumbnail_url: string | null
+          video_plays: number | null
+          video_plays_3s: number | null
+        }
+        Insert: {
+          account_id: string
+          ad_id: string
+          ad_name?: string | null
+          adset_id?: string | null
+          adset_name?: string | null
+          campaign_id?: string | null
+          campaign_name?: string | null
+          clicks?: number | null
+          created_at?: string
+          date: string
+          format?: string | null
+          id?: string
+          impressions?: number | null
+          landing_page_views?: number | null
+          link_clicks?: number | null
+          purchases?: number | null
+          reach?: number | null
+          revenue?: number | null
+          spend?: number | null
+          template_tag?: string | null
+          thruplays?: number | null
+          thumbnail_url?: string | null
+          video_plays?: number | null
+          video_plays_3s?: number | null
+        }
+        Update: {
+          account_id?: string
+          ad_id?: string
+          ad_name?: string | null
+          adset_id?: string | null
+          adset_name?: string | null
+          campaign_id?: string | null
+          campaign_name?: string | null
+          clicks?: number | null
+          created_at?: string
+          date?: string
+          format?: string | null
+          id?: string
+          impressions?: number | null
+          landing_page_views?: number | null
+          link_clicks?: number | null
+          purchases?: number | null
+          reach?: number | null
+          revenue?: number | null
+          spend?: number | null
+          template_tag?: string | null
+          thruplays?: number | null
+          thumbnail_url?: string | null
+          video_plays?: number | null
+          video_plays_3s?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_ad_insights_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       org_members: {
         Row: {
           created_at: string | null
