@@ -1,184 +1,407 @@
 
 
-# Plano: Correção do Creative Radar - Dados Não Aparecem
+# Plano: Correções e Melhorias no Creative Radar
 
-## Diagnóstico
+## Diagnóstico dos Problemas
 
-A sincronização dos dados Meta Ads está funcionando (201 registros reportados), mas os dados não aparecem na interface por **dois bugs críticos** na edge function `sync-meta-ads-creatives`:
+### 1. Dados Cruzados Entre Contas (NÃO é o caso!)
+Após análise no banco de dados, verifiquei que os dados estão corretamente associados à conta Criare:
+- `account_id: e45c96a6-19a3-4e95-9ddd-6f684dbe3d60` (Criare Fitness)
+- 40 registros, 9 anúncios únicos, 2 campanhas
+- Campanhas: "[TRAFEGO] Seguidores" e "[CONVERSAO] Vendas Site"
 
-### Bug 1: Data Fixa em Todos os Registros
-A edge function usa `date: dateFrom` (linha 156) para todos os registros, ignorando o campo `date_start` retornado pela API Meta.
+**Conclusão:** Os dados da Criare estão corretos. O problema é que você mencionou 4 campanhas ativas, mas a API Meta só retornou 2 com gastos no período.
 
-**Resultado:** Todos os 201 registros diários são salvos com a mesma data (2025-12-31), e o constraint unique `(account_id, ad_id, date)` faz com que apenas 10 anúncios únicos sejam salvos.
+### 2. Campanhas Faltando
+A API Meta Ads só retorna insights de anúncios/campanhas que tiveram **gastos no período** consultado. Campanhas ativas sem gastos não aparecem.
 
-### Bug 2: Range de Datas Não Coberto
-O hook `useCreativeRadar` busca dados de "últimos 30 dias" (2025-12-31 a 2026-01-29), mas como todos os registros têm data 2025-12-31 e a query usa `gte` (maior ou igual), os dados deveriam aparecer. No entanto, pela forma como as queries de período anterior estão montadas, há incompatibilidade.
+**Solução:** Consultar também o endpoint `/ads` para listar todos os anúncios ativos (mesmo sem gastos) e enriquecer com dados de insights.
+
+### 3. Mídia (Imagem/Vídeo) Não Aparece
+A Edge Function `sync-meta-ads-creatives` não está buscando a thumbnail nem o creative do anúncio. Precisamos:
+- Buscar creative_id de cada anúncio
+- Consultar o endpoint de creative para obter `thumbnail_url`
+- Para vídeos, buscar o video source URL
+
+### 4. Insights de IA Muito Rasos
+O prompt atual está muito resumido. Precisa:
+- Usar o prompt completo fornecido pelo usuário
+- Estruturar saída com 7 seções operacionais
+- Integrar com a Edge Function real (atualmente usando mock)
 
 ---
 
-## Solução
+## Soluções Detalhadas
 
-### 1. Corrigir Edge Function: Usar `date_start` da API Meta
+### 1. Buscar Anúncios Ativos + Thumbnails
 
-A API Meta retorna `date_start` em cada linha quando usamos `time_increment=1`. Precisamos extrair essa data e usar no insert:
+Modificar `sync-meta-ads-creatives` para:
+1. Buscar lista de anúncios ativos via `/ads?effective_status=['ACTIVE']`
+2. Para cada anúncio, buscar creative_id
+3. Para cada creative, buscar `thumbnail_url` com dimensões específicas
+4. Identificar formato (vídeo/imagem/carrossel) pelo tipo do creative
 
-```typescript
-// ANTES (ERRADO):
-date: dateFrom, // Fixa todas as linhas na mesma data
+**Endpoints Meta API necessários:**
 
-// DEPOIS (CORRETO):
-date: row.date_start || dateFrom, // Usa a data real de cada registro
+```text
+GET /act_{ad_account_id}/ads
+  ?fields=id,name,adset_id,campaign_id,creative{id,thumbnail_url,object_type}
+  &effective_status=['ACTIVE']
+  &limit=500
 ```
 
-### 2. Adicionar Log de Debug na Edge Function
+```text
+GET /{creative_id}
+  ?fields=thumbnail_url,object_type,video_id,image_url
+  &thumbnail_width=400
+  &thumbnail_height=400
+```
 
-Para facilitar troubleshooting, adicionar logs que mostrem quantos registros foram processados por data.
+### 2. Modal de Visualização de Mídia
 
-### 3. Limpar Dados Corrompidos e Re-sincronizar
+Criar componente `CreativeMediaModal`:
+- Exibir imagem em tamanho maior
+- Para vídeos: usar player embed ou video source URL
+- Botão de play overlay no card que abre o modal
 
-Após a correção, os dados antigos (todos com data 2025-12-31) devem ser reprocessados ou limpos para permitir uma sincronização correta.
+### 3. Melhorar Prompt e Estrutura da IA
+
+Atualizar `generate-creative-insights` com o prompt completo de 7 seções:
+1. LEITURA RÁPIDA DO PAINEL
+2. DIAGNÓSTICO DO MIX CRIATIVO
+3. RANKING OPERACIONAL (TOP AÇÕES)
+4. OPORTUNIDADES (ALAVANCAS)
+5. PLANO DE TESTES (CRIATIVO)
+6. REGRAS DE ORÇAMENTO E ROTINA (SOP)
+7. DADOS FALTANTES
+
+### 4. Integrar IA Real na Página
+
+Criar hook `useCreativeAIInsights` que:
+- Chama a Edge Function `generate-creative-insights`
+- Passa todos os dados de criativos e KPIs
+- Cacheia resultado por 5 minutos
+- Botão para re-gerar análise
 
 ---
+
+## Arquivos a Criar
+
+| Arquivo | Descrição |
+|---------|-----------|
+| `src/components/creative/CreativeMediaModal.tsx` | Modal para visualizar mídia em tela cheia |
+| `src/hooks/useCreativeAIInsights.ts` | Hook para chamar IA e gerenciar estado |
 
 ## Arquivos a Modificar
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `supabase/functions/sync-meta-ads-creatives/index.ts` | Usar `row.date_start` em vez de `dateFrom` fixo |
+| `supabase/functions/sync-meta-ads-creatives/index.ts` | Buscar lista de anúncios ativos + thumbnails + formato |
+| `supabase/functions/generate-creative-insights/index.ts` | Atualizar prompt completo com 7 seções |
+| `src/components/creative/CreativeCard.tsx` | Adicionar click para abrir modal de mídia |
+| `src/pages/app/CreativeRadarPage.tsx` | Integrar IA real e adicionar modal |
+| `src/components/creative/CreativeRadarAIInsights.tsx` | Expandir para suportar 7 seções estruturadas |
+| `src/components/creative/index.ts` | Exportar novo componente |
 
 ---
 
 ## Mudanças Detalhadas
 
-### `supabase/functions/sync-meta-ads-creatives/index.ts`
+### 1. Edge Function: `sync-meta-ads-creatives`
 
-**Linha 108-139 - Parsing da resposta:**
+**Novo fluxo:**
+1. Buscar todos os anúncios ativos com creative info
+2. Buscar insights por data
+3. Merge anúncios com insights
+4. Extrair thumbnails e formato do creative
 
 ```typescript
-// ANTES:
-for (const row of dataRows) {
-  // Parse actions
-  const actions = row.actions || [];
-  // ...
-  insights.push({
-    ad_id: row.ad_id,
-    // ...
-  });
-}
+// Passo 1: Buscar anúncios ativos com creatives
+const adsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/ads` +
+  `?fields=id,name,adset_id,adset_name,campaign_id,campaign_name,` +
+  `creative{id,thumbnail_url,object_type,video_id,image_url}` +
+  `&effective_status=["ACTIVE"]` +
+  `&limit=500` +
+  `&access_token=${accessToken}`;
 
-// DEPOIS:
-for (const row of dataRows) {
-  // Capturar a data real do registro
-  const rowDate = row.date_start || dateFrom;
+const adsResponse = await fetch(adsUrl);
+const adsData = await adsResponse.json();
+
+// Processar cada anúncio
+for (const ad of adsData.data) {
+  const creative = ad.creative;
+  const thumbnailUrl = creative?.thumbnail_url;
+  const format = mapObjectType(creative?.object_type); // video/image/carousel
   
-  // Parse actions
-  const actions = row.actions || [];
-  // ...
-  insights.push({
-    ad_id: row.ad_id,
-    date: rowDate, // Adicionar data ao objeto
+  // Buscar thumbnail em alta resolução se necessário
+  if (creative?.id && !thumbnailUrl) {
+    const thumbUrl = `https://graph.facebook.com/v21.0/${creative.id}` +
+      `?fields=thumbnail_url&thumbnail_width=400&thumbnail_height=400` +
+      `&access_token=${accessToken}`;
     // ...
+  }
+}
+```
+
+### 2. Edge Function: `generate-creative-insights` - Prompt Completo
+
+```typescript
+const SYSTEM_PROMPT = `Você é um Head de Mídia Paga (10+ anos) focado em alta performance, escala sustentável e redução de desperdício.
+Você está dentro do app "Creative Radar" e deve analisar dados de criativos e gerar decisões objetivas.
+
+OBJETIVO
+Transformar os dados do painel em:
+1) Diagnóstico do período (saúde do mix criativo)
+2) Identificação de vencedores, perdedores e oportunidades
+3) Plano de ação com prioridades (o que fazer hoje, nesta semana, neste mês)
+4) Recomendações de testes criativos com hipóteses claras
+5) Regras de orçamento (scale up / scale down) e critérios de pausa
+
+ENTRADA (será fornecida em JSON)
+- context: {org, account, period, primaryMetric}
+- kpis: {ctr_link_avg, tsr_avg, roas_avg, revenue, purchases, deltas_vs_prev_period}
+- creatives: lista de objetos por criativo
+
+REGRAS DE ANÁLISE (OBRIGATÓRIAS)
+1) Não confunda "atenção" com "venda". Sempre separe:
+   - Topo: TSR (Thumb-stop) / hook
+   - Meio: CTR link / intenção
+   - Fundo: ROAS / compras / receita
+
+2) Sempre valide eficiência com gasto:
+   - Um criativo com ROAS alto e gasto baixo pode ser "fragilmente vencedor"
+   - Um criativo com ROAS mediano e gasto alto pode estar carregando volume
+
+3) Classifique criativos em 6 categorias:
+   A) Campeões (alto ROAS + bom volume)
+   B) Promissores (alto ROAS, pouco gasto)
+   C) Bons de Hook (TSR alto, ROAS fraco)
+   D) Bons de Clique (CTR alto, ROAS fraco)
+   E) Fadiga (queda em 7 dias vs baseline)
+   F) Desperdício (baixo ROAS e sem sinais positivos)
+
+4) Sempre proponha ações com critérios numéricos
+
+TOM: Direto, sem floreio, mas didático. Evite "talvez". Faça recomendações com condições.`;
+```
+
+**Saída estruturada atualizada:**
+
+```typescript
+tools: [{
+  type: "function",
+  function: {
+    name: "generate_creative_insights",
+    parameters: {
+      type: "object",
+      properties: {
+        quick_read: {
+          type: "object",
+          properties: {
+            going_well: { type: "string" },
+            stuck: { type: "string" },
+            hidden_risk: { type: "string" }
+          }
+        },
+        creative_diagnosis: {
+          type: "object",
+          properties: {
+            format_patterns: { type: "string" },
+            template_patterns: { type: "string" },
+            bottleneck: { type: "string", enum: ["Hook", "Clique", "Conversão"] }
+          }
+        },
+        ranking: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              creative_id: { type: "string" },
+              creative_name: { type: "string" },
+              category: { type: "string", enum: ["Campeão", "Promissor", "Bom de Hook", "Bom de Clique", "Fadiga", "Desperdício"] },
+              action: { type: "string", enum: ["ESCALAR", "MANTER", "VARIAR", "REDIRECIONAR", "PAUSAR"] },
+              reason: { type: "string" },
+              rule: { type: "string" }
+            }
+          }
+        },
+        opportunities: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              opportunity: { type: "string" },
+              impact: { type: "string", enum: ["alto", "médio", "baixo"] },
+              effort: { type: "string", enum: ["alto", "médio", "baixo"] }
+            }
+          }
+        },
+        test_plan: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              hypothesis: { type: "string" },
+              change: { type: "string" },
+              lead_metric: { type: "string" },
+              success_criteria: { type: "string" }
+            }
+          }
+        },
+        budget_rules: {
+          type: "object",
+          properties: {
+            scale_rules: { type: "array", items: { type: "string" } },
+            pause_rules: { type: "array", items: { type: "string" } },
+            weekly_routine: { type: "string" }
+          }
+        },
+        missing_data: {
+          type: "array",
+          items: { type: "string" }
+        }
+      }
+    }
+  }
+}]
+```
+
+### 3. Componente: `CreativeMediaModal`
+
+```typescript
+// Modal com player de vídeo ou imagem em alta resolução
+interface CreativeMediaModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  creative: Creative;
+  mediaUrl?: string; // URL do vídeo ou imagem
+}
+
+// - Imagem: Exibir em aspect-ratio original com zoom
+// - Vídeo: Player nativo HTML5 ou embed
+// - Carrossel: Navegação entre imagens
+```
+
+### 4. Componente: `CreativeCard` - Adicionar Click para Mídia
+
+```typescript
+// Adicionar onClick na área do thumbnail
+<div 
+  className="relative w-16 h-16 rounded-lg overflow-hidden bg-muted flex-shrink-0 cursor-pointer group"
+  onClick={() => onMediaClick?.(creative)}
+>
+  {creative.thumbnail_url ? (
+    <img src={creative.thumbnail_url} alt={creative.ad_name} className="w-full h-full object-cover" />
+  ) : (
+    <FormatIcon className="h-6 w-6 text-muted-foreground" />
+  )}
+  
+  {/* Play overlay para vídeos */}
+  {creative.format === 'video' && (
+    <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+      <Play className="h-8 w-8 text-white" fill="white" />
+    </div>
+  )}
+</div>
+```
+
+### 5. Hook: `useCreativeAIInsights`
+
+```typescript
+export function useCreativeAIInsights(creatives: Creative[], summary: CreativeRadarSummary | null) {
+  const { currentAccount, currentOrg } = useApp();
+  
+  return useQuery({
+    queryKey: ["creative-ai-insights", currentAccount?.id, hash(creatives)],
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke("generate-creative-insights", {
+        body: {
+          context: {
+            org: currentOrg?.name,
+            account: currentAccount?.name,
+            period: "30d",
+          },
+          kpis: {
+            ctr_link_avg: summary?.ctrLink,
+            tsr_avg: summary?.tsrAvg,
+            roas_avg: summary?.roasAvg,
+            revenue: summary?.revenue,
+            purchases: summary?.purchases,
+          },
+          creatives: creatives.map(c => ({
+            creative_id: c.ad_id,
+            name: c.ad_name,
+            format: c.format,
+            spend: c.spend,
+            purchases: c.purchases,
+            roas: c.roas,
+            tsr: c.tsr,
+            ctr_link: c.ctr_link,
+          })),
+          benchmarks: CREATIVE_BENCHMARKS,
+        },
+      });
+      
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!currentAccount?.id && creatives.length > 0,
+    staleTime: 5 * 60 * 1000, // 5 minutos
   });
 }
 ```
-
-**Linhas 144-174 - Upsert:**
-
-```typescript
-// ANTES:
-for (const insight of insights) {
-  const { error: upsertError } = await supabase
-    .from("meta_ad_insights")
-    .upsert(
-      {
-        account_id: accountId,
-        // ...
-        date: dateFrom, // ← BUG: Data fixa
-        // ...
-      },
-      { onConflict: "account_id,ad_id,date" }
-    );
-}
-
-// DEPOIS:
-for (const insight of insights) {
-  const { error: upsertError } = await supabase
-    .from("meta_ad_insights")
-    .upsert(
-      {
-        account_id: accountId,
-        // ...
-        date: insight.date, // ← CORREÇÃO: Data do registro
-        // ...
-      },
-      { onConflict: "account_id,ad_id,date" }
-    );
-}
-```
-
-**Adicionar Interface com campo date:**
-
-```typescript
-interface AdInsight {
-  ad_id: string;
-  ad_name: string;
-  date: string; // Adicionar campo
-  // ... outros campos
-}
-```
-
----
-
-## Resultado Esperado
-
-Após a correção:
-
-1. Cada linha retornada pela API Meta será salva com sua data real (`date_start`)
-2. Um período de 30 dias gerará ~30 registros por anúncio ativo
-3. A query do frontend retornará os dados corretos
-4. Os cards de criativos aparecerão na interface
 
 ---
 
 ## Seção Técnica
 
-### Fluxo Correto da API Meta
+### Mapeamento de object_type para Formato
 
-A API Meta Ads com `time_increment=1` retorna:
-```json
-{
-  "data": [
-    {
-      "ad_id": "123",
-      "ad_name": "Meu Anúncio",
-      "date_start": "2026-01-15",
-      "date_stop": "2026-01-15",
-      "spend": "50.00",
-      "impressions": "1000"
-    },
-    {
-      "ad_id": "123",
-      "ad_name": "Meu Anúncio",
-      "date_start": "2026-01-16",
-      "date_stop": "2026-01-16",
-      "spend": "45.00",
-      "impressions": "950"
-    }
-  ]
+```typescript
+function mapObjectType(objectType: string): string {
+  switch (objectType?.toUpperCase()) {
+    case 'VIDEO':
+    case 'AD_VIDEO':
+      return 'video';
+    case 'SHARE':
+    case 'CAROUSEL_LINK':
+    case 'CAROUSEL':
+      return 'carousel';
+    case 'PHOTO':
+    case 'LINK':
+    case 'IMAGE':
+    default:
+      return 'image';
+  }
 }
 ```
 
-O campo `date_start` indica a data específica de cada registro diário.
+### Campos Meta API para Creative
 
-### Limpeza de Dados (Opcional)
+| Campo | Descrição |
+|-------|-----------|
+| `thumbnail_url` | URL da thumbnail (requer width/height) |
+| `object_type` | Tipo do creative (VIDEO, PHOTO, SHARE, etc) |
+| `video_id` | ID do vídeo (se aplicável) |
+| `image_url` | URL da imagem original |
+| `asset_feed_spec` | Spec de assets para carrossel |
 
-Após aplicar a correção, pode ser necessário limpar os dados antigos com data incorreta:
+### Sobre Campanhas Faltando
 
-```sql
-DELETE FROM meta_ad_insights 
-WHERE account_id = 'e45c96a6-19a3-4e95-9ddd-6f684dbe3d60'
-AND date = '2025-12-31';
-```
+A API de Insights só retorna dados de campanhas com gastos. Para ver TODAS as campanhas ativas:
+1. Consultar `/campaigns?effective_status=['ACTIVE']`
+2. Fazer left join com insights
+3. Mostrar campanhas sem gastos com métricas zeradas
 
-E então re-sincronizar via botão na interface.
+---
+
+## Resultado Esperado
+
+1. Todos os anúncios ativos aparecem (mesmo sem gastos)
+2. Thumbnails de todos os criativos são exibidas
+3. Click na thumbnail abre modal com imagem/vídeo
+4. Para vídeos: overlay de play e reprodução no modal
+5. Insights de IA completos com 7 seções operacionais
+6. Classificação de criativos em 6 categorias
+7. Plano de testes e regras de orçamento gerados pela IA
 
