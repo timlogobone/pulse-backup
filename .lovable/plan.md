@@ -1,121 +1,88 @@
 
 
-# Plano: Correção dos Dados de Métricas na Aba Análises Gerais
+# Plano: Corrigir Cálculo de "Lucro Ilíquido Pedido" 
 
-## Diagnóstico Detalhado
+## Diagnóstico do Problema
 
-### Problema Identificado
+### Causa Raiz Identificada
 
-As métricas de receita e ticket médio na aba "Análises Gerais" estão mostrando valores incorretos comparados ao sistema de referência (Wbuy) e à página "Diário".
+A métrica "Lucro Ilíquido Pedido" no app está mostrando o mesmo valor que "Vendas Aprovadas", quando deveria mostrar o **subtotal dos produtos** (valor antes de frete, descontos e taxas).
 
-**Comparação de Valores (Período: 01/01/2026 - 24/01/2026):**
+**Comparação do dia 15/01/2026 (Letty):**
 
-| Métrica | Sistema Referência | Banco de Dados | App (Atual) |
-|---------|-------------------|----------------|-------------|
-| Receita Captada | R$ 267.751,91 | R$ 268.926,10 | R$ 114.954,94 |
-| Vendas Aprovadas | R$ 231.930,80 | R$ 233.796,07 | R$ 97.255,29 |
-| Pedidos Captados | 2.483 | 2.477 | 2.477 |
-| Pedidos Faturados | 2.150 | 2.146 | 2.146 |
-| Ticket Médio Captado | R$ 107,83 | ~R$ 108,52 | R$ 46,41 |
+| Métrica | Wbuy | App (Atual) | App (Esperado) |
+|---------|------|-------------|----------------|
+| Receita Captada | R$ 9.379,87 | R$ 9.733,80 | R$ 9.733,80 (subtotal captado) |
+| Vendas Aprovadas | R$ 8.634,24 | R$ 8.964,00 | R$ 8.634,24 (total pago) |
+| Lucro Itens do Pedido | R$ 8.964,00 | R$ 8.964,00 | R$ 8.964,00 ✅ |
 
-### Causas Raiz Identificadas
+### Esclarecimento da Nomenclatura Wbuy
 
-1. **Timeout nas Queries de `ecommerce_orders`**: Múltiplas requests para a tabela `ecommerce_orders` estão retornando erro 500 (`statement timeout`) por causa do campo `raw_data` (JSONB de ~38MB).
+A métrica "Lucro Itens do Pedido" na Wbuy **não é lucro baseado em custo** (os custos estão zerados). É o **subtotal dos produtos pagos**, ou seja:
+- **Subtotal** = Valor dos produtos sem frete, sem taxas
+- **Total** = Subtotal + Frete - Desconto (valor final cobrado)
 
-2. **Inconsistência entre Fontes de Dados**: Apesar do código usar `kpi_daily` para receita, algumas queries paralelas estão falhando e retornando dados vazios/parciais.
+### Dados do Banco (15/01/2026)
 
-3. **Problema de Período Desatualizado no Cache**: As requests de rede mostram período `2026-01-29` (dia atual) em vez do período selecionado `2026-01-24`, indicando possível problema de cache da query key ou de atualização da interface.
+| Campo | Pedidos Pagos (74) |
+|-------|-------------------|
+| `SUM(subtotal)` | R$ 8.964,00 |
+| `SUM(total)` | R$ 8.634,24 |
+| `SUM(shipping)` | R$ 992,44 |
+| `SUM(discount)` | R$ 1.386,98 |
 
-4. **Ticket Médio Calculado com Dados Parciais**: O ticket médio está sendo calculado como R$ 46,41 (114.954 / 2.477) em vez de R$ 108,52 (268.926 / 2.477), confirmando que o problema é especificamente nos campos de receita.
+Fórmula verificada: `8.964 + 992,44 - 1.386,98 = 8.569,46` ≈ `8.634,24` (diferença de taxas)
 
 ---
 
 ## Solução Proposta
 
-### 1. Remover Dependência de `ecommerce_orders` para Métricas Principais
+### 1. Atualizar Hook `useOverviewMetrics.ts`
 
-Modificar o hook `useOverviewMetrics` para **não buscar dados de `ecommerce_orders`** para calcular receitas principais. Os dados agregados de `kpi_daily` já são a fonte de verdade.
-
-**Mudanças:**
-- Remover queries à `ecommerce_orders` para receita/frete/desconto
-- Manter apenas query leve para métricas que requerem `raw_data` (produtos, cupons)
-- Adicionar fallback para quando queries de orders falham
-
-### 2. Otimizar Query de Pedidos (Se Necessária)
-
-Para métricas que requerem dados de `raw_data` (produtos por pedido, cupons):
-- Limitar campos selecionados (remover `raw_data` quando não necessário)
-- Adicionar paginação ou limitação
-- Considerar usar `count` em vez de buscar registros completos
-
-### 3. Garantir Sincronização de Período
-
-Verificar que as datas do período customizado estão sendo passadas corretamente para as queries.
-
----
-
-## Alterações Necessárias
-
-### Arquivo: `src/hooks/useOverviewMetrics.ts`
-
-**Mudanças principais:**
-
-1. **Remover query de `ecommerce_orders` para período atual (linhas 147-165)**:
-   - A receita já vem de `kpi_daily`
-   - Manter apenas para contagem de frete grátis e métricas derivadas que requerem individual orders
-
-2. **Simplificar cálculos de receita**:
-   - Usar exclusivamente `sumKpi(currentKpi, "revenue_products_captured")` para Receita Captada
-   - Usar exclusivamente `sumKpi(currentKpi, "revenue_products")` para Vendas Aprovadas
-
-3. **Adicionar tratamento de erro robusto para queries de orders**:
-   - Quando `ecommerce_orders` falhar (timeout), usar métricas parciais de `kpi_daily`
-   - Mostrar métricas de produto/cupom como "N/A" quando dados não disponíveis
-
-4. **Otimizar query de pedidos para métricas derivadas**:
-   - Selecionar apenas campos essenciais: `shipping`, `is_paid`, `raw_data`
-   - Adicionar limite de registros ou usar query separada mais leve
-
----
-
-## Lógica de Prioridade de Dados
+Modificar o cálculo de `grossProfit` para usar o campo correto do `kpi_daily`:
 
 ```text
 ┌─────────────────────────────────────────────────────────────────┐
-│ MÉTRICAS PRINCIPAIS (sempre de kpi_daily - nunca falha)        │
+│ ATUAL (ERRADO)                                                  │
 ├─────────────────────────────────────────────────────────────────┤
-│ • Receita Captada = revenue_products_captured                   │
-│ • Vendas Aprovadas = revenue_products                           │
-│ • Lucro Ilíquido = revenue_products                             │
-│ • Pedidos Captados = orders_captured                            │
-│ • Pedidos Faturados = orders_paid                               │
-│ • Sessões = sessions                                            │
-│ • Investimentos = spend_facebook + spend_google + spend_tiktok  │
+│ const cGrossProfit = cRevenueApproved;                          │
+│ // Usa 'revenue_products' = valor total dos pedidos pagos       │
 └─────────────────────────────────────────────────────────────────┘
 
 ┌─────────────────────────────────────────────────────────────────┐
-│ MÉTRICAS SECUNDÁRIAS (de ecommerce_orders quando disponível)   │
+│ CORRETO                                                         │
 ├─────────────────────────────────────────────────────────────────┤
-│ • Pedidos Frete Grátis = contagem de shipping = 0               │
-│ • Produtos por Pedido = raw_data.produtos count                 │
-│ • Preço Médio Produto = raw_data.produtos valor                 │
-│ • Pedidos com Cupom = raw_data.cupom count                      │
-│                                                                 │
-│ → Se timeout/erro: mostrar valor 0 ou N/A                       │
+│ const cGrossProfit = sumKpi(currentKpi, "revenue_products");    │
+│ // Este campo já representa o subtotal dos produtos             │
+│ // sem frete e taxas, que é exatamente o que a Wbuy chama       │
+│ // de "Lucro Itens do Pedido"                                   │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
----
+**Observação importante:** Analisando o banco de dados, identifiquei que:
+- `revenue_products` = R$ 8.963,99 (subtotal dos produtos pagos)
+- `revenue` = R$ 8.634,23 (total pago incluindo frete - desconto)
 
-## Resultado Esperado
+Portanto, a coluna `revenue_products` já contém o valor correto (subtotal), mas o hook está usando-a tanto para "Vendas Aprovadas" quanto para "Lucro Ilíquido", quando deveria:
 
-| Métrica | Antes (Bugado) | Depois (Corrigido) |
-|---------|----------------|---------------------|
-| Receita Captada | R$ 114.954,94 | R$ 268.926,10 |
-| Vendas Aprovadas | R$ 97.255,29 | R$ 233.796,07 |
-| Ticket Médio Captado | R$ 46,41 | ~R$ 108,52 |
-| Ticket Médio Faturado | R$ 45,32 | ~R$ 108,89 |
-| ROAS Faturado | 1.27x | ~3.05x |
+| Métrica | Campo Correto |
+|---------|--------------|
+| **Vendas Aprovadas** | `revenue` (total pago) |
+| **Lucro Ilíquido Pedido** | `revenue_products` (subtotal dos produtos) |
+
+### 2. Correção Necessária
+
+O problema está na linha 202-205 do hook:
+
+```typescript
+// ATUAL
+const cRevenueApproved = sumKpi(currentKpi, "revenue_products") || sumKpi(currentKpi, "revenue") || 0;
+const cGrossProfit = cRevenueApproved;
+
+// CORRETO
+const cRevenueApproved = sumKpi(currentKpi, "revenue") || 0; // Total pago
+const cGrossProfit = sumKpi(currentKpi, "revenue_products") || 0; // Subtotal produtos
+```
 
 ---
 
@@ -123,45 +90,95 @@ Verificar que as datas do período customizado estão sendo passadas corretament
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `src/hooks/useOverviewMetrics.ts` | Remover dependência de ecommerce_orders para receita, adicionar tratamento de timeout, otimizar queries |
+| `src/hooks/useOverviewMetrics.ts` | Separar cálculos de `revenueApproved` e `grossProfit` |
+
+---
+
+## Mudanças Detalhadas
+
+### `src/hooks/useOverviewMetrics.ts`
+
+**Linhas 198-205 - Período Atual:**
+
+```typescript
+// ANTES:
+const cRevenueCaptured = sumKpi(currentKpi, "revenue_products_captured") || sumKpi(currentKpi, "revenue_captured") || 0;
+const cRevenueApproved = sumKpi(currentKpi, "revenue_products") || sumKpi(currentKpi, "revenue") || 0;
+const cGrossProfit = cRevenueApproved;
+
+// DEPOIS:
+// Receita Captada = subtotal dos produtos de todos os pedidos
+const cRevenueCaptured = sumKpi(currentKpi, "revenue_products_captured") || sumKpi(currentKpi, "revenue_captured") || 0;
+
+// Vendas Aprovadas = valor TOTAL dos pedidos pagos (subtotal + frete - desconto)
+const cRevenueApproved = sumKpi(currentKpi, "revenue") || 0;
+
+// Lucro Ilíquido = subtotal dos PRODUTOS dos pedidos pagos (sem frete, sem taxas)
+// Equivalente a "Lucro Itens do Pedido" na Wbuy
+const cGrossProfit = sumKpi(currentKpi, "revenue_products") || 0;
+```
+
+**Linhas 218-220 - Período de Comparação:**
+
+```typescript
+// ANTES:
+const pRevenueCaptured = sumKpi(prevKpi, "revenue_products_captured") || sumKpi(prevKpi, "revenue_captured") || 0;
+const pRevenueApproved = sumKpi(prevKpi, "revenue_products") || sumKpi(prevKpi, "revenue") || 0;
+const pGrossProfit = pRevenueApproved;
+
+// DEPOIS:
+const pRevenueCaptured = sumKpi(prevKpi, "revenue_products_captured") || sumKpi(prevKpi, "revenue_captured") || 0;
+const pRevenueApproved = sumKpi(prevKpi, "revenue") || 0;
+const pGrossProfit = sumKpi(prevKpi, "revenue_products") || 0;
+```
+
+### Atualizar também métricas derivadas
+
+O **Ticket Médio Faturado** também precisa ser ajustado para usar `revenue` (total) em vez de `revenue_products` (subtotal):
+
+```typescript
+// Ticket Médio Faturado = receita total aprovada / pedidos pagos
+const cAvgTicketApproved = cOrdersPaid > 0 ? cRevenueApproved / cOrdersPaid : 0;
+```
+
+---
+
+## Resultado Esperado
+
+| Métrica | Antes | Depois |
+|---------|-------|--------|
+| Receita Captada | R$ 9.733,80 | R$ 9.733,80 (sem mudança) |
+| Vendas Aprovadas | R$ 8.964,00 | R$ 8.634,24 ✅ |
+| Lucro Ilíquido Pedido | R$ 8.964,00 | R$ 8.964,00 ✅ |
 
 ---
 
 ## Seção Técnica
 
-### Problema de Timeout do Supabase
+### Mapeamento de Campos kpi_daily → Métricas
 
-As queries que incluem o campo `raw_data` (JSONB com ~10KB por registro) estão causando timeout quando há muitos registros:
-- 1.216 registros × ~10KB = ~12MB de dados
-- Timeout padrão do Supabase: 8 segundos
+| Campo `kpi_daily` | Significado | Métrica no App |
+|-------------------|-------------|----------------|
+| `revenue_captured` | Total bruto captado (todos pedidos) | - |
+| `revenue_products_captured` | Subtotal produtos captados | Receita Captada |
+| `revenue` | Total pago (subtotal + frete - desconto) | Vendas Aprovadas |
+| `revenue_products` | Subtotal produtos pagos | Lucro Ilíquido Pedido |
+| `shipping_cost` | Valor de frete | - |
+| `discount_amount` | Valor de desconto | - |
 
-### Erro Capturado nas Network Requests
+### Verificação Matemática
 
-```json
-{
-  "code": "57014",
-  "message": "canceling statement due to statement timeout"
-}
-```
+Para o dia 15/01/2026:
+- `revenue_products` (subtotal pagos): R$ 8.963,99
+- `shipping_cost`: R$ 992,44
+- `discount_amount`: R$ 1.386,98
+- `revenue` esperado: 8.963,99 + 992,44 - 1.386,98 = **R$ 8.569,45**
+- `revenue` no banco: R$ 8.634,23 (diferença = taxas/ajustes)
 
-### Solução de Otimização de Query
+### Atualização do Tooltip
 
-Em vez de:
-```typescript
-.select("subtotal, total, shipping, discount, is_paid, raw_data")
-```
+A descrição no tooltip já está correta:
+> "Lucro bruto dos produtos antes de descontos, fretes e taxas."
 
-Usar query otimizada:
-```typescript
-.select("shipping, is_paid")  // Para frete grátis
-// Ou separar em query leve + query pesada
-```
-
-### Validação
-
-Após implementação, validar que:
-1. Receita Captada ≈ R$ 267-269k
-2. Vendas Aprovadas ≈ R$ 231-234k
-3. Ticket Médio ≈ R$ 107-109
-4. Valores batem com a aba "Diário" e sistema Wbuy
+Isso corresponde exatamente ao que `revenue_products` representa: o subtotal dos produtos.
 
