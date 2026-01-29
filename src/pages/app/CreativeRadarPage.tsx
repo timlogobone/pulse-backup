@@ -3,9 +3,11 @@ import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { RefreshCw, Radar } from "lucide-react";
+import { RefreshCw, Radar, CloudDownload } from "lucide-react";
 import { useCreativeRadar } from "@/hooks/useCreativeRadar";
 import { useCreativeMetricsConfig } from "@/hooks/useCreativeMetricsConfig";
+import { useCreativeSync } from "@/hooks/useCreativeSync";
+import { useApp } from "@/contexts/AppContext";
 import {
   CreativeRadarFilters,
   CreativeRadarSummaryCards,
@@ -14,6 +16,7 @@ import {
 } from "@/components/creative";
 
 export default function CreativeRadarPage() {
+  const { currentAccount } = useApp();
   const [days, setDays] = useState(30);
   const [campaignId, setCampaignId] = useState<string | null>(null);
   const [adsetId, setAdsetId] = useState<string | null>(null);
@@ -22,6 +25,11 @@ export default function CreativeRadarPage() {
     days,
     campaignId,
     adsetId,
+  });
+
+  const { syncCreatives, isSyncing } = useCreativeSync({
+    accountId: currentAccount?.id,
+    onSuccess: () => refetch(),
   });
 
   const {
@@ -38,6 +46,10 @@ export default function CreativeRadarPage() {
 
   const handleMetricReorder = (newOrder: string[]) => {
     setMetricOrder(newOrder);
+  };
+
+  const handleSync = () => {
+    syncCreatives(days);
   };
 
   // Mock insights for now - will be populated by AI later
@@ -61,15 +73,26 @@ export default function CreativeRadarPage() {
             title="Creative Radar"
             description="Monitore a performance dos seus criativos Meta Ads em tempo real"
           />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => refetch()}
-            disabled={isFetching}
-          >
-            <RefreshCw className={`h-4 w-4 mr-2 ${isFetching ? "animate-spin" : ""}`} />
-            Atualizar
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleSync}
+              disabled={isSyncing}
+            >
+              <CloudDownload className={`h-4 w-4 mr-2 ${isSyncing ? "animate-pulse" : ""}`} />
+              {isSyncing ? "Sincronizando..." : "Sincronizar Meta Ads"}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => refetch()}
+              disabled={isFetching}
+            >
+              <RefreshCw className={`h-4 w-4 mr-2 ${isFetching ? "animate-spin" : ""}`} />
+              Recarregar
+            </Button>
+          </div>
         </div>
 
         {/* Filters */}
