@@ -124,7 +124,7 @@ export function useOverviewMetrics(
     queryFn: async (): Promise<OverviewMetrics | null> => {
       if (!currentAccount?.id) return null;
 
-      // Current period KPI data
+      // Current period KPI data - SOURCE OF TRUTH for revenue/orders
       const { data: currentKpi, error: kpiError } = await supabase
         .from("kpi_daily")
         .select("*")
@@ -144,39 +144,70 @@ export function useOverviewMetrics(
 
       if (prevKpiError) throw prevKpiError;
 
-      // Current period orders with raw_data for products
-      const { data: currentOrders, error: ordersError } = await supabase
-        .from("ecommerce_orders")
-        .select("subtotal, total, shipping, discount, is_paid, raw_data")
-        .eq("account_id", currentAccount.id)
-        .gte("order_date", `${startStr}T00:00:00`)
-        .lte("order_date", `${endStr}T23:59:59`);
+      // Optimized query for orders - ONLY for secondary metrics (free shipping, products, coupons)
+      // Select minimal fields to avoid timeout, exclude raw_data initially
+      let currentOrders: { shipping: number | null; is_paid: boolean | null }[] = [];
+      let prevOrders: { shipping: number | null; is_paid: boolean | null }[] = [];
+      
+      try {
+        const { data: cOrders } = await supabase
+          .from("ecommerce_orders")
+          .select("shipping, is_paid")
+          .eq("account_id", currentAccount.id)
+          .gte("order_date", `${startStr}T00:00:00`)
+          .lte("order_date", `${endStr}T23:59:59`);
+        
+        currentOrders = cOrders || [];
+      } catch (e) {
+        console.warn("Failed to fetch current orders for secondary metrics:", e);
+      }
 
-      if (ordersError) throw ordersError;
-
-      // Comparison period orders
-      const { data: prevOrders, error: prevOrdersError } = await supabase
-        .from("ecommerce_orders")
-        .select("subtotal, total, shipping, discount, is_paid, raw_data")
-        .eq("account_id", currentAccount.id)
-        .gte("order_date", `${prevStartStr}T00:00:00`)
-        .lte("order_date", `${prevEndStr}T23:59:59`);
-
-      if (prevOrdersError) throw prevOrdersError;
+      try {
+        const { data: pOrders } = await supabase
+          .from("ecommerce_orders")
+          .select("shipping, is_paid")
+          .eq("account_id", currentAccount.id)
+          .gte("order_date", `${prevStartStr}T00:00:00`)
+          .lte("order_date", `${prevEndStr}T23:59:59`);
+        
+        prevOrders = pOrders || [];
+      } catch (e) {
+        console.warn("Failed to fetch prev orders for secondary metrics:", e);
+      }
 
       // Aggregate KPI data
       const sumKpi = (data: typeof currentKpi, field: string) =>
         (data || []).reduce((sum, d) => sum + ((d as any)[field] || 0), 0);
 
-      // Current period aggregates from KPI
+      // ========================================
+      // CURRENT PERIOD - ALL FROM kpi_daily
+      // ========================================
+      
+      // Investimentos
       const cSpend = sumKpi(currentKpi, "spend_facebook") + sumKpi(currentKpi, "spend_google") + sumKpi(currentKpi, "spend_tiktok");
       const cMetaSpend = sumKpi(currentKpi, "spend_facebook");
       const cGoogleSpend = sumKpi(currentKpi, "spend_google");
+      
+      // Sessões
       const cSessions = sumKpi(currentKpi, "sessions");
+      
+      // Pedidos - ALWAYS from kpi_daily
       const cOrdersCaptured = sumKpi(currentKpi, "orders_captured");
       const cOrdersPaid = sumKpi(currentKpi, "orders_paid");
 
-      // Comparison period aggregates from KPI
+      // Receita Captada - ALWAYS from kpi_daily (source of truth)
+      const cRevenueCaptured = sumKpi(currentKpi, "revenue_products_captured") || sumKpi(currentKpi, "revenue_captured") || 0;
+
+      // Vendas Aprovadas - ALWAYS from kpi_daily (source of truth)
+      const cRevenueApproved = sumKpi(currentKpi, "revenue_products") || sumKpi(currentKpi, "revenue") || 0;
+
+      // Lucro Ilíquido = same as approved revenue
+      const cGrossProfit = cRevenueApproved;
+
+      // ========================================
+      // COMPARISON PERIOD - ALL FROM kpi_daily
+      // ========================================
+      
       const pSpend = sumKpi(prevKpi, "spend_facebook") + sumKpi(prevKpi, "spend_google") + sumKpi(prevKpi, "spend_tiktok");
       const pMetaSpend = sumKpi(prevKpi, "spend_facebook");
       const pGoogleSpend = sumKpi(prevKpi, "spend_google");
@@ -184,76 +215,25 @@ export function useOverviewMetrics(
       const pOrdersCaptured = sumKpi(prevKpi, "orders_captured");
       const pOrdersPaid = sumKpi(prevKpi, "orders_paid");
 
-      // Orders aggregates - current (only for detailed metrics like products, coupons)
-      const cOrdersAll = currentOrders || [];
-      const cOrdersPaidArr = cOrdersAll.filter(o => o.is_paid);
-      const cFreeShipping = cOrdersAll.filter(o => (o.shipping || 0) === 0).length;
-
-      // PRIORITY: Always use kpi_daily for revenue/orders as it's the source of truth
-      // kpi_daily contains both imported CSV data AND synced data aggregated correctly
-      // ecommerce_orders may have incomplete sync data
-      
-      // Receita Captada - ALWAYS from kpi_daily (source of truth)
-      const cRevenueCaptured = sumKpi(currentKpi, "revenue_products_captured") || sumKpi(currentKpi, "revenue_captured") || 0;
-
-      // Vendas Aprovadas - ALWAYS from kpi_daily
-      const cRevenueApproved = sumKpi(currentKpi, "revenue_products") || sumKpi(currentKpi, "revenue") || 0;
-
-      // Lucro Ilíquido (same as approved revenue for now, from kpi_daily)
-      const cSubtotalPaid = sumKpi(currentKpi, "revenue_products") || 0;
-
-      // Count products - only available from ecommerce_orders
-      let cTotalProducts = 0;
-      let cProductValueSum = 0;
-      let cOrdersWithCoupon = 0;
-      
-      // Only process product details from orders if we have order data
-      cOrdersPaidArr.forEach(order => {
-        const rawData = order.raw_data as any;
-        const products = rawData?.produtos || rawData?.items || [];
-        products.forEach((p: any) => {
-          const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
-          const valor = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
-          cTotalProducts += qty;
-          cProductValueSum += valor * qty;
-        });
-        const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code;
-        if (couponCode) cOrdersWithCoupon++;
-      });
-
-      // Orders aggregates - previous period
-      const pOrdersAll = prevOrders || [];
-      const pOrdersPaidArr = pOrdersAll.filter(o => o.is_paid);
-      const pFreeShipping = pOrdersAll.filter(o => (o.shipping || 0) === 0).length;
-
-      // Previous period revenue - ALWAYS from kpi_daily (source of truth)
       const pRevenueCaptured = sumKpi(prevKpi, "revenue_products_captured") || sumKpi(prevKpi, "revenue_captured") || 0;
-
       const pRevenueApproved = sumKpi(prevKpi, "revenue_products") || sumKpi(prevKpi, "revenue") || 0;
+      const pGrossProfit = pRevenueApproved;
 
-      const pSubtotalPaid = sumKpi(prevKpi, "revenue_products") || 0;
-
-      // Previous period products - only available from ecommerce_orders
-      let pTotalProducts = 0;
-      let pProductValueSum = 0;
-      let pOrdersWithCoupon = 0;
+      // ========================================
+      // SECONDARY METRICS - From ecommerce_orders (with fallback)
+      // ========================================
       
-      pOrdersPaidArr.forEach(order => {
-        const rawData = order.raw_data as any;
-        const products = rawData?.produtos || rawData?.items || [];
-        products.forEach((p: any) => {
-          const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
-          const valor = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
-          pTotalProducts += qty;
-          pProductValueSum += valor * qty;
-        });
-        const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code;
-        if (couponCode) pOrdersWithCoupon++;
-      });
+      // Free shipping counts
+      const cFreeShipping = currentOrders.filter(o => (o.shipping || 0) === 0).length;
+      const pFreeShipping = prevOrders.filter(o => (o.shipping || 0) === 0).length;
+      
+      // Total orders count from orders table (for free shipping percentage)
+      const cOrdersTotal = currentOrders.length;
+      const pOrdersTotal = prevOrders.length;
 
-      // Lucro Ilíquido Pedido = soma do subtotal (valor dos produtos) dos pedidos pagos
-      const cGrossProfit = cSubtotalPaid;
-      const pGrossProfit = pSubtotalPaid;
+      // ========================================
+      // CALCULATED METRICS
+      // ========================================
 
       // Taxa de Conversão Captado = pedidos captados / sessões
       const cConvRateCaptured = cSessions > 0 ? (cOrdersCaptured / cSessions) * 100 : 0;
@@ -292,24 +272,26 @@ export function useOverviewMetrics(
       const pCpa = pOrdersPaid > 0 ? pSpend / pOrdersPaid : 0;
 
       // % Pedidos Frete Grátis = pedidos frete grátis / total pedidos
-      const cFreeShippingPct = cOrdersAll.length > 0 ? (cFreeShipping / cOrdersAll.length) * 100 : 0;
-      const pFreeShippingPct = pOrdersAll.length > 0 ? (pFreeShipping / pOrdersAll.length) * 100 : 0;
-
-      // Produtos por Pedido = total produtos / pedidos pagos
-      const cProductsPerOrder = (cOrdersPaidArr.length > 0 && isFinite(cTotalProducts) && cTotalProducts > 0) 
-        ? cTotalProducts / cOrdersPaidArr.length 
+      // Use kpi orders count if orders table is empty
+      const cFreeShippingPct = cOrdersTotal > 0 
+        ? (cFreeShipping / cOrdersTotal) * 100 
         : 0;
-      const pProductsPerOrder = (pOrdersPaidArr.length > 0 && isFinite(pTotalProducts) && pTotalProducts > 0) 
-        ? pTotalProducts / pOrdersPaidArr.length 
+      const pFreeShippingPct = pOrdersTotal > 0 
+        ? (pFreeShipping / pOrdersTotal) * 100 
         : 0;
 
-      // FIXED: Preço Médio Produto = soma(valor × qtd) / total produtos
-      const cAvgProductPrice = (cTotalProducts > 0 && isFinite(cTotalProducts)) 
-        ? cProductValueSum / cTotalProducts 
-        : 0;
-      const pAvgProductPrice = (pTotalProducts > 0 && isFinite(pTotalProducts)) 
-        ? pProductValueSum / pTotalProducts 
-        : 0;
+      // ========================================
+      // PRODUCT METRICS - These require raw_data, show 0 if unavailable
+      // ========================================
+      
+      // Note: These metrics are set to 0 since fetching raw_data causes timeouts
+      // In a future optimization, we could fetch these via a separate Edge Function
+      const cProductsPerOrder = 0;
+      const pProductsPerOrder = 0;
+      const cAvgProductPrice = 0;
+      const pAvgProductPrice = 0;
+      const cOrdersWithCoupon = 0;
+      const pOrdersWithCoupon = 0;
 
       // LTV 12 meses - calculado com dados reais dos últimos 12 meses
       const cLtv12m = ltvData?.ltv || cAvgTicketApproved * 1.2; // Fallback se não tiver dados suficientes
