@@ -74,88 +74,117 @@ export function CreativeCard({
     return typeof value === "number" ? value : 0;
   };
 
+  const isVideo = creative.format === "video";
+
   return (
-    <Card className="bg-card border-border/50 hover:border-border transition-colors">
-      <CardContent className="p-4">
-        {/* Header with name and format badge */}
-        <div className="flex items-start gap-3 mb-3">
-          {/* Thumbnail with click handler */}
-          <div 
-            className="relative w-16 h-16 rounded-lg overflow-hidden bg-muted flex-shrink-0 cursor-pointer group"
-            onClick={() => onMediaClick?.(creative)}
-          >
-            {creative.thumbnail_url ? (
-              <img
-                src={creative.thumbnail_url}
-                alt={creative.ad_name}
-                className="w-full h-full object-cover transition-transform group-hover:scale-105"
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center">
-                <FormatIcon className="h-6 w-6 text-muted-foreground" />
-              </div>
-            )}
-            {/* Play overlay for videos */}
-            {creative.format === 'video' && (
-              <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                <Play className="h-6 w-6 text-white" fill="white" />
-              </div>
-            )}
-            {/* Format overlay */}
-            <div className="absolute bottom-1 right-1">
-              <Badge
-                variant="secondary"
-                className="text-[9px] px-1 py-0 bg-background/80 backdrop-blur-sm"
-              >
-                {creative.format || "image"}
-              </Badge>
+    <Card className="bg-card border-border/50 hover:border-primary/30 transition-all duration-200 hover:shadow-lg overflow-hidden group">
+      <CardContent className="p-0">
+        {/* Thumbnail - larger, full width at top */}
+        <div 
+          className="relative aspect-square w-full cursor-pointer overflow-hidden bg-muted"
+          onClick={() => onMediaClick?.(creative)}
+        >
+          {creative.thumbnail_url ? (
+            <img
+              src={creative.thumbnail_url}
+              alt={creative.ad_name}
+              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center bg-muted">
+              <FormatIcon className="h-12 w-12 text-muted-foreground/40" />
             </div>
+          )}
+          
+          {/* Video play overlay */}
+          {isVideo && (
+            <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+              <div className="bg-white/20 backdrop-blur-sm rounded-full p-4">
+                <Play className="h-8 w-8 text-white" fill="white" />
+              </div>
+            </div>
+          )}
+          
+          {/* Format badge overlay */}
+          <div className="absolute top-2 left-2">
+            <Badge
+              variant="secondary"
+              className="text-[10px] px-2 py-0.5 bg-black/60 text-white backdrop-blur-sm border-0"
+            >
+              {creative.format || "image"}
+            </Badge>
           </div>
 
-          {/* Name and campaign */}
-          <div className="flex-1 min-w-0">
-            <h4 className="font-medium text-sm truncate" title={creative.ad_name}>
-              {creative.ad_name}
-            </h4>
-            <p className="text-xs text-muted-foreground truncate" title={creative.campaign_name}>
-              {creative.campaign_name}
-            </p>
-            {creative.template_tag && (
-              <Badge variant="outline" className="text-[9px] mt-1">
+          {/* Template tag if exists */}
+          {creative.template_tag && (
+            <div className="absolute top-2 right-2">
+              <Badge
+                variant="outline"
+                className="text-[10px] px-2 py-0.5 bg-black/60 text-white backdrop-blur-sm border-white/20"
+              >
                 {creative.template_tag}
               </Badge>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
-        {/* Metrics list with drag-and-drop */}
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
-        >
-          <SortableContext items={metricOrder} strategy={verticalListSortingStrategy}>
-            <div className="space-y-0.5">
-              {metricOrder.map((metricId) => {
-                const value = getMetricValue(metricId);
-                const isPrimary = metricId === primaryMetric;
-                const status = isPrimary && CREATIVE_BENCHMARKS[metricId]
-                  ? getBenchmarkStatus(metricId, value)
-                  : "avg";
+        {/* Content section */}
+        <div className="p-4 space-y-3">
+          {/* Ad name - 2 lines allowed */}
+          <div className="space-y-1">
+            <h4 
+              className="font-medium text-sm leading-tight line-clamp-2 min-h-[2.5rem]" 
+              title={creative.ad_name}
+            >
+              {creative.ad_name}
+            </h4>
+            {/* Adset name */}
+            <p 
+              className="text-xs text-muted-foreground truncate" 
+              title={creative.adset_name}
+            >
+              {creative.adset_name}
+            </p>
+            {/* Campaign name */}
+            <p 
+              className="text-xs text-muted-foreground/60 truncate" 
+              title={creative.campaign_name}
+            >
+              {creative.campaign_name}
+            </p>
+          </div>
 
-                return (
-                  <CreativeMetricRow
-                    key={metricId}
-                    metricId={metricId}
-                    value={value}
-                    isPrimary={isPrimary}
-                    benchmarkStatus={status}
-                  />
-                );
-              })}
-            </div>
-          </SortableContext>
-        </DndContext>
+          {/* Metrics list with drag-and-drop */}
+          <div className="pt-3 border-t border-border/50">
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext items={metricOrder} strategy={verticalListSortingStrategy}>
+                <div className="space-y-1">
+                  {metricOrder.map((metricId) => {
+                    const value = getMetricValue(metricId);
+                    const isPrimary = metricId === primaryMetric;
+                    const status = isPrimary && CREATIVE_BENCHMARKS[metricId]
+                      ? getBenchmarkStatus(metricId, value)
+                      : "avg";
+
+                    return (
+                      <CreativeMetricRow
+                        key={metricId}
+                        metricId={metricId}
+                        value={value}
+                        isPrimary={isPrimary}
+                        benchmarkStatus={status}
+                      />
+                    );
+                  })}
+                </div>
+              </SortableContext>
+            </DndContext>
+          </div>
+        </div>
       </CardContent>
     </Card>
   );

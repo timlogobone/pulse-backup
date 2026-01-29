@@ -21,6 +21,7 @@ interface AdInsight {
   link_clicks: number;
   landing_page_views: number;
   purchases: number;
+  revenue: number;
   video_plays: number;
   video_plays_3s: number;
   thruplays: number;
@@ -217,6 +218,7 @@ serve(async (req) => {
       "clicks",
       "reach",
       "actions",
+      "action_values",
       "video_play_actions",
     ].join(",");
 
@@ -238,13 +240,16 @@ serve(async (req) => {
         const rowDate = row.date_start || chunk.from;
         const adInfo = adInfoMap.get(row.ad_id);
 
-        // Parse actions
+        // Parse actions and action_values
         const actions = row.actions || [];
+        const actionValues = row.action_values || [];
         const videoActions = row.video_play_actions || [];
 
         const linkClicks = actions.find((a: any) => a.action_type === "link_click")?.value || 0;
         const landingPageViews = actions.find((a: any) => a.action_type === "landing_page_view")?.value || 0;
         const purchases = actions.find((a: any) => a.action_type === "purchase" || a.action_type === "omni_purchase")?.value || 0;
+        // Get revenue from action_values (monetary value of purchases)
+        const revenue = actionValues.find((a: any) => a.action_type === "purchase" || a.action_type === "omni_purchase")?.value || 0;
         const videoPlays = videoActions.find((a: any) => a.action_type === "video_view")?.value || 0;
         const video3s = actions.find((a: any) => a.action_type === "video_view" && a.action_video_type === "3_second")?.value || videoPlays;
         const thruplays = actions.find((a: any) => a.action_type === "video_view" && a.action_video_type === "thruplay")?.value || 0;
@@ -264,6 +269,7 @@ serve(async (req) => {
           link_clicks: parseInt(linkClicks) || 0,
           landing_page_views: parseInt(landingPageViews) || 0,
           purchases: parseInt(purchases) || 0,
+          revenue: parseFloat(revenue) || 0,
           video_plays: parseInt(videoPlays) || 0,
           video_plays_3s: parseInt(video3s) || 0,
           thruplays: parseInt(thruplays) || 0,
@@ -296,6 +302,7 @@ serve(async (req) => {
         link_clicks: insight.link_clicks,
         landing_page_views: insight.landing_page_views,
         purchases: insight.purchases,
+        revenue: insight.revenue,
         reach: insight.reach,
         video_plays: insight.video_plays,
         video_plays_3s: insight.video_plays_3s,

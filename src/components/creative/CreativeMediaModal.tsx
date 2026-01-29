@@ -6,7 +6,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Play, Image as ImageIcon, Layers, X } from "lucide-react";
+import { Play, Image as ImageIcon, Layers, ExternalLink } from "lucide-react";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Creative } from "@/hooks/useCreativeRadar";
 import { cn } from "@/lib/utils";
@@ -31,12 +31,12 @@ export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaM
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-2xl p-0 overflow-hidden">
+      <DialogContent className="max-w-3xl p-0 overflow-hidden">
         <DialogHeader className="p-4 border-b border-border">
           <DialogTitle className="flex items-center gap-2 text-sm font-medium pr-8">
             <FormatIcon className="h-4 w-4 text-muted-foreground" />
-            <span className="truncate">{creative.ad_name}</span>
-            <Badge variant="outline" className="ml-auto text-xs">
+            <span className="truncate flex-1">{creative.ad_name}</span>
+            <Badge variant="outline" className="text-xs shrink-0">
               {creative.format || "image"}
             </Badge>
           </DialogTitle>
@@ -45,17 +45,33 @@ export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaM
         <div className="relative bg-black">
           {creative.thumbnail_url ? (
             <AspectRatio ratio={1}>
-              <img
-                src={creative.thumbnail_url}
-                alt={creative.ad_name}
-                className="w-full h-full object-contain"
-              />
-              {isVideo && (
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <div className="bg-black/60 rounded-full p-4">
-                    <Play className="h-12 w-12 text-white" fill="white" />
+              {isVideo ? (
+                // For videos, show thumbnail with explanation
+                // Note: Meta API doesn't provide direct video URLs, only thumbnails
+                <div className="relative w-full h-full">
+                  <img
+                    src={creative.thumbnail_url}
+                    alt={creative.ad_name}
+                    className="w-full h-full object-contain"
+                  />
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
+                    <div className="bg-white/20 backdrop-blur-sm rounded-full p-6 mb-4">
+                      <Play className="h-12 w-12 text-white" fill="white" />
+                    </div>
+                    <p className="text-white/80 text-sm text-center px-4">
+                      Preview do vídeo
+                    </p>
+                    <p className="text-white/60 text-xs text-center px-4 mt-1">
+                      Para assistir o vídeo completo, acesse o Gerenciador de Anúncios
+                    </p>
                   </div>
                 </div>
+              ) : (
+                <img
+                  src={creative.thumbnail_url}
+                  alt={creative.ad_name}
+                  className="w-full h-full object-contain"
+                />
               )}
             </AspectRatio>
           ) : (
@@ -70,26 +86,28 @@ export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaM
           )}
         </div>
 
-        <div className="p-4 space-y-3">
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <span className="text-muted-foreground">Campanha</span>
-              <p className="font-medium truncate" title={creative.campaign_name}>
-                {creative.campaign_name}
+        <div className="p-4 space-y-4">
+          {/* Ad hierarchy */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div className="space-y-1">
+              <span className="text-muted-foreground text-xs">Conjunto de Anúncio</span>
+              <p className="font-medium truncate" title={creative.adset_name}>
+                {creative.adset_name || "—"}
               </p>
             </div>
-            <div>
-              <span className="text-muted-foreground">Conjunto</span>
-              <p className="font-medium truncate" title={creative.adset_name}>
-                {creative.adset_name}
+            <div className="space-y-1">
+              <span className="text-muted-foreground text-xs">Campanha</span>
+              <p className="font-medium truncate" title={creative.campaign_name}>
+                {creative.campaign_name || "—"}
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-3 pt-3 border-t border-border">
+          {/* Metrics grid */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 border-t border-border">
             <div className="text-center">
-              <span className="text-xs text-muted-foreground">Investimento</span>
-              <p className="font-medium tabular-nums">
+              <span className="text-xs text-muted-foreground block mb-1">Investimento</span>
+              <p className="font-semibold tabular-nums text-lg">
                 {new Intl.NumberFormat("pt-BR", {
                   style: "currency",
                   currency: "BRL",
@@ -99,21 +117,48 @@ export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaM
               </p>
             </div>
             <div className="text-center">
-              <span className="text-xs text-muted-foreground">Compras</span>
-              <p className="font-medium tabular-nums">{creative.purchases}</p>
+              <span className="text-xs text-muted-foreground block mb-1">Compras</span>
+              <p className="font-semibold tabular-nums text-lg">{creative.purchases}</p>
             </div>
             <div className="text-center">
-              <span className="text-xs text-muted-foreground">ROAS</span>
+              <span className="text-xs text-muted-foreground block mb-1">ROAS</span>
               <p className={cn(
-                "font-medium tabular-nums",
+                "font-semibold tabular-nums text-lg",
                 creative.roas >= 3 ? "text-green-400" : creative.roas < 1.5 ? "text-red-400" : ""
               )}>
                 {creative.roas.toFixed(2)}x
               </p>
             </div>
             <div className="text-center">
-              <span className="text-xs text-muted-foreground">CTR Link</span>
-              <p className="font-medium tabular-nums">{creative.ctr_link.toFixed(2)}%</p>
+              <span className="text-xs text-muted-foreground block mb-1">CTR Link</span>
+              <p className="font-semibold tabular-nums text-lg">{creative.ctr_link.toFixed(2)}%</p>
+            </div>
+          </div>
+
+          {/* Additional metrics row */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 border-t border-border">
+            <div className="text-center">
+              <span className="text-xs text-muted-foreground block mb-1">Receita</span>
+              <p className="font-medium tabular-nums">
+                {new Intl.NumberFormat("pt-BR", {
+                  style: "currency",
+                  currency: "BRL",
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                }).format(creative.revenue)}
+              </p>
+            </div>
+            <div className="text-center">
+              <span className="text-xs text-muted-foreground block mb-1">Impressões</span>
+              <p className="font-medium tabular-nums">{creative.impressions.toLocaleString("pt-BR")}</p>
+            </div>
+            <div className="text-center">
+              <span className="text-xs text-muted-foreground block mb-1">Cliques no Link</span>
+              <p className="font-medium tabular-nums">{creative.link_clicks.toLocaleString("pt-BR")}</p>
+            </div>
+            <div className="text-center">
+              <span className="text-xs text-muted-foreground block mb-1">TSR</span>
+              <p className="font-medium tabular-nums">{creative.tsr.toFixed(1)}%</p>
             </div>
           </div>
         </div>
