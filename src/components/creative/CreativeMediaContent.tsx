@@ -114,8 +114,8 @@ export function CreativeMediaContent({
         <div className={cn("w-full flex items-center justify-center", fillContainer ? "h-full" : "")} style={fillContainer ? {} : { minHeight: 400, maxHeight: "70vh" }}>
           <iframe
             title={creative.ad_name}
-            className={cn("rounded-sm", fillContainer ? "w-full h-full" : "w-full")}
-            style={fillContainer ? {} : { minHeight: 400, maxHeight: "70vh" }}
+            className="rounded-sm w-auto h-auto max-w-full max-h-full"
+            style={{ minWidth: 320, minHeight: 480 }}
             srcDoc={previewHtml}
             sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
