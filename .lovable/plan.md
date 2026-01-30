@@ -1,160 +1,94 @@
 
-# Plano: Redesign do Modal do Creative Radar em 2 Colunas
+# Plano: Correção do Layout do Modal do Creative Radar
 
-## Contexto Técnico
+## Problema Identificado
 
-### Por que não é possível puxar o vídeo diretamente?
+O modal está cortando o preview do iframe porque:
 
-A API do Meta **não fornece uma URL permanente** para vídeos de anúncios. Mesmo quando buscamos via `video_id` (que a sync já tenta fazer), a URL:
+1. Os wrappers flex **não têm `min-h-0`** - essencial para permitir overflow/scroll em layouts flexbox
+2. O container do body do modal não tem altura baseada em viewport consistente
+3. O iframe usa `w-auto h-auto` mas não preenche o container pai corretamente
 
-1. **Expira em ~1 hora** - Não pode ser armazenada
-2. **Requer permissões específicas** - O token pode não ter acesso
-3. **Pode estar bloqueada por políticas do anúncio**
+## Solução
 
-Por isso os campos `video_source_url` estão todos NULL no banco:
-```
-ad_name: ADV - Coleção Mescla com o top Aurora!
-video_source_url: NULL
-```
+### 1. Ajustar `CreativeMediaModal.tsx`
 
-### Solução Oficial do Meta
+O container principal do body do modal precisa de:
+- Altura fixa baseada em viewport: `h-[80vh]`
+- `min-h-0` em todos os wrappers flex para permitir overflow
+- A coluna do preview precisa de `overflow-auto` para scroll quando necessário
 
-A forma recomendada pelo Meta para visualizar anúncios é através do endpoint **Ad Previews** (`/{ad-id}/previews`), que retorna um HTML renderizável com o vídeo embutido - **que já está funcionando!** (veja a screenshot).
+**Estrutura corrigida:**
 
----
-
-## O que vamos implementar
-
-### 1. Redesign do Modal em 2 Colunas
-
-Layout proposto:
 ```text
-┌────────────────────────────────────────────────────────────────┐
-│ ▶ ADV - Nome do Criativo Aqui                       [video] X │
-├────────────────────────────────────────────────────────────────┤
-│                           │                                    │
-│                           │  Conjunto de Anúncio               │
-│                           │  LL2% Videos 75%                   │
-│     [PREVIEW DO META]     │                                    │
-│                           │  Campanha                          │
-│     (iframe completo      │  [CONVERSÃO] Vendas+ 2026          │
-│      sem rolagem)         │                                    │
-│                           │  ───────────────────────────────── │
-│                           │                                    │
-│                           │  Investimento      Compras         │
-│                           │  R$ 195            1               │
-│                           │                                    │
-│                           │  ROAS              CTR Link        │
-│                           │  3.62x             1.37%           │
-│                           │                                    │
-│                           │  Receita           Impressões      │
-│                           │  R$ 705,10         9.310           │
-│                           │                                    │
-│                           │  Cliques no Link   TSR             │
-│                           │  128               11.1%           │
-│                           │                                    │
-└────────────────────────────────────────────────────────────────┘
+DialogContent (max-w-5xl, p-0, overflow-hidden)
+├── DialogHeader (p-4, border-b) ~64px
+└── Body Container (h-[calc(80vh-64px)], flex, min-h-0)
+    ├── Preview Column (flex-1, min-h-0, overflow-auto)
+    │   └── Preview Wrapper (h-full, min-h-0, flex items-center justify-center, overflow-auto)
+    │       └── CreativeMediaContent
+    └── Metrics Column (w-[340px], min-h-0, overflow-auto)
+        └── ScrollArea
 ```
 
-**Características:**
-- Largura máxima de `max-w-5xl` (1024px) para acomodar 2 colunas
-- Coluna esquerda: 60% - Preview do anúncio (iframe do Meta)
-- Coluna direita: 40% - Métricas e informações
-- Preview ocupa altura total disponível (sem rolagem interna)
-- Métricas organizadas em grid 2x4 à direita
-- Em mobile: layout empilhado (preview em cima, métricas embaixo)
+### 2. Ajustar `CreativeMediaContent.tsx`
 
-### 2. Corrigir Thumbnails na Sync
-
-A substituição de `/p64x64/` por `/p720x720/` não está funcionando porque o padrão da URL mudou. Vamos verificar e corrigir na sync.
-
-### 3. Melhorar UX de Loading
-
-- Mostrar skeleton enquanto carrega o preview
-- Mensagem clara se o preview falhar
-- Botão de retry visível
-
----
+Quando `fillContainer=true`:
+- O wrapper do iframe deve usar `w-full h-full` para preencher o container
+- Manter `minWidth: 320, minHeight: 480` como mínimos
+- O iframe deve usar `w-full h-full` ao invés de `w-auto h-auto`
 
 ## Arquivos a Modificar
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `src/components/creative/CreativeMediaModal.tsx` | Redesign para 2 colunas |
-| `src/components/creative/CreativeMediaContent.tsx` | Ajustar para flex fill |
-| `supabase/functions/sync-meta-ads-creatives/index.ts` | Corrigir regex de thumbnail |
-
----
+| `src/components/creative/CreativeMediaModal.tsx` | Adicionar `min-h-0` nos wrappers flex, ajustar altura do body para `h-[calc(80vh-64px)]`, adicionar `overflow-auto` na coluna do preview |
+| `src/components/creative/CreativeMediaContent.tsx` | Corrigir classes do iframe para `w-full h-full` quando `fillContainer=true` |
 
 ## Detalhes Técnicos
 
-### Novo Layout do Modal
+### Por que `min-h-0` é essencial?
+
+Em layouts flexbox, os filhos têm `min-height: auto` por padrão, o que impede que encolham além do tamanho do conteúdo. Isso causa o "corte" do conteúdo. Adicionando `min-h-0`, permitimos que o flex item encolha e o overflow/scroll funcione.
+
+### Mudanças específicas em CreativeMediaModal.tsx
 
 ```tsx
-<DialogContent className="max-w-5xl p-0 max-h-[90vh] overflow-hidden">
-  <DialogHeader>...</DialogHeader>
+// Body do modal - linha 84
+<div className="flex flex-col md:flex-row h-[calc(80vh-64px)] min-h-0">
   
-  <div className="flex flex-col md:flex-row h-[calc(90vh-80px)]">
-    {/* Coluna Esquerda - Preview */}
-    <div className="md:w-3/5 h-full bg-black flex items-center justify-center">
+  {/* Coluna do Preview - linha 86 */}
+  <div className="md:w-3/5 min-h-0 flex-1 overflow-hidden">
+    <div className="h-full min-h-0 overflow-auto flex items-center justify-center bg-black p-4">
       <CreativeMediaContent ... />
     </div>
-    
-    {/* Coluna Direita - Métricas */}
-    <ScrollArea className="md:w-2/5 h-full">
-      <div className="p-6 space-y-6">
-        {/* Ad hierarchy */}
-        <div className="space-y-4">
-          <div>
-            <span className="text-muted-foreground text-xs">Conjunto de Anúncio</span>
-            <p className="font-medium">{creative.adset_name}</p>
-          </div>
-          <div>
-            <span className="text-muted-foreground text-xs">Campanha</span>
-            <p className="font-medium">{creative.campaign_name}</p>
-          </div>
-        </div>
-        
-        <Separator />
-        
-        {/* Metrics grid 2x4 */}
-        <div className="grid grid-cols-2 gap-4">
-          <MetricItem label="Investimento" value="R$ 195" />
-          <MetricItem label="Compras" value="1" />
-          <MetricItem label="ROAS" value="3.62x" highlight />
-          <MetricItem label="CTR Link" value="1.37%" />
-          ...
-        </div>
-      </div>
-    </ScrollArea>
   </div>
-</DialogContent>
+
+  {/* Coluna das Métricas - linha 97 */}
+  <div className="md:w-2/5 min-h-0 overflow-auto border-t md:border-t-0 md:border-l border-border">
+    ...
+  </div>
+</div>
 ```
 
-### Correção do Thumbnail
+### Mudanças específicas em CreativeMediaContent.tsx
 
-Atualmente:
-```typescript
-if (thumbnailUrl && thumbnailUrl.includes('/p64x64/')) {
-  thumbnailUrl = thumbnailUrl.replace('/p64x64/', '/p720x720/');
-}
+```tsx
+// Linha 114 - wrapper do iframe quando fillContainer=true
+<div className="w-full h-full min-h-0 flex items-center justify-center overflow-auto">
+  <iframe
+    className="rounded-sm w-full h-full"
+    style={{ minWidth: 320, minHeight: 480 }}
+    ...
+  />
+</div>
 ```
-
-O problema é que o padrão inclui parâmetros extras. Vamos usar regex:
-```typescript
-if (thumbnailUrl) {
-  // Replace any pNNxNN pattern with p720x720
-  thumbnailUrl = thumbnailUrl.replace(/\/p\d+x\d+\//g, '/p720x720/');
-}
-```
-
----
 
 ## Resultado Esperado
 
-1. Modal com layout profissional em 2 colunas
-2. Preview do vídeo visível por inteiro (sem rolagem)
-3. Métricas organizadas e fáceis de ler à direita
-4. Responsivo: empilha em mobile
-5. Thumbnails em melhor resolução (após resync)
+1. Preview do anúncio exibido por completo no container
+2. Scroll habilitado na coluna do preview quando o conteúdo exceder a altura
+3. Coluna de métricas com scroll independente
+4. Layout responsivo mantido (empilhado em mobile)
+5. Sem cortes ou áreas pretas excessivas
 
