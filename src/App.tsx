@@ -4,8 +4,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
-import { AppProvider } from "@/contexts/AppContext";
+import { OrgProvider } from "@/contexts/OrgContext";
+import { AccountProvider } from "@/contexts/AccountContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import { OrgProtectedRoute } from "@/components/auth/OrgProtectedRoute";
+import { AccountProtectedRoute } from "@/components/auth/AccountProtectedRoute";
 import { PWAInstallPrompt } from "@/components/pwa/PWAInstallPrompt";
 
 // Public pages
@@ -14,26 +17,23 @@ import InstallPage from "./pages/app/InstallPage";
 import LoginPage from "./pages/auth/LoginPage";
 import SignupPage from "./pages/auth/SignupPage";
 import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
-import PendingPage from "./pages/auth/PendingPage";
-import BlockedPage from "./pages/auth/BlockedPage";
 import TermsPage from "./pages/legal/TermsPage";
 import PrivacyPage from "./pages/legal/PrivacyPage";
 import DataDeletionPage from "./pages/legal/DataDeletionPage";
 
-// Admin pages
-import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
-import AdminUsersPage from "./pages/admin/AdminUsersPage";
-import AdminOrgsPage from "./pages/admin/AdminOrgsPage";
-import AdminAccountsPage from "./pages/admin/AdminAccountsPage";
-import AdminInvitesPage from "./pages/admin/AdminInvitesPage";
-import AdminPlansPage from "./pages/admin/AdminPlansPage";
+// Onboarding pages
+import CreateOrgPage from "./pages/onboarding/CreateOrgPage";
+import PendingApprovalPage from "./pages/onboarding/PendingApprovalPage";
 
-// App pages
-import OrgsPage from "./pages/app/OrgsPage";
-import OrgDashboardPage from "./pages/app/OrgDashboardPage";
-import AccountsPage from "./pages/app/AccountsPage";
-import OrgSettingsPage from "./pages/app/OrgSettingsPage";
-import OrgInvitesPage from "./pages/app/OrgInvitesPage";
+// Super Admin pages
+import SuperAdminDashboardPage from "./pages/superadmin/SuperAdminDashboardPage";
+import SuperAdminOrgsPage from "./pages/superadmin/SuperAdminOrgsPage";
+
+// Org pages
+import OrgDashboardPage from "./pages/org/OrgDashboardPage";
+import OrgAccountsPage from "./pages/org/OrgAccountsPage";
+
+// Account pages (these will be migrated from the old structure)
 import OverviewPage from "./pages/app/OverviewPage";
 import PlanningPage from "./pages/app/PlanningPage";
 import ActionPlanningPage from "./pages/app/ActionPlanningPage";
@@ -64,68 +64,86 @@ const queryClient = new QueryClient();
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
-      <AppProvider>
-        <TooltipProvider>
-          <Toaster />
-          <Sonner />
-          <PWAInstallPrompt />
-          <BrowserRouter>
-            <Routes>
-              {/* Public routes */}
-              <Route path="/" element={<LandingPage />} />
-              <Route path="/install" element={<InstallPage />} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/signup" element={<SignupPage />} />
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              <Route path="/pending" element={<PendingPage />} />
-              <Route path="/blocked" element={<BlockedPage />} />
-              <Route path="/terms" element={<TermsPage />} />
-              <Route path="/privacy" element={<PrivacyPage />} />
-              <Route path="/data-deletion" element={<DataDeletionPage />} />
+      <OrgProvider>
+        <AccountProvider>
+          <TooltipProvider>
+            <Toaster />
+            <Sonner />
+            <PWAInstallPrompt />
+            <BrowserRouter>
+              <Routes>
+                {/* Public routes */}
+                <Route path="/" element={<LandingPage />} />
+                <Route path="/install" element={<InstallPage />} />
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/signup" element={<SignupPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/terms" element={<TermsPage />} />
+                <Route path="/privacy" element={<PrivacyPage />} />
+                <Route path="/data-deletion" element={<DataDeletionPage />} />
 
-              {/* Admin routes (superadmin only) */}
-              <Route path="/admin" element={<ProtectedRoute requireSuperadmin><AdminDashboardPage /></ProtectedRoute>} />
-              <Route path="/admin/users" element={<ProtectedRoute requireSuperadmin><AdminUsersPage /></ProtectedRoute>} />
-              <Route path="/admin/orgs" element={<ProtectedRoute requireSuperadmin><AdminOrgsPage /></ProtectedRoute>} />
-              <Route path="/admin/accounts" element={<ProtectedRoute requireSuperadmin><AdminAccountsPage /></ProtectedRoute>} />
-              <Route path="/admin/invites" element={<ProtectedRoute requireSuperadmin><AdminInvitesPage /></ProtectedRoute>} />
-              <Route path="/admin/plans" element={<ProtectedRoute requireSuperadmin><AdminPlansPage /></ProtectedRoute>} />
+                {/* Onboarding routes */}
+                <Route path="/onboarding/create-org" element={<ProtectedRoute><CreateOrgPage /></ProtectedRoute>} />
+                <Route path="/onboarding/pending-approval" element={<ProtectedRoute><PendingApprovalPage /></ProtectedRoute>} />
 
-              {/* App routes (approved users only) */}
-              <Route path="/app" element={<Navigate to="/app/orgs" replace />} />
-              <Route path="/app/orgs" element={<ProtectedRoute><OrgsPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/dashboard" element={<ProtectedRoute><OrgDashboardPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/accounts" element={<ProtectedRoute><AccountsPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/invites" element={<ProtectedRoute><OrgInvitesPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/settings" element={<ProtectedRoute><OrgSettingsPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/overview" element={<ProtectedRoute><OverviewPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/planning/:year" element={<ProtectedRoute><PlanningPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/action-planning" element={<ProtectedRoute><ActionPlanningPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/daily" element={<ProtectedRoute><DailyPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/month/:month" element={<ProtectedRoute><MonthPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/year" element={<ProtectedRoute><YearPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/forecast" element={<ProtectedRoute><ForecastPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/correlations" element={<ProtectedRoute><CorrelationsPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/projections" element={<ProtectedRoute><ProjectionsPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/insights" element={<ProtectedRoute><InsightsPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/tasks" element={<ProtectedRoute><TasksPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/social-consulting" element={<ProtectedRoute><SocialConsultingPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/social-content" element={<ProtectedRoute><SocialContentPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/creative-radar" element={<ProtectedRoute><CreativeRadarPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/orders" element={<ProtectedRoute><OrdersPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/shipping" element={<ProtectedRoute><ShippingPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/customers" element={<ProtectedRoute><CustomersPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/cohort" element={<ProtectedRoute><CohortPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/retention" element={<ProtectedRoute><RetentionPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/integrations" element={<ProtectedRoute><IntegrationsPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/import-data" element={<ProtectedRoute><ImportDataPage /></ProtectedRoute>} />
-              <Route path="/app/org/:orgId/account/:accountId/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+                {/* Super Admin routes */}
+                <Route path="/superadmin" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
+                <Route path="/superadmin/orgs" element={<ProtectedRoute requireSuperadmin><SuperAdminOrgsPage /></ProtectedRoute>} />
+                <Route path="/superadmin/accounts" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
+                <Route path="/superadmin/users" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
+                <Route path="/superadmin/invites" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
+                <Route path="/superadmin/plans" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
+                <Route path="/superadmin/cortex" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
+                <Route path="/superadmin/feature-flags" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
+                <Route path="/superadmin/audit" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
 
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </BrowserRouter>
-        </TooltipProvider>
-      </AppProvider>
+                {/* Organization routes */}
+                <Route path="/org" element={<OrgProtectedRoute><OrgDashboardPage /></OrgProtectedRoute>} />
+                <Route path="/org/accounts" element={<OrgProtectedRoute><OrgAccountsPage /></OrgProtectedRoute>} />
+                <Route path="/org/users" element={<OrgProtectedRoute><OrgDashboardPage /></OrgProtectedRoute>} />
+                <Route path="/org/invites" element={<OrgProtectedRoute><OrgDashboardPage /></OrgProtectedRoute>} />
+                <Route path="/org/settings" element={<OrgProtectedRoute><OrgDashboardPage /></OrgProtectedRoute>} />
+
+                {/* Account routes - new structure */}
+                <Route path="/account/:accountId/overview" element={<AccountProtectedRoute><OverviewPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/planning/:year" element={<AccountProtectedRoute><PlanningPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/action-planning" element={<AccountProtectedRoute><ActionPlanningPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/daily" element={<AccountProtectedRoute><DailyPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/month/:month" element={<AccountProtectedRoute><MonthPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/year" element={<AccountProtectedRoute><YearPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/forecast" element={<AccountProtectedRoute><ForecastPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/correlations" element={<AccountProtectedRoute><CorrelationsPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/projections" element={<AccountProtectedRoute><ProjectionsPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/insights" element={<AccountProtectedRoute><InsightsPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/tasks" element={<AccountProtectedRoute><TasksPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/social-consulting" element={<AccountProtectedRoute><SocialConsultingPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/social-content" element={<AccountProtectedRoute><SocialContentPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/creative-radar" element={<AccountProtectedRoute><CreativeRadarPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/orders" element={<AccountProtectedRoute><OrdersPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/shipping" element={<AccountProtectedRoute><ShippingPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/customers" element={<AccountProtectedRoute><CustomersPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/cohort" element={<AccountProtectedRoute><CohortPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/retention" element={<AccountProtectedRoute><RetentionPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/integrations" element={<AccountProtectedRoute><IntegrationsPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/import-data" element={<AccountProtectedRoute><ImportDataPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/members" element={<AccountProtectedRoute><SettingsPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/settings" element={<AccountProtectedRoute><SettingsPage /></AccountProtectedRoute>} />
+
+                {/* Legacy redirects - redirect old routes to new structure */}
+                <Route path="/admin" element={<Navigate to="/superadmin" replace />} />
+                <Route path="/admin/*" element={<Navigate to="/superadmin" replace />} />
+                <Route path="/app" element={<Navigate to="/org" replace />} />
+                <Route path="/app/orgs" element={<Navigate to="/org" replace />} />
+                <Route path="/app/org/:orgId/*" element={<Navigate to="/org" replace />} />
+                <Route path="/pending" element={<Navigate to="/onboarding/pending-approval" replace />} />
+                <Route path="/blocked" element={<Navigate to="/login" replace />} />
+
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </BrowserRouter>
+          </TooltipProvider>
+        </AccountProvider>
+      </OrgProvider>
     </AuthProvider>
   </QueryClientProvider>
 );

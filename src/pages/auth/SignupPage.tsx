@@ -38,7 +38,7 @@ export default function SignupPage() {
         toast.error(error.message);
       } else {
         toast.success("Conta criada com sucesso!");
-        navigate("/pending");
+        navigate("/onboarding/create-org");
       }
     } catch (err) {
       toast.error("Erro ao criar conta. Tente novamente.");
