@@ -1,9 +1,10 @@
 import React, { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { 
-  Brain, Sparkles, Loader2, ChevronDown, ChevronUp, AlertCircle 
+  Brain, Sparkles, Loader2, ChevronDown, ChevronUp, AlertCircle, Info 
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
@@ -123,120 +124,140 @@ export function CustomerCognitiveAgent({
   };
 
   return (
-    <Card className="glass-card overflow-hidden">
-      <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-        <CollapsibleTrigger asChild>
-          <CardHeader className="pb-2 pt-4 px-5 cursor-pointer hover:bg-muted/30 transition-colors">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base font-medium flex items-center gap-2 text-foreground/90">
-                <Brain className="h-4 w-4 text-primary" />
-                Agente Cognitivo
-                <span className="text-foreground/40 font-normal">—</span>
-                <span className="text-foreground/60 font-normal">Customer Intelligence</span>
-              </CardTitle>
-              {isOpen ? (
-                <ChevronUp className="h-4 w-4 text-foreground/40" />
-              ) : (
-                <ChevronDown className="h-4 w-4 text-foreground/40" />
-              )}
-            </div>
-          </CardHeader>
-        </CollapsibleTrigger>
-
-        <CollapsibleContent>
-          <CardContent className="px-5 pb-5">
-            {!hasData || isDataLoading ? (
-              <div className="py-6 text-center">
-                <p className="text-sm text-foreground/50">
-                  Atualize a base de clientes para ativar a análise cognitiva.
-                </p>
-              </div>
-            ) : analysis ? (
-              <div className="space-y-4">
-                <div className="prose prose-sm dark:prose-invert max-w-none">
-                  <ReactMarkdown
-                    components={{
-                      h1: ({ children }) => (
-                        <h3 className="text-lg font-semibold text-primary mt-4 mb-2">{children}</h3>
-                      ),
-                      h2: ({ children }) => (
-                        <h4 className="text-base font-semibold text-foreground mt-4 mb-2">{children}</h4>
-                      ),
-                      h3: ({ children }) => (
-                        <h5 className="text-sm font-semibold text-foreground/80 mt-3 mb-1">{children}</h5>
-                      ),
-                      p: ({ children }) => (
-                        <p className="text-sm text-foreground/80 leading-relaxed mb-2">{children}</p>
-                      ),
-                      ul: ({ children }) => (
-                        <ul className="text-sm text-foreground/80 list-disc pl-4 space-y-1 mb-2">{children}</ul>
-                      ),
-                      ol: ({ children }) => (
-                        <ol className="text-sm text-foreground/80 list-decimal pl-4 space-y-1 mb-2">{children}</ol>
-                      ),
-                      strong: ({ children }) => (
-                        <strong className="font-semibold text-foreground">{children}</strong>
-                      ),
-                    }}
-                  >
-                    {analysis}
-                  </ReactMarkdown>
+    <TooltipProvider>
+      <Card className="glass-card overflow-hidden">
+        <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+          <CollapsibleTrigger asChild>
+            <CardHeader className="pb-2 pt-4 px-5 cursor-pointer hover:bg-muted/30 transition-colors">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Brain className="h-4 w-4 text-primary" />
+                  <CardTitle className="text-base font-medium text-foreground/90">
+                    Agente Cognitivo
+                  </CardTitle>
+                  <span className="text-foreground/40 font-normal">—</span>
+                  <span className="text-foreground/60 font-normal text-sm">Customer Intelligence</span>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Info className="h-4 w-4 text-foreground/40 cursor-help" />
+                    </TooltipTrigger>
+                    <TooltipContent side="right" className="max-w-sm text-sm">
+                      <p className="font-medium mb-1">Agente Cognitivo de Clientes:</p>
+                      <p className="mb-2">Análise estratégica automatizada que cruza todos os dados de retenção, LTV e churn para gerar:</p>
+                      <ul className="list-disc pl-4 space-y-1 text-foreground/70">
+                        <li>Diagnóstico da saúde da base</li>
+                        <li>Priorização de clusters para ação</li>
+                        <li>Playbooks de CRM prontos para usar</li>
+                        <li>Listas recomendadas para exportar</li>
+                        <li>Ações priorizadas para próximas 72h</li>
+                      </ul>
+                    </TooltipContent>
+                  </Tooltip>
                 </div>
-
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={generateAnalysis}
-                  disabled={isLoading}
-                  className="mt-4 h-8 text-xs"
-                >
-                  <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-                  Regenerar Análise
-                </Button>
-              </div>
-            ) : error ? (
-              <div className="py-4 flex flex-col items-center gap-3">
-                <div className="flex items-center gap-2 text-destructive">
-                  <AlertCircle className="h-4 w-4" />
-                  <p className="text-sm">{error}</p>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={generateAnalysis}
-                  className="h-8 text-xs"
-                >
-                  Tentar Novamente
-                </Button>
-              </div>
-            ) : (
-              <div className="py-6 flex flex-col items-center gap-3">
-                {isLoading ? (
-                  <>
-                    <Loader2 className="h-6 w-6 text-primary animate-spin" />
-                    <p className="text-sm text-foreground/60">Analisando base de clientes...</p>
-                  </>
+                {isOpen ? (
+                  <ChevronUp className="h-4 w-4 text-foreground/40" />
                 ) : (
-                  <>
-                    <p className="text-sm text-foreground/50 text-center max-w-md">
-                      Clique para gerar uma análise estratégica completa da sua base de clientes, 
-                      incluindo diagnóstico de clusters, mapa de risco e playbooks de ação.
-                    </p>
-                    <Button
-                      onClick={generateAnalysis}
-                      size="sm"
-                      className="h-9 px-4"
-                    >
-                      <Sparkles className="h-4 w-4 mr-2" />
-                      Analisar com I.A.
-                    </Button>
-                  </>
+                  <ChevronDown className="h-4 w-4 text-foreground/40" />
                 )}
               </div>
-            )}
-          </CardContent>
-        </CollapsibleContent>
-      </Collapsible>
-    </Card>
+            </CardHeader>
+          </CollapsibleTrigger>
+
+          <CollapsibleContent>
+            <CardContent className="px-5 pb-5">
+              {!hasData || isDataLoading ? (
+                <div className="py-6 text-center">
+                  <p className="text-sm text-foreground/50">
+                    Atualize a base de clientes para ativar a análise cognitiva.
+                  </p>
+                </div>
+              ) : analysis ? (
+                <div className="space-y-4">
+                  <div className="prose prose-sm dark:prose-invert max-w-none">
+                    <ReactMarkdown
+                      components={{
+                        h1: ({ children }) => (
+                          <h3 className="text-lg font-semibold text-primary mt-4 mb-2">{children}</h3>
+                        ),
+                        h2: ({ children }) => (
+                          <h4 className="text-base font-semibold text-foreground mt-4 mb-2">{children}</h4>
+                        ),
+                        h3: ({ children }) => (
+                          <h5 className="text-sm font-semibold text-foreground/80 mt-3 mb-1">{children}</h5>
+                        ),
+                        p: ({ children }) => (
+                          <p className="text-sm text-foreground/80 leading-relaxed mb-2">{children}</p>
+                        ),
+                        ul: ({ children }) => (
+                          <ul className="text-sm text-foreground/80 list-disc pl-4 space-y-1 mb-2">{children}</ul>
+                        ),
+                        ol: ({ children }) => (
+                          <ol className="text-sm text-foreground/80 list-decimal pl-4 space-y-1 mb-2">{children}</ol>
+                        ),
+                        strong: ({ children }) => (
+                          <strong className="font-semibold text-foreground">{children}</strong>
+                        ),
+                      }}
+                    >
+                      {analysis}
+                    </ReactMarkdown>
+                  </div>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={generateAnalysis}
+                    disabled={isLoading}
+                    className="mt-4 h-8 text-xs"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+                    Regenerar Análise
+                  </Button>
+                </div>
+              ) : error ? (
+                <div className="py-4 flex flex-col items-center gap-3">
+                  <div className="flex items-center gap-2 text-destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <p className="text-sm">{error}</p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={generateAnalysis}
+                    className="h-8 text-xs"
+                  >
+                    Tentar Novamente
+                  </Button>
+                </div>
+              ) : (
+                <div className="py-6 flex flex-col items-center gap-3">
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="h-6 w-6 text-primary animate-spin" />
+                      <p className="text-sm text-foreground/60">Analisando base de clientes...</p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm text-foreground/50 text-center max-w-md">
+                        Clique para gerar uma análise estratégica completa da sua base de clientes, 
+                        incluindo diagnóstico de clusters, mapa de risco e playbooks de ação.
+                      </p>
+                      <Button
+                        onClick={generateAnalysis}
+                        size="sm"
+                        className="h-9 px-4"
+                      >
+                        <Sparkles className="h-4 w-4 mr-2" />
+                        Analisar com I.A.
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </CollapsibleContent>
+        </Collapsible>
+      </Card>
+    </TooltipProvider>
   );
 }
