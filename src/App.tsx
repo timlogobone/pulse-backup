@@ -28,6 +28,10 @@ import PendingApprovalPage from "./pages/onboarding/PendingApprovalPage";
 // Super Admin pages
 import SuperAdminDashboardPage from "./pages/superadmin/SuperAdminDashboardPage";
 import SuperAdminOrgsPage from "./pages/superadmin/SuperAdminOrgsPage";
+import SuperAdminAccountsPage from "./pages/superadmin/SuperAdminAccountsPage";
+import SuperAdminUsersPage from "./pages/superadmin/SuperAdminUsersPage";
+import SuperAdminInvitesPage from "./pages/superadmin/SuperAdminInvitesPage";
+import SuperAdminPlansPage from "./pages/superadmin/SuperAdminPlansPage";
 
 // Org pages
 import OrgDashboardPage from "./pages/org/OrgDashboardPage";
@@ -89,10 +93,10 @@ const App = () => (
                 {/* Super Admin routes */}
                 <Route path="/superadmin" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
                 <Route path="/superadmin/orgs" element={<ProtectedRoute requireSuperadmin><SuperAdminOrgsPage /></ProtectedRoute>} />
-                <Route path="/superadmin/accounts" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
-                <Route path="/superadmin/users" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
-                <Route path="/superadmin/invites" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
-                <Route path="/superadmin/plans" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
+                <Route path="/superadmin/accounts" element={<ProtectedRoute requireSuperadmin><SuperAdminAccountsPage /></ProtectedRoute>} />
+                <Route path="/superadmin/users" element={<ProtectedRoute requireSuperadmin><SuperAdminUsersPage /></ProtectedRoute>} />
+                <Route path="/superadmin/invites" element={<ProtectedRoute requireSuperadmin><SuperAdminInvitesPage /></ProtectedRoute>} />
+                <Route path="/superadmin/plans" element={<ProtectedRoute requireSuperadmin><SuperAdminPlansPage /></ProtectedRoute>} />
                 <Route path="/superadmin/cortex" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
                 <Route path="/superadmin/feature-flags" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
                 <Route path="/superadmin/audit" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
