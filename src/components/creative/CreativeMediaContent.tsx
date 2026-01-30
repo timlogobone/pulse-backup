@@ -110,12 +110,25 @@ export function CreativeMediaContent({
   // 2) Video fallback: render Meta preview inside an iframe
   if (isVideo) {
     if (previewHtml) {
+      // When fillContainer is true, we let the iframe size naturally and the parent handles overflow
+      // The Meta preview has its own fixed dimensions, so we just center it
       return (
-        <div className={cn("w-full flex items-center justify-center", fillContainer ? "h-full min-h-0 overflow-auto" : "")} style={fillContainer ? {} : { minHeight: 400, maxHeight: "70vh" }}>
+        <div 
+          className={cn(
+            "flex items-center justify-center",
+            fillContainer ? "w-full h-full" : ""
+          )} 
+          style={fillContainer ? {} : { minHeight: 400, maxHeight: "70vh" }}
+        >
           <iframe
             title={creative.ad_name}
-            className={cn("rounded-sm", fillContainer ? "w-full h-full" : "w-auto h-auto max-w-full max-h-full")}
-            style={{ minWidth: 320, minHeight: 480 }}
+            className="rounded-sm"
+            style={{ 
+              width: 320, 
+              height: 580,
+              maxWidth: "100%",
+              border: "none"
+            }}
             srcDoc={previewHtml}
             sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"

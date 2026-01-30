@@ -70,7 +70,7 @@ export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaM
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-5xl p-0 max-h-[90vh] overflow-hidden">
+      <DialogContent className="max-w-5xl p-0 h-[85vh] max-h-[85vh] flex flex-col overflow-hidden">
         <DialogHeader className="p-4 border-b border-border">
           <DialogTitle className="flex items-center gap-2 text-sm font-medium pr-8">
             <FormatIcon className="h-4 w-4 text-muted-foreground" />
@@ -81,17 +81,17 @@ export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaM
           </DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col md:flex-row h-[calc(80vh-64px)] min-h-0">
+        <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
           {/* Left Column - Preview */}
-          <div className="md:w-3/5 min-h-0 flex-1 overflow-hidden">
-            <div className="h-full min-h-0 overflow-auto flex items-center justify-center bg-black p-4">
-            <CreativeMediaContent
-              creative={creative}
-              accountId={currentAccount?.id}
-              isOpen={isOpen}
-              fallbackIcon={FormatIcon}
-              fillContainer
-            />
+          <div className="md:w-3/5 flex-1 min-h-0 flex flex-col overflow-hidden">
+            <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center bg-black">
+              <CreativeMediaContent
+                creative={creative}
+                accountId={currentAccount?.id}
+                isOpen={isOpen}
+                fallbackIcon={FormatIcon}
+                fillContainer
+              />
             </div>
           </div>
 
