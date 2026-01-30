@@ -1684,6 +1684,7 @@ export type Database = {
     }
     Functions: {
       can_access_account: { Args: { _account_id: string }; Returns: boolean }
+      can_view_account: { Args: { _account_id: string }; Returns: boolean }
       clean_old_creative_insights: { Args: never; Returns: undefined }
       complete_sync_job: {
         Args: { _error?: string; _job_id: string; _success: boolean }
@@ -1717,6 +1718,7 @@ export type Database = {
       }
       is_account_member: { Args: { _account_id: string }; Returns: boolean }
       is_approved: { Args: never; Returns: boolean }
+      is_org_admin: { Args: { _org_id: string }; Returns: boolean }
       is_org_member: { Args: { _org_id: string }; Returns: boolean }
       is_superadmin: { Args: never; Returns: boolean }
     }
