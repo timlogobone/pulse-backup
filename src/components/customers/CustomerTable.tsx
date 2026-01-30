@@ -5,10 +5,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { CustomerRFV, CLUSTER_LABELS } from "@/hooks/useCustomerIntelligence";
-import { Users, Search, ChevronLeft, ChevronRight, X, Info } from "lucide-react";
+import { Users, Search, Download, Info, X } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 interface CustomerTableProps {
   customers: CustomerRFV[];
@@ -26,23 +27,38 @@ const formatCurrency = (value: number) => {
   }).format(value);
 };
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 25;
+
+// Available cluster filters
+const CLUSTER_FILTERS = [
+  { value: "all", label: "Todos" },
+  { value: "vip", label: "VIP", color: "#22c55e" },
+  { value: "leal", label: "Leal", color: "#3b82f6" },
+  { value: "potencial", label: "Potencial", color: "#a855f7" },
+  { value: "novo", label: "Novo", color: "#06b6d4" },
+  { value: "risco", label: "Risco", color: "#f59e0b" },
+  { value: "perdido", label: "Perdido", color: "#ef4444" },
+  { value: "outros", label: "Outros", color: "#6b7280" },
+];
 
 export function CustomerTable({ 
   customers, 
-  selectedCluster, 
+  selectedCluster: externalCluster, 
   onClearFilter,
   isLoading 
 }: CustomerTableProps) {
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const [internalCluster, setInternalCluster] = useState<string>("all");
+
+  // Use external cluster if provided, otherwise use internal
+  const activeCluster = externalCluster || (internalCluster !== "all" ? internalCluster : null);
 
   // Filter customers
   const filteredCustomers = useMemo(() => {
     let result = customers;
 
-    if (selectedCluster) {
-      result = result.filter(c => c.cluster === selectedCluster);
+    if (activeCluster) {
+      result = result.filter(c => c.cluster === activeCluster);
     }
 
     if (search.trim()) {
@@ -56,19 +72,60 @@ export function CustomerTable({
     }
 
     return result;
-  }, [customers, selectedCluster, search]);
+  }, [customers, activeCluster, search]);
 
-  // Pagination
-  const totalPages = Math.ceil(filteredCustomers.length / PAGE_SIZE);
-  const paginatedCustomers = filteredCustomers.slice(
-    (page - 1) * PAGE_SIZE,
-    page * PAGE_SIZE
-  );
+  // Limit to PAGE_SIZE
+  const displayedCustomers = filteredCustomers.slice(0, PAGE_SIZE);
 
-  // Reset page when filters change
+  // Reset internal filter when external changes
   React.useEffect(() => {
-    setPage(1);
-  }, [selectedCluster, search]);
+    if (externalCluster) {
+      setInternalCluster("all");
+    }
+  }, [externalCluster]);
+
+  // Export function
+  const handleExport = () => {
+    if (filteredCustomers.length === 0) {
+      toast.error("Nenhum cliente para exportar");
+      return;
+    }
+
+    const headers = ["Nome", "Email", "Cidade", "Estado", "Recência (dias)", "Frequência", "Valor Total", "Cluster", "Última Compra"];
+    const rows = filteredCustomers.map(c => [
+      c.customer_name || "",
+      c.customer_email,
+      c.city || "",
+      c.state || "",
+      c.days_since_last_order.toString(),
+      c.total_orders.toString(),
+      c.total_revenue.toFixed(2),
+      CLUSTER_LABELS[c.cluster]?.label || c.cluster,
+      format(parseISO(c.last_order_date), "dd/MM/yyyy", { locale: ptBR })
+    ]);
+
+    const csvContent = [
+      headers.join(";"),
+      ...rows.map(row => row.join(";"))
+    ].join("\n");
+
+    const blob = new Blob(["\ufeff" + csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `clientes_${activeCluster || "todos"}_${format(new Date(), "yyyy-MM-dd")}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    toast.success(`${filteredCustomers.length} clientes exportados`);
+  };
+
+  const handleClearFilter = () => {
+    setInternalCluster("all");
+    if (onClearFilter) onClearFilter();
+  };
 
   if (isLoading) {
     return (
@@ -88,8 +145,6 @@ export function CustomerTable({
     );
   }
 
-  const clusterConfig = selectedCluster ? CLUSTER_LABELS[selectedCluster] : null;
-
   return (
     <TooltipProvider>
       <Card className="glass-card">
@@ -98,14 +153,6 @@ export function CustomerTable({
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-primary" />
               <CardTitle className="text-base font-medium">Clientes</CardTitle>
-              {selectedCluster && clusterConfig && (
-                <span 
-                  className="text-xs px-2 py-0.5 rounded-full text-white ml-2"
-                  style={{ backgroundColor: clusterConfig.color }}
-                >
-                  {clusterConfig.label}
-                </span>
-              )}
               <span className="text-xs text-foreground/50 font-normal tabular-nums">
                 ({filteredCustomers.length.toLocaleString("pt-BR")})
               </span>
@@ -115,33 +162,75 @@ export function CustomerTable({
                 </TooltipTrigger>
                 <TooltipContent side="right" className="max-w-sm text-sm">
                   <p className="font-medium mb-1">Lista de Clientes:</p>
-                  <p>Visão detalhada dos clientes com métricas RFV. Use a busca para encontrar clientes específicos ou clique em um cluster na seção acima para filtrar.</p>
+                  <p>Visão detalhada dos clientes com métricas RFV. Use os filtros para segmentar por tipo de cliente.</p>
                 </TooltipContent>
               </Tooltip>
             </div>
-            {selectedCluster && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onClearFilter}
-                className="h-7 text-xs"
-              >
-                <X className="h-3 w-3 mr-1" />
-                Limpar filtro
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExport}
+              className="h-8 text-xs gap-1.5"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Exportar
+            </Button>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Search */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/40" />
-            <Input
-              placeholder="Buscar por email, nome, cidade..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
-            />
+          {/* Search and Filters */}
+          <div className="space-y-3">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/40" />
+              <Input
+                placeholder="Buscar por email, nome, cidade..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+
+            {/* Cluster Filter Pills */}
+            <div className="flex flex-wrap gap-2">
+              {CLUSTER_FILTERS.map((filter) => {
+                const isActive = filter.value === "all" 
+                  ? !activeCluster 
+                  : activeCluster === filter.value;
+                
+                return (
+                  <button
+                    key={filter.value}
+                    onClick={() => {
+                      if (externalCluster && onClearFilter) {
+                        onClearFilter();
+                      }
+                      setInternalCluster(filter.value);
+                    }}
+                    className={cn(
+                      "px-3 py-1.5 rounded-full text-xs font-medium transition-all",
+                      isActive
+                        ? "text-white"
+                        : "bg-muted/50 text-foreground/70 hover:bg-muted"
+                    )}
+                    style={{
+                      backgroundColor: isActive && filter.color ? filter.color : undefined,
+                    }}
+                  >
+                    {filter.label}
+                  </button>
+                );
+              })}
+              
+              {activeCluster && (
+                <button
+                  onClick={handleClearFilter}
+                  className="px-2 py-1.5 rounded-full text-xs font-medium bg-destructive/10 text-destructive hover:bg-destructive/20 transition-all flex items-center gap-1"
+                >
+                  <X className="h-3 w-3" />
+                  Limpar
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Table */}
@@ -191,7 +280,7 @@ export function CustomerTable({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {paginatedCustomers.map((customer) => {
+                    {displayedCustomers.map((customer) => {
                       const cluster = CLUSTER_LABELS[customer.cluster] || CLUSTER_LABELS.outros;
                       return (
                         <TableRow key={customer.id}>
@@ -251,37 +340,17 @@ export function CustomerTable({
                 </Table>
               </div>
 
-              {/* Pagination */}
-              {totalPages > 1 && (
-                <div className="flex items-center justify-between pt-2">
-                  <p className="text-xs text-foreground/50 tabular-nums">
-                    Mostrando {((page - 1) * PAGE_SIZE) + 1}-{Math.min(page * PAGE_SIZE, filteredCustomers.length)} de {filteredCustomers.length.toLocaleString("pt-BR")}
+              {/* Footer info */}
+              <div className="flex items-center justify-between pt-2 border-t border-border/50">
+                <p className="text-xs text-foreground/50 tabular-nums">
+                  Mostrando {displayedCustomers.length} de {filteredCustomers.length.toLocaleString("pt-BR")} clientes
+                </p>
+                {filteredCustomers.length > PAGE_SIZE && (
+                  <p className="text-xs text-foreground/40">
+                    Use o botão Exportar para ver todos
                   </p>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setPage(p => Math.max(1, p - 1))}
-                      disabled={page === 1}
-                      className="h-8"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </Button>
-                    <span className="text-sm text-foreground/60 tabular-nums">
-                      {page} / {totalPages}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                      disabled={page === totalPages}
-                      className="h-8"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
             </>
           )}
         </CardContent>
