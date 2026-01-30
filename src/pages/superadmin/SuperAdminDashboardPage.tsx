@@ -1,17 +1,15 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import { SuperAdminLayout } from "@/components/layouts/SuperAdminLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Building2, Store, Users, CreditCard, TrendingUp, AlertCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Building2, Store, Users, CreditCard, AlertCircle, ChevronRight } from "lucide-react";
+import { useSuperAdminStats } from "@/hooks/useSuperAdminStats";
+import { formatNumber, formatCurrency } from "@/lib/constants";
 
 export default function SuperAdminDashboardPage() {
-  // TODO: Fetch real stats from database
-  const stats = {
-    totalOrgs: 0,
-    pendingOrgs: 0,
-    totalAccounts: 0,
-    totalUsers: 0,
-    activeSubscriptions: 0,
-  };
+  const { data: stats, isLoading } = useSuperAdminStats();
 
   return (
     <SuperAdminLayout>
@@ -28,10 +26,16 @@ export default function SuperAdminDashboardPage() {
               <Building2 className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stats.totalOrgs}</div>
-              <p className="text-xs text-muted-foreground">
-                {stats.pendingOrgs} pendentes de aprovação
-              </p>
+              {isLoading ? (
+                <Skeleton className="h-8 w-16" />
+              ) : (
+                <>
+                  <div className="text-2xl font-bold">{formatNumber(stats?.totalOrgs || 0)}</div>
+                  <p className="text-xs text-muted-foreground">
+                    {stats?.activeOrgs || 0} ativas • {stats?.pendingOrgs || 0} pendentes
+                  </p>
+                </>
+              )}
             </CardContent>
           </Card>
 
@@ -41,8 +45,14 @@ export default function SuperAdminDashboardPage() {
               <Store className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stats.totalAccounts}</div>
-              <p className="text-xs text-muted-foreground">E-commerces ativos</p>
+              {isLoading ? (
+                <Skeleton className="h-8 w-16" />
+              ) : (
+                <>
+                  <div className="text-2xl font-bold">{formatNumber(stats?.totalAccounts || 0)}</div>
+                  <p className="text-xs text-muted-foreground">E-commerces ativos</p>
+                </>
+              )}
             </CardContent>
           </Card>
 
@@ -52,8 +62,14 @@ export default function SuperAdminDashboardPage() {
               <Users className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stats.totalUsers}</div>
-              <p className="text-xs text-muted-foreground">Usuários registrados</p>
+              {isLoading ? (
+                <Skeleton className="h-8 w-16" />
+              ) : (
+                <>
+                  <div className="text-2xl font-bold">{formatNumber(stats?.totalUsers || 0)}</div>
+                  <p className="text-xs text-muted-foreground">Usuários registrados</p>
+                </>
+              )}
             </CardContent>
           </Card>
 
@@ -63,25 +79,71 @@ export default function SuperAdminDashboardPage() {
               <CreditCard className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stats.activeSubscriptions}</div>
-              <p className="text-xs text-muted-foreground">Assinaturas ativas</p>
+              {isLoading ? (
+                <Skeleton className="h-8 w-16" />
+              ) : (
+                <>
+                  <div className="text-2xl font-bold">{formatNumber(stats?.activeSubscriptions || 0)}</div>
+                  <p className="text-xs text-muted-foreground">Assinaturas ativas</p>
+                </>
+              )}
             </CardContent>
           </Card>
         </div>
 
         {/* Pending approvals alert */}
-        {stats.pendingOrgs > 0 && (
+        {!isLoading && stats && stats.pendingOrgs > 0 && (
           <Card className="border-amber-500/30 bg-amber-500/5">
-            <CardHeader className="flex flex-row items-center gap-4">
-              <AlertCircle className="h-6 w-6 text-amber-500" />
-              <div>
-                <CardTitle className="text-lg">Organizações Pendentes</CardTitle>
-                <CardDescription>
-                  Existem {stats.pendingOrgs} organizações aguardando aprovação
-                </CardDescription>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div className="flex items-center gap-4">
+                <AlertCircle className="h-6 w-6 text-amber-500" />
+                <div>
+                  <CardTitle className="text-lg">Organizações Pendentes</CardTitle>
+                  <CardDescription>
+                    {stats.pendingOrgs} {stats.pendingOrgs === 1 ? "organização aguardando" : "organizações aguardando"} aprovação
+                  </CardDescription>
+                </div>
               </div>
+              <Button asChild variant="outline">
+                <Link to="/superadmin/orgs">
+                  Ver pendentes
+                  <ChevronRight className="ml-2 h-4 w-4" />
+                </Link>
+              </Button>
             </CardHeader>
           </Card>
+        )}
+
+        {/* Status breakdown */}
+        {!isLoading && stats && (
+          <div className="grid gap-4 md:grid-cols-3">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-green-500">Organizações Ativas</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold">{stats.activeOrgs}</div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-amber-500">Aguardando Aprovação</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold">{stats.pendingOrgs}</div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-red-500">Suspensas</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold">{stats.suspendedOrgs}</div>
+              </CardContent>
+            </Card>
+          </div>
         )}
       </div>
     </SuperAdminLayout>
