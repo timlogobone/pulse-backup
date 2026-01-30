@@ -1,6 +1,11 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+/**
+ * @deprecated Use useAccount and useOrg directly for new code
+ * This context is maintained for backward compatibility with existing pages
+ */
+import React, { createContext, useContext } from "react";
 import { useAuth } from "./AuthContext";
+import { useOrg } from "./OrgContext";
+import { useAccount } from "./AccountContext";
 import type { Database } from "@/integrations/supabase/types";
 
 type Organization = Database["public"]["Tables"]["organizations"]["Row"];
@@ -39,223 +44,157 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+/**
+ * @deprecated Use OrgProvider and AccountProvider directly
+ */
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const { appUser, accessStatus, isSuperadmin } = useAuth();
-  const [organizations, setOrganizations] = useState<OrgMembership[]>([]);
-  const [currentOrg, setCurrentOrg] = useState<Organization | null>(null);
-  const [currentAccount, setCurrentAccount] = useState<EcommerceAccount | null>(null);
-  const [accounts, setAccounts] = useState<EcommerceAccount[]>([]);
-  const [accountMemberships, setAccountMemberships] = useState<AccountMembership[]>([]);
-  const [period, setPeriod] = useState<string>("mtd");
-  const [isLoading, setIsLoading] = useState(true);
-
-  const refreshOrganizations = async () => {
-    if (!appUser || accessStatus !== "approved") {
-      setOrganizations([]);
-      setCurrentOrg(null);
-      setIsLoading(false);
-      return;
-    }
-
-    try {
-      // Superadmins see ALL organizations
-      if (isSuperadmin) {
-        const { data: allOrgs, error } = await supabase
-          .from("organizations")
-          .select("*")
-          .order("name");
-
-        if (error) throw error;
-
-        // Create virtual memberships with org_owner role for superadmins
-        const virtualMemberships: OrgMembership[] = (allOrgs || []).map((org) => ({
-          orgId: org.id,
-          role: "org_owner" as OrgRole,
-          organization: org,
-        }));
-
-        setOrganizations(virtualMemberships);
-
-        if (!currentOrg && virtualMemberships.length > 0) {
-          setCurrentOrg(virtualMemberships[0].organization);
-        }
-        return;
-      }
-
-      // Regular users: fetch only orgs they're members of
-      const { data, error } = await supabase
-        .from("org_members")
-        .select(`
-          org_id,
-          role,
-          organizations (*)
-        `)
-        .eq("user_id", appUser.id)
-        .eq("is_active", true);
-
-      if (error) throw error;
-
-      const memberships: OrgMembership[] = (data || [])
-        .filter((m) => m.organizations)
-        .map((m) => ({
-          orgId: m.org_id,
-          role: m.role,
-          organization: m.organizations as Organization,
-        }));
-
-      setOrganizations(memberships);
-
-      // Set first org as current if none selected
-      if (!currentOrg && memberships.length > 0) {
-        setCurrentOrg(memberships[0].organization);
-      }
-    } catch (error) {
-      console.error("Error fetching organizations:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const refreshAccounts = async () => {
-    if (!currentOrg || !appUser) {
-      setAccounts([]);
-      setAccountMemberships([]);
-      setCurrentAccount(null);
-      return;
-    }
-
-    try {
-      // Com as novas RLS policies, a query já retorna apenas contas autorizadas
-      // - Super Admin: vê tudo
-      // - org_owner/org_admin: vê todas as contas da org
-      // - org_member/org_viewer: só vê contas onde é membro (account_members)
-      
-      // Buscar contas diretamente - RLS garante o isolamento
-      const { data: accountsData, error: accountsError } = await supabase
-        .from("ecommerce_accounts")
-        .select("*")
-        .eq("org_id", currentOrg.id)
-        .eq("is_active", true)
-        .order("name");
-
-      if (accountsError) throw accountsError;
-
-      const fetchedAccounts = accountsData || [];
-      
-      // Se não há contas visíveis, limpar tudo
-      if (fetchedAccounts.length === 0) {
-        setAccounts([]);
-        setAccountMemberships([]);
-        setCurrentAccount(null);
-        return;
-      }
-
-      // Determinar role para cada conta
-      const currentOrgRole = getCurrentOrgRole();
-      const isOrgAdmin = isSuperadmin || currentOrgRole === "org_owner" || currentOrgRole === "org_admin";
-
-      let memberships: AccountMembership[];
-
-      if (isOrgAdmin) {
-        // Org admins têm acesso de admin a todas as contas
-        memberships = fetchedAccounts.map((acc) => ({
-          accountId: acc.id,
-          role: "account_admin" as AccountRole,
-          account: acc,
-        }));
-      } else {
-        // Buscar roles reais via account_members
-        const { data: membershipData } = await supabase
-          .from("account_members")
-          .select("account_id, role")
-          .eq("user_id", appUser.id)
-          .eq("is_active", true)
-          .in("account_id", fetchedAccounts.map((a) => a.id));
-
-        memberships = fetchedAccounts.map((acc) => {
-          const membership = membershipData?.find((m) => m.account_id === acc.id);
-          return {
-            accountId: acc.id,
-            role: membership?.role || "account_viewer",
-            account: acc,
-          };
-        });
-      }
-
-      setAccounts(fetchedAccounts);
-      setAccountMemberships(memberships);
-
-    } catch (error) {
-      console.error("Error fetching accounts:", error);
-      setAccounts([]);
-      setAccountMemberships([]);
-    }
-  };
-
-  const getCurrentOrgRole = (): OrgRole | null => {
-    if (!currentOrg) return null;
-    const membership = organizations.find((m) => m.orgId === currentOrg.id);
-    return membership?.role || null;
-  };
-
-  const getCurrentAccountRole = (): AccountRole | null => {
-    if (!currentAccount) return null;
-    
-    // Superadmins and org_owner/org_admin have full access
-    const currentOrgRole = getCurrentOrgRole();
-    if (isSuperadmin || currentOrgRole === "org_owner" || currentOrgRole === "org_admin") {
-      return "account_admin";
-    }
-    
-    const membership = accountMemberships.find((m) => m.accountId === currentAccount.id);
-    return membership?.role || null;
-  };
-
-  useEffect(() => {
-    refreshOrganizations();
-  }, [appUser, accessStatus]);
-
-  useEffect(() => {
-    refreshAccounts();
-  }, [currentOrg, appUser, isSuperadmin]);
-
-  // Update current account when accounts list changes
-  useEffect(() => {
-    if (!currentAccount && accounts.length > 0) {
-      setCurrentAccount(accounts[0]);
-    } else if (currentAccount && !accounts.find((a) => a.id === currentAccount.id)) {
-      setCurrentAccount(accounts[0] || null);
-    }
-  }, [accounts]);
-
-  return (
-    <AppContext.Provider
-      value={{
-        organizations,
-        currentOrg,
-        currentAccount,
-        accounts,
-        accountMemberships,
-        period,
-        setCurrentOrg,
-        setCurrentAccount,
-        setPeriod,
-        refreshOrganizations,
-        refreshAccounts,
-        getCurrentOrgRole,
-        getCurrentAccountRole,
-        isLoading,
-      }}
-    >
-      {children}
-    </AppContext.Provider>
-  );
+  // This provider is now a no-op wrapper since we use OrgProvider and AccountProvider
+  // It exists only for components that still import AppProvider
+  return <>{children}</>;
 }
 
-export function useApp() {
-  const context = useContext(AppContext);
-  if (context === undefined) {
-    throw new Error("useApp must be used within an AppProvider");
-  }
-  return context;
+/**
+ * @deprecated Use useOrg and useAccount hooks instead
+ */
+export function useApp(): AppContextType {
+  const { isSuperadmin } = useAuth();
+  const { 
+    organizations: orgList, 
+    currentOrg: orgCurrentOrg, 
+    memberships: orgMemberships, 
+    setCurrentOrg: orgSetCurrentOrg,
+    refreshOrganizations: orgRefresh,
+    currentOrgRole,
+    isLoading: orgLoading,
+  } = useOrg();
+  
+  const { 
+    accounts: accountList, 
+    currentAccount: accCurrentAccount, 
+    memberships: accMemberships,
+    setCurrentAccount: accSetCurrentAccount,
+    refreshAccounts: accRefresh,
+    currentAccountRole,
+    period,
+    setPeriod,
+    isLoading: accLoading,
+  } = useAccount();
+
+  // Convert to legacy format
+  const organizations: OrgMembership[] = orgList.map(org => {
+    const membership = orgMemberships.find(m => m.orgId === org.id);
+    return {
+      orgId: org.id,
+      role: membership?.role || 'org_member',
+      organization: {
+        id: org.id,
+        name: org.name,
+        slug: org.slug,
+        status: org.status,
+        is_active: org.isActive,
+        created_at: null,
+        owner_auth_user_id: null,
+        plan_id: null,
+        approved_at: null,
+        approved_by: null,
+      } as Organization,
+    };
+  });
+
+  const currentOrg: Organization | null = orgCurrentOrg ? {
+    id: orgCurrentOrg.id,
+    name: orgCurrentOrg.name,
+    slug: orgCurrentOrg.slug,
+    status: orgCurrentOrg.status,
+    is_active: orgCurrentOrg.isActive,
+    created_at: null,
+    owner_auth_user_id: null,
+    plan_id: null,
+    approved_at: null,
+    approved_by: null,
+  } as Organization : null;
+
+  const accounts: EcommerceAccount[] = accountList.map(acc => ({
+    id: acc.id,
+    name: acc.name,
+    org_id: acc.orgId,
+    platform: acc.platform,
+    currency: acc.currency,
+    timezone: acc.timezone,
+    segment: acc.segment,
+    is_active: acc.isActive,
+    created_at: null,
+  }));
+
+  const currentAccount: EcommerceAccount | null = accCurrentAccount ? {
+    id: accCurrentAccount.id,
+    name: accCurrentAccount.name,
+    org_id: accCurrentAccount.orgId,
+    platform: accCurrentAccount.platform,
+    currency: accCurrentAccount.currency,
+    timezone: accCurrentAccount.timezone,
+    segment: accCurrentAccount.segment,
+    is_active: accCurrentAccount.isActive,
+    created_at: null,
+  } : null;
+
+  const accountMemberships: AccountMembership[] = accounts.map(acc => {
+    const membership = accMemberships.find(m => m.accountId === acc.id);
+    return {
+      accountId: acc.id,
+      role: membership?.role || (isSuperadmin ? 'account_admin' : 'account_viewer'),
+      account: acc,
+    };
+  });
+
+  const setCurrentOrg = (org: Organization | null) => {
+    if (org) {
+      orgSetCurrentOrg({
+        id: org.id,
+        name: org.name,
+        slug: org.slug,
+        status: org.status,
+        isActive: org.is_active ?? true,
+      });
+    } else {
+      orgSetCurrentOrg(null);
+    }
+  };
+
+  const setCurrentAccount = (acc: EcommerceAccount | null) => {
+    if (acc) {
+      accSetCurrentAccount({
+        id: acc.id,
+        name: acc.name,
+        orgId: acc.org_id,
+        platform: acc.platform,
+        currency: acc.currency,
+        timezone: acc.timezone,
+        segment: acc.segment,
+        isActive: acc.is_active ?? true,
+      });
+    } else {
+      accSetCurrentAccount(null);
+    }
+  };
+
+  const getCurrentOrgRole = (): OrgRole | null => currentOrgRole;
+  const getCurrentAccountRole = (): AccountRole | null => currentAccountRole;
+
+  return {
+    organizations,
+    currentOrg,
+    currentAccount,
+    accounts,
+    accountMemberships,
+    period,
+    setCurrentOrg,
+    setCurrentAccount,
+    setPeriod,
+    refreshOrganizations: orgRefresh,
+    refreshAccounts: accRefresh,
+    getCurrentOrgRole,
+    getCurrentAccountRole,
+    isLoading: orgLoading || accLoading,
+  };
 }

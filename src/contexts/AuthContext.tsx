@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 
 type AccessStatus = Database["public"]["Enums"]["access_status"];
+type OrgStatus = "pending" | "active" | "suspended";
 
 interface AuthUser {
   id: string;
@@ -20,6 +21,13 @@ interface AppUser {
   avatarUrl: string | null;
 }
 
+interface PrimaryOrg {
+  id: string;
+  name: string;
+  slug: string | null;
+  status: OrgStatus;
+}
+
 interface AuthContextType {
   user: AuthUser | null;
   appUser: AppUser | null;
@@ -29,10 +37,15 @@ interface AuthContextType {
   isLoading: boolean; // auth session loading
   profileLoading: boolean; // app_users + user_access loading
   roleLoading: boolean; // user_roles loading
+  orgLoading: boolean; // org membership loading
+  // New org-related fields
+  hasOrganization: boolean | null; // null = checking
+  primaryOrg: PrimaryOrg | null;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signUp: (email: string, password: string, name?: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  refreshOrg: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -46,8 +59,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
   const [roleLoading, setRoleLoading] = useState(false);
+  const [orgLoading, setOrgLoading] = useState(false);
+  const [hasOrganization, setHasOrganization] = useState<boolean | null>(null);
+  const [primaryOrg, setPrimaryOrg] = useState<PrimaryOrg | null>(null);
 
-  const fetchAppUser = async (authUserId: string): Promise<void> => {
+  const fetchAppUser = async (authUserId: string): Promise<string | null> => {
     setProfileLoading(true);
     try {
       const { data: appUserData } = await supabase
@@ -64,21 +80,76 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           email: appUserData.email,
           avatarUrl: appUserData.avatar_url,
         });
-      }
 
-      const { data: accessData } = await supabase
-        .from("user_access")
-        .select("status")
-        .eq("auth_user_id", authUserId)
-        .maybeSingle();
+        const { data: accessData } = await supabase
+          .from("user_access")
+          .select("status")
+          .eq("auth_user_id", authUserId)
+          .maybeSingle();
 
-      if (accessData) {
-        setAccessStatus(accessData.status as AccessStatus);
+        if (accessData) {
+          setAccessStatus(accessData.status as AccessStatus);
+        }
+
+        return appUserData.id;
       }
+      return null;
     } catch (error) {
       console.error("Error fetching app user:", error);
+      return null;
     } finally {
       setProfileLoading(false);
+    }
+  };
+
+  const fetchUserOrganization = async (appUserId: string): Promise<void> => {
+    setOrgLoading(true);
+    try {
+      // Get user's org memberships
+      const { data: memberships, error } = await supabase
+        .from("org_members")
+        .select(`
+          org_id,
+          role,
+          organizations!inner(id, name, slug, status)
+        `)
+        .eq("user_id", appUserId)
+        .eq("is_active", true)
+        .order("created_at", { ascending: true })
+        .limit(1);
+
+      if (error) {
+        console.error("Error fetching org membership:", error);
+        setHasOrganization(false);
+        setPrimaryOrg(null);
+        return;
+      }
+
+      if (memberships && memberships.length > 0) {
+        const org = memberships[0].organizations as unknown as {
+          id: string;
+          name: string;
+          slug: string | null;
+          status: string;
+        };
+        
+        setHasOrganization(true);
+        setPrimaryOrg({
+          id: org.id,
+          name: org.name,
+          slug: org.slug,
+          status: org.status as OrgStatus,
+        });
+      } else {
+        setHasOrganization(false);
+        setPrimaryOrg(null);
+      }
+    } catch (error) {
+      console.error("Error fetching organization:", error);
+      setHasOrganization(false);
+      setPrimaryOrg(null);
+    } finally {
+      setOrgLoading(false);
     }
   };
 
@@ -110,10 +181,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let isMounted = true;
 
     // NON-BLOCKING: Load user data in background
-    const loadUserDataInBackground = (userId: string) => {
-      // Fire and forget - don't await
-      fetchAppUser(userId);
-      checkSuperadmin(userId);
+    const loadUserDataInBackground = async (authUserId: string) => {
+      // Fetch app user first to get the app_user.id
+      const appUserId = await fetchAppUser(authUserId);
+      if (!isMounted) return;
+      
+      // Check superadmin using auth user id
+      checkSuperadmin(authUserId);
+      
+      // Fetch organization using app user id
+      if (appUserId) {
+        fetchUserOrganization(appUserId);
+      } else {
+        setHasOrganization(false);
+        setPrimaryOrg(null);
+        setOrgLoading(false);
+      }
     };
 
     // Set up auth state listener FIRST
@@ -131,13 +214,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             name: currentSession.user.user_metadata?.name,
             avatarUrl: currentSession.user.user_metadata?.avatar_url,
           });
-          // Load profile/roles in background - DO NOT AWAIT
+          // Load profile/roles/org in background - DO NOT AWAIT
           loadUserDataInBackground(currentSession.user.id);
         } else {
           setUser(null);
           setAppUser(null);
           setAccessStatus(null);
           setIsSuperadmin(null);
+          setHasOrganization(null);
+          setPrimaryOrg(null);
         }
         
         // Auth loading is done as soon as we know session state
@@ -174,6 +259,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Reset states before sign in
     setIsSuperadmin(null);
     setAccessStatus(null);
+    setHasOrganization(null);
+    setPrimaryOrg(null);
     
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     return { error: error ? new Error(error.message) : null };
@@ -198,11 +285,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSession(null);
     setAccessStatus(null);
     setIsSuperadmin(null);
+    setHasOrganization(null);
+    setPrimaryOrg(null);
   };
 
   const refreshUser = async () => {
     if (user) {
       await fetchAppUser(user.id);
+    }
+  };
+
+  const refreshOrg = async () => {
+    if (appUser) {
+      await fetchUserOrganization(appUser.id);
     }
   };
 
@@ -217,10 +312,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         profileLoading,
         roleLoading,
+        orgLoading,
+        hasOrganization,
+        primaryOrg,
         signIn,
         signUp,
         signOut,
         refreshUser,
+        refreshOrg,
       }}
     >
       {children}
