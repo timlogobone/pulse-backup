@@ -1,10 +1,12 @@
-import React, { useState, useMemo } from "react";
+import React, { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { CustomerRFV, CLUSTER_LABELS } from "@/hooks/useCustomerIntelligence";
+import { useCustomerFilters } from "@/hooks/useCustomerFilters";
+import { CustomerAdvancedFilters, AdvancedFilters, EMPTY_FILTERS, FilterPreset } from "./CustomerAdvancedFilters";
 import { Users, Search, Download, Info, X } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -33,10 +35,10 @@ const PAGE_SIZE = 25;
 const CLUSTER_FILTERS = [
   { value: "all", label: "Todos" },
   { value: "vip", label: "VIP", color: "#22c55e" },
-  { value: "leal", label: "Leal", color: "#3b82f6" },
-  { value: "potencial", label: "Potencial", color: "#a855f7" },
-  { value: "novo", label: "Novo", color: "#06b6d4" },
-  { value: "risco", label: "Risco", color: "#f59e0b" },
+  { value: "ativo_recorrente", label: "Ativo Recorrente", color: "#3b82f6" },
+  { value: "novo", label: "Novo", color: "#a855f7" },
+  { value: "one_timer_sumindo", label: "One-timer", color: "#06b6d4" },
+  { value: "em_risco", label: "Em Risco", color: "#f59e0b" },
   { value: "perdido", label: "Perdido", color: "#ef4444" },
   { value: "outros", label: "Outros", color: "#6b7280" },
 ];
@@ -49,33 +51,31 @@ export function CustomerTable({
 }: CustomerTableProps) {
   const [search, setSearch] = useState("");
   const [internalCluster, setInternalCluster] = useState<string>("all");
+  const [advancedFilters, setAdvancedFilters] = useState<AdvancedFilters>(EMPTY_FILTERS);
+  const [activePreset, setActivePreset] = useState<string | null>(null);
 
   // Use external cluster if provided, otherwise use internal
   const activeCluster = externalCluster || (internalCluster !== "all" ? internalCluster : null);
 
-  // Filter customers
-  const filteredCustomers = useMemo(() => {
-    let result = customers;
-
-    if (activeCluster) {
-      result = result.filter(c => c.cluster === activeCluster);
-    }
-
-    if (search.trim()) {
-      const searchLower = search.toLowerCase();
-      result = result.filter(c => 
-        c.customer_email.toLowerCase().includes(searchLower) ||
-        c.customer_name?.toLowerCase().includes(searchLower) ||
-        c.city?.toLowerCase().includes(searchLower) ||
-        c.state?.toLowerCase().includes(searchLower)
-      );
-    }
-
-    return result;
-  }, [customers, activeCluster, search]);
+  // Use the dedicated filter hook
+  const filteredCustomers = useCustomerFilters(
+    customers,
+    advancedFilters,
+    search,
+    activeCluster
+  );
 
   // Limit to PAGE_SIZE
   const displayedCustomers = filteredCustomers.slice(0, PAGE_SIZE);
+
+  const handleClearAdvancedFilters = () => {
+    setAdvancedFilters(EMPTY_FILTERS);
+    setActivePreset(null);
+  };
+
+  const handlePresetSelect = (preset: FilterPreset | null) => {
+    setActivePreset(preset?.id || null);
+  };
 
   // Reset internal filter when external changes
   React.useEffect(() => {
@@ -178,6 +178,15 @@ export function CustomerTable({
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
+          {/* Advanced Filters */}
+          <CustomerAdvancedFilters
+            filters={advancedFilters}
+            onFiltersChange={setAdvancedFilters}
+            onClear={handleClearAdvancedFilters}
+            activePreset={activePreset}
+            onPresetSelect={handlePresetSelect}
+          />
+
           {/* Search and Filters */}
           <div className="space-y-3">
             <div className="relative">
