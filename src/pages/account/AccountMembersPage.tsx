@@ -145,7 +145,7 @@ export default function AccountMembersPage() {
 
   const addMember = useMutation({
     mutationFn: async ({ userId, role }: { userId: string; role: AccountRole }) => {
-      if (!accountId) throw new Error("Conta não selecionada");
+      if (!accountId || !currentOrg?.id) throw new Error("Conta não selecionada");
 
       const { error } = await supabase.from("account_members").insert({
         account_id: accountId,
@@ -155,10 +155,14 @@ export default function AccountMembersPage() {
       });
 
       if (error) throw error;
+
+      // Update org usage
+      await supabase.rpc("update_org_usage", { _org_id: currentOrg.id });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["account-members", accountId] });
       queryClient.invalidateQueries({ queryKey: ["available-org-members"] });
+      queryClient.invalidateQueries({ queryKey: ["org-usage", currentOrg?.id] });
       toast.success("Membro adicionado com sucesso!");
       setIsAddDialogOpen(false);
       setSelectedUserId("");
@@ -177,10 +181,16 @@ export default function AccountMembersPage() {
         .eq("id", memberId);
 
       if (error) throw error;
+
+      // Update org usage
+      if (currentOrg?.id) {
+        await supabase.rpc("update_org_usage", { _org_id: currentOrg.id });
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["account-members", accountId] });
       queryClient.invalidateQueries({ queryKey: ["available-org-members"] });
+      queryClient.invalidateQueries({ queryKey: ["org-usage", currentOrg?.id] });
       toast.success("Membro removido");
     },
     onError: (error: any) => {

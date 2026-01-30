@@ -97,10 +97,14 @@ export function CreateAccountDialog({ open, onOpenChange, onSuccess }: CreateAcc
 
       if (memberError) throw memberError;
 
+      // 4. Update org usage tracking
+      await supabase.rpc("update_org_usage", { _org_id: currentOrg.id });
+
       return account;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["org-accounts", currentOrg?.id] });
+      queryClient.invalidateQueries({ queryKey: ["org-usage", currentOrg?.id] });
       toast.success("Conta criada com sucesso!");
       resetForm();
       onOpenChange(false);
