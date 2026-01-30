@@ -34,27 +34,27 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ORG_ROLES } from "@/lib/constants";
+import { ORG_ROLES, ORG_TYPES } from "@/lib/constants";
 
 interface OrgLayoutProps {
   children: React.ReactNode;
 }
 
-const orgNavItems = [
-  { path: "/org", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { path: "/org/accounts", label: "Contas", icon: Store },
-  { path: "/org/users", label: "Usuários", icon: Users },
-  { path: "/org/invites", label: "Convites", icon: Mail },
-  { path: "/org/settings", label: "Configurações", icon: Settings },
-];
-
 export function OrgLayout({ children }: OrgLayoutProps) {
   const { user, appUser, signOut, isSuperadmin } = useAuth();
-  const { organizations, currentOrg, currentOrgRole, setCurrentOrg } = useOrg();
+  const { organizations, currentOrg, currentOrgRole, setCurrentOrg, isAgency } = useOrg();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  // Dynamic nav items based on org type
+  const orgNavItems = [
+    { path: "/org", label: "Dashboard", icon: LayoutDashboard, exact: true },
+    { path: "/org/accounts", label: isAgency ? "Clientes" : "Minhas Lojas", icon: Store },
+    { path: "/org/users", label: isAgency ? "Equipe" : "Usuários", icon: Users },
+    { path: "/org/invites", label: "Convites", icon: Mail },
+    { path: "/org/settings", label: "Configurações", icon: Settings },
+  ];
   const handleOrgChange = (orgId: string) => {
     const org = organizations.find((o) => o.id === orgId);
     if (org) {
@@ -145,14 +145,19 @@ export function OrgLayout({ children }: OrgLayoutProps) {
           {currentOrg && organizations.length <= 1 && (
             <div className="p-3 border-b border-sidebar-border">
               <div className="flex items-center gap-2 text-sidebar-foreground">
-                <Building2 className="h-4 w-4" />
+                {isAgency ? <Building2 className="h-4 w-4" /> : <Store className="h-4 w-4" />}
                 <span className="font-medium truncate">{currentOrg.name}</span>
               </div>
-              {currentOrgRole && (
-                <Badge variant="secondary" className="mt-2 text-[10px]">
-                  {ORG_ROLES[currentOrgRole]?.label || currentOrgRole}
+              <div className="flex items-center gap-2 mt-2">
+                {currentOrgRole && (
+                  <Badge variant="secondary" className="text-[10px]">
+                    {ORG_ROLES[currentOrgRole]?.label || currentOrgRole}
+                  </Badge>
+                )}
+                <Badge variant="outline" className="text-[10px]">
+                  {ORG_TYPES[currentOrg.orgType]?.label || 'Marca'}
                 </Badge>
-              )}
+              </div>
             </div>
           )}
 

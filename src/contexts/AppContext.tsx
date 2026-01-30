@@ -155,6 +155,7 @@ export function useApp(): AppContextType {
         slug: org.slug,
         status: org.status,
         isActive: org.is_active ?? true,
+        orgType: (org as any).org_type || 'brand',
       });
     } else {
       orgSetCurrentOrg(null);

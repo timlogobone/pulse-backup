@@ -31,6 +31,26 @@ export const PERIOD_OPTIONS = [
   { value: "year", label: "Ano" },
 ] as const;
 
+// Org types with labels
+export const ORG_TYPES = {
+  agency: { 
+    label: "Agência", 
+    description: "Gerencio múltiplos clientes/lojas",
+    icon: "Building2",
+    accountLabel: "Clientes",
+    accountLabelSingular: "Cliente",
+  },
+  brand: { 
+    label: "Marca", 
+    description: "Gerencio minha(s) própria(s) loja(s)",
+    icon: "Store",
+    accountLabel: "Minhas Lojas",
+    accountLabelSingular: "Minha Loja",
+  },
+} as const;
+
+export type OrgType = keyof typeof ORG_TYPES;
+
 // Org roles with labels
 export const ORG_ROLES = {
   org_owner: { label: "Proprietário", color: "primary" },
