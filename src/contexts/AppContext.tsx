@@ -125,75 +125,70 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      // Superadmins and org_owner/org_admin see all accounts
+      // Com as novas RLS policies, a query já retorna apenas contas autorizadas
+      // - Super Admin: vê tudo
+      // - org_owner/org_admin: vê todas as contas da org
+      // - org_member/org_viewer: só vê contas onde é membro (account_members)
+      
+      // Buscar contas diretamente - RLS garante o isolamento
+      const { data: accountsData, error: accountsError } = await supabase
+        .from("ecommerce_accounts")
+        .select("*")
+        .eq("org_id", currentOrg.id)
+        .eq("is_active", true)
+        .order("name");
+
+      if (accountsError) throw accountsError;
+
+      const fetchedAccounts = accountsData || [];
+      
+      // Se não há contas visíveis, limpar tudo
+      if (fetchedAccounts.length === 0) {
+        setAccounts([]);
+        setAccountMemberships([]);
+        setCurrentAccount(null);
+        return;
+      }
+
+      // Determinar role para cada conta
       const currentOrgRole = getCurrentOrgRole();
-      const canViewAll = isSuperadmin || currentOrgRole === "org_owner" || currentOrgRole === "org_admin";
+      const isOrgAdmin = isSuperadmin || currentOrgRole === "org_owner" || currentOrgRole === "org_admin";
 
-      if (canViewAll) {
-        // Fetch all accounts in the org
-        const { data, error } = await supabase
-          .from("ecommerce_accounts")
-          .select("*")
-          .eq("org_id", currentOrg.id)
-          .eq("is_active", true)
-          .order("name");
+      let memberships: AccountMembership[];
 
-        if (error) throw error;
-
-        setAccounts(data || []);
-        
-        // Create synthetic memberships for display (as admin)
-        setAccountMemberships((data || []).map((acc) => ({
+      if (isOrgAdmin) {
+        // Org admins têm acesso de admin a todas as contas
+        memberships = fetchedAccounts.map((acc) => ({
           accountId: acc.id,
           role: "account_admin" as AccountRole,
           account: acc,
-        })));
+        }));
       } else {
-        // Fetch only accounts where user is a member
-        const { data: membershipData, error: membershipError } = await supabase
+        // Buscar roles reais via account_members
+        const { data: membershipData } = await supabase
           .from("account_members")
           .select("account_id, role")
           .eq("user_id", appUser.id)
-          .eq("is_active", true);
+          .eq("is_active", true)
+          .in("account_id", fetchedAccounts.map((a) => a.id));
 
-        if (membershipError) throw membershipError;
-
-        if (!membershipData || membershipData.length === 0) {
-          setAccountMemberships([]);
-          setAccounts([]);
-          return;
-        }
-
-        // Fetch account details for memberships
-        const accountIds = membershipData.map((m) => m.account_id);
-        const { data: accountsData, error: accountsError } = await supabase
-          .from("ecommerce_accounts")
-          .select("*")
-          .in("id", accountIds)
-          .eq("org_id", currentOrg.id)
-          .eq("is_active", true);
-
-        if (accountsError) throw accountsError;
-
-        const memberships: AccountMembership[] = (accountsData || []).map((acc) => {
-          const membership = membershipData.find((m) => m.account_id === acc.id);
+        memberships = fetchedAccounts.map((acc) => {
+          const membership = membershipData?.find((m) => m.account_id === acc.id);
           return {
             accountId: acc.id,
             role: membership?.role || "account_viewer",
             account: acc,
           };
         });
-
-        setAccountMemberships(memberships);
-        setAccounts(memberships.map((m) => m.account));
       }
 
-      // Set first account as current if none selected
-      if (!currentAccount && accounts.length > 0) {
-        setCurrentAccount(accounts[0]);
-      }
+      setAccounts(fetchedAccounts);
+      setAccountMemberships(memberships);
+
     } catch (error) {
       console.error("Error fetching accounts:", error);
+      setAccounts([]);
+      setAccountMemberships([]);
     }
   };
 
