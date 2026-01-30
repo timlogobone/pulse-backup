@@ -63,7 +63,8 @@ import SocialContentPage from "./pages/app/SocialContentPage";
 import OrdersPage from "./pages/app/OrdersPage";
 import ShippingPage from "./pages/app/ShippingPage";
 import CustomersPage from "./pages/app/CustomersPage";
-// CohortPage and RetentionPage now redirect to CustomersPage
+import CohortPage from "./pages/app/CohortPage";
+import RetentionPage from "./pages/app/RetentionPage";
 import IntegrationsPage from "./pages/app/IntegrationsPage";
 import ImportDataPage from "./pages/app/ImportDataPage";
 import SettingsPage from "./pages/app/SettingsPage";
@@ -137,9 +138,8 @@ const App = () => (
                 <Route path="/account/:accountId/orders" element={<AccountProtectedRoute><OrdersPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/shipping" element={<AccountProtectedRoute><ShippingPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/customers" element={<AccountProtectedRoute><CustomersPage /></AccountProtectedRoute>} />
-                {/* Cohort and Retention consolidated into Customers */}
-                <Route path="/account/:accountId/cohort" element={<Navigate to="../customers" replace />} />
-                <Route path="/account/:accountId/retention" element={<Navigate to="../customers" replace />} />
+                <Route path="/account/:accountId/cohort" element={<AccountProtectedRoute><CohortPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/retention" element={<AccountProtectedRoute><RetentionPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/integrations" element={<AccountProtectedRoute><IntegrationsPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/import-data" element={<AccountProtectedRoute><ImportDataPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/members" element={<AccountProtectedRoute><AccountMembersPage /></AccountProtectedRoute>} />
