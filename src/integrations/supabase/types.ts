@@ -364,10 +364,12 @@ export type Database = {
           email: string
           expires_at: string | null
           id: string
+          invite_scope: Database["public"]["Enums"]["invite_scope"]
           invite_status: Database["public"]["Enums"]["invitation_status"] | null
           invited_by: string | null
           org_id: string
           role: Database["public"]["Enums"]["org_role"]
+          target_account_id: string | null
           token: string | null
         }
         Insert: {
@@ -376,12 +378,14 @@ export type Database = {
           email: string
           expires_at?: string | null
           id?: string
+          invite_scope?: Database["public"]["Enums"]["invite_scope"]
           invite_status?:
             | Database["public"]["Enums"]["invitation_status"]
             | null
           invited_by?: string | null
           org_id: string
           role?: Database["public"]["Enums"]["org_role"]
+          target_account_id?: string | null
           token?: string | null
         }
         Update: {
@@ -390,12 +394,14 @@ export type Database = {
           email?: string
           expires_at?: string | null
           id?: string
+          invite_scope?: Database["public"]["Enums"]["invite_scope"]
           invite_status?:
             | Database["public"]["Enums"]["invitation_status"]
             | null
           invited_by?: string | null
           org_id?: string
           role?: Database["public"]["Enums"]["org_role"]
+          target_account_id?: string | null
           token?: string | null
         }
         Relationships: [
@@ -404,6 +410,13 @@ export type Database = {
             columns: ["org_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invitations_target_account_id_fkey"
+            columns: ["target_account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
             referencedColumns: ["id"]
           },
         ]
@@ -874,6 +887,53 @@ export type Database = {
         }
         Relationships: []
       }
+      org_usage: {
+        Row: {
+          account_members_count: number
+          active_accounts: number
+          created_at: string | null
+          id: string
+          month: number
+          org_id: string
+          org_members_count: number
+          total_seats: number
+          updated_at: string | null
+          year: number
+        }
+        Insert: {
+          account_members_count?: number
+          active_accounts?: number
+          created_at?: string | null
+          id?: string
+          month: number
+          org_id: string
+          org_members_count?: number
+          total_seats?: number
+          updated_at?: string | null
+          year: number
+        }
+        Update: {
+          account_members_count?: number
+          active_accounts?: number
+          created_at?: string | null
+          id?: string
+          month?: number
+          org_id?: string
+          org_members_count?: number
+          total_seats?: number
+          updated_at?: string | null
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "org_usage_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organizations: {
         Row: {
           approved_at: string | null
@@ -882,6 +942,7 @@ export type Database = {
           id: string
           is_active: boolean | null
           name: string
+          org_type: Database["public"]["Enums"]["org_type"]
           owner_auth_user_id: string | null
           plan_id: string | null
           slug: string | null
@@ -894,6 +955,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           name: string
+          org_type?: Database["public"]["Enums"]["org_type"]
           owner_auth_user_id?: string | null
           plan_id?: string | null
           slug?: string | null
@@ -906,6 +968,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           name?: string
+          org_type?: Database["public"]["Enums"]["org_type"]
           owner_auth_user_id?: string | null
           plan_id?: string | null
           slug?: string | null
@@ -1704,10 +1767,16 @@ export type Database = {
         Args: { _error?: string; _job_id: string; _success: boolean }
         Returns: undefined
       }
-      create_organization: {
-        Args: { custom_slug?: string; org_name: string }
-        Returns: Json
-      }
+      create_organization:
+        | { Args: { custom_slug?: string; org_name: string }; Returns: Json }
+        | {
+            Args: {
+              custom_slug?: string
+              org_name: string
+              p_org_type?: Database["public"]["Enums"]["org_type"]
+            }
+            Returns: Json
+          }
       generate_unique_slug: { Args: { org_name: string }; Returns: string }
       get_account_role: {
         Args: { _account_id: string }
@@ -1729,6 +1798,10 @@ export type Database = {
         Args: { _org_id: string }
         Returns: Database["public"]["Enums"]["org_role"]
       }
+      get_org_type: {
+        Args: { _org_id: string }
+        Returns: Database["public"]["Enums"]["org_type"]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -1743,13 +1816,16 @@ export type Database = {
       is_superadmin: { Args: never; Returns: boolean }
       normalize_slug: { Args: { input_text: string }; Returns: string }
       suspend_organization: { Args: { org_id: string }; Returns: Json }
+      update_org_usage: { Args: { _org_id: string }; Returns: undefined }
     }
     Enums: {
       access_status: "pending" | "approved" | "blocked"
       account_role: "account_admin" | "account_member" | "account_viewer"
       app_role: "superadmin" | "admin" | "moderator" | "user"
       invitation_status: "pending" | "accepted" | "revoked" | "expired"
+      invite_scope: "org" | "account"
       org_role: "org_owner" | "org_admin" | "org_member" | "org_viewer"
+      org_type: "agency" | "brand"
       subscription_status: "trial" | "active" | "past_due" | "canceled"
       user_role: "owner" | "admin" | "member" | "viewer"
     }
@@ -1883,7 +1959,9 @@ export const Constants = {
       account_role: ["account_admin", "account_member", "account_viewer"],
       app_role: ["superadmin", "admin", "moderator", "user"],
       invitation_status: ["pending", "accepted", "revoked", "expired"],
+      invite_scope: ["org", "account"],
       org_role: ["org_owner", "org_admin", "org_member", "org_viewer"],
+      org_type: ["agency", "brand"],
       subscription_status: ["trial", "active", "past_due", "canceled"],
       user_role: ["owner", "admin", "member", "viewer"],
     },

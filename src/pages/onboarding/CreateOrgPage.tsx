@@ -7,9 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Building2, Check, X, AlertCircle } from "lucide-react";
+import { Loader2, Building2, Check, X, AlertCircle, Store } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { ORG_TYPES, type OrgType } from "@/lib/constants";
 
 interface SlugCheckResult {
   available: boolean;
@@ -22,6 +23,7 @@ export default function CreateOrgPage() {
   const navigate = useNavigate();
   
   const [orgName, setOrgName] = useState("");
+  const [orgType, setOrgType] = useState<OrgType>("brand");
   const [customSlug, setCustomSlug] = useState("");
   const [useCustomSlug, setUseCustomSlug] = useState(false);
   const [slugResult, setSlugResult] = useState<SlugCheckResult | null>(null);
@@ -68,6 +70,7 @@ export default function CreateOrgPage() {
       const { data, error } = await supabase.rpc("create_organization", {
         org_name: orgName.trim(),
         custom_slug: useCustomSlug && customSlug ? customSlug : null,
+        p_org_type: orgType,
       });
 
       if (error) throw error;
@@ -119,12 +122,42 @@ export default function CreateOrgPage() {
         
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
+            {/* Org Type Selector */}
+            <div className="space-y-3">
+              <Label>Tipo de organização</Label>
+              <div className="grid grid-cols-2 gap-3">
+                {(Object.entries(ORG_TYPES) as [OrgType, typeof ORG_TYPES[OrgType]][]).map(([type, config]) => {
+                  const Icon = type === 'agency' ? Building2 : Store;
+                  const isSelected = orgType === type;
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => setOrgType(type)}
+                      className={cn(
+                        "flex flex-col items-center gap-2 p-4 rounded-lg border-2 transition-all",
+                        isSelected 
+                          ? "border-primary bg-primary/10 text-primary" 
+                          : "border-border hover:border-muted-foreground/50"
+                      )}
+                    >
+                      <Icon className="h-6 w-6" />
+                      <span className="font-medium">{config.label}</span>
+                      <span className="text-xs text-muted-foreground text-center">
+                        {config.description}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="space-y-2">
               <Label htmlFor="orgName">Nome da Organização</Label>
               <Input
                 id="orgName"
                 type="text"
-                placeholder="Ex: Minha Agência, XPTO Growth"
+                placeholder={orgType === 'agency' ? "Ex: Minha Agência, XPTO Growth" : "Ex: Minha Marca, Loja XYZ"}
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
                 required

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import type { OrgType } from "@/lib/constants";
 
 type OrgRole = Database["public"]["Enums"]["org_role"];
 
@@ -11,6 +12,7 @@ interface Organization {
   slug: string | null;
   status: string;
   isActive: boolean;
+  orgType: OrgType;
 }
 
 interface OrgMembership {
@@ -27,6 +29,7 @@ interface OrgContextType {
   setCurrentOrg: (org: Organization | null) => void;
   refreshOrganizations: () => Promise<void>;
   isOrgAdmin: boolean;
+  isAgency: boolean;
 }
 
 const OrgContext = createContext<OrgContextType | undefined>(undefined);
@@ -43,6 +46,7 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
     : null;
 
   const isOrgAdmin = currentOrgRole === 'org_owner' || currentOrgRole === 'org_admin';
+  const isAgency = currentOrg?.orgType === 'agency';
 
   const refreshOrganizations = useCallback(async () => {
     if (!appUser?.id) {
@@ -66,7 +70,8 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
             name,
             slug,
             status,
-            is_active
+            is_active,
+            org_type
           )
         `)
         .eq("user_id", appUser.id)
@@ -89,6 +94,7 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
             slug: org.slug,
             status: org.status || 'active',
             isActive: org.is_active ?? true,
+            orgType: (org.org_type as OrgType) || 'brand',
           });
           membs.push({
             orgId: org.id,
@@ -138,6 +144,7 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
         setCurrentOrg,
         refreshOrganizations,
         isOrgAdmin,
+        isAgency,
       }}
     >
       {children}
