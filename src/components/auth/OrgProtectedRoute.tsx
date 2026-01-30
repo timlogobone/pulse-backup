@@ -33,8 +33,23 @@ export function OrgProtectedRoute({ children }: OrgProtectedRouteProps) {
     return <Navigate to="/superadmin" replace />;
   }
 
-  // User has no organizations - send to create one
-  if (hasOrganization === false || organizations.length === 0) {
+  // Still checking if user has org - wait for AuthContext to confirm
+  if (hasOrganization === null) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background dark">
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="text-muted-foreground">Verificando organização...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // User has no organizations - only redirect when BOTH contexts confirm
+  // hasOrganization comes from AuthContext (fast check)
+  // organizations comes from OrgContext (may have additional orgs)
+  const confirmedNoOrg = hasOrganization === false && organizations.length === 0;
+  if (confirmedNoOrg) {
     return <Navigate to="/onboarding/create-org" replace />;
   }
 

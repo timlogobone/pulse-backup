@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import { useOrg } from "@/contexts/OrgContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,8 @@ interface SlugCheckResult {
 }
 
 export default function CreateOrgPage() {
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, isLoading: authLoading, hasOrganization, orgLoading, primaryOrg } = useAuth();
+  const { organizations, isLoading: orgContextLoading } = useOrg();
   const navigate = useNavigate();
   
   const [orgName, setOrgName] = useState("");
@@ -29,6 +31,20 @@ export default function CreateOrgPage() {
   const [slugResult, setSlugResult] = useState<SlugCheckResult | null>(null);
   const [isCheckingSlug, setIsCheckingSlug] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+
+  // Redirect if user already has an organization
+  useEffect(() => {
+    if (authLoading || orgLoading || orgContextLoading) return;
+    
+    // User already has organization - redirect them
+    if (hasOrganization === true || organizations.length > 0) {
+      if (primaryOrg?.status === 'pending') {
+        navigate("/onboarding/pending-approval", { replace: true });
+      } else {
+        navigate("/org", { replace: true });
+      }
+    }
+  }, [authLoading, orgLoading, orgContextLoading, hasOrganization, organizations, primaryOrg, navigate]);
 
   // Debounced slug check
   useEffect(() => {
@@ -94,10 +110,14 @@ export default function CreateOrgPage() {
     setCustomSlug(slug);
   };
 
-  if (authLoading) {
+  // Show loading while checking org status
+  if (authLoading || orgLoading || orgContextLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background dark">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="text-muted-foreground">Carregando...</p>
+        </div>
       </div>
     );
   }
@@ -105,6 +125,15 @@ export default function CreateOrgPage() {
   if (!user) {
     navigate("/login");
     return null;
+  }
+
+  // If user already has org, the useEffect will redirect them
+  if (hasOrganization === true || organizations.length > 0) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background dark">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
   }
 
   return (
