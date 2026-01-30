@@ -9,15 +9,16 @@ interface OrgProtectedRouteProps {
 }
 
 export function OrgProtectedRoute({ children }: OrgProtectedRouteProps) {
-  const { user, isLoading: authLoading } = useAuth();
-  const { organizations, currentOrg, isLoading: orgLoading } = useOrg();
+  const { user, isLoading: authLoading, isSuperadmin, orgLoading, hasOrganization, primaryOrg } = useAuth();
+  const { organizations, currentOrg, isLoading: orgContextLoading } = useOrg();
 
-  if (authLoading || orgLoading) {
+  // Wait for all loading states
+  if (authLoading || orgLoading || orgContextLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background dark">
         <div className="flex flex-col items-center gap-4">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-muted-foreground">Carregando...</p>
+          <p className="text-muted-foreground">Carregando organização...</p>
         </div>
       </div>
     );
@@ -27,13 +28,18 @@ export function OrgProtectedRoute({ children }: OrgProtectedRouteProps) {
     return <Navigate to="/login" replace />;
   }
 
+  // Superadmins should use /superadmin
+  if (isSuperadmin === true) {
+    return <Navigate to="/superadmin" replace />;
+  }
+
   // User has no organizations - send to create one
-  if (organizations.length === 0) {
+  if (hasOrganization === false || organizations.length === 0) {
     return <Navigate to="/onboarding/create-org" replace />;
   }
 
   // Check if current org is pending
-  if (currentOrg?.status === "pending") {
+  if (currentOrg?.status === "pending" || primaryOrg?.status === "pending") {
     return <Navigate to="/onboarding/pending-approval" replace />;
   }
 

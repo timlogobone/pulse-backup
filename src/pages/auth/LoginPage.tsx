@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import { useOrg } from "@/contexts/OrgContext";
+import { useAccount } from "@/contexts/AccountContext";
 import { AuthLayout } from "@/components/layouts/AuthLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +14,18 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const { signIn, user, isSuperadmin } = useAuth();
+  const { 
+    signIn, 
+    user, 
+    isSuperadmin, 
+    orgLoading, 
+    hasOrganization, 
+    primaryOrg,
+    profileLoading,
+    roleLoading
+  } = useAuth();
+  const { isLoading: orgContextLoading } = useOrg();
+  const { accounts, isLoading: accountLoading } = useAccount();
   const navigate = useNavigate();
   const location = useLocation();
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -32,18 +45,57 @@ export default function LoginPage() {
     }
   }, []);
 
-  // Redirect when user is already logged in
+  // Smart redirect when user is already logged in
   useEffect(() => {
-    if (user) {
-      // Wait for isSuperadmin to be determined
-      if (isSuperadmin === true) {
-        navigate(from || "/superadmin", { replace: true });
-      } else if (isSuperadmin === false) {
-        navigate(from || "/org", { replace: true });
-      }
-      // If isSuperadmin is null, we're still checking - don't navigate yet
+    if (!user) return;
+    
+    // Wait for all loading states to resolve
+    const stillLoading = profileLoading || roleLoading || orgLoading || orgContextLoading || accountLoading;
+    if (stillLoading) return;
+    
+    // Wait for superadmin check to complete
+    if (isSuperadmin === null) return;
+
+    // 1. Super Admin → /superadmin
+    if (isSuperadmin === true) {
+      navigate(from || "/superadmin", { replace: true });
+      return;
     }
-  }, [user, isSuperadmin, from, navigate]);
+
+    // 2. No organization → create org
+    if (hasOrganization === false) {
+      navigate("/onboarding/create-org", { replace: true });
+      return;
+    }
+
+    // 3. Organization pending → pending approval
+    if (primaryOrg?.status === "pending") {
+      navigate("/onboarding/pending-approval", { replace: true });
+      return;
+    }
+
+    // 4. Single account → go directly to account
+    if (accounts.length === 1) {
+      navigate(from || `/account/${accounts[0].id}/overview`, { replace: true });
+      return;
+    }
+
+    // 5. Multiple accounts or no accounts → org selector
+    navigate(from || "/org", { replace: true });
+  }, [
+    user, 
+    isSuperadmin, 
+    hasOrganization, 
+    primaryOrg, 
+    accounts, 
+    from, 
+    navigate,
+    profileLoading,
+    roleLoading,
+    orgLoading,
+    orgContextLoading,
+    accountLoading
+  ]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,7 +121,7 @@ export default function LoginPage() {
         setIsLoading(false);
       } else {
         toast.success("Login realizado com sucesso!");
-        // Redirect will happen via useEffect based on role
+        // Redirect will happen via useEffect based on role/org
       }
     } catch (err) {
       if (timeoutRef.current) {
