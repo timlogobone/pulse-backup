@@ -250,6 +250,148 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_cohort_summary: {
+        Row: {
+          account_id: string
+          acquired_customers: number
+          cohort_aov: number
+          cohort_month: string
+          cohort_revenue: number
+          created_at: string
+          id: string
+          repurchase_30d_count: number
+          repurchase_30d_rate: number | null
+          repurchase_60d_count: number
+          repurchase_60d_rate: number | null
+          repurchase_90d_count: number
+          repurchase_90d_rate: number | null
+          updated_at: string
+        }
+        Insert: {
+          account_id: string
+          acquired_customers?: number
+          cohort_aov?: number
+          cohort_month: string
+          cohort_revenue?: number
+          created_at?: string
+          id?: string
+          repurchase_30d_count?: number
+          repurchase_30d_rate?: number | null
+          repurchase_60d_count?: number
+          repurchase_60d_rate?: number | null
+          repurchase_90d_count?: number
+          repurchase_90d_rate?: number | null
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          acquired_customers?: number
+          cohort_aov?: number
+          cohort_month?: string
+          cohort_revenue?: number
+          created_at?: string
+          id?: string
+          repurchase_30d_count?: number
+          repurchase_30d_rate?: number | null
+          repurchase_60d_count?: number
+          repurchase_60d_rate?: number | null
+          repurchase_90d_count?: number
+          repurchase_90d_rate?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_cohort_summary_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customer_rfv_summary: {
+        Row: {
+          account_id: string
+          avg_ticket: number
+          city: string | null
+          cluster: string
+          created_at: string
+          customer_email: string
+          customer_name: string | null
+          days_since_last_order: number
+          f_score: number
+          first_order_date: string
+          id: string
+          last_order_date: string
+          r_score: number
+          rfv_score: string | null
+          state: string | null
+          time_to_2nd_order: number | null
+          time_to_3rd_order: number | null
+          time_to_4th_order: number | null
+          total_orders: number
+          total_revenue: number
+          updated_at: string
+          v_score: number
+        }
+        Insert: {
+          account_id: string
+          avg_ticket?: number
+          city?: string | null
+          cluster?: string
+          created_at?: string
+          customer_email: string
+          customer_name?: string | null
+          days_since_last_order?: number
+          f_score?: number
+          first_order_date: string
+          id?: string
+          last_order_date: string
+          r_score?: number
+          rfv_score?: string | null
+          state?: string | null
+          time_to_2nd_order?: number | null
+          time_to_3rd_order?: number | null
+          time_to_4th_order?: number | null
+          total_orders?: number
+          total_revenue?: number
+          updated_at?: string
+          v_score?: number
+        }
+        Update: {
+          account_id?: string
+          avg_ticket?: number
+          city?: string | null
+          cluster?: string
+          created_at?: string
+          customer_email?: string
+          customer_name?: string | null
+          days_since_last_order?: number
+          f_score?: number
+          first_order_date?: string
+          id?: string
+          last_order_date?: string
+          r_score?: number
+          rfv_score?: string | null
+          state?: string | null
+          time_to_2nd_order?: number | null
+          time_to_3rd_order?: number | null
+          time_to_4th_order?: number | null
+          total_orders?: number
+          total_revenue?: number
+          updated_at?: string
+          v_score?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_rfv_summary_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ecommerce_accounts: {
         Row: {
           created_at: string | null
@@ -1815,6 +1957,14 @@ export type Database = {
       is_org_member: { Args: { _org_id: string }; Returns: boolean }
       is_superadmin: { Args: never; Returns: boolean }
       normalize_slug: { Args: { input_text: string }; Returns: string }
+      refresh_customer_cohort_summary: {
+        Args: { _account_id: string }
+        Returns: Json
+      }
+      refresh_customer_rfv_summary: {
+        Args: { _account_id: string }
+        Returns: Json
+      }
       suspend_organization: { Args: { org_id: string }; Returns: Json }
       update_org_usage: { Args: { _org_id: string }; Returns: undefined }
     }
