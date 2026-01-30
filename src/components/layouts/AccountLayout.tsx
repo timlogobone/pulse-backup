@@ -127,7 +127,7 @@ const accountNavGroups: NavGroup[] = [
     items: [
       { path: "social-consulting", label: "Social Consulting", icon: Instagram },
       { path: "social-content", label: "Conteúdo Social", icon: LayoutGrid, isNew: true },
-      { path: "creative-radar", label: "Creative Radar", icon: Radar, isNew: true },
+      { path: "creative-radar", label: "Creative Radar", icon: Radar },
     ],
   },
   {
@@ -137,7 +137,7 @@ const accountNavGroups: NavGroup[] = [
     items: [
       { path: "orders", label: "Listagem de Pedidos", icon: ShoppingBag },
       { path: "shipping", label: "Frete", icon: Truck, isNew: true },
-      { path: "customers", label: "Clientes", icon: Users, isNew: true },
+      { path: "customers", label: "Clientes", icon: Users },
       { path: "cohort", label: "Análise Cohort", icon: Grid3X3, isNew: true },
       { path: "retention", label: "Retenção", icon: RefreshCw, isNew: true },
     ],
