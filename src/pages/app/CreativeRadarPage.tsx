@@ -71,6 +71,9 @@ export default function CreativeRadarPage() {
   const {
     data: aiInsights,
     isLoading: isLoadingInsights,
+    isFetching: isFetchingInsights,
+    generate: generateInsights,
+    hasGenerated: hasGeneratedInsights,
     regenerate,
     isRegenerating,
   } = useCreativeAIInsights({
@@ -244,7 +247,9 @@ export default function CreativeRadarPage() {
         {/* AI Insights */}
         <CreativeRadarAIInsights
           insights={aiInsights || null}
-          isLoading={isLoadingInsights}
+          isLoading={isLoadingInsights || isFetchingInsights}
+          hasGenerated={hasGeneratedInsights}
+          onGenerate={generateInsights}
           onRegenerate={regenerate}
           isRegenerating={isRegenerating}
         />

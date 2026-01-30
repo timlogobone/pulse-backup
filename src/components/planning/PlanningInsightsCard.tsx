@@ -1,11 +1,13 @@
 import React from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Brain, AlertTriangle, Target, Sparkles, RefreshCw, Loader2 } from "lucide-react";
+import { Brain, AlertTriangle, Target, Sparkles, RefreshCw, Loader2, Zap, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MonthDriver } from "@/hooks/useMonthDrivers";
 import { useAIInsights, AIInsightsResponse, AIInsight } from "@/hooks/useAIInsights";
 import { InsightsSkeleton } from "./InsightsSkeleton";
+import { formatDistanceToNow } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 interface ExecutedDataMonth {
   revenue?: number;
@@ -137,16 +139,30 @@ export function PlanningInsightsCard({
   executedData,
   year,
 }: PlanningInsightsCardProps) {
-  const { data: aiInsights, isLoading, isError, refetch, isFetching } = useAIInsights({
+  const { 
+    data: aiInsights, 
+    isLoading, 
+    isFetching,
+    isError, 
+    refetch, 
+    generate,
+    hasGenerated,
+    dataUpdatedAt,
+  } = useAIInsights({
     monthDrivers,
     executedData,
     year,
   });
 
-  // Use AI insights if available, otherwise fallback to static
-  const insights = aiInsights || generateFallbackInsights(monthDrivers, executedData);
+  // Use AI insights if available, otherwise fallback to static when generated
+  const insights = aiInsights || (hasGenerated ? generateFallbackInsights(monthDrivers, executedData) : null);
 
-  const displayInsights: InsightDisplay[] = [
+  // Format timestamp
+  const timestampLabel = dataUpdatedAt 
+    ? formatDistanceToNow(new Date(dataUpdatedAt), { addSuffix: true, locale: ptBR })
+    : null;
+
+  const displayInsights: InsightDisplay[] = insights ? [
     {
       type: "diagnosis",
       icon: insightConfig.diagnosis.icon,
@@ -168,7 +184,7 @@ export function PlanningInsightsCard({
       message: insights.priority.message,
       severity: insights.priority.severity,
     },
-  ];
+  ] : [];
 
   return (
     <Card className="glass-card overflow-hidden">
@@ -179,25 +195,44 @@ export function PlanningInsightsCard({
           <span className="text-xs text-muted-foreground ml-2">
             Análise Cognitiva - {year}
           </span>
+          {timestampLabel && hasGenerated && (
+            <span className="text-xs text-muted-foreground/70 flex items-center gap-1 ml-2">
+              <Clock className="h-3 w-3" />
+              {timestampLabel}
+            </span>
+          )}
           {(isLoading || isFetching) && (
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground ml-2" />
           )}
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => refetch()}
-          disabled={isLoading || isFetching}
-          className="h-8 px-2"
-        >
-          <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
-          <span className="ml-1 text-xs">Atualizar</span>
-        </Button>
+        {hasGenerated ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => refetch()}
+            disabled={isLoading || isFetching}
+            className="h-8 px-2"
+          >
+            <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
+            <span className="ml-1 text-xs">Atualizar</span>
+          </Button>
+        ) : (
+          <Button
+            variant="default"
+            size="sm"
+            onClick={generate}
+            disabled={isLoading || isFetching}
+            className="h-8 px-3"
+          >
+            <Zap className={cn("h-4 w-4", isFetching && "animate-spin")} />
+            <span className="ml-1 text-xs">Gerar Análise</span>
+          </Button>
+        )}
       </div>
       <CardContent className="p-0">
-        {isLoading ? (
+        {isLoading || isFetching ? (
           <InsightsSkeleton />
-        ) : (
+        ) : insights && hasGenerated ? (
           <div className="grid md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border/50">
             {displayInsights.map((insight) => {
               const Icon = insight.icon;
@@ -222,8 +257,22 @@ export function PlanningInsightsCard({
               );
             })}
           </div>
+        ) : (
+          <div className="text-center py-10 space-y-3">
+            <div className="flex justify-center">
+              <div className="p-3 rounded-full bg-primary/10">
+                <Sparkles className="h-6 w-6 text-primary" />
+              </div>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-foreground">Análise de IA disponível</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Clique em "Gerar Análise" para receber diagnóstico, riscos e prioridades do planejamento.
+              </p>
+            </div>
+          </div>
         )}
-        {isError && !aiInsights && (
+        {isError && !aiInsights && hasGenerated && (
           <div className="px-6 py-2 bg-destructive/10 text-destructive text-xs">
             Erro ao gerar insights. Usando análise estática.
           </div>

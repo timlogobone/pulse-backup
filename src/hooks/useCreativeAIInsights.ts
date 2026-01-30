@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState, useCallback, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { Creative, CreativeRadarSummary } from "./useCreativeRadar";
@@ -54,15 +55,24 @@ export interface CreativeAIInsightsResponse {
   missing_data?: string[];
 }
 
-function hashData(data: any): string {
-  const str = JSON.stringify(data);
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = (hash << 5) - hash + char;
-    hash = hash & hash;
-  }
-  return hash.toString(36);
+export interface UseCreativeAIInsightsResult {
+  data: CreativeAIInsightsResponse | undefined;
+  isLoading: boolean;
+  isFetching: boolean;
+  isError: boolean;
+  refetch: () => void;
+  generate: () => void;
+  hasGenerated: boolean;
+  dataUpdatedAt: number | undefined;
+  regenerate: () => void;
+  isRegenerating: boolean;
+}
+
+// Generate a stable hash using rounded values
+function generateStableHash(creatives: Creative[], summary: CreativeRadarSummary | null): string {
+  const creativesSum = creatives.reduce((acc, c) => acc + Math.round(c.spend || 0) + Math.round(c.revenue || 0), 0);
+  const summaryValue = summary ? Math.round(summary.spend || 0) + Math.round(summary.revenue || 0) : 0;
+  return `${creatives.length}-${creativesSum}-${summaryValue}`;
 }
 
 interface UseCreativeAIInsightsOptions {
@@ -71,11 +81,16 @@ interface UseCreativeAIInsightsOptions {
   enabled?: boolean;
 }
 
-export function useCreativeAIInsights({ creatives, summary, enabled = true }: UseCreativeAIInsightsOptions) {
+export function useCreativeAIInsights({ creatives, summary, enabled = true }: UseCreativeAIInsightsOptions): UseCreativeAIInsightsResult {
   const { currentAccount, currentOrg } = useApp();
   const queryClient = useQueryClient();
+  const [hasRequested, setHasRequested] = useState(false);
 
-  const dataHash = hashData({ creatives: creatives.map(c => ({ id: c.ad_id, spend: c.spend, roas: c.roas })), summary });
+  // Generate stable hash
+  const dataHash = useMemo(
+    () => generateStableHash(creatives, summary),
+    [creatives.length, summary?.spend, summary?.revenue]
+  );
 
   const query = useQuery({
     queryKey: ["creative-ai-insights", currentAccount?.id, dataHash],
@@ -124,8 +139,11 @@ export function useCreativeAIInsights({ creatives, summary, enabled = true }: Us
       if (error) throw error;
       return data as CreativeAIInsightsResponse;
     },
-    enabled: enabled && !!currentAccount?.id && creatives.length > 0,
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    // Only fetch when user explicitly requests
+    enabled: enabled && !!currentAccount?.id && creatives.length > 0 && hasRequested,
+    staleTime: 30 * 60 * 1000, // 30 minutes
+    gcTime: 60 * 60 * 1000, // 1 hour
+    refetchOnWindowFocus: false,
     retry: 1,
   });
 
@@ -137,8 +155,22 @@ export function useCreativeAIInsights({ creatives, summary, enabled = true }: Us
     },
   });
 
+  const generate = useCallback(() => {
+    setHasRequested(true);
+    if (query.data) {
+      query.refetch();
+    }
+  }, [query]);
+
   return {
-    ...query,
+    data: query.data,
+    isLoading: query.isLoading && hasRequested,
+    isFetching: query.isFetching,
+    isError: query.isError,
+    refetch: query.refetch,
+    generate,
+    hasGenerated: hasRequested && !!query.data,
+    dataUpdatedAt: query.dataUpdatedAt,
     regenerate: regenerateMutation.mutate,
     isRegenerating: regenerateMutation.isPending,
   };

@@ -18,12 +18,15 @@ import {
   TrendingUp,
   BarChart3,
   LineChart,
-  Info
+  Info,
+  Zap,
+  Clock
 } from "lucide-react";
 import { useContextualInsights, InsightContext, InsightSeverity, PlannedMetrics } from "@/hooks/useContextualInsights";
 import { MONTHS_PT, SEGMENT_BENCHMARKS, ECOMMERCE_SEGMENTS, type EcommerceSegment } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-
+import { formatDistanceToNow } from "date-fns";
+import { ptBR } from "date-fns/locale";
 interface MtdData {
   revenue: number;
   spend: number;
@@ -406,7 +409,17 @@ export function ContextualInsightsCard({
   contextData,
   segment,
 }: ContextualInsightsCardProps) {
-  const { insights, plannedData, isLoading, isError, refetch } = useContextualInsights({
+  const { 
+    insights, 
+    plannedData, 
+    isLoading, 
+    isFetching,
+    isError, 
+    refetch,
+    generate,
+    hasGenerated,
+    dataUpdatedAt,
+  } = useContextualInsights({
     context,
     year,
     month,
@@ -439,6 +452,11 @@ export function ContextualInsightsCard({
     <BenchmarkTooltip mtdData={mtdData} context={context} segment={resolvedSegment} />
   );
 
+  // Format timestamp
+  const timestampLabel = dataUpdatedAt 
+    ? formatDistanceToNow(new Date(dataUpdatedAt), { addSuffix: true, locale: ptBR })
+    : null;
+
   if (!hasData) {
     return (
       <Card>
@@ -470,23 +488,42 @@ export function ContextualInsightsCard({
             <span className="text-xs text-muted-foreground">
               {config.label} - {MONTHS_PT[month - 1]} {year}
             </span>
+            {timestampLabel && hasGenerated && (
+              <span className="text-xs text-muted-foreground/70 flex items-center gap-1">
+                <Clock className="h-3 w-3" />
+                {timestampLabel}
+              </span>
+            )}
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => refetch()}
-            disabled={isLoading}
-            className="h-8 gap-1.5"
-          >
-            <RefreshCw className={cn("h-3.5 w-3.5", isLoading && "animate-spin")} />
-            <span className="text-xs">Atualizar</span>
-          </Button>
+          {hasGenerated ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => refetch()}
+              disabled={isLoading || isFetching}
+              className="h-8 gap-1.5"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
+              <span className="text-xs">Atualizar</span>
+            </Button>
+          ) : (
+            <Button
+              variant="default"
+              size="sm"
+              onClick={generate}
+              disabled={isLoading || isFetching}
+              className="h-8 gap-1.5"
+            >
+              <Zap className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
+              <span className="text-xs">Gerar Análise</span>
+            </Button>
+          )}
         </div>
       </CardHeader>
       <CardContent>
-        {isLoading ? (
+        {isLoading || isFetching ? (
           <InsightsSkeleton />
-        ) : insights ? (
+        ) : insights && hasGenerated ? (
           <div className="grid gap-4 md:grid-cols-3">
             <InsightItem
               icon={Brain}
@@ -508,7 +545,21 @@ export function ContextualInsightsCard({
               insight={insights.priority}
             />
           </div>
-        ) : null}
+        ) : (
+          <div className="text-center py-8 space-y-3">
+            <div className="flex justify-center">
+              <div className="p-3 rounded-full bg-primary/10">
+                <Sparkles className="h-6 w-6 text-primary" />
+              </div>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-foreground">Análise de IA disponível</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Clique em "Gerar Análise" para receber diagnóstico, riscos e ações prioritárias.
+              </p>
+            </div>
+          </div>
+        )}
         {isError && (
           <p className="text-xs text-muted-foreground text-center mt-2">
             Erro ao carregar insights. Clique em Atualizar para tentar novamente.

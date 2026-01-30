@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { useMonthDrivers, calculateMetricsFromDrivers } from "./useMonthDrivers";
@@ -28,8 +29,12 @@ export interface ContextualInsightsResult {
   insights: ContextualInsights | undefined;
   plannedData: PlannedMetrics | null;
   isLoading: boolean;
+  isFetching: boolean;
   isError: boolean;
   refetch: () => void;
+  generate: () => void;
+  hasGenerated: boolean;
+  dataUpdatedAt: number | undefined;
 }
 
 interface MtdData {
@@ -83,16 +88,19 @@ interface UseContextualInsightsParams {
   enabled?: boolean;
 }
 
-// Simple hash function for cache key
-function hashData(data: unknown): string {
-  const str = JSON.stringify(data);
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash = hash & hash;
-  }
-  return Math.abs(hash).toString(36);
+// Stable hash using only primitive rounded values
+function createStableHash(
+  context: InsightContext,
+  year: number,
+  month: number,
+  currentDay: number,
+  mtdData: MtdData
+): string {
+  const revenue = Math.round(mtdData.revenue);
+  const spend = Math.round(mtdData.spend);
+  const sessions = Math.round(mtdData.sessions);
+  const orders = Math.round(mtdData.orders);
+  return `${context}-${year}-${month}-${currentDay}-${revenue}-${spend}-${sessions}-${orders}`;
 }
 
 export function useContextualInsights({
@@ -105,14 +113,15 @@ export function useContextualInsights({
   contextData,
   segment,
   enabled = true,
-}: UseContextualInsightsParams) {
+}: UseContextualInsightsParams): ContextualInsightsResult {
   const { currentAccount } = useApp();
+  const [hasRequested, setHasRequested] = useState(false);
   
   // Fetch planning data for the month
   const { data: monthDrivers } = useMonthDrivers(year);
   
   // Find the current month's driver and calculate planned metrics
-  const plannedData = (() => {
+  const plannedData = useMemo(() => {
     const monthDriver = monthDrivers?.find(d => d.month === month);
     if (!monthDriver) return null;
     
@@ -124,22 +133,16 @@ export function useContextualInsights({
       sessions: calculated.sessions_total,
       roas: calculated.roas_captured,
     };
-  })();
+  }, [monthDrivers, month]);
   
-  // Create a hash of the data to use as cache key
-  const dataHash = hashData({
-    context,
-    year,
-    month,
-    currentDay,
-    mtdData,
-    contextData,
-    plannedData,
-    segment,
-  });
+  // Create a stable hash using primitive values
+  const dataHash = useMemo(
+    () => createStableHash(context, year, month, currentDay, mtdData),
+    [context, year, month, currentDay, mtdData.revenue, mtdData.spend, mtdData.sessions, mtdData.orders]
+  );
   
   const query = useQuery<ContextualInsights>({
-    queryKey: ["contextual-insights", currentAccount?.id, context, year, month, dataHash],
+    queryKey: ["contextual-insights", currentAccount?.id, context, dataHash],
     queryFn: async () => {
       // Ensure we have meaningful data
       const hasData = mtdData.revenue > 0 || mtdData.orders > 0 || mtdData.sessions > 0;
@@ -177,18 +180,32 @@ export function useContextualInsights({
 
       return data as ContextualInsights;
     },
-    enabled: enabled && !!currentAccount?.id,
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    // Only fetch when user explicitly requests
+    enabled: enabled && !!currentAccount?.id && hasRequested,
+    staleTime: 30 * 60 * 1000, // 30 minutes cache
+    gcTime: 60 * 60 * 1000, // Keep in cache for 1 hour
     refetchOnWindowFocus: false,
     retry: 1,
   });
 
+  const generate = useCallback(() => {
+    setHasRequested(true);
+    if (query.data) {
+      // If we already have data, refetch
+      query.refetch();
+    }
+  }, [query]);
+
   return {
     insights: query.data,
     plannedData,
-    isLoading: query.isLoading,
+    isLoading: query.isLoading && hasRequested,
+    isFetching: query.isFetching,
     isError: query.isError,
     refetch: query.refetch,
+    generate,
+    hasGenerated: hasRequested && !!query.data,
+    dataUpdatedAt: query.dataUpdatedAt,
   };
 }
 

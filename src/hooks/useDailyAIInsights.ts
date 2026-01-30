@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 export interface DailyAIInsight {
@@ -54,28 +54,49 @@ interface UseDailyAIInsightsInput {
   weeklyMetrics: WeeklyMetric[];
 }
 
-// Generate a simple hash of the data to detect changes
-function generateDataHash(input: UseDailyAIInsightsInput): string {
-  const { mtdTotals, weeklyMetrics, currentDay } = input;
-  
-  const mtdSum = (mtdTotals.revenue || 0) + (mtdTotals.spend || 0) + (mtdTotals.sessions || 0);
-  const weeklySum = weeklyMetrics.reduce((acc, w) => acc + (w.revenue || 0), 0);
-  
-  return `${currentDay}-${Math.round(mtdSum)}-${Math.round(weeklySum)}`;
+export interface UseDailyAIInsightsResult {
+  data: DailyAIInsightsResponse | undefined;
+  isLoading: boolean;
+  isFetching: boolean;
+  isError: boolean;
+  refetch: () => void;
+  generate: () => void;
+  hasGenerated: boolean;
+  dataUpdatedAt: number | undefined;
 }
 
-export function useDailyAIInsights(input: UseDailyAIInsightsInput) {
-  const { year, month, currentDay, daysInMonth, mtdTotals, plannedData, weeklyMetrics } = input;
+// Generate a stable hash using only rounded primitive values
+function generateStableDataHash(input: UseDailyAIInsightsInput): string {
+  const { mtdTotals, weeklyMetrics, currentDay, year, month } = input;
+  
+  const revenue = Math.round(mtdTotals.revenue || 0);
+  const spend = Math.round(mtdTotals.spend || 0);
+  const sessions = Math.round(mtdTotals.sessions || 0);
+  const weeklySum = Math.round(weeklyMetrics.reduce((acc, w) => acc + (w.revenue || 0), 0));
+  
+  return `${year}-${month}-${currentDay}-${revenue}-${spend}-${sessions}-${weeklySum}`;
+}
 
-  // Generate hash to detect data changes
-  const dataHash = useMemo(() => generateDataHash(input), [input]);
+export function useDailyAIInsights(input: UseDailyAIInsightsInput): UseDailyAIInsightsResult {
+  const { year, month, currentDay, daysInMonth, mtdTotals, plannedData, weeklyMetrics } = input;
+  const [hasRequested, setHasRequested] = useState(false);
+
+  // Generate stable hash to detect data changes
+  const dataHash = useMemo(() => generateStableDataHash(input), [
+    input.year, 
+    input.month, 
+    input.currentDay,
+    input.mtdTotals.revenue,
+    input.mtdTotals.spend,
+    input.mtdTotals.sessions,
+  ]);
 
   // Check if we have enough data to generate insights
   const hasData = useMemo(() => {
     return mtdTotals.revenue > 0 || mtdTotals.spend > 0 || mtdTotals.sessions > 0;
-  }, [mtdTotals]);
+  }, [mtdTotals.revenue, mtdTotals.spend, mtdTotals.sessions]);
 
-  return useQuery({
+  const query = useQuery({
     queryKey: ["daily-ai-insights", year, month, dataHash],
     queryFn: async (): Promise<DailyAIInsightsResponse> => {
       const payload = {
@@ -127,10 +148,29 @@ export function useDailyAIInsights(input: UseDailyAIInsightsInput) {
 
       return data as DailyAIInsightsResponse;
     },
-    staleTime: 5 * 60 * 1000, // 5 minutes cache
-    gcTime: 10 * 60 * 1000, // Keep in cache for 10 minutes
+    staleTime: 30 * 60 * 1000, // 30 minutes cache
+    gcTime: 60 * 60 * 1000, // Keep in cache for 1 hour
     refetchOnWindowFocus: false,
     retry: 1,
-    enabled: hasData,
+    // Only fetch when user explicitly requests
+    enabled: hasData && hasRequested,
   });
+
+  const generate = useCallback(() => {
+    setHasRequested(true);
+    if (query.data) {
+      query.refetch();
+    }
+  }, [query]);
+
+  return {
+    data: query.data,
+    isLoading: query.isLoading && hasRequested,
+    isFetching: query.isFetching,
+    isError: query.isError,
+    refetch: query.refetch,
+    generate,
+    hasGenerated: hasRequested && !!query.data,
+    dataUpdatedAt: query.dataUpdatedAt,
+  };
 }
