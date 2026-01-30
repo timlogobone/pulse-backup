@@ -1,161 +1,152 @@
 
-# Correção: Flickering e Loop Infinito no Carregamento de Conta (Mobile/Tablet)
+# Diagnóstico: Loop de Carregamento e Flickering em Mobile/Tablet (Ainda Persistente)
 
-## Problema Identificado
+## Análise da Correção Anterior
 
-O aplicativo entra em um **loop de re-renderização** ao carregar contas em dispositivos móveis, causando flickering contínuo da tela "Carregando conta...".
+A correção implementada anteriormente focou em:
+1. **AccountContext.tsx**: Remover `currentAccount` das dependências do `refreshAccounts` usando `useRef`
+2. **AccountProtectedRoute.tsx**: Mover `setCurrentAccount` para um `useEffect`
 
-### Causas Raiz
+Porém, o problema **persiste**, indicando que há **outro ponto de loop** não identificado.
 
-| Local | Problema |
-|-------|----------|
-| `AccountContext.tsx` linha 144 | `refreshAccounts` inclui `currentAccount` nas dependências do `useCallback`, criando dependência circular |
-| `AccountContext.tsx` linha 155 | `useEffect` depende de `refreshAccounts`, que é recriado a cada mudança de `currentAccount` |
-| `AccountProtectedRoute.tsx` linhas 41-43 | Chama `setCurrentAccount()` durante a renderização (fora de `useEffect`), causando re-renders |
+## Nova Investigação - Dependência Circular Descoberta
 
-### Fluxo do Bug
+Ao analisar o código atual, identifiquei um **loop de dependência crítico** que a correção anterior NÃO resolveu:
 
-```text
-1. Usuário acessa /account/:id
-2. AccountProtectedRoute renderiza
-3. setCurrentAccount() chamado DURANTE render (linha 42)
-4. currentAccount muda
-5. refreshAccounts é recriado (dependência currentAccount)
-6. useEffect dispara refreshAccounts()
-7. setIsLoading(true) → mostra "Carregando..."
-8. Fetch conclui → setCurrentAccountState()
-9. Volta para passo 4 → LOOP INFINITO
-```
-
----
-
-## Solução
-
-### 1. Remover `currentAccount` das dependências do `refreshAccounts`
-
-O `currentAccount` não deveria ser uma dependência, pois o callback apenas **lê** o valor atual para decisões internas, não precisa ser recriado quando ele muda.
+### O Loop Real (Linha 172 do AccountContext.tsx)
 
 ```typescript
-// ANTES (linha 144)
-}, [appUser?.id, currentOrg, currentAccount]);
-
-// DEPOIS
-}, [appUser?.id, currentOrg]);
-```
-
-**Nota**: Para acessar o valor atual de `currentAccount` sem criar dependência, usaremos uma referência (`useRef`) que é atualizada a cada render.
-
-### 2. Mover `setCurrentAccount` para `useEffect` no AccountProtectedRoute
-
-Chamadas que alteram estado devem estar dentro de `useEffect`, não durante o render:
-
-```typescript
-// ANTES (linhas 41-43)
-if (currentAccount?.id !== accountId) {
-  setCurrentAccount(targetAccount);
-}
-
-// DEPOIS
+// Linha 163-172
 useEffect(() => {
-  if (accountId && targetAccount && currentAccount?.id !== accountId) {
-    setCurrentAccount(targetAccount);
-  }
-}, [accountId, targetAccount?.id, currentAccount?.id, setCurrentAccount]);
-```
-
-### 3. Evitar `setIsLoading(true)` se já estiver carregando
-
-Adicionar guard para evitar re-fetch desnecessário:
-
-```typescript
-const refreshAccounts = useCallback(async () => {
-  if (!appUser?.id || !currentOrg) { /* ... */ }
-  
-  // Evitar re-fetch se já está carregando
-  if (isLoading) return;
-  
-  setIsLoading(true);
-  // ...
-}, [appUser?.id, currentOrg]);
-```
-
----
-
-## Arquivos a Modificar
-
-| Arquivo | Mudança |
-|---------|---------|
-| `src/contexts/AccountContext.tsx` | Remover dependência circular, adicionar ref para currentAccount, guard de isLoading |
-| `src/components/auth/AccountProtectedRoute.tsx` | Mover setCurrentAccount para useEffect |
-
----
-
-## Detalhes Técnicos
-
-### AccountContext.tsx - Mudanças
-
-```typescript
-// Adicionar ref para evitar dependência circular
-const currentAccountRef = useRef<Account | null>(null);
-
-// Atualizar ref quando currentAccount mudar
-useEffect(() => {
-  currentAccountRef.current = currentAccount;
-}, [currentAccount]);
-
-const refreshAccounts = useCallback(async () => {
-  if (!appUser?.id || !currentOrg) {
+  if (currentOrg) {
+    refreshAccounts();
+  } else {
     setAccounts([]);
     setMemberships([]);
     setCurrentAccountState(null);
     setIsLoading(false);
-    return;
   }
-
-  setIsLoading(true);
-  try {
-    // ... fetch logic ...
-    
-    // Usar ref ao invés de currentAccount diretamente
-    const current = currentAccountRef.current;
-    
-    if (savedAccount) {
-      setCurrentAccountState(savedAccount);
-    } else if (!current && accts.length > 0) {
-      setCurrentAccountState(accts[0]);
-    } else if (current && !accts.find(a => a.id === current.id)) {
-      setCurrentAccountState(accts[0] || null);
-    }
-  } catch (error) {
-    console.error("Error in refreshAccounts:", error);
-  } finally {
-    setIsLoading(false);
-  }
-}, [appUser?.id, currentOrg]); // SEM currentAccount
+}, [currentOrg, refreshAccounts]); // ❌ PROBLEMA AQUI
 ```
 
-### AccountProtectedRoute.tsx - Mudanças
+**Por que isso causa loop:**
+
+1. `refreshAccounts` está nas dependências do `useEffect` (linha 172)
+2. `refreshAccounts` é recriado quando `appUser.id` ou `currentOrg` mudam (linha 161)
+3. `currentOrg` também está nas dependências do `useEffect` (linha 172)
+4. **Loop**: Mudança em `currentOrg` → recria `refreshAccounts` → dispara `useEffect` → chama `refreshAccounts()` → pode modificar estado → re-render → recria `refreshAccounts` → **LOOP INFINITO**
+
+### Agravante: OrgContext também tem dependência circular
+
+No `OrgContext.tsx` (linha 123):
 
 ```typescript
-// Mover lógica de sync para useEffect
-useEffect(() => {
-  if (!accountId || !accounts.length) return;
-  
-  const targetAccount = accounts.find(a => a.id === accountId);
-  if (targetAccount && currentAccount?.id !== accountId) {
-    setCurrentAccount(targetAccount);
-  }
-}, [accountId, accounts, currentAccount?.id, setCurrentAccount]);
-
-// O render não deve mais chamar setCurrentAccount
-// Apenas verificar se tem acesso e redirecionar se necessário
+}, [appUser?.id, currentOrg]); // ❌ refreshOrganizations depende de currentOrg
 ```
 
----
+E no `useEffect` (linha 134):
+
+```typescript
+}, [authLoading, appUser, refreshOrganizations]); // ❌ Loop potencial
+```
+
+## Sintomas Observados
+
+| Comportamento | Causa |
+|---------------|-------|
+| Tela fica piscando | Múltiplos re-renders causados pelo loop do `useEffect` |
+| "Carregando conta..." infinito | `setIsLoading(true)` é chamado repetidamente sem completar |
+| Mobile/Tablet mais afetado | Redes mais lentas expõem mais o problema; múltiplas requisições simultâneas |
+| Requisições duplicadas (network logs) | `refreshAccounts()` é chamado várias vezes antes de completar |
+
+## Solução Completa
+
+### 1. AccountContext.tsx - Remover `refreshAccounts` das dependências do useEffect
+
+**Problema atual (linha 172):**
+```typescript
+}, [currentOrg, refreshAccounts]); // ❌ refreshAccounts como dependência
+```
+
+**Solução:**
+```typescript
+}, [currentOrg]); // ✅ Apenas currentOrg
+```
+
+**Justificativa**: 
+- `refreshAccounts` já usa `currentOrg` internamente (linha 84)
+- Não há necessidade de re-executar o `useEffect` quando `refreshAccounts` é recriado
+- A mudança de `currentOrg` sozinha já é suficiente para disparar o fetch
+
+### 2. OrgContext.tsx - Mesma correção
+
+**Problema atual (linha 134):**
+```typescript
+}, [authLoading, appUser, refreshOrganizations]); // ❌
+```
+
+**Solução:**
+```typescript
+}, [authLoading, appUser]); // ✅ Remover refreshOrganizations
+```
+
+### 3. Adicionar guard adicional no AccountProtectedRoute (opcional, mas recomendado)
+
+Para evitar que `setCurrentAccount` seja chamado desnecessariamente mesmo no `useEffect`:
+
+```typescript
+useEffect(() => {
+  if (!accountId || !targetAccount) return;
+  // ✅ Adicionar verificação se realmente mudou
+  if (currentAccount?.id !== accountId) {
+    setCurrentAccount(targetAccount);
+  }
+}, [accountId, targetAccount, currentAccount?.id, setCurrentAccount]);
+```
+
+Isso **já está implementado** (linha 25-27 do AccountProtectedRoute.tsx), então não precisa de alteração.
+
+## Arquivos a Modificar
+
+| Arquivo | Linha | Mudança |
+|---------|-------|---------|
+| `src/contexts/AccountContext.tsx` | 172 | Remover `refreshAccounts` do array de dependências |
+| `src/contexts/OrgContext.tsx` | 134 | Remover `refreshOrganizations` do array de dependências |
+
+## Por que a correção anterior não funcionou?
+
+A correção anterior focou em:
+- Remover `currentAccount` das dependências de `refreshAccounts` (✅ correto)
+- Mover `setCurrentAccount` para `useEffect` (✅ correto)
+
+Mas **não corrigiu** o problema principal:
+- O `useEffect` que chama `refreshAccounts()` ainda tinha `refreshAccounts` como dependência
+- Isso criava um loop separado: mudança de org → recria callback → dispara useEffect → chama fetch → ciclo continua
+
+## Fluxo Corrigido
+
+```
+1. Usuário navega para /account/:id
+2. AccountProtectedRoute renderiza
+3. useEffect sincroniza currentAccount com URL (APENAS SE MUDOU)
+4. currentOrg muda (se necessário)
+5. useEffect em AccountContext detecta mudança de currentOrg
+6. refreshAccounts() é chamado UMA VEZ
+7. setIsLoading(true) → fetch → setCurrentAccountState() → setIsLoading(false)
+8. Re-render com dados carregados
+9. FIM (sem loop)
+```
 
 ## Resultado Esperado
 
-- **Zero flickering** ao carregar contas
-- **Uma única chamada** para `ecommerce_accounts` (não mais duplicadas)
-- **Funcionamento correto** em mobile, tablet e desktop
-- **Mantém isolamento de dados** entre contas (query cache é limpo corretamente na troca)
+- **Zero flickering**: Uma única chamada de fetch
+- **Carregamento rápido**: Apenas um ciclo de loading
+- **Mobile/Tablet funcionando**: Sem requisições duplicadas
+- **Logs de rede limpos**: Uma única requisição para `ecommerce_accounts` quando troca de conta
+
+## Testes Necessários Após Correção
+
+1. **Tablet/Mobile**: Abrir app e navegar entre contas
+2. **Network tab**: Verificar apenas 1 requisição para `ecommerce_accounts` por troca
+3. **Console**: Verificar ausência de logs de "Error fetching accounts" múltiplos
+4. **UI**: Tela não deve piscar, loading deve aparecer apenas uma vez
