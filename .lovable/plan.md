@@ -1,89 +1,83 @@
 
-# Análise: Expansão de Filtros Comportamentais na Aba Clientes
+# Correção: Flickering e Loop Infinito no Carregamento de Conta (Mobile/Tablet)
 
-## O que já existe vs. o que falta
+## Problema Identificado
 
-### Já implementado:
-| Recurso | Status |
-|---------|--------|
-| Clusters RFV básicos (VIP, Recorrente, Novo, Risco, Perdido, One-timer) | ✅ Completo |
-| Filtro por cluster na listagem | ✅ Completo |
-| Busca por nome/email/cidade/estado | ✅ Completo |
-| Exportação CSV | ✅ Completo |
-| Mapa de Risco (Recência × Frequência) | ✅ Completo |
-| KPIs de saúde da base | ✅ Completo |
+O aplicativo entra em um **loop de re-renderização** ao carregar contas em dispositivos móveis, causando flickering contínuo da tela "Carregando conta...".
 
-### O que falta (baseado na sua lista):
+### Causas Raiz
 
-| Categoria | Filtros Propostos | Dados Disponíveis |
-|-----------|-------------------|-------------------|
-| **Recência granular** | 1x 30/60/90d, 2x 30/60/90d, 3x+ 60/90d | ✅ `days_since_last_order` + `total_orders` |
-| **Valor de compra** | Ticket >R$100/200/300, Ticket baixo | ✅ `avg_ticket`, `total_revenue` |
-| **Janela de compra** | Dias 1-5, 6-10, 11-20, 21-31 | ✅ `days_since_last_order` |
-| **Estágio da jornada** | Pós-1ª, Pós-2ª, Base quente, Base fria | ✅ `total_orders` + `time_to_2nd/3rd` |
-| **Localização** | Estados, Capitais, Interior | ✅ `city`, `state` |
-| **Categoria/Produto** | Categoria específica | ⚠️ Parcial (tem em `kpi_daily_by_product`, mas não linkado ao cliente) |
-| **Campanha** | UTM source/campaign | ❌ Não disponível por cliente |
+| Local | Problema |
+|-------|----------|
+| `AccountContext.tsx` linha 144 | `refreshAccounts` inclui `currentAccount` nas dependências do `useCallback`, criando dependência circular |
+| `AccountContext.tsx` linha 155 | `useEffect` depende de `refreshAccounts`, que é recriado a cada mudança de `currentAccount` |
+| `AccountProtectedRoute.tsx` linhas 41-43 | Chama `setCurrentAccount()` durante a renderização (fora de `useEffect`), causando re-renders |
 
----
-
-## Proposta: Sistema de Filtros Avançados
-
-### 1. Filtros Comportamentais Combinados
-
-Adicionar um painel de filtros expandível no topo da listagem com:
+### Fluxo do Bug
 
 ```text
-┌─────────────────────────────────────────────────────────────────────┐
-│ 🔍 Filtros Avançados                                    [Expandir ▼] │
-├─────────────────────────────────────────────────────────────────────┤
-│                                                                      │
-│ RECÊNCIA              FREQUÊNCIA            VALOR                   │
-│ ○ 0-30 dias           ○ 1 pedido            ○ <R$100               │
-│ ○ 31-60 dias          ○ 2 pedidos           ○ R$100-300            │
-│ ○ 61-90 dias          ○ 3-4 pedidos         ○ R$300-500            │
-│ ○ 91-180 dias         ○ 5+ pedidos          ○ >R$500               │
-│ ○ >180 dias           ○ Qualquer            ○ Qualquer             │
-│                                                                      │
-│ LOCALIZAÇÃO           ESTÁGIO               RISCO                   │
-│ □ São Paulo           ○ Pós-1ª compra       ○ Baixo (score >60)    │
-│ □ Rio de Janeiro      ○ Pós-2ª compra       ○ Médio (30-60)        │
-│ □ Outras capitais     ○ Recorrente          ○ Alto (score <30)     │
-│ □ Interior            ○ VIP                 ○ Qualquer             │
-│                                                                      │
-│ [Aplicar Filtros]  [Limpar Tudo]  [Salvar como Lista]              │
-└─────────────────────────────────────────────────────────────────────┘
+1. Usuário acessa /account/:id
+2. AccountProtectedRoute renderiza
+3. setCurrentAccount() chamado DURANTE render (linha 42)
+4. currentAccount muda
+5. refreshAccounts é recriado (dependência currentAccount)
+6. useEffect dispara refreshAccounts()
+7. setIsLoading(true) → mostra "Carregando..."
+8. Fetch conclui → setCurrentAccountState()
+9. Volta para passo 4 → LOOP INFINITO
 ```
-
-### 2. Listas Salvas (Operacionais)
-
-Permitir salvar combinações de filtros como "listas" reutilizáveis:
-- "VIPs de SP para campanha Black Friday"
-- "One-timers 30-60d para reativação"
-- "Clientes ticket alto inativos"
-
-### 3. Filtros Cruzados Pré-definidos
-
-Além dos filtros manuais, oferecer "receitas prontas":
-
-| Nome | Lógica |
-|------|--------|
-| **Winback Urgente** | 2+ pedidos E 60-90 dias E ticket > R$200 |
-| **Aceleração 2ª Compra** | 1 pedido E 15-45 dias |
-| **VIPs para Upsell** | 3+ pedidos E <30 dias E ticket > R$300 |
-| **Inativos Alto Valor** | >90 dias E LTV > R$500 |
-| **Novos Promissores** | 1 pedido E <30 dias E ticket > R$150 |
 
 ---
 
-## Limitação: Categoria/Produto por Cliente
+## Solução
 
-Atualmente, os dados de categoria (`kpi_daily_by_product`) não estão linkados ao `customer_email`. Para habilitar filtros como "Clientes que compraram categoria X", seria necessário:
+### 1. Remover `currentAccount` das dependências do `refreshAccounts`
 
-1. Expandir a tabela `ecommerce_orders` para incluir `items` (array de produtos)
-2. Ou criar uma tabela `customer_categories` materializada
+O `currentAccount` não deveria ser uma dependência, pois o callback apenas **lê** o valor atual para decisões internas, não precisa ser recriado quando ele muda.
 
-**Recomendação**: Implementar os filtros com dados atuais primeiro, adicionar categoria como evolução futura.
+```typescript
+// ANTES (linha 144)
+}, [appUser?.id, currentOrg, currentAccount]);
+
+// DEPOIS
+}, [appUser?.id, currentOrg]);
+```
+
+**Nota**: Para acessar o valor atual de `currentAccount` sem criar dependência, usaremos uma referência (`useRef`) que é atualizada a cada render.
+
+### 2. Mover `setCurrentAccount` para `useEffect` no AccountProtectedRoute
+
+Chamadas que alteram estado devem estar dentro de `useEffect`, não durante o render:
+
+```typescript
+// ANTES (linhas 41-43)
+if (currentAccount?.id !== accountId) {
+  setCurrentAccount(targetAccount);
+}
+
+// DEPOIS
+useEffect(() => {
+  if (accountId && targetAccount && currentAccount?.id !== accountId) {
+    setCurrentAccount(targetAccount);
+  }
+}, [accountId, targetAccount?.id, currentAccount?.id, setCurrentAccount]);
+```
+
+### 3. Evitar `setIsLoading(true)` se já estiver carregando
+
+Adicionar guard para evitar re-fetch desnecessário:
+
+```typescript
+const refreshAccounts = useCallback(async () => {
+  if (!appUser?.id || !currentOrg) { /* ... */ }
+  
+  // Evitar re-fetch se já está carregando
+  if (isLoading) return;
+  
+  setIsLoading(true);
+  // ...
+}, [appUser?.id, currentOrg]);
+```
 
 ---
 
@@ -91,32 +85,77 @@ Atualmente, os dados de categoria (`kpi_daily_by_product`) não estão linkados 
 
 | Arquivo | Mudança |
 |---------|---------|
-| `CustomerTable.tsx` | Adicionar painel de filtros avançados colapsável |
-| `useCustomerIntelligence.ts` | Adicionar lógica de filtros combinados |
-| Nova tabela (opcional) | `customer_saved_lists` para listas salvas |
+| `src/contexts/AccountContext.tsx` | Remover dependência circular, adicionar ref para currentAccount, guard de isLoading |
+| `src/components/auth/AccountProtectedRoute.tsx` | Mover setCurrentAccount para useEffect |
 
 ---
 
-## Complexidade e Priorização
+## Detalhes Técnicos
 
-| Funcionalidade | Esforço | Impacto |
-|----------------|---------|---------|
-| Filtros de recência/frequência/valor | Médio | Alto |
-| Filtros de localização | Baixo | Médio |
-| Receitas pré-definidas | Baixo | Alto |
-| Listas salvas | Alto | Médio |
-| Categoria por cliente | Alto | Alto |
+### AccountContext.tsx - Mudanças
 
-**Sugestão**: Começar com filtros básicos + receitas prontas (maior impacto, menor esforço).
+```typescript
+// Adicionar ref para evitar dependência circular
+const currentAccountRef = useRef<Account | null>(null);
+
+// Atualizar ref quando currentAccount mudar
+useEffect(() => {
+  currentAccountRef.current = currentAccount;
+}, [currentAccount]);
+
+const refreshAccounts = useCallback(async () => {
+  if (!appUser?.id || !currentOrg) {
+    setAccounts([]);
+    setMemberships([]);
+    setCurrentAccountState(null);
+    setIsLoading(false);
+    return;
+  }
+
+  setIsLoading(true);
+  try {
+    // ... fetch logic ...
+    
+    // Usar ref ao invés de currentAccount diretamente
+    const current = currentAccountRef.current;
+    
+    if (savedAccount) {
+      setCurrentAccountState(savedAccount);
+    } else if (!current && accts.length > 0) {
+      setCurrentAccountState(accts[0]);
+    } else if (current && !accts.find(a => a.id === current.id)) {
+      setCurrentAccountState(accts[0] || null);
+    }
+  } catch (error) {
+    console.error("Error in refreshAccounts:", error);
+  } finally {
+    setIsLoading(false);
+  }
+}, [appUser?.id, currentOrg]); // SEM currentAccount
+```
+
+### AccountProtectedRoute.tsx - Mudanças
+
+```typescript
+// Mover lógica de sync para useEffect
+useEffect(() => {
+  if (!accountId || !accounts.length) return;
+  
+  const targetAccount = accounts.find(a => a.id === accountId);
+  if (targetAccount && currentAccount?.id !== accountId) {
+    setCurrentAccount(targetAccount);
+  }
+}, [accountId, accounts, currentAccount?.id, setCurrentAccount]);
+
+// O render não deve mais chamar setCurrentAccount
+// Apenas verificar se tem acesso e redirecionar se necessário
+```
 
 ---
 
-## Resumo
+## Resultado Esperado
 
-A aba Clientes já cobre bem a segmentação RFV básica. O que falta são:
-
-1. **Filtros granulares combinados** (recência + frequência + valor + localização)
-2. **Receitas prontas** para casos de uso comuns (winback, upsell, etc.)
-3. **Listas salvas** para operação recorrente
-
-Isso transforma a aba de "visualização" para "operação" - permitindo extrair listas acionáveis rapidamente.
+- **Zero flickering** ao carregar contas
+- **Uma única chamada** para `ecommerce_accounts` (não mais duplicadas)
+- **Funcionamento correto** em mobile, tablet e desktop
+- **Mantém isolamento de dados** entre contas (query cache é limpo corretamente na troca)
