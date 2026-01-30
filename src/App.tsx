@@ -36,6 +36,9 @@ import SuperAdminPlansPage from "./pages/superadmin/SuperAdminPlansPage";
 // Org pages
 import OrgDashboardPage from "./pages/org/OrgDashboardPage";
 import OrgAccountsPage from "./pages/org/OrgAccountsPage";
+import OrgUsersPage from "./pages/org/OrgUsersPage";
+import OrgInvitesPage from "./pages/org/OrgInvitesPage";
+import OrgSettingsPage from "./pages/org/OrgSettingsPage";
 
 // Account pages (these will be migrated from the old structure)
 import OverviewPage from "./pages/app/OverviewPage";
@@ -104,9 +107,9 @@ const App = () => (
                 {/* Organization routes */}
                 <Route path="/org" element={<OrgProtectedRoute><OrgDashboardPage /></OrgProtectedRoute>} />
                 <Route path="/org/accounts" element={<OrgProtectedRoute><OrgAccountsPage /></OrgProtectedRoute>} />
-                <Route path="/org/users" element={<OrgProtectedRoute><OrgDashboardPage /></OrgProtectedRoute>} />
-                <Route path="/org/invites" element={<OrgProtectedRoute><OrgDashboardPage /></OrgProtectedRoute>} />
-                <Route path="/org/settings" element={<OrgProtectedRoute><OrgDashboardPage /></OrgProtectedRoute>} />
+                <Route path="/org/users" element={<OrgProtectedRoute><OrgUsersPage /></OrgProtectedRoute>} />
+                <Route path="/org/invites" element={<OrgProtectedRoute><OrgInvitesPage /></OrgProtectedRoute>} />
+                <Route path="/org/settings" element={<OrgProtectedRoute><OrgSettingsPage /></OrgProtectedRoute>} />
 
                 {/* Account routes - new structure */}
                 <Route path="/account/:accountId/overview" element={<AccountProtectedRoute><OverviewPage /></AccountProtectedRoute>} />
