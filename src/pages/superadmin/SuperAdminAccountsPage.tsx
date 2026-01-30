@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { SuperAdminLayout } from "@/components/layouts/SuperAdminLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2 } from "lucide-react";
+import { Loader2, ExternalLink } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -27,6 +28,7 @@ interface Account {
 }
 
 export default function SuperAdminAccountsPage() {
+  const navigate = useNavigate();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -77,6 +79,10 @@ export default function SuperAdminAccountsPage() {
     );
   };
 
+  const handleAccountClick = (accountId: string) => {
+    navigate(`/account/${accountId}/overview`);
+  };
+
   return (
     <SuperAdminLayout>
       <div className="space-y-6">
@@ -102,18 +108,23 @@ export default function SuperAdminAccountsPage() {
                   <TableHead>Segmento</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Criada em</TableHead>
+                  <TableHead className="w-[50px]"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {accounts.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
+                    <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
                       Nenhuma conta encontrada
                     </TableCell>
                   </TableRow>
                 ) : (
                   accounts.map((acc) => (
-                    <TableRow key={acc.id}>
+                    <TableRow 
+                      key={acc.id} 
+                      className="cursor-pointer hover:bg-muted/50"
+                      onClick={() => handleAccountClick(acc.id)}
+                    >
                       <TableCell className="font-medium">{acc.name}</TableCell>
                       <TableCell className="text-sm">{acc.org_name}</TableCell>
                       <TableCell>{getPlatformBadge(acc.platform)}</TableCell>
@@ -127,6 +138,9 @@ export default function SuperAdminAccountsPage() {
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {format(new Date(acc.created_at), "dd/MM/yyyy", { locale: ptBR })}
+                      </TableCell>
+                      <TableCell>
+                        <ExternalLink className="h-4 w-4 text-muted-foreground" />
                       </TableCell>
                     </TableRow>
                   ))

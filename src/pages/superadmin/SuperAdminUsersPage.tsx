@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { SuperAdminLayout } from "@/components/layouts/SuperAdminLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -10,9 +11,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2, ShieldCheck } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Loader2, ShieldCheck, MoreHorizontal, Check, Ban } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { toast } from "sonner";
 
 interface AppUser {
   id: string;
@@ -27,11 +35,11 @@ interface AppUser {
 export default function SuperAdminUsersPage() {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [processingId, setProcessingId] = useState<string | null>(null);
 
   const fetchUsers = async () => {
     setIsLoading(true);
     try {
-      // Fetch all app_users
       const { data: appUsers, error } = await supabase
         .from("app_users")
         .select("*")
@@ -39,13 +47,11 @@ export default function SuperAdminUsersPage() {
 
       if (error) throw error;
 
-      // Fetch user roles to identify superadmins
       const { data: roles } = await supabase
         .from("user_roles")
         .select("user_id, role")
         .eq("role", "superadmin");
 
-      // Fetch user access statuses
       const { data: accessData } = await supabase
         .from("user_access")
         .select("auth_user_id, status");
@@ -64,6 +70,7 @@ export default function SuperAdminUsersPage() {
       setUsers(enrichedUsers);
     } catch (error) {
       console.error("Error fetching users:", error);
+      toast.error("Erro ao carregar usuários");
     } finally {
       setIsLoading(false);
     }
@@ -72,6 +79,42 @@ export default function SuperAdminUsersPage() {
   useEffect(() => {
     fetchUsers();
   }, []);
+
+  const approveUser = async (authUserId: string) => {
+    setProcessingId(authUserId);
+    try {
+      const { error } = await supabase.rpc("approve_user", { 
+        target_auth_user_id: authUserId 
+      });
+      if (error) throw error;
+      
+      toast.success("Usuário aprovado com sucesso");
+      fetchUsers();
+    } catch (error: any) {
+      console.error("Error approving user:", error);
+      toast.error(error.message || "Erro ao aprovar usuário");
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  const blockUser = async (authUserId: string) => {
+    setProcessingId(authUserId);
+    try {
+      const { error } = await supabase.rpc("block_user", { 
+        target_auth_user_id: authUserId 
+      });
+      if (error) throw error;
+      
+      toast.success("Usuário bloqueado");
+      fetchUsers();
+    } catch (error: any) {
+      console.error("Error blocking user:", error);
+      toast.error(error.message || "Erro ao bloquear usuário");
+    } finally {
+      setProcessingId(null);
+    }
+  };
 
   const getStatusBadge = (status?: string) => {
     switch (status) {
@@ -109,12 +152,13 @@ export default function SuperAdminUsersPage() {
                   <TableHead>Email</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Criado em</TableHead>
+                  <TableHead className="w-[50px]"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {users.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={4} className="text-center text-muted-foreground py-8">
+                    <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
                       Nenhum usuário encontrado
                     </TableCell>
                   </TableRow>
@@ -133,6 +177,42 @@ export default function SuperAdminUsersPage() {
                       <TableCell>{getStatusBadge(user.access_status)}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {format(new Date(user.created_at), "dd/MM/yyyy", { locale: ptBR })}
+                      </TableCell>
+                      <TableCell>
+                        {!user.is_superadmin && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button 
+                                variant="ghost" 
+                                size="icon"
+                                disabled={processingId === user.auth_user_id}
+                              >
+                                {processingId === user.auth_user_id ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <MoreHorizontal className="h-4 w-4" />
+                                )}
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {user.access_status !== "approved" && (
+                                <DropdownMenuItem onClick={() => approveUser(user.auth_user_id)}>
+                                  <Check className="mr-2 h-4 w-4" />
+                                  Aprovar
+                                </DropdownMenuItem>
+                              )}
+                              {user.access_status !== "blocked" && (
+                                <DropdownMenuItem 
+                                  onClick={() => blockUser(user.auth_user_id)}
+                                  className="text-red-500"
+                                >
+                                  <Ban className="mr-2 h-4 w-4" />
+                                  Bloquear
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))

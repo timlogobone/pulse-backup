@@ -28,10 +28,14 @@ import PendingApprovalPage from "./pages/onboarding/PendingApprovalPage";
 // Super Admin pages
 import SuperAdminDashboardPage from "./pages/superadmin/SuperAdminDashboardPage";
 import SuperAdminOrgsPage from "./pages/superadmin/SuperAdminOrgsPage";
+import SuperAdminOrgAccountsPage from "./pages/superadmin/SuperAdminOrgAccountsPage";
 import SuperAdminAccountsPage from "./pages/superadmin/SuperAdminAccountsPage";
 import SuperAdminUsersPage from "./pages/superadmin/SuperAdminUsersPage";
 import SuperAdminInvitesPage from "./pages/superadmin/SuperAdminInvitesPage";
 import SuperAdminPlansPage from "./pages/superadmin/SuperAdminPlansPage";
+
+// Invite page
+import AcceptInvitePage from "./pages/invite/AcceptInvitePage";
 
 // Org pages
 import OrgDashboardPage from "./pages/org/OrgDashboardPage";
@@ -44,6 +48,7 @@ import OrgSettingsPage from "./pages/org/OrgSettingsPage";
 import OverviewPage from "./pages/app/OverviewPage";
 import PlanningPage from "./pages/app/PlanningPage";
 import ActionPlanningPage from "./pages/app/ActionPlanningPage";
+import AccountMembersPage from "./pages/account/AccountMembersPage";
 import DailyPage from "./pages/app/DailyPage";
 import MonthPage from "./pages/app/MonthPage";
 import YearPage from "./pages/app/YearPage";
@@ -89,6 +94,9 @@ const App = () => (
                 <Route path="/privacy" element={<PrivacyPage />} />
                 <Route path="/data-deletion" element={<DataDeletionPage />} />
 
+                {/* Invite route (public for info, auth required to accept) */}
+                <Route path="/invite/:token" element={<AcceptInvitePage />} />
+
                 {/* Onboarding routes */}
                 <Route path="/onboarding/create-org" element={<ProtectedRoute><CreateOrgPage /></ProtectedRoute>} />
                 <Route path="/onboarding/pending-approval" element={<ProtectedRoute><PendingApprovalPage /></ProtectedRoute>} />
@@ -96,6 +104,7 @@ const App = () => (
                 {/* Super Admin routes */}
                 <Route path="/superadmin" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
                 <Route path="/superadmin/orgs" element={<ProtectedRoute requireSuperadmin><SuperAdminOrgsPage /></ProtectedRoute>} />
+                <Route path="/superadmin/orgs/:orgId/accounts" element={<ProtectedRoute requireSuperadmin><SuperAdminOrgAccountsPage /></ProtectedRoute>} />
                 <Route path="/superadmin/accounts" element={<ProtectedRoute requireSuperadmin><SuperAdminAccountsPage /></ProtectedRoute>} />
                 <Route path="/superadmin/users" element={<ProtectedRoute requireSuperadmin><SuperAdminUsersPage /></ProtectedRoute>} />
                 <Route path="/superadmin/invites" element={<ProtectedRoute requireSuperadmin><SuperAdminInvitesPage /></ProtectedRoute>} />
@@ -133,7 +142,7 @@ const App = () => (
                 <Route path="/account/:accountId/retention" element={<AccountProtectedRoute><RetentionPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/integrations" element={<AccountProtectedRoute><IntegrationsPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/import-data" element={<AccountProtectedRoute><ImportDataPage /></AccountProtectedRoute>} />
-                <Route path="/account/:accountId/members" element={<AccountProtectedRoute><SettingsPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/members" element={<AccountProtectedRoute><AccountMembersPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/settings" element={<AccountProtectedRoute><SettingsPage /></AccountProtectedRoute>} />
 
                 {/* Legacy redirects - redirect old routes to new structure */}
