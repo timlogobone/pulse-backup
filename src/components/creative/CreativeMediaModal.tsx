@@ -81,9 +81,10 @@ export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaM
           </DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col md:flex-row h-[calc(90vh-80px)]">
+        <div className="flex flex-col md:flex-row h-[calc(80vh-64px)] min-h-0">
           {/* Left Column - Preview */}
-          <div className="md:w-3/5 h-[50vh] md:h-full bg-black flex items-center justify-center overflow-hidden">
+          <div className="md:w-3/5 min-h-0 flex-1 overflow-hidden">
+            <div className="h-full min-h-0 overflow-auto flex items-center justify-center bg-black p-4">
             <CreativeMediaContent
               creative={creative}
               accountId={currentAccount?.id}
@@ -91,10 +92,11 @@ export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaM
               fallbackIcon={FormatIcon}
               fillContainer
             />
+            </div>
           </div>
 
           {/* Right Column - Metrics */}
-          <ScrollArea className="md:w-2/5 h-[40vh] md:h-full border-t md:border-t-0 md:border-l border-border">
+          <ScrollArea className="md:w-2/5 min-h-0 overflow-auto border-t md:border-t-0 md:border-l border-border">
             <div className="p-6 space-y-6">
               {/* Ad hierarchy */}
               <div className="space-y-4">

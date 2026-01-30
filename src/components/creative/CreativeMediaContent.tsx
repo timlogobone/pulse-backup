@@ -111,10 +111,10 @@ export function CreativeMediaContent({
   if (isVideo) {
     if (previewHtml) {
       return (
-        <div className={cn("w-full flex items-center justify-center", fillContainer ? "h-full" : "")} style={fillContainer ? {} : { minHeight: 400, maxHeight: "70vh" }}>
+        <div className={cn("w-full flex items-center justify-center", fillContainer ? "h-full min-h-0 overflow-auto" : "")} style={fillContainer ? {} : { minHeight: 400, maxHeight: "70vh" }}>
           <iframe
             title={creative.ad_name}
-            className="rounded-sm w-auto h-auto max-w-full max-h-full"
+            className={cn("rounded-sm", fillContainer ? "w-full h-full" : "w-auto h-auto max-w-full max-h-full")}
             style={{ minWidth: 320, minHeight: 480 }}
             srcDoc={previewHtml}
             sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
