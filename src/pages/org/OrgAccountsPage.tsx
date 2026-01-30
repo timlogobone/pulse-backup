@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { OrgLayout } from "@/components/layouts/OrgLayout";
 import { useOrg } from "@/contexts/OrgContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Store, Settings, Users, Loader2, ArrowRight } from "lucide-react";
+import { Plus, Store, ArrowRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { CreateAccountDialog } from "@/components/org/CreateAccountDialog";
 
 interface Account {
   id: string;
@@ -22,10 +23,10 @@ export default function OrgAccountsPage() {
   const navigate = useNavigate();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
 
-  useEffect(() => {
-    const fetchAccounts = async () => {
-      if (!currentOrg) return;
+  const fetchAccounts = async () => {
+    if (!currentOrg) return;
 
       setIsLoading(true);
       try {
@@ -41,10 +42,11 @@ export default function OrgAccountsPage() {
         console.error("Error fetching accounts:", error);
         toast.error("Erro ao carregar contas");
       } finally {
-        setIsLoading(false);
-      }
-    };
+      setIsLoading(false);
+    }
+  };
 
+  useEffect(() => {
     fetchAccounts();
   }, [currentOrg]);
 
@@ -73,12 +75,18 @@ export default function OrgAccountsPage() {
             </p>
           </div>
           {isOrgAdmin && (
-            <Button>
+            <Button onClick={() => setIsCreateDialogOpen(true)}>
               <Plus className="mr-2 h-4 w-4" />
               Nova Conta
             </Button>
           )}
         </div>
+
+        <CreateAccountDialog
+          open={isCreateDialogOpen}
+          onOpenChange={setIsCreateDialogOpen}
+          onSuccess={fetchAccounts}
+        />
 
         {accounts.length === 0 ? (
           <Card className="border-dashed">
@@ -91,7 +99,7 @@ export default function OrgAccountsPage() {
                   : "Você ainda não tem acesso a nenhuma conta"}
               </p>
               {isOrgAdmin && (
-                <Button>
+                <Button onClick={() => setIsCreateDialogOpen(true)}>
                   <Plus className="mr-2 h-4 w-4" />
                   Criar primeira conta
                 </Button>

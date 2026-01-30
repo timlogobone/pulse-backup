@@ -1692,7 +1692,10 @@ export type Database = {
       }
     }
     Functions: {
+      accept_invitation: { Args: { invite_token: string }; Returns: Json }
       approve_organization: { Args: { org_id: string }; Returns: Json }
+      approve_user: { Args: { target_auth_user_id: string }; Returns: Json }
+      block_user: { Args: { target_auth_user_id: string }; Returns: Json }
       can_access_account: { Args: { _account_id: string }; Returns: boolean }
       can_view_account: { Args: { _account_id: string }; Returns: boolean }
       check_slug_availability: { Args: { desired_slug: string }; Returns: Json }
@@ -1711,6 +1714,7 @@ export type Database = {
         Returns: Database["public"]["Enums"]["account_role"]
       }
       get_app_user_id: { Args: never; Returns: string }
+      get_invitation_info: { Args: { invite_token: string }; Returns: Json }
       get_next_sync_job: {
         Args: never
         Returns: {

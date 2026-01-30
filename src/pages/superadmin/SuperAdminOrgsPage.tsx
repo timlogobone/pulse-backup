@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { SuperAdminLayout } from "@/components/layouts/SuperAdminLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -16,8 +17,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { Check, MoreHorizontal, Pause, Loader2 } from "lucide-react";
+import { Check, MoreHorizontal, Pause, Loader2, Eye, Store } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -32,6 +34,7 @@ interface Organization {
 }
 
 export default function SuperAdminOrgsPage() {
+  const navigate = useNavigate();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -188,6 +191,11 @@ export default function SuperAdminOrgsPage() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => navigate(`/superadmin/orgs/${org.id}/accounts`)}>
+                              <Store className="mr-2 h-4 w-4" />
+                              Ver Contas
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
                             {org.status === "pending" && (
                               <DropdownMenuItem onClick={() => approveOrg(org.id)}>
                                 <Check className="mr-2 h-4 w-4" />

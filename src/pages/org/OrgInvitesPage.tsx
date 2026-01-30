@@ -86,19 +86,34 @@ export default function OrgInvitesPage() {
     mutationFn: async ({ email, role }: { email: string; role: OrgRole }) => {
       if (!currentOrg?.id) throw new Error("Organização não selecionada");
 
+      const { data: userData } = await supabase.auth.getUser();
+      const invitedBy = userData?.user?.id || null;
+
+      // Generate unique token
+      const token = crypto.randomUUID();
+
       const { error } = await supabase.from("invitations").insert({
         org_id: currentOrg.id,
         email,
         role,
+        token,
+        invited_by: invitedBy,
         invite_status: "pending",
         expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
       });
 
       if (error) throw error;
+      return token;
     },
-    onSuccess: () => {
+    onSuccess: (token) => {
       queryClient.invalidateQueries({ queryKey: ["org-invites", currentOrg?.id] });
-      toast.success("Convite enviado com sucesso!");
+      const inviteUrl = `${window.location.origin}/invite/${token}`;
+      toast.success(
+        <div className="space-y-2">
+          <p>Convite criado com sucesso!</p>
+          <p className="text-xs text-muted-foreground break-all">{inviteUrl}</p>
+        </div>
+      );
       setIsDialogOpen(false);
       setEmail("");
       setRole("org_member");
