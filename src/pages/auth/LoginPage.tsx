@@ -37,9 +37,9 @@ export default function LoginPage() {
     if (user) {
       // Wait for isSuperadmin to be determined
       if (isSuperadmin === true) {
-        navigate(from || "/admin", { replace: true });
+        navigate(from || "/superadmin", { replace: true });
       } else if (isSuperadmin === false) {
-        navigate(from || "/app/orgs", { replace: true });
+        navigate(from || "/org", { replace: true });
       }
       // If isSuperadmin is null, we're still checking - don't navigate yet
     }
@@ -69,8 +69,7 @@ export default function LoginPage() {
         setIsLoading(false);
       } else {
         toast.success("Login realizado com sucesso!");
-        // Redireciona para a página anterior ou /app/orgs (superadmin vai para /admin via useEffect)
-        navigate(from || "/app/orgs", { replace: true });
+        // Redirect will happen via useEffect based on role
       }
     } catch (err) {
       if (timeoutRef.current) {

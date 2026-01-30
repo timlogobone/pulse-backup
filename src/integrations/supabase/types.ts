@@ -876,6 +876,8 @@ export type Database = {
       }
       organizations: {
         Row: {
+          approved_at: string | null
+          approved_by: string | null
           created_at: string | null
           id: string
           is_active: boolean | null
@@ -883,8 +885,11 @@ export type Database = {
           owner_auth_user_id: string | null
           plan_id: string | null
           slug: string | null
+          status: string
         }
         Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
           created_at?: string | null
           id?: string
           is_active?: boolean | null
@@ -892,8 +897,11 @@ export type Database = {
           owner_auth_user_id?: string | null
           plan_id?: string | null
           slug?: string | null
+          status?: string
         }
         Update: {
+          approved_at?: string | null
+          approved_by?: string | null
           created_at?: string | null
           id?: string
           is_active?: boolean | null
@@ -901,6 +909,7 @@ export type Database = {
           owner_auth_user_id?: string | null
           plan_id?: string | null
           slug?: string | null
+          status?: string
         }
         Relationships: [
           {
@@ -1683,13 +1692,20 @@ export type Database = {
       }
     }
     Functions: {
+      approve_organization: { Args: { org_id: string }; Returns: Json }
       can_access_account: { Args: { _account_id: string }; Returns: boolean }
       can_view_account: { Args: { _account_id: string }; Returns: boolean }
+      check_slug_availability: { Args: { desired_slug: string }; Returns: Json }
       clean_old_creative_insights: { Args: never; Returns: undefined }
       complete_sync_job: {
         Args: { _error?: string; _job_id: string; _success: boolean }
         Returns: undefined
       }
+      create_organization: {
+        Args: { custom_slug?: string; org_name: string }
+        Returns: Json
+      }
+      generate_unique_slug: { Args: { org_name: string }; Returns: string }
       get_account_role: {
         Args: { _account_id: string }
         Returns: Database["public"]["Enums"]["account_role"]
@@ -1721,6 +1737,8 @@ export type Database = {
       is_org_admin: { Args: { _org_id: string }; Returns: boolean }
       is_org_member: { Args: { _org_id: string }; Returns: boolean }
       is_superadmin: { Args: never; Returns: boolean }
+      normalize_slug: { Args: { input_text: string }; Returns: string }
+      suspend_organization: { Args: { org_id: string }; Returns: Json }
     }
     Enums: {
       access_status: "pending" | "approved" | "blocked"
