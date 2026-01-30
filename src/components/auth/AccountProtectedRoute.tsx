@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useMemo } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccount } from "@/contexts/AccountContext";
@@ -12,6 +12,20 @@ export function AccountProtectedRoute({ children }: AccountProtectedRouteProps) 
   const { user, isLoading: authLoading } = useAuth();
   const { accounts, currentAccount, isLoading: accountLoading, setCurrentAccount } = useAccount();
   const { accountId } = useParams();
+
+  // Find target account from URL param
+  const targetAccount = useMemo(() => {
+    if (!accountId) return null;
+    return accounts.find(a => a.id === accountId) || null;
+  }, [accountId, accounts]);
+
+  // Sync current account with URL param - MUST be in useEffect, not during render
+  useEffect(() => {
+    if (!accountId || !targetAccount) return;
+    if (currentAccount?.id !== accountId) {
+      setCurrentAccount(targetAccount);
+    }
+  }, [accountId, targetAccount, currentAccount?.id, setCurrentAccount]);
 
   if (authLoading || accountLoading) {
     return (
@@ -28,19 +42,9 @@ export function AccountProtectedRoute({ children }: AccountProtectedRouteProps) 
     return <Navigate to="/login" replace />;
   }
 
-  // If accountId is provided in URL, ensure it's the current account
-  if (accountId) {
-    const targetAccount = accounts.find(a => a.id === accountId);
-    
-    if (!targetAccount) {
-      // User doesn't have access to this account
-      return <Navigate to="/org" replace />;
-    }
-
-    // Set as current if different
-    if (currentAccount?.id !== accountId) {
-      setCurrentAccount(targetAccount);
-    }
+  // If accountId is in URL but user doesn't have access
+  if (accountId && !targetAccount) {
+    return <Navigate to="/org" replace />;
   }
 
   if (!currentAccount && accounts.length === 0) {

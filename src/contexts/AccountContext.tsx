@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrg } from "@/contexts/OrgContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -49,6 +49,15 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   const [currentAccount, setCurrentAccountState] = useState<Account | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [period, setPeriod] = useState("30d");
+  
+  // Ref to access currentAccount without creating dependency
+  const currentAccountRef = useRef<Account | null>(null);
+  const isLoadingRef = useRef(false);
+  
+  // Keep ref in sync with state
+  useEffect(() => {
+    currentAccountRef.current = currentAccount;
+  }, [currentAccount]);
 
   const currentAccountRole = currentAccount 
     ? memberships.find(m => m.accountId === currentAccount.id)?.role || null
@@ -80,7 +89,11 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    // Guard against duplicate fetches
+    if (isLoadingRef.current) return;
+    isLoadingRef.current = true;
     setIsLoading(true);
+    
     try {
       // RLS handles filtering - just fetch accounts for this org
       const { data: accountsData, error: accountsError } = await supabase
@@ -125,23 +138,27 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       setAccounts(accts);
       setMemberships(membs);
 
+      // Use ref to access current value without dependency
+      const current = currentAccountRef.current;
+      
       // Restore or auto-select account
       const savedAccountId = localStorage.getItem("currentAccountId");
       const savedAccount = savedAccountId ? accts.find(a => a.id === savedAccountId) : null;
       
       if (savedAccount) {
         setCurrentAccountState(savedAccount);
-      } else if (!currentAccount && accts.length > 0) {
+      } else if (!current && accts.length > 0) {
         setCurrentAccountState(accts[0]);
-      } else if (currentAccount && !accts.find(a => a.id === currentAccount.id)) {
+      } else if (current && !accts.find(a => a.id === current.id)) {
         setCurrentAccountState(accts[0] || null);
       }
     } catch (error) {
       console.error("Error in refreshAccounts:", error);
     } finally {
+      isLoadingRef.current = false;
       setIsLoading(false);
     }
-  }, [appUser?.id, currentOrg, currentAccount]);
+  }, [appUser?.id, currentOrg]);
 
   useEffect(() => {
     if (currentOrg) {
