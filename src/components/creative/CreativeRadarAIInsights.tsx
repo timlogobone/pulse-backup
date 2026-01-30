@@ -15,6 +15,7 @@ import {
   ChevronDown,
   ChevronUp,
   RefreshCw,
+  Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -27,6 +28,8 @@ import { CreativeAIInsightsResponse, CreativeRanking, Opportunity, TestPlan } fr
 interface CreativeRadarAIInsightsProps {
   insights: CreativeAIInsightsResponse | null;
   isLoading?: boolean;
+  hasGenerated?: boolean;
+  onGenerate?: () => void;
   onRegenerate?: () => void;
   isRegenerating?: boolean;
 }
@@ -300,6 +303,8 @@ function BudgetRulesSection({ budgetRules }: { budgetRules: CreativeAIInsightsRe
 export function CreativeRadarAIInsights({
   insights,
   isLoading,
+  hasGenerated,
+  onGenerate,
   onRegenerate,
   isRegenerating,
 }: CreativeRadarAIInsightsProps) {
@@ -323,6 +328,54 @@ export function CreativeRadarAIInsights({
     );
   }
 
+  // Show "Generate" state if no insights yet and not generated
+  if (!insights && !hasGenerated) {
+    return (
+      <Card className="mt-6">
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Sparkles className="h-5 w-5 text-primary" />
+                Análise Cognitiva
+              </CardTitle>
+              <p className="text-sm text-muted-foreground mt-1">
+                Diagnóstico, ranking e plano de ação para seus criativos
+              </p>
+            </div>
+            {onGenerate && (
+              <Button
+                variant="default"
+                size="sm"
+                onClick={onGenerate}
+                className="gap-1.5"
+              >
+                <Zap className="h-4 w-4" />
+                Gerar Análise
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="text-center py-8 space-y-3">
+            <div className="flex justify-center">
+              <div className="p-3 rounded-full bg-primary/10">
+                <Sparkles className="h-6 w-6 text-primary" />
+              </div>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-foreground">Análise de IA disponível</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Clique em "Gerar Análise" para receber diagnóstico completo dos seus criativos.
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  // No insights after generation attempt
   if (!insights) {
     return (
       <Card className="mt-6">

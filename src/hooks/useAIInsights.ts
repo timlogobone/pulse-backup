@@ -1,5 +1,5 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { MonthDriver, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
 
@@ -32,8 +32,19 @@ interface UseAIInsightsInput {
   year: number;
 }
 
-// Generate a simple hash of the data to detect changes
-function generateDataHash(
+export interface UseAIInsightsResult {
+  data: AIInsightsResponse | undefined;
+  isLoading: boolean;
+  isFetching: boolean;
+  isError: boolean;
+  refetch: () => void;
+  generate: () => void;
+  hasGenerated: boolean;
+  dataUpdatedAt: number | undefined;
+}
+
+// Generate a stable hash using rounded values
+function generateStableDataHash(
   monthDrivers: MonthDriver[] | null,
   executedData: Record<number, ExecutedDataMonth>
 ): string {
@@ -134,12 +145,12 @@ function aggregateDataForAI(
   };
 }
 
-export function useAIInsights({ monthDrivers, executedData, year }: UseAIInsightsInput) {
-  const queryClient = useQueryClient();
+export function useAIInsights({ monthDrivers, executedData, year }: UseAIInsightsInput): UseAIInsightsResult {
+  const [hasRequested, setHasRequested] = useState(false);
 
-  // Generate hash to detect data changes
+  // Generate stable hash to detect data changes
   const dataHash = useMemo(
-    () => generateDataHash(monthDrivers, executedData),
+    () => generateStableDataHash(monthDrivers, executedData),
     [monthDrivers, executedData]
   );
 
@@ -150,7 +161,7 @@ export function useAIInsights({ monthDrivers, executedData, year }: UseAIInsight
     return hasDrivers || hasExecuted;
   }, [monthDrivers, executedData]);
 
-  return useQuery({
+  const query = useQuery({
     queryKey: ["ai-insights", year, dataHash],
     queryFn: async (): Promise<AIInsightsResponse> => {
       const aggregated = aggregateDataForAI(monthDrivers, executedData, year);
@@ -166,10 +177,29 @@ export function useAIInsights({ monthDrivers, executedData, year }: UseAIInsight
 
       return data as AIInsightsResponse;
     },
-    staleTime: 5 * 60 * 1000, // 5 minutes cache
-    gcTime: 10 * 60 * 1000, // Keep in cache for 10 minutes
+    staleTime: 30 * 60 * 1000, // 30 minutes cache
+    gcTime: 60 * 60 * 1000, // Keep in cache for 1 hour
     refetchOnWindowFocus: false,
     retry: 1,
-    enabled: hasData,
+    // Only fetch when user explicitly requests
+    enabled: hasData && hasRequested,
   });
+
+  const generate = useCallback(() => {
+    setHasRequested(true);
+    if (query.data) {
+      query.refetch();
+    }
+  }, [query]);
+
+  return {
+    data: query.data,
+    isLoading: query.isLoading && hasRequested,
+    isFetching: query.isFetching,
+    isError: query.isError,
+    refetch: query.refetch,
+    generate,
+    hasGenerated: hasRequested && !!query.data,
+    dataUpdatedAt: query.dataUpdatedAt,
+  };
 }

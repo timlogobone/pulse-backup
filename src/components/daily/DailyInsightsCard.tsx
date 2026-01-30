@@ -2,10 +2,12 @@ import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Sparkles, RefreshCw, Brain, AlertTriangle, Target } from "lucide-react";
+import { Sparkles, RefreshCw, Brain, AlertTriangle, Target, Zap, Clock } from "lucide-react";
 import { useDailyAIInsights, DailyAIInsight } from "@/hooks/useDailyAIInsights";
 import { MONTHS_PT } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { formatDistanceToNow } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 interface MtdTotals {
   revenue: number;
@@ -164,7 +166,16 @@ export function DailyInsightsCard({
   plannedData,
   weeklyMetrics,
 }: DailyInsightsCardProps) {
-  const { data: aiInsights, isLoading, refetch, isError } = useDailyAIInsights({
+  const { 
+    data: aiInsights, 
+    isLoading, 
+    isFetching,
+    refetch, 
+    isError,
+    generate,
+    hasGenerated,
+    dataUpdatedAt,
+  } = useDailyAIInsights({
     year,
     month,
     currentDay,
@@ -174,10 +185,15 @@ export function DailyInsightsCard({
     weeklyMetrics,
   });
 
-  // Use AI insights or fallback to static
-  const insights = aiInsights || generateStaticInsights(mtdTotals, plannedData, currentDay, daysInMonth);
+  // Use AI insights or fallback to static when generated
+  const insights = aiInsights || (hasGenerated ? generateStaticInsights(mtdTotals, plannedData, currentDay, daysInMonth) : null);
 
   const hasData = mtdTotals.revenue > 0 || mtdTotals.spend > 0 || mtdTotals.sessions > 0;
+
+  // Format timestamp
+  const timestampLabel = dataUpdatedAt 
+    ? formatDistanceToNow(new Date(dataUpdatedAt), { addSuffix: true, locale: ptBR })
+    : null;
 
   if (!hasData) {
     return (
@@ -210,23 +226,42 @@ export function DailyInsightsCard({
             <span className="text-xs text-muted-foreground">
               Análise Cognitiva - {MONTHS_PT[month - 1]} {year}
             </span>
+            {timestampLabel && hasGenerated && (
+              <span className="text-xs text-muted-foreground/70 flex items-center gap-1">
+                <Clock className="h-3 w-3" />
+                {timestampLabel}
+              </span>
+            )}
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => refetch()}
-            disabled={isLoading}
-            className="h-8 gap-1.5"
-          >
-            <RefreshCw className={cn("h-3.5 w-3.5", isLoading && "animate-spin")} />
-            <span className="text-xs">Atualizar</span>
-          </Button>
+          {hasGenerated ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => refetch()}
+              disabled={isLoading || isFetching}
+              className="h-8 gap-1.5"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
+              <span className="text-xs">Atualizar</span>
+            </Button>
+          ) : (
+            <Button
+              variant="default"
+              size="sm"
+              onClick={generate}
+              disabled={isLoading || isFetching}
+              className="h-8 gap-1.5"
+            >
+              <Zap className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
+              <span className="text-xs">Gerar Análise</span>
+            </Button>
+          )}
         </div>
       </CardHeader>
       <CardContent>
-        {isLoading ? (
+        {isLoading || isFetching ? (
           <InsightsSkeleton />
-        ) : (
+        ) : insights && hasGenerated ? (
           <div className="grid gap-4 md:grid-cols-3">
             <InsightItem
               icon={Brain}
@@ -244,8 +279,22 @@ export function DailyInsightsCard({
               insight={insights.priority}
             />
           </div>
+        ) : (
+          <div className="text-center py-8 space-y-3">
+            <div className="flex justify-center">
+              <div className="p-3 rounded-full bg-primary/10">
+                <Sparkles className="h-6 w-6 text-primary" />
+              </div>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-foreground">Análise de IA disponível</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Clique em "Gerar Análise" para receber diagnóstico, riscos e ações do mês.
+              </p>
+            </div>
+          </div>
         )}
-        {isError && (
+        {isError && hasGenerated && (
           <p className="text-xs text-muted-foreground text-center mt-2">
             Usando análise estática. Clique em Atualizar para tentar novamente.
           </p>
