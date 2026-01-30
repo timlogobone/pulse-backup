@@ -4,9 +4,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, CheckCircle, XCircle, Mail, Building2, User } from "lucide-react";
+import { Loader2, CheckCircle, XCircle, Mail, Building2, User, Store } from "lucide-react";
 import { toast } from "sonner";
-import { ORG_ROLES } from "@/lib/constants";
+import { ORG_ROLES, ACCOUNT_ROLES } from "@/lib/constants";
 
 interface InviteInfo {
   valid: boolean;
@@ -17,6 +17,8 @@ interface InviteInfo {
   role?: string;
   inviter_name?: string;
   expires_at?: string;
+  invite_scope?: string;
+  target_account_name?: string;
 }
 
 export default function AcceptInvitePage() {
@@ -65,8 +67,14 @@ export default function AcceptInvitePage() {
 
       if (error) throw error;
 
+      const result = data as any;
       setAccepted(true);
-      toast.success(`Você agora faz parte de ${inviteInfo?.org_name}!`);
+      
+      const successMessage = result.invite_scope === "account" 
+        ? `Você agora tem acesso à conta em ${inviteInfo?.org_name}!`
+        : `Você agora faz parte de ${inviteInfo?.org_name}!`;
+      
+      toast.success(successMessage);
       
       // Redirect after a short delay
       setTimeout(() => {
@@ -121,7 +129,10 @@ export default function AcceptInvitePage() {
             </div>
             <CardTitle>Convite Aceito!</CardTitle>
             <CardDescription>
-              Você agora faz parte de {inviteInfo.org_name}. Redirecionando...
+              {inviteInfo.invite_scope === "account" 
+                ? `Você agora tem acesso à conta. Redirecionando...`
+                : `Você agora faz parte de ${inviteInfo.org_name}. Redirecionando...`
+              }
             </CardDescription>
           </CardHeader>
         </Card>
@@ -129,8 +140,11 @@ export default function AcceptInvitePage() {
     );
   }
 
+  const isAccountInvite = inviteInfo.invite_scope === "account";
   const roleLabel = inviteInfo.role 
-    ? (ORG_ROLES as Record<string, { label: string }>)[inviteInfo.role]?.label || inviteInfo.role
+    ? isAccountInvite
+      ? (ACCOUNT_ROLES as Record<string, { label: string }>)[inviteInfo.role]?.label || inviteInfo.role
+      : (ORG_ROLES as Record<string, { label: string }>)[inviteInfo.role]?.label || inviteInfo.role
     : "Membro";
 
   return (
@@ -138,13 +152,24 @@ export default function AcceptInvitePage() {
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-            <Mail className="h-6 w-6 text-primary" />
+            {isAccountInvite ? (
+              <Store className="h-6 w-6 text-primary" />
+            ) : (
+              <Mail className="h-6 w-6 text-primary" />
+            )}
           </div>
-          <CardTitle>Convite para {inviteInfo.org_name}</CardTitle>
+          <CardTitle>
+            {isAccountInvite 
+              ? `Convite para conta em ${inviteInfo.org_name}`
+              : `Convite para ${inviteInfo.org_name}`
+            }
+          </CardTitle>
           <CardDescription>
             {inviteInfo.inviter_name 
               ? `${inviteInfo.inviter_name} convidou você para participar`
-              : "Você foi convidado para participar desta organização"}
+              : isAccountInvite 
+                ? "Você foi convidado para acessar uma conta específica"
+                : "Você foi convidado para participar desta organização"}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -156,6 +181,17 @@ export default function AcceptInvitePage() {
                 <p className="font-medium">{inviteInfo.org_name}</p>
               </div>
             </div>
+            
+            {isAccountInvite && inviteInfo.target_account_name && (
+              <div className="flex items-center gap-3">
+                <Store className="h-5 w-5 text-muted-foreground" />
+                <div>
+                  <p className="text-sm text-muted-foreground">Conta</p>
+                  <p className="font-medium">{inviteInfo.target_account_name}</p>
+                </div>
+              </div>
+            )}
+            
             <div className="flex items-center gap-3">
               <User className="h-5 w-5 text-muted-foreground" />
               <div>
