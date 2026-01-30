@@ -131,7 +131,8 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
       setCurrentOrg(null);
       setIsLoading(false);
     }
-  }, [authLoading, appUser, refreshOrganizations]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authLoading, appUser]);
 
   return (
     <OrgContext.Provider

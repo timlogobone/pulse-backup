@@ -169,7 +169,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       setCurrentAccountState(null);
       setIsLoading(false);
     }
-  }, [currentOrg, refreshAccounts]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentOrg]);
 
   return (
     <AccountContext.Provider
