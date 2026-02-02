@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +27,12 @@ interface GA4ConfigDialogProps {
   integration?: AccountIntegration;
 }
 
+interface GA4Property {
+  propertyId: string;
+  displayName: string;
+  accountName: string;
+}
+
 export function GA4ConfigDialog({ 
   open, 
   onOpenChange, 
@@ -45,6 +51,34 @@ export function GA4ConfigDialog({
   const [autoSyncFrequency, setAutoSyncFrequency] = useState<number>(
     integration?.auto_sync_frequency ?? 15
   );
+
+  // Extract available properties from OAuth response
+  const availableProperties = useMemo((): GA4Property[] => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const accounts = (integration?.settings as any)?.available_accounts || [];
+    const properties: GA4Property[] = [];
+    
+    for (const account of accounts) {
+      const summaries = account.propertySummaries || [];
+      for (const prop of summaries) {
+        properties.push({
+          propertyId: prop.property?.replace("properties/", "") || "",
+          displayName: prop.displayName || "Sem nome",
+          accountName: account.displayName || "Conta",
+        });
+      }
+    }
+    
+    return properties;
+  }, [integration?.settings]);
+
+  const handlePropertySelect = (selectedPropertyId: string) => {
+    const selected = availableProperties.find(p => p.propertyId === selectedPropertyId);
+    if (selected) {
+      setPropertyId(selected.propertyId);
+      setPropertyName(selected.displayName);
+    }
+  };
 
   const handleSaveSettings = async () => {
     try {
@@ -72,6 +106,9 @@ export function GA4ConfigDialog({
     }
   };
 
+  const canSave = !!propertyId && !upsertIntegration.isPending;
+  const hasAvailableProperties = availableProperties.length > 0;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
@@ -83,6 +120,30 @@ export function GA4ConfigDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-4">
+          {hasAvailableProperties && (
+            <div className="space-y-2">
+              <Label>Selecionar Propriedade</Label>
+              <Select 
+                value={propertyId} 
+                onValueChange={handlePropertySelect}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione uma propriedade GA4..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableProperties.map((prop) => (
+                    <SelectItem key={prop.propertyId} value={prop.propertyId}>
+                      {prop.accountName} › {prop.displayName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Propriedades disponíveis na sua conta Google conectada.
+              </p>
+            </div>
+          )}
+
           <div className="space-y-2">
             <Label htmlFor="property-id">Property ID</Label>
             <Input
@@ -90,9 +151,14 @@ export function GA4ConfigDialog({
               placeholder="Ex: 123456789"
               value={propertyId}
               onChange={(e) => setPropertyId(e.target.value)}
+              readOnly={hasAvailableProperties && !!propertyId}
+              className={hasAvailableProperties && propertyId ? "bg-muted" : ""}
             />
             <p className="text-xs text-muted-foreground">
-              Encontre o Property ID em Admin → Property → Property Details
+              {hasAvailableProperties 
+                ? "Preenchido automaticamente ao selecionar uma propriedade acima."
+                : "Encontre o Property ID em Admin → Property → Property Details"
+              }
             </p>
           </div>
 
@@ -162,7 +228,7 @@ export function GA4ConfigDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button onClick={handleSaveSettings} disabled={upsertIntegration.isPending}>
+          <Button onClick={handleSaveSettings} disabled={!canSave}>
             Salvar Configurações
           </Button>
         </DialogFooter>
