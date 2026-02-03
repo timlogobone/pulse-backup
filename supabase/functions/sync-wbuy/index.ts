@@ -25,6 +25,10 @@ interface DailyAggregation {
   discount_billed: number;
   orders_billed: number;
   orders_invoiced: number;
+  
+  // Product metrics
+  products_count: number;        // Total products sold (sum of qtd)
+  orders_with_coupon: number;    // Orders that have a coupon code
 }
 
 interface SyncProgress {
@@ -486,6 +490,9 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
         discount_billed: 0,
         orders_billed: 0,
         orders_invoiced: 0,
+        // Product metrics
+        products_count: 0,
+        orders_with_coupon: 0,
       });
     }
 
@@ -535,6 +542,23 @@ function aggregateOrdersByDate(orders: WbuyOrderRaw[]): Map<string, DailyAggrega
     agg.revenue_products_captured += valorProdutos > 0 ? valorProdutos : valorTotal - valorFrete;
     agg.shipping_captured += valorFrete;
     agg.discount_captured += valorDesconto;
+    
+    // ===== PRODUCT COUNT =====
+    // Sum quantity of all products in the order
+    const produtos = (order.produtos || order.items || order.products || []) as Array<Record<string, unknown>>;
+    const productsInOrder = produtos.reduce((sum, p) => {
+      const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
+      return sum + qty;
+    }, 0);
+    agg.products_count += productsInOrder > 0 ? productsInOrder : 1; // At least 1 product per order
+    
+    // ===== COUPON CHECK =====
+    // Check if order has a coupon code
+    const cupom = order.cupom as Record<string, unknown> | undefined;
+    const hasCoupon = !!(cupom?.cupom || cupom?.codigo || cupom?.code || order.coupon_code || order.codigo_cupom);
+    if (hasCoupon) {
+      agg.orders_with_coupon++;
+    }
     
     // ===== PAID STATUS LIST =====
     // Only count as "billed" if payment is confirmed
@@ -765,6 +789,10 @@ Deno.serve(async (req) => {
         revenue_captured: revenueCaptured,
         revenue_products_captured: agg.revenue_products_captured,
         orders_captured: agg.orders_captured,
+        
+        // Product metrics
+        products_count: agg.products_count,
+        orders_with_coupon: agg.orders_with_coupon,
       });
     }
 

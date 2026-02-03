@@ -282,17 +282,24 @@ export function useOverviewMetrics(
         : 0;
 
       // ========================================
-      // PRODUCT METRICS - These require raw_data, show 0 if unavailable
+      // PRODUCT METRICS - Read from pre-aggregated kpi_daily columns
       // ========================================
       
-      // Note: These metrics are set to 0 since fetching raw_data causes timeouts
-      // In a future optimization, we could fetch these via a separate Edge Function
-      const cProductsPerOrder = 0;
-      const pProductsPerOrder = 0;
-      const cAvgProductPrice = 0;
-      const pAvgProductPrice = 0;
-      const cOrdersWithCoupon = 0;
-      const pOrdersWithCoupon = 0;
+      // Products count from kpi_daily (aggregated during sync-wbuy)
+      const cProductsCount = sumKpi(currentKpi, "products_count");
+      const pProductsCount = sumKpi(prevKpi, "products_count");
+      
+      // Products per order = total products / paid orders
+      const cProductsPerOrder = cOrdersPaid > 0 ? cProductsCount / cOrdersPaid : 0;
+      const pProductsPerOrder = pOrdersPaid > 0 ? pProductsCount / pOrdersPaid : 0;
+      
+      // Average product price = gross profit (revenue_products) / products count
+      const cAvgProductPrice = cProductsCount > 0 ? cGrossProfit / cProductsCount : 0;
+      const pAvgProductPrice = pProductsCount > 0 ? pGrossProfit / pProductsCount : 0;
+      
+      // Orders with coupon from kpi_daily
+      const cOrdersWithCoupon = sumKpi(currentKpi, "orders_with_coupon");
+      const pOrdersWithCoupon = sumKpi(prevKpi, "orders_with_coupon");
 
       // LTV 12 meses - calculado com dados reais dos últimos 12 meses
       const cLtv12m = ltvData?.ltv || cAvgTicketApproved * 1.2; // Fallback se não tiver dados suficientes

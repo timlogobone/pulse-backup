@@ -154,49 +154,91 @@ export function CustomerAnalysisSection({ data, isLoading }: CustomerAnalysisSec
           </CardContent>
         </Card>
 
-        {/* Pie Chart - With external legend */}
+        {/* Pie Chart + Order Distribution */}
         <Card className="lg:col-span-2">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base font-medium">Distribuição de Receita</CardTitle>
+            <CardTitle className="text-base font-medium">Distribuição</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-6">
-              <ChartContainer config={chartConfig} className="h-36 w-36 shrink-0">
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={35}
-                    outerRadius={55}
-                    paddingAngle={2}
-                    dataKey="value"
-                  >
-                    <Cell fill={COLORS.new} />
-                    <Cell fill={COLORS.returning} />
-                  </Pie>
-                  <ChartTooltip 
-                    content={<ChartTooltipContent formatter={(value) => formatCurrency(Number(value))} />} 
-                  />
-                </PieChart>
-              </ChartContainer>
-              
-              {/* External legend */}
-              <div className="flex flex-col justify-center gap-3">
-                {pieData.map((item, index) => (
-                  <div key={item.name} className="flex items-center gap-3">
-                    <div 
-                      className="w-3 h-3 rounded-full shrink-0" 
-                      style={{ backgroundColor: index === 0 ? COLORS.new : COLORS.returning }} 
+          <CardContent className="space-y-4">
+            {/* Revenue Distribution - Pie Chart */}
+            <div>
+              <p className="text-xs text-muted-foreground mb-2">Por Receita</p>
+              <div className="flex items-center gap-6">
+                <ChartContainer config={chartConfig} className="h-28 w-28 shrink-0">
+                  <PieChart>
+                    <Pie
+                      data={pieData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={28}
+                      outerRadius={45}
+                      paddingAngle={2}
+                      dataKey="value"
+                    >
+                      <Cell fill={COLORS.new} />
+                      <Cell fill={COLORS.returning} />
+                    </Pie>
+                    <ChartTooltip 
+                      content={<ChartTooltipContent formatter={(value) => formatCurrency(Number(value))} />} 
                     />
-                    <div>
-                      <p className="text-sm font-medium">{item.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {item.pct.toFixed(1)}% - {formatCurrency(item.value)}
-                      </p>
+                  </PieChart>
+                </ChartContainer>
+                
+                {/* External legend */}
+                <div className="flex flex-col justify-center gap-2">
+                  {pieData.map((item, index) => (
+                    <div key={item.name} className="flex items-center gap-2">
+                      <div 
+                        className="w-2.5 h-2.5 rounded-full shrink-0" 
+                        style={{ backgroundColor: index === 0 ? COLORS.new : COLORS.returning }} 
+                      />
+                      <div>
+                        <p className="text-xs font-medium">{item.name}: {item.pct.toFixed(1)}%</p>
+                        <p className="text-xs text-muted-foreground">{formatCurrency(item.value)}</p>
+                      </div>
                     </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+            
+            {/* Order Distribution - Horizontal Bars */}
+            <div className="pt-3 border-t">
+              <p className="text-xs text-muted-foreground mb-2">Por Quantidade de Pedidos</p>
+              <div className="space-y-2">
+                {/* New Customers Bar */}
+                <div className="flex items-center gap-2">
+                  <div className="w-16 text-xs font-medium">Novos</div>
+                  <div className="flex-1 h-5 bg-muted rounded-full overflow-hidden">
+                    <div 
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{ 
+                        width: `${data.newOrdersPct}%`,
+                        backgroundColor: COLORS.new
+                      }}
+                    />
                   </div>
-                ))}
+                  <div className="w-20 text-xs text-right tabular-nums">
+                    {data.newOrdersPct.toFixed(1)}% ({data.newCustomers.orders})
+                  </div>
+                </div>
+                
+                {/* Returning Customers Bar */}
+                <div className="flex items-center gap-2">
+                  <div className="w-16 text-xs font-medium">Recorr.</div>
+                  <div className="flex-1 h-5 bg-muted rounded-full overflow-hidden">
+                    <div 
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{ 
+                        width: `${data.returningOrdersPct}%`,
+                        backgroundColor: COLORS.returning
+                      }}
+                    />
+                  </div>
+                  <div className="w-20 text-xs text-right tabular-nums">
+                    {data.returningOrdersPct.toFixed(1)}% ({data.returningCustomers.orders})
+                  </div>
+                </div>
               </div>
             </div>
           </CardContent>
