@@ -12,8 +12,8 @@ Deno.serve(async (req) => {
     const state = url.searchParams.get("state");
     const error = url.searchParams.get("error");
 
-    // Parse the app URL from environment or use default
-    const appUrl = Deno.env.get("APP_URL") || "https://id-preview--2fa8d094-fdc0-4f89-9a6d-c329f08514af.lovable.app";
+    // Parse the app URL from environment or use published domain as default
+    const appUrl = Deno.env.get("FRONTEND_URL") || Deno.env.get("APP_URL") || "https://growth-muse-os.lovable.app";
 
     if (error) {
       console.error("OAuth error:", error);
@@ -150,7 +150,7 @@ Deno.serve(async (req) => {
     return Response.redirect(`${appUrl}${redirectPath}`);
   } catch (error) {
     console.error("Error in google-oauth-callback:", error);
-    const appUrl = Deno.env.get("APP_URL") || "https://id-preview--2fa8d094-fdc0-4f89-9a6d-c329f08514af.lovable.app";
+    const appUrl = Deno.env.get("FRONTEND_URL") || Deno.env.get("APP_URL") || "https://growth-muse-os.lovable.app";
     return Response.redirect(`${appUrl}/app?error=callback_failed`);
   }
 });
