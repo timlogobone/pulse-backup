@@ -586,6 +586,8 @@ export type Database = {
           orders_captured: number | null
           orders_invoiced: number | null
           orders_paid: number | null
+          orders_with_coupon: number | null
+          products_count: number | null
           purchase: number | null
           revenue: number | null
           revenue_captured: number | null
@@ -632,6 +634,8 @@ export type Database = {
           orders_captured?: number | null
           orders_invoiced?: number | null
           orders_paid?: number | null
+          orders_with_coupon?: number | null
+          products_count?: number | null
           purchase?: number | null
           revenue?: number | null
           revenue_captured?: number | null
@@ -678,6 +682,8 @@ export type Database = {
           orders_captured?: number | null
           orders_invoiced?: number | null
           orders_paid?: number | null
+          orders_with_coupon?: number | null
+          products_count?: number | null
           purchase?: number | null
           revenue?: number | null
           revenue_captured?: number | null

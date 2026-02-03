@@ -16,8 +16,10 @@ export interface CustomerSegment {
 export interface CustomerAnalysisData {
   newCustomers: CustomerSegment;
   returningCustomers: CustomerSegment;
-  newCustomersPct: number;
-  returningCustomersPct: number;
+  newCustomersPct: number;        // % of REVENUE from new customers
+  returningCustomersPct: number;  // % of REVENUE from returning customers
+  newOrdersPct: number;           // % of ORDERS from new customers
+  returningOrdersPct: number;     // % of ORDERS from returning customers
   cac: number; // Cost of acquisition (spend / new customers)
   totalSpend: number;
 }
@@ -39,6 +41,8 @@ export function useCustomerAnalysis(startDate: Date, endDate: Date) {
           returningCustomers: { revenue: 0, orders: 0, avgTicket: 0, discountTotal: 0, ordersWithCoupon: 0, couponPct: 0 },
           newCustomersPct: 0,
           returningCustomersPct: 0,
+          newOrdersPct: 0,
+          returningOrdersPct: 0,
           cac: 0,
           totalSpend: 0,
         };
@@ -115,6 +119,11 @@ export function useCustomerAnalysis(startDate: Date, endDate: Date) {
       const newCustomersPct = totalRevenue > 0 ? (newCustomers.revenue / totalRevenue) * 100 : 0;
       const returningCustomersPct = totalRevenue > 0 ? (returningCustomers.revenue / totalRevenue) * 100 : 0;
 
+      // Order-based percentages
+      const totalOrders = newCustomers.orders + returningCustomers.orders;
+      const newOrdersPct = totalOrders > 0 ? (newCustomers.orders / totalOrders) * 100 : 0;
+      const returningOrdersPct = totalOrders > 0 ? (returningCustomers.orders / totalOrders) * 100 : 0;
+
       // CAC = Total Spend / New Customers (paid orders with primeira_compra = 1)
       const uniqueNewCustomersPaid = newCustomers.orders;
       const cac = uniqueNewCustomersPaid > 0 ? totalSpend / uniqueNewCustomersPaid : 0;
@@ -124,6 +133,8 @@ export function useCustomerAnalysis(startDate: Date, endDate: Date) {
         returningCustomers,
         newCustomersPct,
         returningCustomersPct,
+        newOrdersPct,
+        returningOrdersPct,
         cac,
         totalSpend,
       };
