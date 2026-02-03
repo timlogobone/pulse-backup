@@ -65,23 +65,39 @@ Deno.serve(async (req) => {
       const syncUrl = getSyncFunctionUrl(job.provider);
       console.log(`Calling sync function: ${syncUrl}`);
 
-      // Call the appropriate sync function
-      const response = await fetch(syncUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-        },
-        body: JSON.stringify({
-          accountId: job.account_id,
-          account_id: job.account_id, // Some functions use different param names
-          dateFrom: job.date_from,
-          date_from: job.date_from,
-          dateTo: job.date_to,
-          date_to: job.date_to,
-          triggeredBy: "queue",
-        }),
-      });
+      // Add timeout of 50 seconds (less than the 60s edge function limit)
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 50000);
+
+      let response: Response;
+      try {
+        // Call the appropriate sync function
+        response = await fetch(syncUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+          },
+          body: JSON.stringify({
+            accountId: job.account_id,
+            account_id: job.account_id, // Some functions use different param names
+            dateFrom: job.date_from,
+            date_from: job.date_from,
+            dateTo: job.date_to,
+            date_to: job.date_to,
+            triggeredBy: "queue",
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+      } catch (fetchError) {
+        clearTimeout(timeoutId);
+        // Handle AbortError (timeout) specifically
+        const errorMessage = fetchError instanceof Error 
+          ? (fetchError.name === 'AbortError' ? 'Timeout na sincronização (50s)' : fetchError.message)
+          : String(fetchError);
+        throw new Error(errorMessage);
+      }
 
       if (!response.ok) {
         const errorText = await response.text();

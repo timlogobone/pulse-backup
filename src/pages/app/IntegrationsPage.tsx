@@ -41,6 +41,7 @@ export default function IntegrationsPage() {
     triggerSync,
     cancelSync,
     recoverStuckSyncs,
+    recoverStuckQueueJobs,
     forceFullBackfill,
     startFirstSync,
     refetch
@@ -273,7 +274,11 @@ export default function IntegrationsPage() {
         </TabsContent>
 
         <TabsContent value="queue">
-          <SyncQueueTab queuedJobs={syncQueue} />
+          <SyncQueueTab 
+            queuedJobs={syncQueue} 
+            onRecoverStuck={() => recoverStuckQueueJobs.mutate()}
+            isRecoveringStuck={recoverStuckQueueJobs.isPending}
+          />
         </TabsContent>
 
         <TabsContent value="history">

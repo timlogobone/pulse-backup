@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Trash2, Clock, CheckCircle, XCircle, Loader2, RefreshCw, Timer } from "lucide-react";
+import { Trash2, Clock, CheckCircle, XCircle, Loader2, RefreshCw, Timer, AlertCircle } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { SyncQueueJob } from "@/hooks/useIntegrations";
@@ -20,6 +20,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 interface SyncQueueTabProps {
   queuedJobs: SyncQueueJob[];
+  onRecoverStuck?: () => void;
+  isRecoveringStuck?: boolean;
 }
 
 const PROVIDER_NAMES: Record<string, string> = {
@@ -84,7 +86,7 @@ function formatDuration(minutes: number): string {
   return `${hours}h ${remainingMinutes}min`;
 }
 
-export function SyncQueueTab({ queuedJobs }: SyncQueueTabProps) {
+export function SyncQueueTab({ queuedJobs, onRecoverStuck, isRecoveringStuck }: SyncQueueTabProps) {
   const { currentAccount } = useApp();
   const queryClient = useQueryClient();
 
@@ -137,6 +139,16 @@ export function SyncQueueTab({ queuedJobs }: SyncQueueTabProps) {
   const processingCount = jobs.filter(j => j.status === "processing").length;
   const completedCount = jobs.filter(j => j.status === "completed").length;
   const failedCount = jobs.filter(j => j.status === "failed").length;
+
+  // Calculate stuck processing count (processing for more than 30 minutes)
+  const stuckProcessingCount = useMemo(() => {
+    const thirtyMinutesAgo = Date.now() - 30 * 60 * 1000;
+    return jobs.filter(j => {
+      if (j.status !== "processing" || !j.started_at) return false;
+      const startedAt = new Date(j.started_at).getTime();
+      return startedAt < thirtyMinutesAgo;
+    }).length;
+  }, [jobs]);
 
   // Calculate estimated completion
   const estimatedCompletion = useMemo(() => calculateEstimatedCompletion(jobs), [jobs]);
@@ -225,6 +237,21 @@ export function SyncQueueTab({ queuedJobs }: SyncQueueTabProps) {
               <RefreshCw className="h-4 w-4 mr-1" />
               Atualizar
             </Button>
+            {stuckProcessingCount > 0 && onRecoverStuck && (
+              <Button 
+                variant="destructive" 
+                size="sm" 
+                onClick={onRecoverStuck}
+                disabled={isRecoveringStuck}
+              >
+                {isRecoveringStuck ? (
+                  <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                ) : (
+                  <AlertCircle className="h-4 w-4 mr-1" />
+                )}
+                Recuperar {stuckProcessingCount} Travados
+              </Button>
+            )}
             {completedCount > 0 && (
               <Button variant="outline" size="sm" onClick={handleClearCompleted}>
                 <Trash2 className="h-4 w-4 mr-1" />

@@ -467,6 +467,58 @@ export function useIntegrations() {
     },
   });
 
+  // Recover stuck queue jobs (processing for more than 30 minutes)
+  const recoverStuckQueueJobs = useMutation({
+    mutationFn: async () => {
+      if (!accountId) return 0;
+      
+      const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      
+      // Fetch jobs stuck in processing for more than 30 minutes
+      const { data: stuckJobs, error: selectError } = await supabase
+        .from("sync_queue")
+        .select("id, attempts")
+        .eq("account_id", accountId)
+        .eq("status", "processing")
+        .lt("started_at", thirtyMinutesAgo);
+      
+      if (selectError || !stuckJobs || stuckJobs.length === 0) return 0;
+      
+      let recovered = 0;
+      for (const job of stuckJobs) {
+        // If already tried 3+ times, mark as failed
+        if ((job.attempts || 0) >= 3) {
+          await supabase
+            .from("sync_queue")
+            .update({ 
+              status: "failed", 
+              error_message: "Timeout após múltiplas tentativas",
+              completed_at: new Date().toISOString(),
+            })
+            .eq("id", job.id);
+        } else {
+          // Otherwise, reset to pending for retry
+          await supabase
+            .from("sync_queue")
+            .update({ 
+              status: "pending",
+              started_at: null,
+            })
+            .eq("id", job.id);
+        }
+        recovered++;
+      }
+      
+      return recovered;
+    },
+    onSuccess: (count) => {
+      if (count && count > 0) {
+        queryClient.invalidateQueries({ queryKey: ["sync_queue", accountId] });
+        toast.info(`${count} job(s) travado(s) foram recuperados`);
+      }
+    },
+  });
+
   // Cancel stuck sync manually
   const cancelSync = useMutation({
     mutationFn: async (provider: IntegrationProvider) => {
@@ -781,6 +833,7 @@ export function useIntegrations() {
     triggerSync,
     cancelSync,
     recoverStuckSyncs,
+    recoverStuckQueueJobs,
     queueLongSync,
     cancelQueuedJobs,
     forceFullBackfill,
