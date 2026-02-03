@@ -1,206 +1,52 @@
 
-# Correção: Fila de Sincronização GA4 Travada e Problemas de Isolamento de Conta
+# Correção: Produtos por Pedido e Distribuição de Pedidos por Cliente
 
-## Problemas Identificados
+## Problema 1: "Produtos por Pedido" e "Preço Médio Produto" mostram 0
 
-### Problema 1: Jobs ficam em status "processing" para sempre (11+ horas)
+### Causa Raiz
 
-**Diagnóstico:**
-Os 4 jobs GA4 da conta `4537e42a` (Letty Cosméticos) estão em status `processing` desde as 23:00 do dia 02/02, há mais de 11 horas:
+No arquivo `src/hooks/useOverviewMetrics.ts` (linhas 288-295), os valores estão **hardcoded como 0**:
 
-| Job ID | Período | started_at | status |
-|--------|---------|------------|--------|
-| 54394ce1 | 01/11/25 → 30/11/25 | 23:01:00 | processing |
-| 7c90a0c5 | 01/12/25 → 30/12/25 | 23:02:00 | processing |
-| ecb84b61 | 01/01/26 → 30/01/26 | 23:03:02 | processing |
-| 6917ac86 | 31/01/26 → 02/02/26 | 23:05:03 | processing |
-
-**Causa raiz:**
-O `sync_logs` mostra que esses jobs **falharam** com erro `"Property ID not configured"`:
-```
-status: error
-error_message: Sync failed: 400 - {"error":"Property ID not configured"}
-```
-
-Porém, a função `complete_sync_job` **não foi chamada** para marcar os jobs como `failed`. O `process-sync-queue` usa o rpc `complete_sync_job` para atualizar o status, mas se a edge function retornar erro e o processador não conseguir fazer o catch corretamente, o job fica preso em `processing`.
-
-A integração agora tem `property_id: 503039025` configurado (atualizado manualmente depois), mas os jobs antigos continuam presos porque foram marcados como `processing` antes da configuração.
-
-### Problema 2: `get_next_sync_job` ignora jobs já em "processing"
-
-A função `get_next_sync_job` seleciona apenas jobs com `status = 'pending'`:
-```sql
-WHERE sq.status = 'pending'
-```
-
-Isso significa que:
-1. Os 4 jobs presos em `processing` nunca serão reprocessados
-2. O cron roda a cada 1 minuto, encontra 0 jobs pending, e retorna vazio
-3. A fila parece "travada" eternamente
-
-### Problema 3: Redirecionamento OAuth para conta errada
-
-**Diagnóstico do usuário:** "quando faço a integração em uma conta ele joga para outra conta"
-
-**Causa raiz:**
-O `google-oauth-callback` usa uma URL hardcoded para redirecionamento:
 ```typescript
-const appUrl = Deno.env.get("APP_URL") || "https://id-preview--2fa8d094-fdc0-4f89-9a6d-c329f08514af.lovable.app";
+// Note: These metrics are set to 0 since fetching raw_data causes timeouts
+// In a future optimization, we could fetch these via a separate Edge Function
+const cProductsPerOrder = 0;
+const pProductsPerOrder = 0;
+const cAvgProductPrice = 0;
+const pAvgProductPrice = 0;
+const cOrdersWithCoupon = 0;
+const pOrdersWithCoupon = 0;
 ```
 
-A URL de redirect é construída buscando o `org_id` do banco:
-```typescript
-const redirectPath = account 
-  ? `/app/org/${account.org_id}/account/${stateData.account_id}/integrations?connected=${stateData.provider}`
-  : `/app?connected=${stateData.provider}`;
-```
+Os dados EXISTEM na tabela `ecommerce_orders.raw_data.produtos` (cada produto tem campo `qtd`), mas não estão sendo lidos porque a consulta causava timeouts no Supabase.
 
-Se o usuário estiver na aba de uma conta diferente no navegador, ao voltar do OAuth ele vai para a URL correta, mas se ele já estava em outra conta, o contexto local pode conflitar. Além disso, se a consulta de `ecommerce_accounts` falhar, o redirect vai para `/app` (genérico) e o sistema usará a última conta selecionada, que pode ser diferente.
+### Solução
+
+Pré-agregar a contagem de produtos durante a sincronização Wbuy e armazenar em `kpi_daily`:
+
+1. **Criar novas colunas em `kpi_daily`**: `products_count`, `products_revenue`
+2. **Atualizar `sync-wbuy`**: Contar produtos durante agregação
+3. **Atualizar `useOverviewMetrics`**: Ler de `kpi_daily` ao invés de 0
 
 ---
 
-## Soluções
+## Problema 2: Distribuição de Receita precisa mostrar também distribuição de PEDIDOS
 
-### Solução 1: Recuperar jobs travados em "processing" 
+### Situação Atual
 
-Adicionar uma mutation `recoverStuckQueueJobs` que:
-1. Encontra jobs em `processing` há mais de 30 minutos
-2. Reseta o status para `pending` (permitindo reprocessamento)
-3. Incrementa o contador de `attempts`
-4. Opcionalmente, marca como `failed` se `attempts >= 3`
+O hook `useCustomerAnalysis.ts` já calcula:
+- `newCustomers.orders` = 12 (quantidade de pedidos de clientes novos)
+- `returningCustomers.orders` = 18 (quantidade de pedidos recorrentes)
+- `newCustomersPct` = 42.7% (baseado em RECEITA)
+- `returningCustomersPct` = 57.3% (baseado em RECEITA)
 
-**Arquivo:** `src/hooks/useIntegrations.ts`
+### Solução
 
-```typescript
-// Nova mutation para recuperar jobs travados na fila
-const recoverStuckQueueJobs = useMutation({
-  mutationFn: async () => {
-    if (!accountId) return 0;
-    
-    const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000).toISOString();
-    
-    // Buscar jobs travados em processing por mais de 30 minutos
-    const { data: stuckJobs, error: selectError } = await supabase
-      .from("sync_queue")
-      .select("id, attempts")
-      .eq("account_id", accountId)
-      .eq("status", "processing")
-      .lt("started_at", thirtyMinutesAgo);
-    
-    if (selectError || !stuckJobs || stuckJobs.length === 0) return 0;
-    
-    let recovered = 0;
-    for (const job of stuckJobs) {
-      // Se já tentou 3+ vezes, marca como failed
-      if (job.attempts >= 3) {
-        await supabase
-          .from("sync_queue")
-          .update({ 
-            status: "failed", 
-            error_message: "Timeout após múltiplas tentativas",
-            completed_at: new Date().toISOString(),
-          })
-          .eq("id", job.id);
-      } else {
-        // Senão, reseta para pending para retentar
-        await supabase
-          .from("sync_queue")
-          .update({ 
-            status: "pending",
-            started_at: null,
-          })
-          .eq("id", job.id);
-      }
-      recovered++;
-    }
-    
-    return recovered;
-  },
-  onSuccess: (count) => {
-    if (count > 0) {
-      queryClient.invalidateQueries({ queryKey: ["sync_queue", accountId] });
-      toast.info(`${count} job(s) travado(s) foram recuperados`);
-    }
-  },
-});
-```
+Adicionar novas métricas de porcentagem baseadas em PEDIDOS:
+- `newOrdersPct` = (pedidos novos / total pedidos) × 100
+- `returningOrdersPct` = (pedidos recorrentes / total pedidos) × 100
 
-### Solução 2: Adicionar botão "Recuperar Jobs Travados" na UI
-
-**Arquivo:** `src/components/integrations/SyncQueueTab.tsx`
-
-Adicionar um botão que aparece quando há jobs em `processing` há muito tempo:
-
-```typescript
-const stuckProcessingCount = jobs.filter(j => {
-  if (j.status !== "processing" || !j.started_at) return false;
-  const startedAt = new Date(j.started_at).getTime();
-  const thirtyMinutesAgo = Date.now() - 30 * 60 * 1000;
-  return startedAt < thirtyMinutesAgo;
-}).length;
-
-// No JSX:
-{stuckProcessingCount > 0 && (
-  <Button 
-    variant="destructive" 
-    size="sm" 
-    onClick={onRecoverStuck}
-  >
-    <AlertCircle className="h-4 w-4 mr-1" />
-    Recuperar {stuckProcessingCount} Travados
-  </Button>
-)}
-```
-
-### Solução 3: Corrigir redirecionamento OAuth para manter contexto
-
-**Arquivo:** `supabase/functions/google-oauth-callback/index.ts`
-
-O callback já busca a org correta do banco. O problema é que a URL de fallback pode estar desatualizada. Melhorias:
-
-1. Usar variável de ambiente `FRONTEND_URL` consistente (como o meta-oauth-callback faz)
-2. Incluir o `account_id` no state e garantir que o redirect use ele
-
-```typescript
-// Mudança mínima: usar FRONTEND_URL consistente
-const appUrl = Deno.env.get("FRONTEND_URL") || Deno.env.get("APP_URL") || "https://growth-muse-os.lovable.app";
-```
-
-### Solução 4: Melhorar tratamento de erro no `process-sync-queue`
-
-**Arquivo:** `supabase/functions/process-sync-queue/index.ts`
-
-Garantir que jobs **sempre** sejam marcados como completed/failed, mesmo quando há timeout:
-
-```typescript
-// Adicionar timeout de 50 segundos (menor que os 60s do Supabase Edge)
-const controller = new AbortController();
-const timeoutId = setTimeout(() => controller.abort(), 50000);
-
-try {
-  const response = await fetch(syncUrl, {
-    method: "POST",
-    headers: { ... },
-    body: JSON.stringify({ ... }),
-    signal: controller.signal,
-  });
-  clearTimeout(timeoutId);
-  // ... processar resposta
-} catch (syncError) {
-  clearTimeout(timeoutId);
-  // GARANTIR que complete_sync_job seja chamado mesmo em timeout
-  const errorMessage = syncError instanceof Error 
-    ? (syncError.name === 'AbortError' ? 'Timeout na sincronização' : syncError.message)
-    : String(syncError);
-  
-  await supabaseAdmin.rpc("complete_sync_job", {
-    _job_id: job.id,
-    _success: false,
-    _error: errorMessage,
-  });
-  // ...
-}
-```
+E atualizar o componente para mostrar ambas as distribuições.
 
 ---
 
@@ -208,66 +54,152 @@ try {
 
 | Arquivo | Mudança |
 |---------|---------|
-| `src/hooks/useIntegrations.ts` | Adicionar mutation `recoverStuckQueueJobs` |
-| `src/components/integrations/SyncQueueTab.tsx` | Adicionar botão para recuperar jobs travados, passar callback |
-| `src/pages/app/IntegrationsPage.tsx` | Passar `recoverStuckQueueJobs` para SyncQueueTab |
-| `supabase/functions/process-sync-queue/index.ts` | Adicionar timeout com AbortController, garantir complete_sync_job |
-| `supabase/functions/google-oauth-callback/index.ts` | Usar FRONTEND_URL consistente |
+| `supabase/functions/sync-wbuy/index.ts` | Agregar `products_count` e `products_revenue` por dia |
+| `src/hooks/useOverviewMetrics.ts` | Ler `products_count` de `kpi_daily` e calcular métricas |
+| `src/hooks/useCustomerAnalysis.ts` | Adicionar `newOrdersPct` e `returningOrdersPct` |
+| `src/components/overview/CustomerAnalysisSection.tsx` | Adicionar segundo gráfico ou tabs para distribuição de pedidos |
 
 ---
 
-## Ação Imediata (Correção dos 4 Jobs Travados)
+## Implementação Detalhada
 
-Após implementar as correções, os 4 jobs travados da conta Letty poderão ser recuperados automaticamente:
+### Parte 1: Migração do Banco de Dados
 
-1. O botão "Recuperar Travados" aparecerá na aba "Fila de Sync"
-2. Ao clicar, os jobs com `attempts >= 3` serão marcados como `failed`
-3. Os jobs com menos tentativas voltarão para `pending` e serão reprocessados
-4. Como a conta agora tem `property_id` configurado, o reprocessamento deve funcionar
+Adicionar colunas em `kpi_daily`:
 
----
-
-## Fluxo Corrigido
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                      FLUXO DE SINCRONIZAÇÃO                     │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                 │
-│  1. User clica "Iniciar Sincronização"                          │
-│           ↓                                                     │
-│  2. sync-cron-universal cria jobs na sync_queue (status=pending)│
-│           ↓                                                     │
-│  3. pg_cron (a cada 1 min) chama process-sync-queue             │
-│           ↓                                                     │
-│  4. get_next_sync_job seleciona job e marca como "processing"   │
-│           ↓                                                     │
-│  5. process-sync-queue chama sync-ga4 com timeout de 50s        │
-│           ↓                                                     │
-│  ┌───────┴───────┐                                              │
-│  │   Sucesso?    │                                              │
-│  ├───────────────┤                                              │
-│  │ SIM: complete_sync_job(success=true)                         │
-│  │      → status = "completed"                                  │
-│  │ NÃO: complete_sync_job(success=false, error=msg)             │
-│  │      → status = "failed"                                     │
-│  │ TIMEOUT: AbortError → complete_sync_job(success=false)       │
-│  │      → status = "failed" (não fica preso em processing!)     │
-│  └───────────────┘                                              │
-│           ↓                                                     │
-│  6. Se todos os jobs completed → initial_sync_complete = true   │
-│                                                                 │
-│  ★ NOVO: Jobs em "processing" há 30+ min são recuperados        │
-│          automaticamente pela UI ou na próxima visita           │
-│                                                                 │
-└─────────────────────────────────────────────────────────────────┘
+```sql
+ALTER TABLE public.kpi_daily 
+ADD COLUMN IF NOT EXISTS products_count INTEGER DEFAULT 0,
+ADD COLUMN IF NOT EXISTS orders_with_coupon INTEGER DEFAULT 0;
 ```
 
+### Parte 2: Atualizar sync-wbuy
+
+Na função `aggregateOrdersByDate`, adicionar contagem de produtos:
+
+```typescript
+interface DailyAggregation {
+  // ... campos existentes ...
+  products_count: number;        // NOVO: total de produtos vendidos
+  orders_with_coupon: number;    // NOVO: pedidos com cupom
+}
+
+// No loop de agregação:
+const produtos = order.produtos || [];
+const productsInOrder = produtos.reduce((sum, p) => 
+  sum + (Number(p.qtd) || Number(p.quantidade) || 1), 0);
+agg.products_count += productsInOrder;
+
+// Verificar cupom
+if (order.cupom?.cupom || order.cupom?.codigo) {
+  agg.orders_with_coupon++;
+}
+```
+
+### Parte 3: Atualizar useOverviewMetrics
+
+Substituir os valores hardcoded por cálculos reais:
+
+```typescript
+// Ler products_count de kpi_daily
+const cProductsCount = sumKpi(currentKpi, "products_count");
+const pProductsCount = sumKpi(prevKpi, "products_count");
+
+// Calcular métricas
+const cProductsPerOrder = cOrdersPaid > 0 ? cProductsCount / cOrdersPaid : 0;
+const pProductsPerOrder = pOrdersPaid > 0 ? pProductsCount / pOrdersPaid : 0;
+
+const cAvgProductPrice = cProductsCount > 0 ? cGrossProfit / cProductsCount : 0;
+const pAvgProductPrice = pProductsCount > 0 ? pGrossProfit / pProductsCount : 0;
+
+// Cupom
+const cOrdersWithCoupon = sumKpi(currentKpi, "orders_with_coupon");
+const pOrdersWithCoupon = sumKpi(prevKpi, "orders_with_coupon");
+```
+
+### Parte 4: Atualizar useCustomerAnalysis
+
+Adicionar percentuais baseados em quantidade de pedidos:
+
+```typescript
+export interface CustomerAnalysisData {
+  // ... campos existentes ...
+  newOrdersPct: number;        // NOVO: % de pedidos de clientes novos
+  returningOrdersPct: number;  // NOVO: % de pedidos recorrentes
+}
+
+// No final da função:
+const totalOrders = newCustomers.orders + returningCustomers.orders;
+const newOrdersPct = totalOrders > 0 ? (newCustomers.orders / totalOrders) * 100 : 0;
+const returningOrdersPct = totalOrders > 0 ? (returningCustomers.orders / totalOrders) * 100 : 0;
+```
+
+### Parte 5: Atualizar CustomerAnalysisSection UI
+
+Transformar o card de "Distribuição de Receita" em um card com duas visualizações:
+
+```
+┌─────────────────────────────────────────────────────────┐
+│  Distribuição de Receita                                │
+├─────────────────────────────────────────────────────────┤
+│                                                         │
+│  [🍩 Gráfico Donut]        ● Novos                      │
+│                              42.7% - R$ 12.998,73       │
+│                            ● Recorrentes                │
+│                              57.3% - R$ 17.408,62       │
+│                                                         │
+│  ─────────────────────────────────────────────────────  │
+│                                                         │
+│  Distribuição de Pedidos                                │
+│  ┌────────────────────────────────────────────────────┐ │
+│  │ ████████████░░░░░░░░░░░░░░░░░░░░░ 40%  12 novos    │ │
+│  │ ██████████████████████░░░░░░░░░░░ 60%  18 recorr.  │ │
+│  └────────────────────────────────────────────────────┘ │
+│                                                         │
+└─────────────────────────────────────────────────────────┘
+```
+
+O card manterá o gráfico de pizza para receita e adicionará uma barra horizontal para distribuição de pedidos, fornecendo ambas as visualizações de forma compacta.
+
 ---
 
-## Resultado Esperado
+## Fluxo de Dados Após Correção
 
-1. **Jobs nunca ficam presos**: Timeout de 50s garante que `complete_sync_job` sempre é chamado
-2. **Recuperação automática**: Jobs travados podem ser recuperados via UI
-3. **Redirecionamento correto**: OAuth volta para a página exata onde o usuário iniciou a conexão
-4. **Isolamento de conta mantido**: O `account_id` no state do OAuth garante que a integração seja salva na conta correta
+```
+1. sync-wbuy processa pedidos da Wbuy
+           ↓
+2. Para cada pedido, conta produtos em raw_data.produtos
+           ↓
+3. Agrega por dia e salva em kpi_daily:
+   - products_count (soma de todos qtd)
+   - orders_with_coupon
+           ↓
+4. useOverviewMetrics lê de kpi_daily:
+   - productsPerOrder = products_count / orders_paid
+   - avgProductPrice = revenue_products / products_count
+           ↓
+5. UI exibe valores reais nos cards
+```
+
+---
+
+## Nota sobre Re-sincronização
+
+Após implementar as mudanças no `sync-wbuy`, será necessário **re-sincronizar os dados** para popular as novas colunas. O usuário pode:
+
+1. Ir em Integrações → Wbuy → "Sincronizar Agora"
+2. Ou aguardar a próxima sincronização automática
+
+Os dados históricos só terão as novas métricas após a re-sincronização.
+
+---
+
+## Resumo das Mudanças
+
+| Mudança | Impacto |
+|---------|---------|
+| Nova coluna `products_count` em `kpi_daily` | Permite calcular produtos/pedido sem timeout |
+| Nova coluna `orders_with_coupon` em `kpi_daily` | Permite contar cupons sem ler raw_data |
+| `useOverviewMetrics` lê de kpi_daily | Cards mostram valores reais |
+| `useCustomerAnalysis` retorna `newOrdersPct` | Permite exibir distribuição de pedidos |
+| `CustomerAnalysisSection` mostra barra horizontal | UI completa com receita E pedidos |
