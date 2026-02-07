@@ -12,6 +12,7 @@ import {
   CustomerRiskMap,
   CustomerTable,
   CustomerCognitiveAgent,
+  PurchaseIntervalChart,
 } from "@/components/customers";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -91,8 +92,9 @@ export default function CustomersPage() {
             <CustomerHealthKPIs kpis={healthKPIs} isLoading={isLoading} />
           </section>
 
-          {/* 2️⃣ RETENÇÃO E RECOMPRA */}
-          <section>
+          {/* 2️⃣ TEMPO ENTRE COMPRAS + RETENÇÃO */}
+          <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <PurchaseIntervalChart customers={customers} isLoading={isLoading} />
             <CustomerRetentionSection metrics={retentionMetrics} isLoading={isLoading} />
           </section>
 

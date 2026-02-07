@@ -115,6 +115,14 @@ const accountNavGroups: NavGroup[] = [
     ],
   },
   {
+    id: "insights",
+    label: "Insights",
+    icon: Brain,
+    items: [
+      { path: "insights", label: "Feed de IA", icon: Brain },
+    ],
+  },
+  {
     id: "social",
     label: "Social",
     icon: Instagram,
