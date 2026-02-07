@@ -31,9 +31,9 @@
 | Breadcrumbs | Baixa | ✅ Completo |
 | Badge de insights não lidos | Baixa | ✅ Completo |
 | Página de Correlações | Média | ✅ Completo |
+| Margem Ads por estado | Média | ✅ Completo |
+| Página "Ano" agregada | Baixa | ✅ Completo |
 | Exportação para Google Sheets | Baixa | ❌ Não existe |
-| Margem Ads por estado | Média | ❌ Não existe |
-| Página "Ano" agregada | Baixa | ❌ Placeholder |
 | Conteúdo Social | Baixa | ❌ Placeholder |
 | Planejamento de Ações | Média | ❌ Placeholder |
 
