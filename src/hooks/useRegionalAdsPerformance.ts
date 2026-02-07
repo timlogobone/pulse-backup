@@ -11,11 +11,11 @@ export interface RegionalPerformanceData {
   region: BrazilianRegion;
   revenue: number;
   orders: number;
-  // Spend by platform
+  // REAL spend by platform (from ads_spend_by_region table)
   spendMeta: number;
   spendGoogle: number;
   spendTiktok: number;
-  estimatedSpend: number;
+  estimatedSpend: number; // Total real spend (meta + google + tiktok)
   roas: number;
   marginPct: number;
   marginValue: number;
@@ -25,6 +25,9 @@ export interface RegionalPerformanceData {
   avgTicket: number;
   sessions: number;
   conversionRate: number;
+  // Additional metrics from ads platforms
+  impressions: number;
+  clicks: number;
 }
 
 export interface RegionalPerformanceTotals {
@@ -63,6 +66,7 @@ export interface UseRegionalAdsPerformanceResult {
   };
   isLoading: boolean;
   isError: boolean;
+  hasRealSpendData: boolean; // Indicates if real spend data is available
 }
 
 // Brazilian regions mapping
@@ -297,53 +301,41 @@ export function useRegionalAdsPerformance(
     staleTime: 10 * 60 * 1000,
   });
 
-  // Fetch KPI data for total spend by platform
-  const { data: kpiData, isLoading: kpiLoading } = useQuery({
-    queryKey: ["regional-kpi-platform", currentAccount?.id, startDate.toISOString(), endDate.toISOString()],
+  // Fetch REAL regional spend data from ads_spend_by_region (NEW!)
+  const { data: realRegionalSpendData, isLoading: realSpendLoading } = useQuery({
+    queryKey: ["regional-real-spend", currentAccount?.id, startDate.toISOString(), endDate.toISOString()],
     queryFn: async () => {
-      if (!currentAccount?.id) return null;
+      if (!currentAccount?.id) return [];
 
       const { data, error } = await supabase
-        .from("kpi_daily")
-        .select("spend, spend_facebook, spend_google, spend_tiktok")
+        .from("ads_spend_by_region")
+        .select("region, provider, spend, impressions, clicks, conversions, conversion_value")
         .eq("account_id", currentAccount.id)
         .gte("date", startDate.toISOString().split("T")[0])
         .lte("date", endDate.toISOString().split("T")[0]);
 
       if (error) throw error;
-      
-      const totalSpend = (data || []).reduce((acc, row) => acc + (row.spend || 0), 0);
-      const totalSpendMeta = (data || []).reduce((acc, row) => acc + (row.spend_facebook || 0), 0);
-      const totalSpendGoogle = (data || []).reduce((acc, row) => acc + (row.spend_google || 0), 0);
-      const totalSpendTiktok = (data || []).reduce((acc, row) => acc + (row.spend_tiktok || 0), 0);
-      
-      return { totalSpend, totalSpendMeta, totalSpendGoogle, totalSpendTiktok };
+      return data || [];
     },
     enabled: !!currentAccount?.id,
     staleTime: 10 * 60 * 1000,
   });
 
-  // Fetch previous period KPI data
-  const { data: previousKpiData, isLoading: previousKpiLoading } = useQuery({
-    queryKey: ["regional-kpi-previous", currentAccount?.id, previousStartDate.toISOString(), previousEndDate.toISOString()],
+  // Fetch previous period real spend
+  const { data: previousRealSpendData, isLoading: previousRealSpendLoading } = useQuery({
+    queryKey: ["regional-real-spend-previous", currentAccount?.id, previousStartDate.toISOString(), previousEndDate.toISOString()],
     queryFn: async () => {
-      if (!currentAccount?.id) return null;
+      if (!currentAccount?.id) return [];
 
       const { data, error } = await supabase
-        .from("kpi_daily")
-        .select("spend, spend_facebook, spend_google, spend_tiktok")
+        .from("ads_spend_by_region")
+        .select("region, provider, spend, impressions, clicks")
         .eq("account_id", currentAccount.id)
         .gte("date", previousStartDate.toISOString().split("T")[0])
         .lte("date", previousEndDate.toISOString().split("T")[0]);
 
       if (error) throw error;
-      
-      const totalSpend = (data || []).reduce((acc, row) => acc + (row.spend || 0), 0);
-      const totalSpendMeta = (data || []).reduce((acc, row) => acc + (row.spend_facebook || 0), 0);
-      const totalSpendGoogle = (data || []).reduce((acc, row) => acc + (row.spend_google || 0), 0);
-      const totalSpendTiktok = (data || []).reduce((acc, row) => acc + (row.spend_tiktok || 0), 0);
-      
-      return { totalSpend, totalSpendMeta, totalSpendGoogle, totalSpendTiktok };
+      return data || [];
     },
     enabled: !!currentAccount?.id,
     staleTime: 10 * 60 * 1000,
@@ -369,8 +361,81 @@ export function useRegionalAdsPerformance(
     staleTime: 10 * 60 * 1000,
   });
 
+  // Aggregate real spend data by state and provider
+  const realSpendByState = useMemo(() => {
+    const map = new Map<string, {
+      meta: number;
+      google: number;
+      tiktok: number;
+      total: number;
+      impressions: number;
+      clicks: number;
+    }>();
+
+    for (const row of realRegionalSpendData || []) {
+      const state = row.region; // Already normalized UF in the table
+      if (!state || !STATE_NAMES[state]) continue;
+
+      if (!map.has(state)) {
+        map.set(state, { meta: 0, google: 0, tiktok: 0, total: 0, impressions: 0, clicks: 0 });
+      }
+      const current = map.get(state)!;
+
+      const spend = row.spend || 0;
+      if (row.provider === "meta_ads") {
+        current.meta += spend;
+      } else if (row.provider === "google_ads") {
+        current.google += spend;
+      } else if (row.provider === "tiktok_ads") {
+        current.tiktok += spend;
+      }
+
+      current.total = current.meta + current.google + current.tiktok;
+      current.impressions += row.impressions || 0;
+      current.clicks += row.clicks || 0;
+    }
+
+    return map;
+  }, [realRegionalSpendData]);
+
+  // Aggregate previous period real spend
+  const previousRealSpendByState = useMemo(() => {
+    const map = new Map<string, {
+      meta: number;
+      google: number;
+      tiktok: number;
+      total: number;
+    }>();
+
+    for (const row of previousRealSpendData || []) {
+      const state = row.region;
+      if (!state || !STATE_NAMES[state]) continue;
+
+      if (!map.has(state)) {
+        map.set(state, { meta: 0, google: 0, tiktok: 0, total: 0 });
+      }
+      const current = map.get(state)!;
+
+      const spend = row.spend || 0;
+      if (row.provider === "meta_ads") {
+        current.meta += spend;
+      } else if (row.provider === "google_ads") {
+        current.google += spend;
+      } else if (row.provider === "tiktok_ads") {
+        current.tiktok += spend;
+      }
+
+      current.total = current.meta + current.google + current.tiktok;
+    }
+
+    return map;
+  }, [previousRealSpendData]);
+
+  // Check if we have real spend data
+  const hasRealSpendData = realSpendByState.size > 0;
+
   const { stateData, totals, nationalAverages, comparison } = useMemo(() => {
-    if (!ordersData || !kpiData) {
+    if (!ordersData) {
       return {
         stateData: [] as RegionalPerformanceData[],
         totals: {
@@ -464,51 +529,52 @@ export function useRegionalAdsPerformance(
       totalSessions += sessions;
     }
 
-    // Calculate totals
-    const totalRevenue = Array.from(stateMap.values()).reduce((acc, v) => acc + v.revenue, 0);
-    const totalSpend = kpiData.totalSpend || 0;
-    const totalSpendMeta = kpiData.totalSpendMeta || 0;
-    const totalSpendGoogle = kpiData.totalSpendGoogle || 0;
-    const totalSpendTiktok = kpiData.totalSpendTiktok || 0;
-
-    // Build state data
+    // Build state data using REAL spend from ads_spend_by_region
     const result: RegionalPerformanceData[] = [];
     
-    for (const [state, data] of stateMap.entries()) {
-      const region = getStateRegion(state);
+    // Get all states that have either orders OR real spend data
+    const allStates = new Set([
+      ...stateMap.keys(),
+      ...realSpendByState.keys(),
+    ]);
+    
+    for (const state of allStates) {
+      const regionType = getStateRegion(state);
       
       // Apply region filter
-      if (regionFilter !== "all" && region !== regionFilter) continue;
+      if (regionFilter !== "all" && regionType !== regionFilter) continue;
       
-      // Estimate spend proportional to revenue contribution
-      const revenueShare = totalRevenue > 0 ? data.revenue / totalRevenue : 0;
-      const estimatedSpend = totalSpend * revenueShare;
-      const spendMeta = totalSpendMeta * revenueShare;
-      const spendGoogle = totalSpendGoogle * revenueShare;
-      const spendTiktok = totalSpendTiktok * revenueShare;
+      const orderData = stateMap.get(state) || { revenue: 0, orders: 0 };
+      const spendData = realSpendByState.get(state) || { meta: 0, google: 0, tiktok: 0, total: 0, impressions: 0, clicks: 0 };
       
-      const marginValue = data.revenue - estimatedSpend;
-      const marginPct = data.revenue > 0 ? (marginValue / data.revenue) * 100 : 0;
-      const roas = estimatedSpend > 0 ? data.revenue / estimatedSpend : 0;
+      // Use REAL spend data directly (not estimated!)
+      const spendMeta = spendData.meta;
+      const spendGoogle = spendData.google;
+      const spendTiktok = spendData.tiktok;
+      const totalSpend = spendData.total;
+      
+      const marginValue = orderData.revenue - totalSpend;
+      const marginPct = orderData.revenue > 0 ? (marginValue / orderData.revenue) * 100 : 0;
+      const roas = totalSpend > 0 ? orderData.revenue / totalSpend : 0;
       
       const sessions = sessionsByState.get(state) || 0;
-      const conversionRate = sessions > 0 ? (data.orders / sessions) * 100 : 0;
+      const conversionRate = sessions > 0 ? (orderData.orders / sessions) * 100 : 0;
       
       const newCustomers = newCustomersByState.get(state) || 0;
-      const cac = newCustomers > 0 ? estimatedSpend / newCustomers : 0;
-      const cpa = data.orders > 0 ? estimatedSpend / data.orders : 0;
-      const avgTicket = data.orders > 0 ? data.revenue / data.orders : 0;
+      const cac = newCustomers > 0 ? totalSpend / newCustomers : 0;
+      const cpa = orderData.orders > 0 ? totalSpend / orderData.orders : 0;
+      const avgTicket = orderData.orders > 0 ? orderData.revenue / orderData.orders : 0;
       
       result.push({
         state,
         stateName: STATE_NAMES[state] || state,
-        region,
-        revenue: data.revenue,
-        orders: data.orders,
+        region: regionType,
+        revenue: orderData.revenue,
+        orders: orderData.orders,
         spendMeta,
         spendGoogle,
         spendTiktok,
-        estimatedSpend,
+        estimatedSpend: totalSpend, // Now it's REAL spend, not estimated
         roas,
         marginPct,
         marginValue,
@@ -518,6 +584,8 @@ export function useRegionalAdsPerformance(
         avgTicket,
         sessions,
         conversionRate,
+        impressions: spendData.impressions,
+        clicks: spendData.clicks,
       });
     }
 
@@ -574,9 +642,9 @@ export function useRegionalAdsPerformance(
         : 0,
     };
 
-    // Calculate previous period for comparison
+    // Calculate previous period for comparison using real spend data
     let comparisonData: RegionalPerformanceComparison | null = null;
-    if (previousOrdersData && previousKpiData) {
+    if (previousOrdersData) {
       const prevStateMap = new Map<string, { revenue: number; orders: number }>();
       
       for (const order of previousOrdersData) {
@@ -607,7 +675,19 @@ export function useRegionalAdsPerformance(
 
       const prevTotalRevenue = Array.from(prevStateMap.values()).reduce((acc, v) => acc + v.revenue, 0);
       const prevTotalOrders = Array.from(prevStateMap.values()).reduce((acc, v) => acc + v.orders, 0);
-      const prevTotalSpend = previousKpiData.totalSpend || 0;
+      
+      // Calculate previous period spend from real data
+      let prevTotalSpend = 0;
+      let prevTotalSpendMeta = 0;
+      let prevTotalSpendGoogle = 0;
+      let prevTotalSpendTiktok = 0;
+      
+      for (const [, data] of previousRealSpendByState) {
+        prevTotalSpend += data.total;
+        prevTotalSpendMeta += data.meta;
+        prevTotalSpendGoogle += data.google;
+        prevTotalSpendTiktok += data.tiktok;
+      }
 
       comparisonData = {
         current: calculatedTotals,
@@ -615,9 +695,9 @@ export function useRegionalAdsPerformance(
           totalRevenue: prevTotalRevenue,
           totalOrders: prevTotalOrders,
           totalSpend: prevTotalSpend,
-          totalSpendMeta: previousKpiData.totalSpendMeta || 0,
-          totalSpendGoogle: previousKpiData.totalSpendGoogle || 0,
-          totalSpendTiktok: previousKpiData.totalSpendTiktok || 0,
+          totalSpendMeta: prevTotalSpendMeta,
+          totalSpendGoogle: prevTotalSpendGoogle,
+          totalSpendTiktok: prevTotalSpendTiktok,
           avgRoas: prevTotalSpend > 0 ? prevTotalRevenue / prevTotalSpend : 0,
           avgMargin: prevTotalRevenue > 0 ? ((prevTotalRevenue - prevTotalSpend) / prevTotalRevenue) * 100 : 0,
           totalNewCustomers: 0, // Not calculated for previous period
@@ -636,14 +716,15 @@ export function useRegionalAdsPerformance(
       nationalAverages: nationalAveragesCalc,
       comparison: comparisonData,
     };
-  }, [ordersData, kpiData, newCustomersData, regionalData, regionFilter, previousOrdersData, previousKpiData]);
+  }, [ordersData, newCustomersData, regionalData, regionFilter, previousOrdersData, realSpendByState, previousRealSpendByState]);
 
   return {
     data: stateData,
     totals,
     comparison,
     nationalAverages,
-    isLoading: ordersLoading || kpiLoading || newCustomersLoading || regionalLoading || previousOrdersLoading || previousKpiLoading,
+    isLoading: ordersLoading || newCustomersLoading || regionalLoading || previousOrdersLoading || realSpendLoading || previousRealSpendLoading,
     isError: false,
+    hasRealSpendData,
   };
 }

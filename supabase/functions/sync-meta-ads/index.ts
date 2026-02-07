@@ -23,11 +23,80 @@ interface MetaInsight {
   }>;
 }
 
+interface MetaRegionalInsight {
+  date_start: string;
+  date_stop: string;
+  spend: string;
+  impressions: string;
+  clicks: string;
+  reach: string;
+  region?: string;
+  actions?: Array<{
+    action_type: string;
+    value: string;
+  }>;
+  action_values?: Array<{
+    action_type: string;
+    value: string;
+  }>;
+}
+
 interface MetaInsightsResponse {
   data: MetaInsight[];
   paging?: {
     next?: string;
   };
+}
+
+interface MetaRegionalInsightsResponse {
+  data: MetaRegionalInsight[];
+  paging?: {
+    next?: string;
+  };
+}
+
+// Meta region name to Brazilian UF mapping
+const META_REGION_TO_UF: Record<string, string> = {
+  "acre": "AC",
+  "alagoas": "AL",
+  "amapa": "AP", "amapá": "AP",
+  "amazonas": "AM",
+  "bahia": "BA",
+  "ceara": "CE", "ceará": "CE",
+  "distrito federal": "DF",
+  "espirito santo": "ES", "espírito santo": "ES",
+  "goias": "GO", "goiás": "GO",
+  "maranhao": "MA", "maranhão": "MA",
+  "mato grosso": "MT",
+  "mato grosso do sul": "MS",
+  "minas gerais": "MG",
+  "para": "PA", "pará": "PA",
+  "paraiba": "PB", "paraíba": "PB",
+  "parana": "PR", "paraná": "PR",
+  "pernambuco": "PE",
+  "piaui": "PI", "piauí": "PI",
+  "rio de janeiro": "RJ",
+  "rio grande do norte": "RN",
+  "rio grande do sul": "RS",
+  "rondonia": "RO", "rondônia": "RO",
+  "roraima": "RR",
+  "santa catarina": "SC",
+  "sao paulo": "SP", "são paulo": "SP",
+  "sergipe": "SE",
+  "tocantins": "TO",
+};
+
+function normalizeMetaRegion(region: string): string | null {
+  if (!region) return null;
+  
+  const normalized = region
+    .toLowerCase()
+    .replace(/, brazil$/i, "")
+    .replace(/, brasil$/i, "")
+    .replace(/^state of /i, "")
+    .trim();
+  
+  return META_REGION_TO_UF[normalized] || null;
 }
 
 async function refreshTokenIfNeeded(
@@ -80,6 +149,38 @@ async function refreshTokenIfNeeded(
   }
 
   return credentials.access_token;
+}
+
+// Fetch regional insights with breakdown by region (state)
+async function fetchRegionalInsights(
+  accessToken: string,
+  adAccountId: string,
+  startDate: string,
+  endDate: string
+): Promise<MetaRegionalInsight[]> {
+  const formattedId = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
+  
+  const insightsUrl = new URL(`https://graph.facebook.com/v24.0/${formattedId}/insights`);
+  insightsUrl.searchParams.set("access_token", accessToken);
+  insightsUrl.searchParams.set("fields", "date_start,date_stop,spend,impressions,clicks,reach,actions,action_values");
+  insightsUrl.searchParams.set("time_increment", "1"); // Daily breakdown
+  insightsUrl.searchParams.set("time_range", JSON.stringify({
+    since: startDate,
+    until: endDate,
+  }));
+  insightsUrl.searchParams.set("level", "account");
+  insightsUrl.searchParams.set("breakdowns", "region"); // Breakdown by region
+  insightsUrl.searchParams.set("limit", "5000");
+
+  const response = await fetch(insightsUrl.toString());
+  const data: MetaRegionalInsightsResponse = await response.json();
+
+  if (!response.ok) {
+    console.error("Regional insights API error:", data);
+    return [];
+  }
+
+  return data.data || [];
 }
 
 Deno.serve(async (req) => {
@@ -166,8 +267,7 @@ Deno.serve(async (req) => {
 
     console.log("Fetching insights from", syncFromDate, "to", syncToDate);
 
-    // Fetch insights from Meta Ads API
-    // Handle both formats: "498522588600367" or "act_498522588600367"
+    // Fetch insights from Meta Ads API (national totals)
     const formattedAdAccountId = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
     const insightsUrl = new URL(`https://graph.facebook.com/v24.0/${formattedAdAccountId}/insights`);
     insightsUrl.searchParams.set("access_token", accessToken);
@@ -189,9 +289,9 @@ Deno.serve(async (req) => {
     }
 
     const insights = insightsData.data || [];
-    console.log("Fetched", insights.length, "days of insights");
+    console.log("Fetched", insights.length, "days of national insights");
 
-    // Process and upsert daily data
+    // Process and upsert daily data (national totals)
     let recordsUpdated = 0;
 
     for (const day of insights) {
@@ -259,7 +359,82 @@ Deno.serve(async (req) => {
       }
     }
 
-    console.log("Updated", recordsUpdated, "records");
+    console.log("Updated", recordsUpdated, "national records");
+
+    // ===== FETCH REGIONAL DATA (NEW) =====
+    console.log("Fetching regional insights with breakdown by region...");
+    
+    let regionalRecordsUpdated = 0;
+    const regionalInsights = await fetchRegionalInsights(accessToken, adAccountId, syncFromDate, syncToDate);
+    
+    console.log("Fetched", regionalInsights.length, "regional insight rows");
+
+    // Process and upsert regional data
+    for (const row of regionalInsights) {
+      const date = row.date_start;
+      const regionName = row.region;
+      
+      if (!regionName) continue;
+      
+      const uf = normalizeMetaRegion(regionName);
+      if (!uf) {
+        // Skip unknown regions (e.g., "Unknown", international)
+        continue;
+      }
+
+      const spend = parseFloat(row.spend) || 0;
+      const impressions = parseInt(row.impressions) || 0;
+      const clicks = parseInt(row.clicks) || 0;
+      const reach = parseInt(row.reach) || 0;
+      
+      // Extract purchase conversions
+      let conversions = 0;
+      let conversionValue = 0;
+      
+      if (row.actions) {
+        const purchaseAction = row.actions.find(
+          (a) => a.action_type === "purchase" || a.action_type === "omni_purchase"
+        );
+        if (purchaseAction) {
+          conversions = parseInt(purchaseAction.value) || 0;
+        }
+      }
+      
+      if (row.action_values) {
+        const purchaseValue = row.action_values.find(
+          (a) => a.action_type === "purchase" || a.action_type === "omni_purchase"
+        );
+        if (purchaseValue) {
+          conversionValue = parseFloat(purchaseValue.value) || 0;
+        }
+      }
+
+      // Upsert regional data
+      const { error: upsertError } = await supabase
+        .from("ads_spend_by_region")
+        .upsert({
+          account_id,
+          date,
+          region: uf,
+          provider: "meta_ads",
+          spend,
+          impressions,
+          clicks,
+          reach,
+          conversions,
+          conversion_value: conversionValue,
+        }, {
+          onConflict: "account_id,date,region,provider",
+        });
+
+      if (upsertError) {
+        console.error("Upsert regional error for", date, uf, ":", upsertError);
+      } else {
+        regionalRecordsUpdated++;
+      }
+    }
+
+    console.log("Updated", regionalRecordsUpdated, "regional records");
 
     // Update integration status
     await supabase
@@ -279,7 +454,7 @@ Deno.serve(async (req) => {
       account_id,
       provider,
       status: "success",
-      records_synced: recordsUpdated,
+      records_synced: recordsUpdated + regionalRecordsUpdated,
       date_range: { from: syncFromDate, to: syncToDate },
       duration_ms: duration,
       triggered_by: syncTriggeredBy,
@@ -287,11 +462,13 @@ Deno.serve(async (req) => {
 
     console.log("=== SYNC-META-ADS COMPLETED ===");
     console.log("Duration:", duration, "ms");
+    console.log("National records:", recordsUpdated, "| Regional records:", regionalRecordsUpdated);
 
     return new Response(
       JSON.stringify({
         success: true,
         records_synced: recordsUpdated,
+        regional_records_synced: regionalRecordsUpdated,
         date_range: { from: syncFromDate, to: syncToDate },
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
