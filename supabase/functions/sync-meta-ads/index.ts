@@ -63,7 +63,7 @@ const META_REGION_TO_UF: Record<string, string> = {
   "amazonas": "AM",
   "bahia": "BA",
   "ceara": "CE", "ceará": "CE",
-  "distrito federal": "DF",
+  "distrito federal": "DF", "federal district": "DF",
   "espirito santo": "ES", "espírito santo": "ES",
   "goias": "GO", "goiás": "GO",
   "maranhao": "MA", "maranhão": "MA",
@@ -86,17 +86,59 @@ const META_REGION_TO_UF: Record<string, string> = {
   "tocantins": "TO",
 };
 
+// Direct UF codes (2 letters)
+const VALID_UFS = new Set([
+  "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS",
+  "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC",
+  "SP", "SE", "TO"
+]);
+
+// Remove accents from string
+function removeAccents(str: string): string {
+  return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
 function normalizeMetaRegion(region: string): string | null {
   if (!region) return null;
   
-  const normalized = region
-    .toLowerCase()
+  let normalized = region.trim();
+  
+  // Check if it's already a valid UF code (2 uppercase letters)
+  const upper = normalized.toUpperCase();
+  if (upper.length === 2 && VALID_UFS.has(upper)) {
+    return upper;
+  }
+  
+  // Handle "BR-XX" format
+  const brMatch = normalized.match(/^BR[-\s]?([A-Za-z]{2})$/i);
+  if (brMatch) {
+    const uf = brMatch[1].toUpperCase();
+    if (VALID_UFS.has(uf)) return uf;
+  }
+  
+  // Normalize: lowercase, remove accents, trim common suffixes
+  normalized = removeAccents(normalized.toLowerCase())
     .replace(/, brazil$/i, "")
     .replace(/, brasil$/i, "")
     .replace(/^state of /i, "")
+    .replace(/ state$/i, "")
     .trim();
   
-  return META_REGION_TO_UF[normalized] || null;
+  // Direct lookup
+  if (META_REGION_TO_UF[normalized]) {
+    return META_REGION_TO_UF[normalized];
+  }
+  
+  // If comma-separated, try each part
+  if (normalized.includes(",")) {
+    const parts = normalized.split(",").map(p => p.trim());
+    for (const part of parts) {
+      const uf = META_REGION_TO_UF[part];
+      if (uf) return uf;
+    }
+  }
+  
+  return null;
 }
 
 async function refreshTokenIfNeeded(
@@ -361,7 +403,7 @@ Deno.serve(async (req) => {
 
     console.log("Updated", recordsUpdated, "national records");
 
-    // ===== FETCH REGIONAL DATA (NEW) =====
+    // ===== FETCH REGIONAL DATA =====
     console.log("Fetching regional insights with breakdown by region...");
     
     let regionalRecordsUpdated = 0;
@@ -369,7 +411,19 @@ Deno.serve(async (req) => {
     
     console.log("Fetched", regionalInsights.length, "regional insight rows");
 
-    // Process and upsert regional data
+    // Aggregate regional data by (date, UF) before upserting
+    const regionalAggregated: Record<string, {
+      spend: number;
+      impressions: number;
+      clicks: number;
+      reach: number;
+      conversions: number;
+      conversionValue: number;
+    }> = {};
+
+    let unmappedCount = 0;
+    const unmappedSamples: string[] = [];
+
     for (const row of regionalInsights) {
       const date = row.date_start;
       const regionName = row.region;
@@ -378,7 +432,10 @@ Deno.serve(async (req) => {
       
       const uf = normalizeMetaRegion(regionName);
       if (!uf) {
-        // Skip unknown regions (e.g., "Unknown", international)
+        unmappedCount++;
+        if (unmappedSamples.length < 10 && !unmappedSamples.includes(regionName)) {
+          unmappedSamples.push(regionName);
+        }
         continue;
       }
 
@@ -409,28 +466,55 @@ Deno.serve(async (req) => {
         }
       }
 
-      // Upsert regional data
+      const key = `${date}|${uf}`;
+      if (!regionalAggregated[key]) {
+        regionalAggregated[key] = { spend: 0, impressions: 0, clicks: 0, reach: 0, conversions: 0, conversionValue: 0 };
+      }
+      regionalAggregated[key].spend += spend;
+      regionalAggregated[key].impressions += impressions;
+      regionalAggregated[key].clicks += clicks;
+      regionalAggregated[key].reach += reach;
+      regionalAggregated[key].conversions += conversions;
+      regionalAggregated[key].conversionValue += conversionValue;
+    }
+
+    if (unmappedCount > 0) {
+      console.log(`Unmapped Meta regions: ${unmappedCount} rows. Samples:`, unmappedSamples);
+    }
+
+    // Batch upsert regional data
+    const regionalRecords = Object.entries(regionalAggregated).map(([key, data]) => {
+      const [date, uf] = key.split("|");
+      return {
+        account_id,
+        date,
+        region: uf,
+        provider: "meta_ads",
+        spend: data.spend,
+        impressions: data.impressions,
+        clicks: data.clicks,
+        reach: data.reach,
+        conversions: data.conversions,
+        conversion_value: data.conversionValue,
+      };
+    });
+
+    console.log(`Upserting ${regionalRecords.length} aggregated regional records...`);
+
+    // Upsert in batches of 100
+    const BATCH_SIZE = 100;
+    for (let i = 0; i < regionalRecords.length; i += BATCH_SIZE) {
+      const batch = regionalRecords.slice(i, i + BATCH_SIZE);
       const { error: upsertError } = await supabase
         .from("ads_spend_by_region")
-        .upsert({
-          account_id,
-          date,
-          region: uf,
-          provider: "meta_ads",
-          spend,
-          impressions,
-          clicks,
-          reach,
-          conversions,
-          conversion_value: conversionValue,
-        }, {
+        .upsert(batch, {
           onConflict: "account_id,date,region,provider",
         });
 
       if (upsertError) {
-        console.error("Upsert regional error for", date, uf, ":", upsertError);
+        console.error(`Batch upsert error at ${i}:`, upsertError);
       } else {
-        regionalRecordsUpdated++;
+        regionalRecordsUpdated += batch.length;
       }
     }
 

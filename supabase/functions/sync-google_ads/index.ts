@@ -158,64 +158,62 @@ async function fetchGoogleAdsDataViaGA4(
 }
 
 // Fetch Google Ads regional data via GA4 API
+// Note: We remove the sessionGoogleAdsAccountName filter since combining it with
+// region dimension can cause compatibility issues in GA4 API. We rely on 
+// advertiserAdCost metric which only has values when traffic comes from Google Ads.
 async function fetchGoogleAdsRegionalDataViaGA4(
   accessToken: string,
   propertyId: string,
   startDate: string,
   endDate: string
-) {
-  const response = await fetch(
-    `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        dateRanges: [{ startDate, endDate }],
-        dimensions: [
-          { name: "date" },
-          { name: "region" }, // Geographic region (state)
-        ],
-        metrics: [
-          { name: "advertiserAdCost" },           // Total spend from Google Ads
-          { name: "advertiserAdClicks" },          // Clicks from Google Ads  
-          { name: "advertiserAdImpressions" },     // Impressions from Google Ads
-          { name: "purchaseRevenue" },             // Purchase revenue (GA4)
-          { name: "ecommercePurchases" },          // Number of purchases (GA4)
-        ],
-        dimensionFilter: {
-          andGroup: {
-            expressions: [
-              {
-                filter: {
-                  fieldName: "country",
-                  stringFilter: { matchType: "EXACT", value: "Brazil" },
-                },
-              },
-              {
-                filter: {
-                  fieldName: "sessionGoogleAdsAccountName",
-                  stringFilter: { matchType: "FULL_REGEXP", value: ".+" },
-                },
-              },
-            ],
-          },
+): Promise<{ rows?: any[]; error?: string }> {
+  try {
+    const response = await fetch(
+      `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
         },
-        orderBys: [{ dimension: { dimensionName: "date" }, desc: false }],
-      }),
+        body: JSON.stringify({
+          dateRanges: [{ startDate, endDate }],
+          dimensions: [
+            { name: "date" },
+            { name: "country" },    // Include country for filtering
+            { name: "region" },     // Geographic region (state)
+          ],
+          metrics: [
+            { name: "advertiserAdCost" },           // Total spend from Google Ads
+            { name: "advertiserAdClicks" },          // Clicks from Google Ads  
+            { name: "advertiserAdImpressions" },     // Impressions from Google Ads
+            { name: "purchaseRevenue" },             // Purchase revenue (GA4)
+            { name: "ecommercePurchases" },          // Number of purchases (GA4)
+          ],
+          dimensionFilter: {
+            filter: {
+              fieldName: "country",
+              stringFilter: { matchType: "EXACT", value: "Brazil" },
+            },
+          },
+          orderBys: [{ dimension: { dimensionName: "date" }, desc: false }],
+          limit: 10000, // Ensure we get all rows
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error("GA4 Regional API error:", errorText);
+      return { rows: [], error: errorText.substring(0, 500) };
     }
-  );
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error("GA4 Regional API error:", errorText);
-    // Don't throw - return empty data instead, regional is optional
-    return { rows: [] };
+    return await response.json();
+  } catch (err) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    console.error("GA4 Regional fetch exception:", errorMsg);
+    return { rows: [], error: errorMsg };
   }
-
-  return response.json();
 }
 
 Deno.serve(async (req) => {
@@ -400,8 +398,9 @@ Deno.serve(async (req) => {
 
     console.log("Updated", recordsSynced, "national records");
 
-    // ===== FETCH REGIONAL DATA (NEW) =====
+    // ===== FETCH REGIONAL DATA =====
     console.log("Fetching regional Google Ads data via GA4...");
+    let regionalError: string | null = null;
 
     const regionalData = await fetchGoogleAdsRegionalDataViaGA4(
       credentials.access_token,
@@ -410,15 +409,34 @@ Deno.serve(async (req) => {
       endDate
     );
 
+    if (regionalData.error) {
+      regionalError = regionalData.error;
+      console.error("Regional data fetch failed:", regionalError);
+    }
+
     console.log("Fetched", regionalData.rows?.length || 0, "regional rows");
 
-    // Process regional data
+    // Aggregate regional data by (date, UF) before upserting
+    // This prevents overwrites when multiple rows exist for the same date/region
+    const regionalAggregated: Record<string, {
+      spend: number;
+      clicks: number;
+      impressions: number;
+      revenue: number;
+      conversions: number;
+    }> = {};
+
+    let unmappedRegions = 0;
+    const unmappedSamples: string[] = [];
+
     if (regionalData.rows && Array.isArray(regionalData.rows)) {
       for (const row of regionalData.rows) {
         const dateRaw = row.dimensionValues?.[0]?.value;
-        const regionRaw = row.dimensionValues?.[1]?.value;
+        const countryRaw = row.dimensionValues?.[1]?.value;
+        const regionRaw = row.dimensionValues?.[2]?.value;
         
         if (!dateRaw || dateRaw === "(other)") continue;
+        if (countryRaw !== "Brazil") continue;
         if (!regionRaw || regionRaw === "(not set)") continue;
 
         // Format date from YYYYMMDD to YYYY-MM-DD
@@ -426,7 +444,13 @@ Deno.serve(async (req) => {
         
         // Normalize region to UF
         const uf = normalizeGA4Region(regionRaw);
-        if (!uf) continue;
+        if (!uf) {
+          unmappedRegions++;
+          if (unmappedSamples.length < 5) {
+            unmappedSamples.push(regionRaw);
+          }
+          continue;
+        }
 
         const spend = parseFloat(row.metricValues?.[0]?.value || "0");
         const clicks = parseInt(row.metricValues?.[1]?.value || "0");
@@ -434,29 +458,58 @@ Deno.serve(async (req) => {
         const revenue = parseFloat(row.metricValues?.[3]?.value || "0");
         const conversions = parseInt(row.metricValues?.[4]?.value || "0");
 
-        // Upsert regional data
-        const { error: upsertError } = await supabase
-          .from("ads_spend_by_region")
-          .upsert({
-            account_id,
-            date,
-            region: uf,
-            provider: "google_ads",
-            spend,
-            impressions,
-            clicks,
-            reach: 0, // GA4 doesn't provide reach for Google Ads
-            conversions,
-            conversion_value: revenue,
-          }, {
-            onConflict: "account_id,date,region,provider",
-          });
+        // Only count rows with actual Google Ads data (spend > 0)
+        if (spend <= 0 && clicks <= 0 && impressions <= 0) continue;
 
-        if (upsertError) {
-          console.error("Upsert regional error for", date, uf, ":", upsertError);
-        } else {
-          regionalRecordsSynced++;
+        const key = `${date}|${uf}`;
+        if (!regionalAggregated[key]) {
+          regionalAggregated[key] = { spend: 0, clicks: 0, impressions: 0, revenue: 0, conversions: 0 };
         }
+        regionalAggregated[key].spend += spend;
+        regionalAggregated[key].clicks += clicks;
+        regionalAggregated[key].impressions += impressions;
+        regionalAggregated[key].revenue += revenue;
+        regionalAggregated[key].conversions += conversions;
+      }
+    }
+
+    if (unmappedRegions > 0) {
+      console.log(`Unmapped regions: ${unmappedRegions} rows. Samples:`, unmappedSamples);
+    }
+
+    // Batch upsert regional data
+    const regionalRecords = Object.entries(regionalAggregated).map(([key, data]) => {
+      const [date, uf] = key.split("|");
+      return {
+        account_id,
+        date,
+        region: uf,
+        provider: "google_ads",
+        spend: data.spend,
+        impressions: data.impressions,
+        clicks: data.clicks,
+        reach: 0, // GA4 doesn't provide reach for Google Ads
+        conversions: data.conversions,
+        conversion_value: data.revenue,
+      };
+    });
+
+    console.log(`Upserting ${regionalRecords.length} aggregated regional records...`);
+
+    // Upsert in batches of 100
+    const BATCH_SIZE = 100;
+    for (let i = 0; i < regionalRecords.length; i += BATCH_SIZE) {
+      const batch = regionalRecords.slice(i, i + BATCH_SIZE);
+      const { error: upsertError } = await supabase
+        .from("ads_spend_by_region")
+        .upsert(batch, {
+          onConflict: "account_id,date,region,provider",
+        });
+
+      if (upsertError) {
+        console.error(`Batch upsert error at ${i}:`, upsertError);
+      } else {
+        regionalRecordsSynced += batch.length;
       }
     }
 
