@@ -376,27 +376,14 @@ Deno.serve(async (req) => {
     let usedGoogleAdsApiForNational = false;
 
     // Fallback: if GA4 returns 0 cost (common when Google Ads isn't linked properly in GA4 reporting),
-    // fetch spend directly from Google Ads API using the google_ads integration OAuth token.
-    if (ga4NationalSpendTotal <= 0.000001 && googleAdsIntegration?.credentials && googleAdsIntegration?.settings?.customer_id) {
+    // fetch spend directly from Google Ads API. We use the GA4 access token since it's the same
+    // Google OAuth and is already refreshed.
+    if (ga4NationalSpendTotal <= 0.000001 && googleAdsIntegration?.settings?.customer_id) {
       try {
         console.log("GA4 national spend is 0. Falling back to Google Ads API...");
 
-        const googleAdsCreds = googleAdsIntegration.credentials as unknown as Credentials;
-        let googleAdsAccessToken = googleAdsCreds.access_token;
-
-        if (!googleAdsCreds.refresh_token) {
-          throw new Error("Google Ads refresh_token missing");
-        }
-
-        if (googleAdsCreds.expires_at && googleAdsCreds.expires_at < Date.now()) {
-          const refreshed = await refreshAccessToken(googleAdsCreds);
-          googleAdsAccessToken = refreshed.access_token;
-
-          await supabase
-            .from("account_integrations")
-            .update({ credentials: refreshed })
-            .eq("id", googleAdsIntegration.id);
-        }
+        // Use the already-refreshed GA4 access token (same Google OAuth)
+        const googleAdsAccessToken = credentials.access_token;
 
         const customerId = sanitizeCustomerId((googleAdsIntegration.settings as any)?.customer_id);
         if (!customerId) {
@@ -489,25 +476,10 @@ Deno.serve(async (req) => {
     console.log("Updated", recordsSynced, "national records");
 
     // ===== FETCH REGIONAL DATA =====
-    console.log("Fetching regional Google Ads data via GA4...");
+    console.log("Fetching regional Google Ads data...");
     let regionalError: string | null = null;
 
-    const regionalData = await fetchGoogleAdsRegionalDataViaGA4(
-      credentials.access_token,
-      ga4Settings.property_id,
-      startDate,
-      endDate
-    );
-
-    if (regionalData.error) {
-      regionalError = regionalData.error;
-      console.error("Regional data fetch failed:", regionalError);
-    }
-
-    console.log("Fetched", regionalData.rows?.length || 0, "regional rows");
-
     // Aggregate regional data by (date, UF) before upserting
-    // This prevents overwrites when multiple rows exist for the same date/region
     const regionalAggregated: Record<string, {
       spend: number;
       clicks: number;
@@ -518,7 +490,24 @@ Deno.serve(async (req) => {
 
     let unmappedRegions = 0;
     const unmappedSamples: string[] = [];
+    let usedGoogleAdsApiForRegional = false;
 
+    // Try GA4 first for regional data
+    const regionalData = await fetchGoogleAdsRegionalDataViaGA4(
+      credentials.access_token,
+      ga4Settings.property_id,
+      startDate,
+      endDate
+    );
+
+    if (regionalData.error) {
+      regionalError = regionalData.error;
+      console.error("GA4 Regional data fetch failed:", regionalError);
+    }
+
+    console.log("GA4 returned", regionalData.rows?.length || 0, "regional rows");
+
+    // Process GA4 regional data
     if (regionalData.rows && Array.isArray(regionalData.rows)) {
       for (const row of regionalData.rows) {
         const dateRaw = row.dimensionValues?.[0]?.value;
@@ -529,10 +518,8 @@ Deno.serve(async (req) => {
         if (countryRaw !== "Brazil") continue;
         if (!regionRaw || regionRaw === "(not set)") continue;
 
-        // Format date from YYYYMMDD to YYYY-MM-DD
         const date = `${dateRaw.slice(0, 4)}-${dateRaw.slice(4, 6)}-${dateRaw.slice(6, 8)}`;
         
-        // Normalize region to UF
         const uf = normalizeGA4Region(regionRaw);
         if (!uf) {
           unmappedRegions++;
@@ -548,7 +535,6 @@ Deno.serve(async (req) => {
         const revenue = parseFloat(row.metricValues?.[3]?.value || "0");
         const conversions = parseInt(row.metricValues?.[4]?.value || "0");
 
-        // Only count rows with actual Google Ads data (spend > 0)
         if (spend <= 0 && clicks <= 0 && impressions <= 0) continue;
 
         const key = `${date}|${uf}`;
@@ -560,6 +546,126 @@ Deno.serve(async (req) => {
         regionalAggregated[key].impressions += impressions;
         regionalAggregated[key].revenue += revenue;
         regionalAggregated[key].conversions += conversions;
+      }
+    }
+
+    // Check if GA4 returned any regional spend
+    const ga4RegionalSpendTotal = Object.values(regionalAggregated).reduce((acc, v) => acc + (v.spend || 0), 0);
+    console.log("GA4 regional spend total:", ga4RegionalSpendTotal);
+
+    // FALLBACK: If GA4 regional spend is 0 but we have google_ads integration, query Google Ads API directly
+    // We use the GA4 access token since it's the same Google OAuth and is already refreshed.
+    if (ga4RegionalSpendTotal <= 0.000001 && googleAdsIntegration?.settings?.customer_id) {
+      try {
+        console.log("GA4 regional spend is 0. Falling back to Google Ads API (geographic_view)...");
+
+        // Use the already-refreshed GA4 access token (same Google OAuth)
+        const googleAdsAccessToken = credentials.access_token;
+
+        const customerId = sanitizeCustomerId((googleAdsIntegration.settings as any)?.customer_id);
+        if (!customerId) {
+          throw new Error("Google Ads customer_id missing");
+        }
+
+        // Query geographic_view for regional data (Brazilian states)
+        // geo_target_region is the subdivision (state) level
+        const regionalQuery = `
+          SELECT
+            segments.date,
+            segments.geo_target_region,
+            metrics.cost_micros,
+            metrics.clicks,
+            metrics.impressions,
+            metrics.conversions,
+            metrics.conversions_value
+          FROM geographic_view
+          WHERE segments.date BETWEEN '${startDate}' AND '${endDate}'
+        `;
+
+        const regionalResults = await googleAdsSearchStream({
+          accessToken: googleAdsAccessToken,
+          customerId,
+          developerToken: GOOGLE_ADS_DEVELOPER_TOKEN,
+          query: regionalQuery,
+        });
+
+        console.log("Google Ads API returned", regionalResults.length, "geographic rows");
+
+        // Collect unique geo_target_region resource names to look up their names
+        const geoResourceNames = new Set<string>();
+        for (const r of regionalResults) {
+          const geoRegion = r?.segments?.geoTargetRegion;
+          if (geoRegion) geoResourceNames.add(geoRegion);
+        }
+
+        console.log("Found", geoResourceNames.size, "unique geo_target_region resources");
+
+        // Lookup geo target constant names
+        let geoNameLookup: Record<string, { name: string; countryCode?: string; targetType?: string }> = {};
+        if (geoResourceNames.size > 0) {
+          geoNameLookup = await lookupGeoTargetConstantNames({
+            accessToken: googleAdsAccessToken,
+            customerId,
+            developerToken: GOOGLE_ADS_DEVELOPER_TOKEN,
+            resourceNames: Array.from(geoResourceNames),
+          });
+          console.log("Looked up", Object.keys(geoNameLookup).length, "geo names");
+        }
+
+        // Now process the results
+        for (const r of regionalResults) {
+          const d = r?.segments?.date;
+          const geoRegion = r?.segments?.geoTargetRegion;
+          if (!d || !geoRegion) continue;
+
+          // Get the geo target name
+          const geoInfo = geoNameLookup[geoRegion];
+          if (!geoInfo?.name) {
+            unmappedRegions++;
+            if (unmappedSamples.length < 5) {
+              unmappedSamples.push(geoRegion);
+            }
+            continue;
+          }
+
+          // Only process Brazilian states
+          if (geoInfo.countryCode && geoInfo.countryCode !== "BR") continue;
+
+          // Normalize geo name to UF
+          const uf = normalizeGeoNameToUf(geoInfo.name);
+          if (!uf) {
+            unmappedRegions++;
+            if (unmappedSamples.length < 5) {
+              unmappedSamples.push(geoInfo.name);
+            }
+            continue;
+          }
+
+          const costMicros = Number(r?.metrics?.costMicros || 0);
+          const spend = costMicros / 1_000_000;
+          const clicks = Number(r?.metrics?.clicks || 0);
+          const impressions = Number(r?.metrics?.impressions || 0);
+          const conversions = Number(r?.metrics?.conversions || 0);
+          const revenue = Number(r?.metrics?.conversionsValue || 0);
+
+          if (spend <= 0 && clicks <= 0 && impressions <= 0) continue;
+
+          const key = `${d}|${uf}`;
+          if (!regionalAggregated[key]) {
+            regionalAggregated[key] = { spend: 0, clicks: 0, impressions: 0, revenue: 0, conversions: 0 };
+          }
+          regionalAggregated[key].spend += spend;
+          regionalAggregated[key].clicks += clicks;
+          regionalAggregated[key].impressions += impressions;
+          regionalAggregated[key].revenue += revenue;
+          regionalAggregated[key].conversions += conversions;
+        }
+
+        usedGoogleAdsApiForRegional = true;
+        console.log("After Google Ads API fallback, regional keys:", Object.keys(regionalAggregated).length);
+      } catch (e) {
+        console.error("Google Ads API fallback (regional) failed:", e);
+        regionalError = e instanceof Error ? e.message : String(e);
       }
     }
 
@@ -578,7 +684,7 @@ Deno.serve(async (req) => {
         spend: data.spend,
         impressions: data.impressions,
         clicks: data.clicks,
-        reach: 0, // GA4 doesn't provide reach for Google Ads
+        reach: 0,
         conversions: data.conversions,
         conversion_value: data.revenue,
       };
@@ -603,7 +709,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    console.log("Updated", regionalRecordsSynced, "regional records");
+    console.log("Updated", regionalRecordsSynced, "regional records", usedGoogleAdsApiForRegional ? "(via Google Ads API)" : "(via GA4)");
 
     // Update Google Ads integration status
     if (googleAdsIntegration) {

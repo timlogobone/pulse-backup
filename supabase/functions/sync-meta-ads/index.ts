@@ -122,6 +122,8 @@ function normalizeMetaRegion(region: string): string | null {
     .replace(/, brasil$/i, "")
     .replace(/^state of /i, "")
     .replace(/ state$/i, "")
+    .replace(/ \(state\)$/i, "")  // Handle "São Paulo (state)" format
+    .replace(/\s+\(state\)$/i, "") // Extra safety for whitespace variations
     .trim();
   
   // Direct lookup
