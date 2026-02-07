@@ -1,4 +1,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  googleAdsSearchStream,
+  lookupGeoTargetConstantNames,
+  normalizeGeoNameToUf,
+  sanitizeCustomerId,
+} from "../_shared/googleAdsApi.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -9,6 +15,7 @@ const GOOGLE_CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID")!;
 const GOOGLE_CLIENT_SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const GOOGLE_ADS_DEVELOPER_TOKEN = Deno.env.get("GOOGLE_ADS_DEVELOPER_TOKEN")!;
 
 interface Credentials {
   access_token: string;
@@ -340,7 +347,7 @@ Deno.serve(async (req) => {
     );
 
     // Process and aggregate data by date
-    const dailySpend: Record<string, { spend: number; clicks: number; impressions: number; purchases: number }> = {};
+    let dailySpend: Record<string, { spend: number; clicks: number; impressions: number; purchases: number }> = {};
 
     if (adsData.rows && Array.isArray(adsData.rows)) {
       for (const row of adsData.rows) {
@@ -362,6 +369,89 @@ Deno.serve(async (req) => {
         dailySpend[formattedDate].clicks += clicks;
         dailySpend[formattedDate].impressions += impressions;
         dailySpend[formattedDate].purchases += purchases;
+      }
+    }
+
+    const ga4NationalSpendTotal = Object.values(dailySpend).reduce((acc, v) => acc + (v.spend || 0), 0);
+    let usedGoogleAdsApiForNational = false;
+
+    // Fallback: if GA4 returns 0 cost (common when Google Ads isn't linked properly in GA4 reporting),
+    // fetch spend directly from Google Ads API using the google_ads integration OAuth token.
+    if (ga4NationalSpendTotal <= 0.000001 && googleAdsIntegration?.credentials && googleAdsIntegration?.settings?.customer_id) {
+      try {
+        console.log("GA4 national spend is 0. Falling back to Google Ads API...");
+
+        const googleAdsCreds = googleAdsIntegration.credentials as unknown as Credentials;
+        let googleAdsAccessToken = googleAdsCreds.access_token;
+
+        if (!googleAdsCreds.refresh_token) {
+          throw new Error("Google Ads refresh_token missing");
+        }
+
+        if (googleAdsCreds.expires_at && googleAdsCreds.expires_at < Date.now()) {
+          const refreshed = await refreshAccessToken(googleAdsCreds);
+          googleAdsAccessToken = refreshed.access_token;
+
+          await supabase
+            .from("account_integrations")
+            .update({ credentials: refreshed })
+            .eq("id", googleAdsIntegration.id);
+        }
+
+        const customerId = sanitizeCustomerId((googleAdsIntegration.settings as any)?.customer_id);
+        if (!customerId) {
+          throw new Error("Google Ads customer_id missing");
+        }
+
+        const query = `
+          SELECT
+            segments.date,
+            metrics.cost_micros,
+            metrics.clicks,
+            metrics.impressions,
+            metrics.conversions,
+            metrics.conversions_value
+          FROM customer
+          WHERE segments.date BETWEEN '${startDate}' AND '${endDate}'
+        `;
+
+        const results = await googleAdsSearchStream({
+          accessToken: googleAdsAccessToken,
+          customerId,
+          developerToken: GOOGLE_ADS_DEVELOPER_TOKEN,
+          query,
+        });
+
+        const apiDaily: Record<string, { spend: number; clicks: number; impressions: number; purchases: number }> = {};
+
+        for (const r of results) {
+          const d = r?.segments?.date;
+          if (!d) continue;
+
+          const costMicros = Number(r?.metrics?.costMicros || 0);
+          const spend = costMicros / 1_000_000;
+          const clicks = Number(r?.metrics?.clicks || 0);
+          const impressions = Number(r?.metrics?.impressions || 0);
+          const purchases = Number(r?.metrics?.conversions || 0);
+
+          if (!apiDaily[d]) apiDaily[d] = { spend: 0, clicks: 0, impressions: 0, purchases: 0 };
+          apiDaily[d].spend += spend;
+          apiDaily[d].clicks += clicks;
+          apiDaily[d].impressions += impressions;
+          apiDaily[d].purchases += purchases;
+        }
+
+        dailySpend = apiDaily;
+        usedGoogleAdsApiForNational = true;
+
+        console.log(
+          "Google Ads API national rows:",
+          Object.keys(dailySpend).length,
+          "Total spend:",
+          Object.values(dailySpend).reduce((acc, v) => acc + (v.spend || 0), 0)
+        );
+      } catch (e) {
+        console.error("Google Ads API fallback (national) failed:", e);
       }
     }
 
