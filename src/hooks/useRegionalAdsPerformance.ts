@@ -224,13 +224,25 @@ export function useRegionalAdsPerformance(
   const { currentAccount } = useApp();
   const { days = 30, regionFilter = "all", startDate: customStartDate, endDate: customEndDate } = params;
 
-  // Calculate date range
-  const endDate = customEndDate || new Date();
-  const startDate = customStartDate || (() => {
+  // Calculate date range - normalize to start/end of day for consistent cache keys
+  const endDate = useMemo(() => {
+    if (customEndDate) return customEndDate;
+    const d = new Date();
+    d.setHours(23, 59, 59, 999);
+    return d;
+  }, [customEndDate]);
+  
+  const startDate = useMemo(() => {
+    if (customStartDate) return customStartDate;
     const d = new Date();
     d.setDate(d.getDate() - days);
+    d.setHours(0, 0, 0, 0);
     return d;
-  })();
+  }, [customStartDate, days]);
+  
+  // Create stable date strings for query keys
+  const startDateStr = startDate.toISOString().split("T")[0];
+  const endDateStr = endDate.toISOString().split("T")[0];
   
   // Calculate previous period for comparison
   const daysDiff = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
@@ -241,7 +253,7 @@ export function useRegionalAdsPerformance(
 
   // Fetch orders with state data (current period)
   const { data: ordersData, isLoading: ordersLoading } = useQuery({
-    queryKey: ["regional-orders", currentAccount?.id, startDate.toISOString(), endDate.toISOString()],
+    queryKey: ["regional-orders", currentAccount?.id, startDateStr, endDateStr],
     queryFn: async () => {
       if (!currentAccount?.id) return [];
 
@@ -249,20 +261,24 @@ export function useRegionalAdsPerformance(
         .from("ecommerce_orders")
         .select("total, is_paid, raw_data, customer_email")
         .eq("account_id", currentAccount.id)
-        .gte("order_date", startDate.toISOString().split("T")[0])
-        .lte("order_date", endDate.toISOString().split("T")[0])
+        .gte("order_date", startDateStr)
+        .lte("order_date", endDateStr)
         .eq("is_paid", true);
 
       if (error) throw error;
       return data || [];
     },
     enabled: !!currentAccount?.id,
-    staleTime: 10 * 60 * 1000,
+    staleTime: 5 * 60 * 1000, // 5 min cache
   });
+
+  // Calculate previous period strings
+  const previousStartDateStr = previousStartDate.toISOString().split("T")[0];
+  const previousEndDateStr = previousEndDate.toISOString().split("T")[0];
 
   // Fetch orders (previous period for comparison)
   const { data: previousOrdersData, isLoading: previousOrdersLoading } = useQuery({
-    queryKey: ["regional-orders-previous", currentAccount?.id, previousStartDate.toISOString(), previousEndDate.toISOString()],
+    queryKey: ["regional-orders-previous", currentAccount?.id, previousStartDateStr, previousEndDateStr],
     queryFn: async () => {
       if (!currentAccount?.id) return [];
 
@@ -270,20 +286,20 @@ export function useRegionalAdsPerformance(
         .from("ecommerce_orders")
         .select("total, is_paid, raw_data, customer_email")
         .eq("account_id", currentAccount.id)
-        .gte("order_date", previousStartDate.toISOString().split("T")[0])
-        .lte("order_date", previousEndDate.toISOString().split("T")[0])
+        .gte("order_date", previousStartDateStr)
+        .lte("order_date", previousEndDateStr)
         .eq("is_paid", true);
 
       if (error) throw error;
       return data || [];
     },
     enabled: !!currentAccount?.id,
-    staleTime: 10 * 60 * 1000,
+    staleTime: 5 * 60 * 1000,
   });
 
   // Fetch new customers (first_order_date in period)
   const { data: newCustomersData, isLoading: newCustomersLoading } = useQuery({
-    queryKey: ["regional-new-customers", currentAccount?.id, startDate.toISOString(), endDate.toISOString()],
+    queryKey: ["regional-new-customers", currentAccount?.id, startDateStr, endDateStr],
     queryFn: async () => {
       if (!currentAccount?.id) return [];
 
@@ -291,19 +307,19 @@ export function useRegionalAdsPerformance(
         .from("customer_rfv_summary")
         .select("customer_email, state, first_order_date")
         .eq("account_id", currentAccount.id)
-        .gte("first_order_date", startDate.toISOString())
-        .lte("first_order_date", endDate.toISOString());
+        .gte("first_order_date", `${startDateStr}T00:00:00`)
+        .lte("first_order_date", `${endDateStr}T23:59:59`);
 
       if (error) throw error;
       return data || [];
     },
     enabled: !!currentAccount?.id,
-    staleTime: 10 * 60 * 1000,
+    staleTime: 5 * 60 * 1000,
   });
 
-  // Fetch REAL regional spend data from ads_spend_by_region (NEW!)
+  // Fetch REAL regional spend data from ads_spend_by_region
   const { data: realRegionalSpendData, isLoading: realSpendLoading } = useQuery({
-    queryKey: ["regional-real-spend", currentAccount?.id, startDate.toISOString(), endDate.toISOString()],
+    queryKey: ["regional-real-spend", currentAccount?.id, startDateStr, endDateStr],
     queryFn: async () => {
       if (!currentAccount?.id) return [];
 
@@ -311,19 +327,19 @@ export function useRegionalAdsPerformance(
         .from("ads_spend_by_region")
         .select("region, provider, spend, impressions, clicks, conversions, conversion_value")
         .eq("account_id", currentAccount.id)
-        .gte("date", startDate.toISOString().split("T")[0])
-        .lte("date", endDate.toISOString().split("T")[0]);
+        .gte("date", startDateStr)
+        .lte("date", endDateStr);
 
       if (error) throw error;
       return data || [];
     },
     enabled: !!currentAccount?.id,
-    staleTime: 10 * 60 * 1000,
+    staleTime: 5 * 60 * 1000,
   });
 
   // Fetch previous period real spend
   const { data: previousRealSpendData, isLoading: previousRealSpendLoading } = useQuery({
-    queryKey: ["regional-real-spend-previous", currentAccount?.id, previousStartDate.toISOString(), previousEndDate.toISOString()],
+    queryKey: ["regional-real-spend-previous", currentAccount?.id, previousStartDateStr, previousEndDateStr],
     queryFn: async () => {
       if (!currentAccount?.id) return [];
 
@@ -331,19 +347,19 @@ export function useRegionalAdsPerformance(
         .from("ads_spend_by_region")
         .select("region, provider, spend, impressions, clicks")
         .eq("account_id", currentAccount.id)
-        .gte("date", previousStartDate.toISOString().split("T")[0])
-        .lte("date", previousEndDate.toISOString().split("T")[0]);
+        .gte("date", previousStartDateStr)
+        .lte("date", previousEndDateStr);
 
       if (error) throw error;
       return data || [];
     },
     enabled: !!currentAccount?.id,
-    staleTime: 10 * 60 * 1000,
+    staleTime: 5 * 60 * 1000,
   });
 
   // Fetch regional session data
   const { data: regionalData, isLoading: regionalLoading } = useQuery({
-    queryKey: ["regional-sessions", currentAccount?.id, startDate.toISOString(), endDate.toISOString()],
+    queryKey: ["regional-sessions", currentAccount?.id, startDateStr, endDateStr],
     queryFn: async () => {
       if (!currentAccount?.id) return [];
 
@@ -351,14 +367,14 @@ export function useRegionalAdsPerformance(
         .from("kpi_daily_by_region")
         .select("region, sessions")
         .eq("account_id", currentAccount.id)
-        .gte("date", startDate.toISOString().split("T")[0])
-        .lte("date", endDate.toISOString().split("T")[0]);
+        .gte("date", startDateStr)
+        .lte("date", endDateStr);
 
       if (error) throw error;
       return data || [];
     },
     enabled: !!currentAccount?.id,
-    staleTime: 10 * 60 * 1000,
+    staleTime: 5 * 60 * 1000,
   });
 
   // Aggregate real spend data by state and provider
