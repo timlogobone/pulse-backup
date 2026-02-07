@@ -1,348 +1,234 @@
 
+# Página "Performance Regional de Ads"
 
-# Plano de Melhoria Completo do PulseOS
-## Diagnóstico do Estado Atual vs. Implementação das Fases
+## Visão Geral
 
----
-
-## 1. Resumo do Progresso Atual
-
-### 1.1 O Que Foi Implementado (Fases 0-3)
-
-| Fase | Item | Status | Observações |
-|------|------|--------|-------------|
-| **0 - Navegação** | Reorganização por intenção | ✅ Completo | Operar/Analisar/Planejar |
-| **0 - Navegação** | Abas simplificadas (4 core) | ✅ Completo | Análises/Vendas/Tráfego/12M |
-| **0 - Navegação** | Grupo "Operar" expandido | ✅ Completo | Default no estado |
-| **1 - Clientes** | Tempo entre compras | ✅ Completo | `PurchaseIntervalChart.tsx` |
-| **1 - Clientes** | Clusters comportamentais | ✅ Existente | `CustomerClusterSection.tsx` |
-| **1 - Clientes** | Agente Cognitivo IA | ✅ Existente | `CustomerCognitiveAgent.tsx` |
-| **2 - Operações** | Curva ABC Produtos | ✅ Completo | `ProductABCChart.tsx` + página dedicada |
-| **2 - Operações** | Módulo de Frete | ✅ Completo | `ShippingPage.tsx` com análise por UF |
-| **2 - Operações** | Módulo de Cupons | ✅ Completo | `CouponsPage.tsx` com impacto no ticket |
-| **3 - Insights** | Feed de IA | ✅ Completo | `InsightsPage.tsx` com filtros e ações |
-
-### 1.2 O Que Está Pendente (Identificado no PRD)
-
-| Funcionalidade | Prioridade | Status Atual |
-|----------------|-----------|--------------|
-| Página de Tarefas funcional (Kanban) | Alta | ✅ Completo |
-| Busca global (Ctrl+K) | Média | ✅ Completo |
-| Breadcrumbs | Baixa | ✅ Completo |
-| Badge de insights não lidos | Baixa | ✅ Completo |
-| Página de Correlações | Média | ✅ Completo |
-| Margem Ads por estado | Média | ✅ Completo |
-| Página "Ano" agregada | Baixa | ✅ Completo |
-| Exportação para Google Sheets | Baixa | ❌ Não existe |
-| Conteúdo Social | Baixa | ❌ Placeholder |
-| Planejamento de Ações | Média | ❌ Placeholder |
+Transformar o card "Margem Ads por UF" em uma página dedicada dentro do grupo **Analisar**, seguindo o layout de referência fornecido. A página será um dashboard completo de análise de performance de anúncios por estado/região, com foco em métricas de eficiência de investimento.
 
 ---
 
-## 2. Gaps Identificados e Melhorias Necessárias
-
-### 2.1 Funcionalidades Prioritárias (Alta Prioridade)
-
-#### 2.1.1 Página de Tarefas - Transformar em Kanban Funcional
-
-**Problema:** A página `/tasks` é apenas um placeholder sem funcionalidade real.
-
-**Solução:**
-- Implementar quadro Kanban com 4 colunas: Backlog, Em Progresso, Review, Concluído
-- Campos: título, descrição, prazo, ICE score (Impact, Confidence, Ease)
-- Drag-and-drop entre colunas
-- Persistir no banco de dados (tabela `tasks`)
-
-**Arquivos a criar/modificar:**
-- Criar tabela `tasks` no banco
-- `src/pages/app/TasksPage.tsx` - Reescrever completamente
-- `src/components/tasks/TaskBoard.tsx` - Novo componente Kanban
-- `src/components/tasks/TaskCard.tsx` - Card individual
-- `src/hooks/useTasks.ts` - Hook para CRUD
-
----
-
-#### 2.1.2 RFV Expandido com Clusters Comportamentais
-
-**Problema:** Os clusters existentes são básicos. Falta detalhe de comportamento.
-
-**Solução:**
-- Adicionar campos calculados:
-  - `avg_days_between_orders` - média de dias entre compras
-  - `ltv_predicted` - LTV projetado baseado em frequência
-  - `churn_probability` - probabilidade de churn
-- Expandir visualização do mapa de risco com tooltips detalhados
-- Adicionar exportação de segmentos para campanhas
-
-**Arquivos a modificar:**
-- `src/hooks/useCustomerIntelligence.ts` - Adicionar cálculos
-- `src/components/customers/CustomerRiskMap.tsx` - Expandir visualização
-- `src/components/customers/CustomerTable.tsx` - Adicionar coluna de exportação
-
----
-
-### 2.2 Funcionalidades Médias (Média Prioridade)
-
-#### 2.2.1 Busca Global (Ctrl+K / Command Palette)
-
-**Problema:** Usuários não conseguem navegar rapidamente entre páginas.
-
-**Solução:**
-- Implementar command palette usando `cmdk` (já instalado)
-- Indexar todas as rotas do menu
-- Adicionar atalhos de teclado
-
-**Arquivos a criar:**
-- `src/components/shared/CommandPalette.tsx` - Componente de busca
-- `src/components/layouts/AccountLayout.tsx` - Adicionar listener de teclado
-
----
-
-#### 2.2.2 Página de Correlações
-
-**Problema:** Placeholder sem funcionalidade.
-
-**Solução:**
-- Implementar análise de correlação entre métricas:
-  - Investimento vs. Receita
-  - Sessões vs. Conversão
-  - Frete vs. Taxa de Abandono
-- Visualização com scatter plot e linha de tendência
-- Calcular coeficiente de correlação (Pearson)
-
-**Arquivos a criar:**
-- `src/pages/app/CorrelationsPage.tsx` - Reescrever
-- `src/hooks/useCorrelationAnalysis.ts` - Lógica de cálculo
-- `src/components/correlations/CorrelationChart.tsx` - Visualização
-
----
-
-#### 2.2.3 Planejamento de Ações (Semanas Fixas)
-
-**Problema:** Placeholder sem funcionalidade.
-
-**Solução:**
-- Implementar visão de 4 semanas fixas do mês (W1: 1-7, W2: 8-15, W3: 16-23, W4: 24-fim)
-- Permitir criar "ações" por semana com objetivos e responsáveis
-- Integrar com insights de IA para sugestões
-
-**Arquivos a criar:**
-- `src/pages/app/ActionPlanningPage.tsx` - Reescrever
-- `src/hooks/useActionPlanning.ts` - Lógica
-- `src/components/planning/WeeklyActionsCard.tsx` - Cards por semana
-
----
-
-#### 2.2.4 Margem de Ads por Estado
-
-**Problema:** Não existe análise de ROAS/margem por UF.
-
-**Solução:**
-- Adicionar aba ou seção em Creative Radar
-- Cruzar dados de `kpi_daily` (investimento por canal) com `ecommerce_orders` (estado)
-- Calcular margem = (Receita do estado - Custo estimado) / Receita
-
-**Arquivos a modificar:**
-- `src/pages/app/CreativeRadarPage.tsx` - Adicionar seção
-- `src/hooks/useCreativeRadar.ts` - Adicionar cálculo por UF
-
----
-
-### 2.3 Funcionalidades de Baixa Prioridade
-
-#### 2.3.1 Breadcrumbs
-
-**Solução:** Adicionar componente de breadcrumb no `PageHeader`
-
-**Arquivos a modificar:**
-- `src/components/shared/PageHeader.tsx` - Adicionar prop `breadcrumbs`
-- `src/components/shared/Breadcrumb.tsx` - Novo componente
-
----
-
-#### 2.3.2 Exportação para Google Sheets
-
-**Solução:** Implementar edge function para exportar dados
-
-**Arquivos a criar:**
-- `supabase/functions/export-to-sheets/index.ts`
-- Componente de botão "Exportar" em tabelas principais
-
----
-
-#### 2.3.3 Página "Ano" (Agregação Anual)
-
-**Solução:** Implementar visão de métricas agregadas por ano
-
-**Arquivos a modificar:**
-- `src/pages/app/YearPage.tsx` - Reescrever
-- `src/hooks/useYearlyMetrics.ts` - Novo hook
-
----
-
-## 3. Melhorias de UX Identificadas
-
-### 3.1 Navegação
-
-| Melhoria | Esforço | Impacto |
-|----------|---------|---------|
-| Adicionar tooltip nos ícones quando sidebar colapsada | Baixo | Médio |
-| Highlight visual do grupo ativo | Baixo | Alto |
-| Contador de insights não lidos na sidebar | Baixo | Alto |
-
-### 3.2 Visualizações
-
-| Melhoria | Esforço | Impacto |
-|----------|---------|---------|
-| Adicionar modo de comparação lado a lado em gráficos | Médio | Alto |
-| Implementar "mini-sparks" nos KPI cards | Baixo | Médio |
-| Adicionar animações suaves nas transições de tabs | Baixo | Médio |
-
-### 3.3 Responsividade
-
-| Melhoria | Esforço | Impacto |
-|----------|---------|---------|
-| Otimizar tabelas para mobile (cards em vez de tabelas) | Médio | Alto |
-| Melhorar experiência de swipe em abas mobile | Baixo | Médio |
-
----
-
-## 4. Plano de Implementação Priorizado
-
-### Fase 4: Tarefas e Produtividade (Próxima)
-
-**Objetivo:** Tornar o módulo de Tarefas funcional para gestão diária.
-
-| Ordem | Item | Esforço | Arquivos |
-|-------|------|---------|----------|
-| 4.1 | Criar tabela `tasks` com RLS | Baixo | Migration SQL |
-| 4.2 | Hook `useTasks` para CRUD | Baixo | `src/hooks/useTasks.ts` |
-| 4.3 | Componente `TaskBoard` Kanban | Médio | `src/components/tasks/TaskBoard.tsx` |
-| 4.4 | Componente `TaskCard` | Baixo | `src/components/tasks/TaskCard.tsx` |
-| 4.5 | Integrar drag-and-drop | Médio | Usar `@dnd-kit` (já instalado) |
-| 4.6 | Página completa | Baixo | `src/pages/app/TasksPage.tsx` |
-
----
-
-### Fase 5: Navegação Avançada
-
-**Objetivo:** Melhorar a descoberta e navegação.
-
-| Ordem | Item | Esforço | Arquivos |
-|-------|------|---------|----------|
-| 5.1 | Command Palette (Ctrl+K) | Médio | `src/components/shared/CommandPalette.tsx` |
-| 5.2 | Breadcrumbs | Baixo | `src/components/shared/Breadcrumb.tsx` |
-| 5.3 | Badge de insights não lidos | Baixo | `AccountLayout.tsx` |
-
----
-
-### Fase 6: Análises Avançadas
-
-**Objetivo:** Completar módulos de análise.
-
-| Ordem | Item | Esforço | Arquivos |
-|-------|------|---------|----------|
-| 6.1 | Página de Correlações funcional | Alto | `CorrelationsPage.tsx` + hook |
-| 6.2 | Margem Ads por UF | Médio | `CreativeRadarPage.tsx` |
-| 6.3 | Página "Ano" | Médio | `YearPage.tsx` + hook |
-
----
-
-### Fase 7: Planejamento Tático
-
-**Objetivo:** Implementar planejamento de ações semanais.
-
-| Ordem | Item | Esforço | Arquivos |
-|-------|------|---------|----------|
-| 7.1 | Criar tabela `action_plans` | Baixo | Migration SQL |
-| 7.2 | Componentes de semanas fixas | Médio | `WeeklyActionsCard.tsx` |
-| 7.3 | Integrar sugestões de IA | Alto | Edge function |
-
----
-
-## 5. Resumo de Arquivos a Criar/Modificar
-
-### Novos Arquivos (15)
+## Arquitetura da Solução
+
+### Novo Hook: `useRegionalAdsPerformance.ts`
+
+Expande o hook existente `useAdsMarginByState` para calcular métricas adicionais:
+
+| Métrica | Descrição | Cálculo |
+|---------|-----------|---------|
+| **Vendas (R$)** | Receita total do estado | `SUM(total)` de `ecommerce_orders` |
+| **Pedidos** | Quantidade de compras | `COUNT(*)` de `ecommerce_orders` |
+| **Investimento (R$)** | Gasto estimado em ads | Proporcional à receita × `spend` total |
+| **ROAS** | Retorno sobre investimento | `revenue / estimatedSpend` |
+| **Margem (%)** | Margem após investimento | `(revenue - spend) / revenue × 100` |
+| **Novos Clientes** | Clientes que fizeram 1ª compra no período | Cruzamento com `customer_rfv_summary.first_order_date` |
+| **CAC** | Custo de aquisição de cliente | `spend / novos_clientes` |
+| **CPA** | Custo por aquisição (pedido) | `spend / orders` |
+| **Ticket Médio** | Valor médio por pedido | `revenue / orders` |
+| **Sessões** | Tráfego por UF | De `kpi_daily_by_region` |
+| **Taxa de Conversão** | Eficiência de tráfego | `orders / sessions × 100` |
+
+### Fontes de Dados
 
 ```text
-src/components/tasks/TaskBoard.tsx
-src/components/tasks/TaskCard.tsx
-src/components/tasks/TaskDialog.tsx
-src/hooks/useTasks.ts (reescrever)
-src/components/shared/CommandPalette.tsx
-src/components/shared/Breadcrumb.tsx
-src/hooks/useCorrelationAnalysis.ts
-src/components/correlations/CorrelationChart.tsx
-src/hooks/useYearlyMetrics.ts
-src/hooks/useActionPlanning.ts
-src/components/planning/WeeklyActionsCard.tsx
-supabase/functions/export-to-sheets/index.ts
-```
-
-### Arquivos a Reescrever (4)
-
-```text
-src/pages/app/TasksPage.tsx (placeholder → funcional)
-src/pages/app/CorrelationsPage.tsx (placeholder → funcional)
-src/pages/app/YearPage.tsx (placeholder → funcional)
-src/pages/app/ActionPlanningPage.tsx (placeholder → funcional)
-```
-
-### Arquivos a Modificar (8)
-
-```text
-src/components/layouts/AccountLayout.tsx (Command Palette + badge insights)
-src/components/shared/PageHeader.tsx (breadcrumbs)
-src/hooks/useCustomerIntelligence.ts (RFV expandido)
-src/components/customers/CustomerRiskMap.tsx (tooltips)
-src/components/customers/CustomerTable.tsx (exportação)
-src/pages/app/CreativeRadarPage.tsx (margem por UF)
-```
-
-### Migrações de Banco (2)
-
-```sql
--- 1. Tabela tasks
-CREATE TABLE tasks (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  account_id UUID REFERENCES accounts(id) ON DELETE CASCADE,
-  title TEXT NOT NULL,
-  description TEXT,
-  status TEXT DEFAULT 'backlog' CHECK (status IN ('backlog', 'in_progress', 'review', 'done')),
-  priority INTEGER DEFAULT 0,
-  ice_impact INTEGER,
-  ice_confidence INTEGER,
-  ice_ease INTEGER,
-  due_date DATE,
-  assigned_to UUID REFERENCES app_users(id),
-  created_by UUID REFERENCES app_users(id),
-  created_at TIMESTAMPTZ DEFAULT now(),
-  updated_at TIMESTAMPTZ DEFAULT now()
-);
-
--- 2. Tabela action_plans
-CREATE TABLE action_plans (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  account_id UUID REFERENCES accounts(id) ON DELETE CASCADE,
-  year INTEGER NOT NULL,
-  month INTEGER NOT NULL,
-  week INTEGER NOT NULL CHECK (week BETWEEN 1 AND 4),
-  title TEXT NOT NULL,
-  objectives TEXT[],
-  owner UUID REFERENCES app_users(id),
-  status TEXT DEFAULT 'planned',
-  created_at TIMESTAMPTZ DEFAULT now()
-);
+┌─────────────────────────┐
+│   ecommerce_orders      │ → Receita, pedidos, estado (raw_data.endereco.uf)
+└───────────┬─────────────┘
+            │
+┌───────────▼─────────────┐
+│   customer_rfv_summary  │ → Identificar novos clientes (first_order_date)
+└───────────┬─────────────┘
+            │
+┌───────────▼─────────────┐
+│   kpi_daily             │ → Investimento total (spend)
+└───────────┬─────────────┘
+            │
+┌───────────▼─────────────┐
+│   kpi_daily_by_region   │ → Sessões por UF
+└─────────────────────────┘
 ```
 
 ---
 
-## 6. Métricas de Sucesso
+## Estrutura da Página
 
-| Métrica | Estado Atual | Meta |
-|---------|--------------|------|
-| Páginas placeholder | 6 | 0 |
-| Cobertura de funcionalidades do PRD | ~70% | 95% |
-| Itens de menu funcionais | 18/24 | 24/24 |
-| Tempo médio para encontrar uma análise | Desconhecido | < 3 cliques |
+### 1. Header + Filtros
 
+- **Período:** Seletor de dias (30, 60, 90, 180 dias)
+- **Região:** Filtro de região geográfica (Todas, Norte, Nordeste, Centro-Oeste, Sudeste, Sul)
+- **Busca:** Campo para buscar UF específica
+
+### 2. KPIs Summary Cards (6 cards)
+
+| Card | Valor | Comparativo |
+|------|-------|-------------|
+| Vendas (R$) | Total de receita | vs. período anterior |
+| Compras | Total de pedidos | vs. período anterior |
+| Investimento (R$) | Total de spend | vs. período anterior |
+| ROAS (x) | ROAS médio | vs. período anterior |
+| Margem (%) | Margem média | vs. período anterior |
+| CAC (R$) | CAC médio | vs. período anterior |
+
+### 3. Tabela Principal "Performance por UF"
+
+| UF | Vendas (R$) | Compras | Investimento (R$) | ROAS (x) | Margem (%) | CAC (R$) | Ações |
+|----|-------------|---------|-------------------|----------|------------|----------|-------|
+| SP | R$ 1.234.560 | 798 | R$ 257.600 | 4,89x | 18,2% | R$ 316 | ⋯ |
+| ... | ... | ... | ... | ... | ... | ... | ... |
+
+**Funcionalidades:**
+- Ordenação por qualquer coluna
+- Cores de margem: Verde (>20%), Amarelo (10-20%), Vermelho (<10%)
+- Linha TOTAL no final
+- Contador: "Mostrando 27 resultados"
+- Clique na linha abre modal de detalhes
+
+### 4. Modal de Detalhes do Estado
+
+**Ao clicar em um estado, abre um Sheet/Dialog com:**
+
+#### Seção 1: Resumo do Estado
+- Nome completo do estado
+- Região geográfica
+- Cards mini: Receita, Pedidos, ROAS, Margem
+
+#### Seção 2: Métricas de Eficiência de Ads (essenciais para ação)
+| Métrica | Valor | Insight |
+|---------|-------|---------|
+| **CAC** | R$ 316 | Custo para adquirir 1 cliente novo |
+| **CPA** | R$ 285 | Custo por cada pedido |
+| **ROAS** | 4,89x | Retorno sobre investimento |
+| **Margem** | 18,2% | Quanto sobra após invest. |
+| **Taxa de Conversão** | 2,3% | Eficiência do tráfego |
+| **Ticket Médio** | R$ 1.548 | Valor médio por pedido |
+
+#### Seção 3: Comparativo vs. Média Nacional
+- Barra visual mostrando se está acima/abaixo da média
+- Indicadores: "12% acima da média" / "8% abaixo da média"
+
+#### Seção 4: Evolução Temporal (opcional)
+- Mini gráfico de linha: Revenue e ROAS nos últimos 30 dias
+
+#### Seção 5: Recomendações de Ação
+- Baseado nas métricas, sugerir ações como:
+  - "CAC alto: considere otimizar segmentação"
+  - "ROAS baixo: revise criativos e landing pages"
+  - "Margem negativa: este estado pode estar consumindo mais do que gera"
+
+### 5. Seção de Insights de IA (opcional, fase 2)
+
+Cards de insights gerados por IA analisando padrões regionais, similar ao print de referência.
+
+---
+
+## Arquivos a Criar/Modificar
+
+### Novos Arquivos
+
+| Arquivo | Descrição |
+|---------|-----------|
+| `src/pages/app/RegionalAdsPage.tsx` | Página principal |
+| `src/hooks/useRegionalAdsPerformance.ts` | Hook expandido com todas as métricas |
+| `src/components/regional/RegionalSummaryCards.tsx` | KPIs no topo |
+| `src/components/regional/RegionalPerformanceTable.tsx` | Tabela principal |
+| `src/components/regional/RegionalStateSheet.tsx` | Modal/Sheet de detalhes |
+| `src/components/regional/RegionalFilters.tsx` | Filtros de período e região |
+| `src/components/regional/index.ts` | Barrel exports |
+
+### Arquivos a Modificar
+
+| Arquivo | Modificação |
+|---------|-------------|
+| `src/App.tsx` | Adicionar rota `/account/:accountId/regional-ads` |
+| `src/components/layouts/AccountLayout.tsx` | Adicionar item no menu "Analisar": "Performance Regional" |
+| `src/pages/app/CreativeRadarPage.tsx` | Remover `AdsMarginByStateCard` (agora tem página dedicada) |
+
+---
+
+## Mapeamento de Regiões Brasileiras
+
+```typescript
+const BRAZILIAN_REGIONS = {
+  norte: ["AC", "AM", "AP", "PA", "RO", "RR", "TO"],
+  nordeste: ["AL", "BA", "CE", "MA", "PB", "PE", "PI", "RN", "SE"],
+  "centro-oeste": ["DF", "GO", "MT", "MS"],
+  sudeste: ["ES", "MG", "RJ", "SP"],
+  sul: ["PR", "RS", "SC"],
+};
+```
+
+---
+
+## Lógica para Identificar Novos Clientes
+
+Para calcular **Novos Clientes** por estado, cruzar dados:
+
+```typescript
+// 1. Buscar todos os emails com first_order_date no período
+const newCustomersInPeriod = await supabase
+  .from("customer_rfv_summary")
+  .select("customer_email, state, first_order_date")
+  .eq("account_id", accountId)
+  .gte("first_order_date", startDate)
+  .lte("first_order_date", endDate);
+
+// 2. Agrupar por estado para obter contagem de novos
+const newCustomersByState = groupBy(newCustomersInPeriod, "state");
+```
+
+---
+
+## Fluxo de Implementação
+
+1. **Hook `useRegionalAdsPerformance`** - Expande o atual com métricas de CAC, CPA, novos clientes
+2. **Componentes de UI** - Tabela, cards, filtros, sheet de detalhes
+3. **Página principal** - Composição dos componentes
+4. **Navegação** - Rota e item no menu
+5. **Remover redundância** - Remover card do Creative Radar
+
+---
+
+## Seção Técnica: Estrutura de Tipos
+
+```typescript
+export interface RegionalPerformanceData {
+  state: string;
+  stateName: string; // Nome completo
+  region: "norte" | "nordeste" | "centro-oeste" | "sudeste" | "sul";
+  revenue: number;
+  orders: number;
+  estimatedSpend: number;
+  roas: number;
+  marginPct: number;
+  marginValue: number;
+  newCustomers: number;
+  cac: number;
+  cpa: number;
+  avgTicket: number;
+  sessions: number;
+  conversionRate: number;
+}
+
+export interface RegionalPerformanceTotals {
+  totalRevenue: number;
+  totalOrders: number;
+  totalSpend: number;
+  avgRoas: number;
+  avgMargin: number;
+  totalNewCustomers: number;
+  avgCac: number;
+  avgCpa: number;
+}
+```
+
+---
+
+## Resultado Esperado
+
+Uma página completa de análise regional que permite:
+
+1. **Visão macro:** Entender rapidamente quais estados performam melhor
+2. **Deep-dive:** Clicar em um estado e ver detalhes para tomada de decisão
+3. **Ação:** Identificar onde otimizar investimento (CAC alto, margem baixa)
+4. **Filtros:** Focar em regiões específicas ou períodos
+
+O layout seguirá o padrão visual do print de referência, com tabela ordenável, cards de KPI no topo, e modal lateral para detalhes.
