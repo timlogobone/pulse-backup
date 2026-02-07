@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { useMemo } from "react";
+import { formatInTimeZone } from "date-fns-tz";
 
 export type BrazilianRegion = "norte" | "nordeste" | "centro-oeste" | "sudeste" | "sul";
 
@@ -224,6 +225,8 @@ export function useRegionalAdsPerformance(
   const { currentAccount } = useApp();
   const { days = 30, regionFilter = "all", startDate: customStartDate, endDate: customEndDate } = params;
 
+  const SAO_PAULO_TZ = "America/Sao_Paulo";
+
   // Calculate date range - normalize to start/end of day for consistent cache keys
   const endDate = useMemo(() => {
     if (customEndDate) return customEndDate;
@@ -240,9 +243,10 @@ export function useRegionalAdsPerformance(
     return d;
   }, [customStartDate, days]);
   
-  // Create stable date strings for query keys
-  const startDateStr = startDate.toISOString().split("T")[0];
-  const endDateStr = endDate.toISOString().split("T")[0];
+  // Create stable date strings for query keys using São Paulo timezone
+  // This prevents UTC conversion issues (e.g., 06/02 00:00 BRT becoming 05/02 in UTC)
+  const startDateStr = formatInTimeZone(startDate, SAO_PAULO_TZ, "yyyy-MM-dd");
+  const endDateStr = formatInTimeZone(endDate, SAO_PAULO_TZ, "yyyy-MM-dd");
   
   // Calculate previous period for comparison
   const daysDiff = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
@@ -272,9 +276,9 @@ export function useRegionalAdsPerformance(
     staleTime: 5 * 60 * 1000, // 5 min cache
   });
 
-  // Calculate previous period strings
-  const previousStartDateStr = previousStartDate.toISOString().split("T")[0];
-  const previousEndDateStr = previousEndDate.toISOString().split("T")[0];
+  // Calculate previous period strings using São Paulo timezone
+  const previousStartDateStr = formatInTimeZone(previousStartDate, SAO_PAULO_TZ, "yyyy-MM-dd");
+  const previousEndDateStr = formatInTimeZone(previousEndDate, SAO_PAULO_TZ, "yyyy-MM-dd");
 
   // Fetch orders (previous period for comparison)
   const { data: previousOrdersData, isLoading: previousOrdersLoading } = useQuery({
