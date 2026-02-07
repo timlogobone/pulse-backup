@@ -30,16 +30,12 @@ import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { DateRange } from "react-day-picker";
 
+// Simplified tabs: only core functional views (removed placeholders to reduce confusion)
 const TABS = [
   { value: "analises-gerais", label: "Análises Gerais", enabled: true },
-  { value: "resumo-12m", label: "Resumo 12 Meses", enabled: true },
   { value: "vendas", label: "Vendas", enabled: true },
-  { value: "arvore-kpi", label: "Árvore do KPI", enabled: false },
-  { value: "trafego", label: "Tráfego do Site", enabled: true },
-  { value: "frete", label: "Frete", enabled: false },
-  { value: "ads", label: "ADS", enabled: false },
-  { value: "analise-clientes", label: "Análise de Clientes", enabled: false },
-  { value: "analise-cupom", label: "Análise de Cupom", enabled: false },
+  { value: "trafego", label: "Tráfego", enabled: true },
+  { value: "resumo-12m", label: "Resumo 12 Meses", enabled: true },
 ];
 
 const PERIOD_OPTIONS = [
@@ -353,19 +349,7 @@ export default function OverviewPage() {
           <ProductTables data={productData} isLoading={productLoading} />
         </TabsContent>
 
-        {/* Resumo 12 Meses Tab */}
-        <TabsContent value="resumo-12m" className="space-y-6">
-          <MonthlyTrendsSection data={monthlyTrendsData} isLoading={monthlyTrendsLoading} />
-          <OrdersAboveValueTable />
-        </TabsContent>
-
-        {/* Placeholder for future tabs */}
-        <TabsContent value="arvore-kpi">
-          <div className="flex items-center justify-center h-64 text-muted-foreground">
-            Em breve: Árvore do KPI
-          </div>
-        </TabsContent>
-        
+        {/* Vendas Tab */}
         <TabsContent value="vendas" className="space-y-6">
           <SalesTab
             startDate={startDate}
@@ -376,6 +360,7 @@ export default function OverviewPage() {
           />
         </TabsContent>
         
+        {/* Tráfego Tab */}
         <TabsContent value="trafego" className="space-y-6">
           <TrafficTab
             startDate={startDate}
@@ -385,30 +370,13 @@ export default function OverviewPage() {
             comparisonLabel={comparisonPeriod.label}
           />
         </TabsContent>
-        
-        <TabsContent value="frete">
-          <div className="flex items-center justify-center h-64 text-muted-foreground">
-            Em breve: Análise de Frete
-          </div>
+
+        {/* Resumo 12 Meses Tab */}
+        <TabsContent value="resumo-12m" className="space-y-6">
+          <MonthlyTrendsSection data={monthlyTrendsData} isLoading={monthlyTrendsLoading} />
+          <OrdersAboveValueTable />
         </TabsContent>
-        
-        <TabsContent value="ads">
-          <div className="flex items-center justify-center h-64 text-muted-foreground">
-            Em breve: Performance de ADS
-          </div>
-        </TabsContent>
-        
-        <TabsContent value="analise-clientes">
-          <div className="flex items-center justify-center h-64 text-muted-foreground">
-            Em breve: Análise de Clientes Detalhada
-          </div>
-        </TabsContent>
-        
-        <TabsContent value="analise-cupom">
-          <div className="flex items-center justify-center h-64 text-muted-foreground">
-            Em breve: Análise de Cupom Detalhada
-          </div>
-        </TabsContent>
+
       </Tabs>
     </AppLayout>
   );
