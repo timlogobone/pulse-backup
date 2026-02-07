@@ -67,6 +67,7 @@ import CustomersPage from "./pages/app/CustomersPage";
 import ProductsPage from "./pages/app/ProductsPage";
 import CohortPage from "./pages/app/CohortPage";
 import RetentionPage from "./pages/app/RetentionPage";
+import RegionalAdsPage from "./pages/app/RegionalAdsPage";
 import IntegrationsPage from "./pages/app/IntegrationsPage";
 import ImportDataPage from "./pages/app/ImportDataPage";
 import SettingsPage from "./pages/app/SettingsPage";
@@ -144,6 +145,7 @@ const App = () => (
                 <Route path="/account/:accountId/customers" element={<AccountProtectedRoute><CustomersPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/cohort" element={<AccountProtectedRoute><CohortPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/retention" element={<AccountProtectedRoute><RetentionPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/regional-ads" element={<AccountProtectedRoute><RegionalAdsPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/integrations" element={<AccountProtectedRoute><IntegrationsPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/import-data" element={<AccountProtectedRoute><ImportDataPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/members" element={<AccountProtectedRoute><AccountMembersPage /></AccountProtectedRoute>} />

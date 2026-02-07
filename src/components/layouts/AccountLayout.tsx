@@ -46,6 +46,7 @@ import {
   LineChart,
   ListTodo,
   LogOut,
+  MapPin,
   Menu,
   Package,
   PanelLeftClose,
@@ -108,6 +109,7 @@ const accountNavGroups: NavGroup[] = [
     items: [
       { path: "customers", label: "Clientes", icon: Users },
       { path: "creative-radar", label: "Ads / Criativos", icon: Radar },
+      { path: "regional-ads", label: "Performance Regional", icon: MapPin },
       { path: "cohort", label: "Cohort", icon: Grid3X3 },
       { path: "retention", label: "Retenção", icon: RefreshCw },
     ],
