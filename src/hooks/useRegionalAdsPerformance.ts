@@ -106,7 +106,7 @@ export const REGION_NAMES: Record<BrazilianRegion, string> = {
   sul: "Sul",
 };
 
-// State name to UF mapping for normalization
+// State name to UF mapping for normalization (Portuguese)
 const STATE_NAME_TO_UF: Record<string, string> = {
   acre: "AC",
   alagoas: "AL",
@@ -137,16 +137,58 @@ const STATE_NAME_TO_UF: Record<string, string> = {
   tocantins: "TO",
 };
 
+// GA4 region names to UF mapping (English - from kpi_daily_by_region)
+const GA4_REGION_TO_UF: Record<string, string> = {
+  "state of acre": "AC",
+  "state of alagoas": "AL",
+  "state of amapa": "AP",
+  "state of amazonas": "AM",
+  "state of bahia": "BA",
+  "state of ceara": "CE",
+  "federal district": "DF",
+  "state of espirito santo": "ES",
+  "state of goias": "GO",
+  "state of maranhao": "MA",
+  "state of mato grosso": "MT",
+  "state of mato grosso do sul": "MS",
+  "state of minas gerais": "MG",
+  "state of para": "PA",
+  "state of paraiba": "PB",
+  "state of parana": "PR",
+  "state of pernambuco": "PE",
+  "state of piaui": "PI",
+  "state of rio de janeiro": "RJ",
+  "state of rio grande do norte": "RN",
+  "state of rio grande do sul": "RS",
+  "state of rondonia": "RO",
+  "state of roraima": "RR",
+  "state of santa catarina": "SC",
+  "state of sao paulo": "SP",
+  "state of sergipe": "SE",
+  "state of tocantins": "TO",
+};
+
 function normalizeState(state: string | null): string | null {
   if (!state) return null;
   const normalized = state.trim().toLowerCase();
   
+  // Already a 2-char UF code
   if (normalized.length === 2) {
     const upper = normalized.toUpperCase();
     return STATE_NAMES[upper] ? upper : null;
   }
   
-  return STATE_NAME_TO_UF[normalized] || null;
+  // Portuguese state names
+  if (STATE_NAME_TO_UF[normalized]) {
+    return STATE_NAME_TO_UF[normalized];
+  }
+  
+  // GA4 English region names (e.g., "State of Sao Paulo")
+  if (GA4_REGION_TO_UF[normalized]) {
+    return GA4_REGION_TO_UF[normalized];
+  }
+  
+  return null;
 }
 
 function getStateRegion(state: string): BrazilianRegion {
@@ -332,14 +374,20 @@ export function useRegionalAdsPerformance(
       };
     }
 
-    // Aggregate orders by state
+    // Aggregate orders by state + build email->state map for new customers fallback
     const stateMap = new Map<string, { revenue: number; orders: number }>();
+    const emailToState = new Map<string, string>();
     
     for (const order of ordersData) {
       const rawData = order.raw_data as Record<string, any> | null;
       let state: string | null = null;
       
-      if (rawData?.customer?.address?.state) {
+      // Wbuy structure: cliente.uf
+      if (rawData?.cliente?.uf) {
+        state = normalizeState(rawData.cliente.uf);
+      }
+      // Fallback: other possible structures
+      else if (rawData?.customer?.address?.state) {
         state = normalizeState(rawData.customer.address.state);
       } else if (rawData?.shipping?.address?.state) {
         state = normalizeState(rawData.shipping.address.state);
@@ -349,16 +397,29 @@ export function useRegionalAdsPerformance(
       
       if (!state) continue;
       
+      // Build email->state map (first order wins)
+      const email = order.customer_email;
+      if (email && !emailToState.has(email)) {
+        emailToState.set(email, state);
+      }
+      
       const current = stateMap.get(state) || { revenue: 0, orders: 0 };
       current.revenue += order.total || 0;
       current.orders += 1;
       stateMap.set(state, current);
     }
 
-    // Aggregate new customers by state
+    // Aggregate new customers by state (with fallback to email->state map)
     const newCustomersByState = new Map<string, number>();
     for (const customer of newCustomersData || []) {
-      const state = normalizeState(customer.state);
+      // Try customer_rfv_summary.state first
+      let state = normalizeState(customer.state);
+      
+      // Fallback: lookup via email->state map from orders
+      if (!state && customer.customer_email) {
+        state = emailToState.get(customer.customer_email) || null;
+      }
+      
       if (!state) continue;
       newCustomersByState.set(state, (newCustomersByState.get(state) || 0) + 1);
     }
