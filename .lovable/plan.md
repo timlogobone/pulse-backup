@@ -1,357 +1,347 @@
 
-# Análise Completa do PulseOS: Diagnóstico de Navegação e Proposta de Reorganização
 
-## 1. Análise do Estado Atual
-
-### 1.1 Estrutura de Menus Atual (AccountLayout.tsx)
-
-A sidebar está organizada em **7 grupos** + item fixo "Visão Geral":
-
-| Grupo | Itens | Status |
-|-------|-------|--------|
-| **Visão Geral** (fixo) | 1 item | ✅ Funcional, com 4 abas internas |
-| **Planejamento** | Planejamento Anual, Planejamento de Ações | ⚠️ Ações é placeholder |
-| **Acompanhamento** | Diário, Mês, Ano, Forecast, Correlações, Projeções | ⚠️ Ano e Correlações são placeholder |
-| **Tarefas** | Quadro de Tarefas | ✅ Funcional |
-| **Insights** | Insights (Cortex) | ⚠️ Placeholder |
-| **Social** | Social Consulting, Conteúdo Social, Creative Radar | ⚠️ Conteúdo Social é placeholder |
-| **Pedidos** | Listagem, Frete, Clientes, Cohort, Retenção | ⚠️ Frete é placeholder |
-| **Configurações** | Integrações, Importar, Membros, Configurações | ✅ Funcional |
-
-### 1.2 Estrutura de Abas em Visão Geral (OverviewPage.tsx)
-
-| Aba | Status |
-|-----|--------|
-| Análises Gerais | ✅ Funcional |
-| Resumo 12 Meses | ✅ Funcional |
-| Vendas | ✅ Funcional |
-| Árvore do KPI | ❌ Desabilitado |
-| Tráfego do Site | ✅ Funcional |
-| Frete | ❌ Desabilitado |
-| ADS | ❌ Desabilitado |
-| Análise de Clientes | ❌ Desabilitado |
-| Análise de Cupom | ❌ Desabilitado |
+# Plano de Melhoria Completo do PulseOS
+## Diagnóstico do Estado Atual vs. Implementação das Fases
 
 ---
 
-## 2. Problemas Identificados
+## 1. Resumo do Progresso Atual
 
-### 2.1 Confusão na Organização dos Menus
+### 1.1 O Que Foi Implementado (Fases 0-3)
 
-**Problema Principal:** Os menus estão organizados por "funcionalidade" e não por "intenção de decisão".
+| Fase | Item | Status | Observações |
+|------|------|--------|-------------|
+| **0 - Navegação** | Reorganização por intenção | ✅ Completo | Operar/Analisar/Planejar |
+| **0 - Navegação** | Abas simplificadas (4 core) | ✅ Completo | Análises/Vendas/Tráfego/12M |
+| **0 - Navegação** | Grupo "Operar" expandido | ✅ Completo | Default no estado |
+| **1 - Clientes** | Tempo entre compras | ✅ Completo | `PurchaseIntervalChart.tsx` |
+| **1 - Clientes** | Clusters comportamentais | ✅ Existente | `CustomerClusterSection.tsx` |
+| **1 - Clientes** | Agente Cognitivo IA | ✅ Existente | `CustomerCognitiveAgent.tsx` |
+| **2 - Operações** | Curva ABC Produtos | ✅ Completo | `ProductABCChart.tsx` + página dedicada |
+| **2 - Operações** | Módulo de Frete | ✅ Completo | `ShippingPage.tsx` com análise por UF |
+| **2 - Operações** | Módulo de Cupons | ✅ Completo | `CouponsPage.tsx` com impacto no ticket |
+| **3 - Insights** | Feed de IA | ✅ Completo | `InsightsPage.tsx` com filtros e ações |
 
-| Agrupamento Atual | Problema |
-|-------------------|----------|
-| Pedidos → Clientes, Cohort, Retenção | Clientes não é sobre "pedidos", é sobre inteligência de base |
-| Social → Creative Radar | Creative Radar é sobre Ads/Meta, não "Social" |
-| Acompanhamento → 6 itens | Mistura temporal (Diário/Mês/Ano) com análises (Correlações/Projeções) |
-| Planejamento → 2 itens | "Planejamento de Ações" gera expectativa de funcionalidade que não existe |
+### 1.2 O Que Está Pendente (Identificado no PRD)
 
-### 2.2 Duplicação Conceitual entre Abas e Menus
-
-| Menu | Aba em Visão Geral | Conflito |
-|------|-------------------|----------|
-| Pedidos → Frete | Visão Geral → Frete | Onde vou para ver frete? |
-| Pedidos → Clientes | Visão Geral → Análise de Clientes | Mesma coisa, locais diferentes |
-| N/A | Visão Geral → ADS | Deveria ser menu ou aba? |
-
-### 2.3 Excesso de Placeholders Visíveis
-
-- 9 itens marcados como "Em breve" ou desabilitados
-- Isso confunde o usuário sobre o que realmente funciona
-
-### 2.4 Abas Demais em Visão Geral
-
-- 9 abas é excessivo para navegação horizontal
-- Em mobile, a experiência é prejudicada
-
----
-
-## 3. Proposta de Reorganização
-
-### 3.1 Nova Arquitetura de Menus (Baseada em Intenção)
-
-Reorganizar seguindo o princípio do PRD: **"menus por intenção de decisão (Operar / Analisar / Planejar)"**
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│  NOVA ESTRUTURA DE MENUS                                        │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                 │
-│  📊 Visão Geral (fixo, sem expandir)                            │
-│     → Leva para /overview com abas simplificadas                │
-│                                                                 │
-│  📈 Operar (uso diário - aberto por padrão)                     │
-│     ├─ Diário                                                   │
-│     ├─ Mês (Pacing)                                             │
-│     └─ Tarefas                                                  │
-│                                                                 │
-│  🔍 Analisar (deep-dives semanais)                              │
-│     ├─ Clientes (Customer Intelligence)                         │
-│     ├─ Produtos*                                                │
-│     ├─ Tráfego / Canais*                                        │
-│     ├─ Ads / Criativos (Creative Radar)                         │
-│     └─ Cohort & Retenção                                        │
-│                                                                 │
-│  🎯 Planejar (mensal/trimestral)                                │
-│     ├─ Planejamento Anual                                       │
-│     ├─ Forecast                                                 │
-│     └─ Projeções                                                │
-│                                                                 │
-│  💡 Insights (IA - quando tiver conteúdo)                       │
-│     └─ Feed de Diagnósticos                                     │
-│                                                                 │
-│  📱 Social (separado por ser diferente contexto)                │
-│     ├─ Social Consulting                                        │
-│     └─ Conteúdo*                                                │
-│                                                                 │
-│  📦 Operações (backoffice)                                      │
-│     ├─ Pedidos                                                  │
-│     ├─ Frete*                                                   │
-│     └─ Cupons*                                                  │
-│                                                                 │
-│  ⚙️ Configurações                                               │
-│     ├─ Integrações                                              │
-│     ├─ Importar Dados                                           │
-│     ├─ Membros                                                  │
-│     └─ Configurações                                            │
-│                                                                 │
-│  * = Em desenvolvimento                                         │
-│                                                                 │
-└─────────────────────────────────────────────────────────────────┘
-```
-
-### 3.2 Simplificação das Abas em Visão Geral
-
-Manter apenas **4 abas core** (como o PRD recomenda):
-
-| Aba | Conteúdo |
-|-----|----------|
-| **Análises Gerais** | KPIs, gráficos, breakdown, clientes (resumo) |
-| **Vendas** | Produtos, categorias, pagamentos, regiões |
-| **Tráfego** | Canais, funil, conversão |
-| **Resumo 12 Meses** | Tendências históricas |
-
-**Remover das abas (mover para menus dedicados):**
-- Frete → Menu "Operações → Frete"
-- ADS → Menu "Analisar → Ads / Criativos"
-- Análise de Clientes → Menu "Analisar → Clientes"
-- Análise de Cupom → Menu "Operações → Cupons"
-- Árvore do KPI → Ocultar até implementação
-
+| Funcionalidade | Prioridade | Status Atual |
+|----------------|-----------|--------------|
+| Página de Tarefas funcional (Kanban) | Alta | ❌ Placeholder |
+| Busca global (Ctrl+K) | Média | ❌ Não existe |
+| Breadcrumbs | Baixa | ❌ Não existe |
+| Exportação para Google Sheets | Baixa | ❌ Não existe |
+| Margem Ads por estado | Média | ❌ Não existe |
+| Correlações guiadas | Média | ❌ Placeholder |
+| Página "Ano" agregada | Baixa | ❌ Placeholder |
+| Conteúdo Social | Baixa | ❌ Placeholder |
+| Planejamento de Ações | Média | ❌ Placeholder |
 
 ---
 
-## 4. Comparativo: O Que Existe vs. O Que Falta
+## 2. Gaps Identificados e Melhorias Necessárias
 
-### 4.1 Páginas Funcionais
+### 2.1 Funcionalidades Prioritárias (Alta Prioridade)
 
-| Página | Status | Observações |
-|--------|--------|-------------|
-| Visão Geral | ✅ | Core funcional |
-| Diário | ✅ | Core funcional |
-| Mês (Pacing) | ✅ | Core funcional |
-| Planejamento Anual | ✅ | Funcional com drivers |
-| Forecast | ✅ | Modelo de distribuição semanal |
-| Projeções | ✅ | Simulador interativo |
-| Tarefas | ✅ | Quadro Kanban |
-| Pedidos | ✅ | Listagem com filtros |
-| Clientes | ✅ | Customer Intelligence básico |
-| Cohort | ✅ | Heatmap e curvas |
-| Retenção | ✅ | Predição de churn |
-| Creative Radar | ✅ | Análise de criativos Meta |
-| Social Consulting | ✅ | Métricas Instagram |
-| Integrações | ✅ | GA4, Wbuy, Meta |
-| Importar Dados | ✅ | CSV upload |
-| Membros | ✅ | Gerenciamento de acesso |
-| Configurações | ✅ | Preferências |
+#### 2.1.1 Página de Tarefas - Transformar em Kanban Funcional
 
-### 4.2 Páginas Placeholder (Não Funcionais)
+**Problema:** A página `/tasks` é apenas um placeholder sem funcionalidade real.
 
-| Página | Status | Dependência |
-|--------|--------|-------------|
-| Planejamento de Ações | ❌ | Design de semanas fixas |
-| Ano | ❌ | Agregação anual |
-| Correlações | ❌ | Lógica de correlação |
-| Frete | ❌ | Dados de custo vs receita |
-| Conteúdo Social | ❌ | Módulo de conteúdo |
-| Insights (Cortex) | ❌ | Feed de IA |
+**Solução:**
+- Implementar quadro Kanban com 4 colunas: Backlog, Em Progresso, Review, Concluído
+- Campos: título, descrição, prazo, ICE score (Impact, Confidence, Ease)
+- Drag-and-drop entre colunas
+- Persistir no banco de dados (tabela `tasks`)
 
-### 4.3 Funcionalidades Ausentes (do PRD)
-
-| Feature | Prioridade | Esforço |
-|---------|-----------|---------|
-| RFV completo com clusters comportamentais | Alta | Médio |
-| Tempo entre compras (1→2, 2→3) | Alta | Baixo |
-| Curva ABC (Pareto) para produtos | Média | Médio |
-| Margem Ads por estado | Média | Alto |
-| Cupons: volume, desconto médio, impacto | Média | Médio |
-| Feed de Insights com histórico | Média | Alto |
-| Busca no menu (Ctrl+K) | Baixa | Baixo |
-| Breadcrumbs | Baixa | Baixo |
-| Exportação para Google Sheets | Baixa | Médio |
+**Arquivos a criar/modificar:**
+- Criar tabela `tasks` no banco
+- `src/pages/app/TasksPage.tsx` - Reescrever completamente
+- `src/components/tasks/TaskBoard.tsx` - Novo componente Kanban
+- `src/components/tasks/TaskCard.tsx` - Card individual
+- `src/hooks/useTasks.ts` - Hook para CRUD
 
 ---
 
-## 5. Plano de Implementação em Fases
+#### 2.1.2 RFV Expandido com Clusters Comportamentais
 
-### Fase 0: UX e Navegação (Prioridade Máxima)
+**Problema:** Os clusters existentes são básicos. Falta detalhe de comportamento.
 
-**Objetivo:** Reorganizar sem quebrar funcionalidades existentes.
-
-**Mudanças no AccountLayout.tsx:**
-
-1. Reorganizar grupos de navegação conforme nova estrutura
-2. Ocultar itens placeholder (não mostrar no menu)
-3. Remover badge "Em breve" dos menus
-4. Manter grupo "Operar" expandido por padrão
-
-**Mudanças no OverviewPage.tsx:**
-
-1. Reduzir para 4 abas: Análises Gerais, Vendas, Tráfego, Resumo 12M
-2. Remover abas desabilitadas do array
+**Solução:**
+- Adicionar campos calculados:
+  - `avg_days_between_orders` - média de dias entre compras
+  - `ltv_predicted` - LTV projetado baseado em frequência
+  - `churn_probability` - probabilidade de churn
+- Expandir visualização do mapa de risco com tooltips detalhados
+- Adicionar exportação de segmentos para campanhas
 
 **Arquivos a modificar:**
-- `src/components/layouts/AccountLayout.tsx` - Reorganizar navGroups
-- `src/pages/app/OverviewPage.tsx` - Simplificar TABS array
+- `src/hooks/useCustomerIntelligence.ts` - Adicionar cálculos
+- `src/components/customers/CustomerRiskMap.tsx` - Expandir visualização
+- `src/components/customers/CustomerTable.tsx` - Adicionar coluna de exportação
 
-### Fase 1: Clientes Completo
+---
 
-**Objetivo:** Tornar o módulo de Customer Intelligence prioritário.
+### 2.2 Funcionalidades Médias (Média Prioridade)
 
-**Melhorias:**
-- Adicionar tempo entre compras
-- Expandir clusters comportamentais
-- Melhorar card de IA com ações específicas
-- Integrar com feed de Insights
+#### 2.2.1 Busca Global (Ctrl+K / Command Palette)
 
-### Fase 2: Análises Operacionais
+**Problema:** Usuários não conseguem navegar rapidamente entre páginas.
+
+**Solução:**
+- Implementar command palette usando `cmdk` (já instalado)
+- Indexar todas as rotas do menu
+- Adicionar atalhos de teclado
+
+**Arquivos a criar:**
+- `src/components/shared/CommandPalette.tsx` - Componente de busca
+- `src/components/layouts/AccountLayout.tsx` - Adicionar listener de teclado
+
+---
+
+#### 2.2.2 Página de Correlações
+
+**Problema:** Placeholder sem funcionalidade.
+
+**Solução:**
+- Implementar análise de correlação entre métricas:
+  - Investimento vs. Receita
+  - Sessões vs. Conversão
+  - Frete vs. Taxa de Abandono
+- Visualização com scatter plot e linha de tendência
+- Calcular coeficiente de correlação (Pearson)
+
+**Arquivos a criar:**
+- `src/pages/app/CorrelationsPage.tsx` - Reescrever
+- `src/hooks/useCorrelationAnalysis.ts` - Lógica de cálculo
+- `src/components/correlations/CorrelationChart.tsx` - Visualização
+
+---
+
+#### 2.2.3 Planejamento de Ações (Semanas Fixas)
+
+**Problema:** Placeholder sem funcionalidade.
+
+**Solução:**
+- Implementar visão de 4 semanas fixas do mês (W1: 1-7, W2: 8-15, W3: 16-23, W4: 24-fim)
+- Permitir criar "ações" por semana com objetivos e responsáveis
+- Integrar com insights de IA para sugestões
+
+**Arquivos a criar:**
+- `src/pages/app/ActionPlanningPage.tsx` - Reescrever
+- `src/hooks/useActionPlanning.ts` - Lógica
+- `src/components/planning/WeeklyActionsCard.tsx` - Cards por semana
+
+---
+
+#### 2.2.4 Margem de Ads por Estado
+
+**Problema:** Não existe análise de ROAS/margem por UF.
+
+**Solução:**
+- Adicionar aba ou seção em Creative Radar
+- Cruzar dados de `kpi_daily` (investimento por canal) com `ecommerce_orders` (estado)
+- Calcular margem = (Receita do estado - Custo estimado) / Receita
+
+**Arquivos a modificar:**
+- `src/pages/app/CreativeRadarPage.tsx` - Adicionar seção
+- `src/hooks/useCreativeRadar.ts` - Adicionar cálculo por UF
+
+---
+
+### 2.3 Funcionalidades de Baixa Prioridade
+
+#### 2.3.1 Breadcrumbs
+
+**Solução:** Adicionar componente de breadcrumb no `PageHeader`
+
+**Arquivos a modificar:**
+- `src/components/shared/PageHeader.tsx` - Adicionar prop `breadcrumbs`
+- `src/components/shared/Breadcrumb.tsx` - Novo componente
+
+---
+
+#### 2.3.2 Exportação para Google Sheets
+
+**Solução:** Implementar edge function para exportar dados
+
+**Arquivos a criar:**
+- `supabase/functions/export-to-sheets/index.ts`
+- Componente de botão "Exportar" em tabelas principais
+
+---
+
+#### 2.3.3 Página "Ano" (Agregação Anual)
+
+**Solução:** Implementar visão de métricas agregadas por ano
+
+**Arquivos a modificar:**
+- `src/pages/app/YearPage.tsx` - Reescrever
+- `src/hooks/useYearlyMetrics.ts` - Novo hook
+
+---
+
+## 3. Melhorias de UX Identificadas
+
+### 3.1 Navegação
+
+| Melhoria | Esforço | Impacto |
+|----------|---------|---------|
+| Adicionar tooltip nos ícones quando sidebar colapsada | Baixo | Médio |
+| Highlight visual do grupo ativo | Baixo | Alto |
+| Contador de insights não lidos na sidebar | Baixo | Alto |
+
+### 3.2 Visualizações
+
+| Melhoria | Esforço | Impacto |
+|----------|---------|---------|
+| Adicionar modo de comparação lado a lado em gráficos | Médio | Alto |
+| Implementar "mini-sparks" nos KPI cards | Baixo | Médio |
+| Adicionar animações suaves nas transições de tabs | Baixo | Médio |
+
+### 3.3 Responsividade
+
+| Melhoria | Esforço | Impacto |
+|----------|---------|---------|
+| Otimizar tabelas para mobile (cards em vez de tabelas) | Médio | Alto |
+| Melhorar experiência de swipe em abas mobile | Baixo | Médio |
+
+---
+
+## 4. Plano de Implementação Priorizado
+
+### Fase 4: Tarefas e Produtividade (Próxima)
+
+**Objetivo:** Tornar o módulo de Tarefas funcional para gestão diária.
+
+| Ordem | Item | Esforço | Arquivos |
+|-------|------|---------|----------|
+| 4.1 | Criar tabela `tasks` com RLS | Baixo | Migration SQL |
+| 4.2 | Hook `useTasks` para CRUD | Baixo | `src/hooks/useTasks.ts` |
+| 4.3 | Componente `TaskBoard` Kanban | Médio | `src/components/tasks/TaskBoard.tsx` |
+| 4.4 | Componente `TaskCard` | Baixo | `src/components/tasks/TaskCard.tsx` |
+| 4.5 | Integrar drag-and-drop | Médio | Usar `@dnd-kit` (já instalado) |
+| 4.6 | Página completa | Baixo | `src/pages/app/TasksPage.tsx` |
+
+---
+
+### Fase 5: Navegação Avançada
+
+**Objetivo:** Melhorar a descoberta e navegação.
+
+| Ordem | Item | Esforço | Arquivos |
+|-------|------|---------|----------|
+| 5.1 | Command Palette (Ctrl+K) | Médio | `src/components/shared/CommandPalette.tsx` |
+| 5.2 | Breadcrumbs | Baixo | `src/components/shared/Breadcrumb.tsx` |
+| 5.3 | Badge de insights não lidos | Baixo | `AccountLayout.tsx` |
+
+---
+
+### Fase 6: Análises Avançadas
 
 **Objetivo:** Completar módulos de análise.
 
-**Implementar:**
-- Curva ABC em Produtos
-- Módulo de Frete (custo vs receita por UF)
-- Módulo de Cupons (análise de desconto)
-
-### Fase 3: Insights Hub
-
-**Objetivo:** Criar o feed central de IA.
-
-**Implementar:**
-- Página /insights com feed histórico
-- Ações para marcar como resolvido/ignorar
-- Correlações guiadas
+| Ordem | Item | Esforço | Arquivos |
+|-------|------|---------|----------|
+| 6.1 | Página de Correlações funcional | Alto | `CorrelationsPage.tsx` + hook |
+| 6.2 | Margem Ads por UF | Médio | `CreativeRadarPage.tsx` |
+| 6.3 | Página "Ano" | Médio | `YearPage.tsx` + hook |
 
 ---
 
-## 6. Mudanças Técnicas Detalhadas
+### Fase 7: Planejamento Tático
 
-### 6.1 Novo Array de Navegação
+**Objetivo:** Implementar planejamento de ações semanais.
 
-```typescript
-const accountNavGroups: NavGroup[] = [
-  {
-    id: "operar",
-    label: "Operar",
-    icon: Activity,
-    items: [
-      { path: "daily", label: "Diário", icon: Calendar },
-      { path: "month", label: "Mês", icon: BarChart3 },
-      { path: "tasks", label: "Tarefas", icon: ListTodo },
-    ],
-  },
-  {
-    id: "analisar",
-    label: "Analisar",
-    icon: Search,
-    items: [
-      { path: "customers", label: "Clientes", icon: Users },
-      { path: "creative-radar", label: "Ads / Criativos", icon: Radar },
-      { path: "cohort", label: "Cohort", icon: Grid3X3 },
-      { path: "retention", label: "Retenção", icon: RefreshCw },
-    ],
-  },
-  {
-    id: "planejar",
-    label: "Planejar",
-    icon: Target,
-    items: [
-      { path: "planning", label: "Planejamento Anual", icon: Target },
-      { path: "forecast", label: "Forecast", icon: TrendingUp },
-      { path: "projections", label: "Projeções", icon: LineChart },
-    ],
-  },
-  {
-    id: "social",
-    label: "Social",
-    icon: Instagram,
-    items: [
-      { path: "social-consulting", label: "Social Consulting", icon: Instagram },
-    ],
-  },
-  {
-    id: "operacoes",
-    label: "Operações",
-    icon: ShoppingBag,
-    items: [
-      { path: "orders", label: "Pedidos", icon: ShoppingBag },
-    ],
-  },
-  {
-    id: "configuracoes",
-    label: "Configurações",
-    icon: Settings,
-    items: [
-      { path: "integrations", label: "Integrações", icon: Plug },
-      { path: "import-data", label: "Importar Dados", icon: Upload },
-      { path: "members", label: "Membros", icon: Users },
-      { path: "settings", label: "Configurações", icon: Settings },
-    ],
-  },
-];
+| Ordem | Item | Esforço | Arquivos |
+|-------|------|---------|----------|
+| 7.1 | Criar tabela `action_plans` | Baixo | Migration SQL |
+| 7.2 | Componentes de semanas fixas | Médio | `WeeklyActionsCard.tsx` |
+| 7.3 | Integrar sugestões de IA | Alto | Edge function |
+
+---
+
+## 5. Resumo de Arquivos a Criar/Modificar
+
+### Novos Arquivos (15)
+
+```text
+src/components/tasks/TaskBoard.tsx
+src/components/tasks/TaskCard.tsx
+src/components/tasks/TaskDialog.tsx
+src/hooks/useTasks.ts (reescrever)
+src/components/shared/CommandPalette.tsx
+src/components/shared/Breadcrumb.tsx
+src/hooks/useCorrelationAnalysis.ts
+src/components/correlations/CorrelationChart.tsx
+src/hooks/useYearlyMetrics.ts
+src/hooks/useActionPlanning.ts
+src/components/planning/WeeklyActionsCard.tsx
+supabase/functions/export-to-sheets/index.ts
 ```
 
-### 6.2 Abas Simplificadas em Visão Geral
+### Arquivos a Reescrever (4)
 
-```typescript
-const TABS = [
-  { value: "analises-gerais", label: "Análises Gerais", enabled: true },
-  { value: "vendas", label: "Vendas", enabled: true },
-  { value: "trafego", label: "Tráfego", enabled: true },
-  { value: "resumo-12m", label: "Resumo 12 Meses", enabled: true },
-];
+```text
+src/pages/app/TasksPage.tsx (placeholder → funcional)
+src/pages/app/CorrelationsPage.tsx (placeholder → funcional)
+src/pages/app/YearPage.tsx (placeholder → funcional)
+src/pages/app/ActionPlanningPage.tsx (placeholder → funcional)
 ```
 
-### 6.3 Expandir Grupo "Operar" por Padrão
+### Arquivos a Modificar (8)
 
-```typescript
-const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
-  // ...existing logic...
-  // Default: expand "operar" group
-  return saved || { operar: true };
-});
+```text
+src/components/layouts/AccountLayout.tsx (Command Palette + badge insights)
+src/components/shared/PageHeader.tsx (breadcrumbs)
+src/hooks/useCustomerIntelligence.ts (RFV expandido)
+src/components/customers/CustomerRiskMap.tsx (tooltips)
+src/components/customers/CustomerTable.tsx (exportação)
+src/pages/app/CreativeRadarPage.tsx (margem por UF)
+```
+
+### Migrações de Banco (2)
+
+```sql
+-- 1. Tabela tasks
+CREATE TABLE tasks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID REFERENCES accounts(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT,
+  status TEXT DEFAULT 'backlog' CHECK (status IN ('backlog', 'in_progress', 'review', 'done')),
+  priority INTEGER DEFAULT 0,
+  ice_impact INTEGER,
+  ice_confidence INTEGER,
+  ice_ease INTEGER,
+  due_date DATE,
+  assigned_to UUID REFERENCES app_users(id),
+  created_by UUID REFERENCES app_users(id),
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- 2. Tabela action_plans
+CREATE TABLE action_plans (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID REFERENCES accounts(id) ON DELETE CASCADE,
+  year INTEGER NOT NULL,
+  month INTEGER NOT NULL,
+  week INTEGER NOT NULL CHECK (week BETWEEN 1 AND 4),
+  title TEXT NOT NULL,
+  objectives TEXT[],
+  owner UUID REFERENCES app_users(id),
+  status TEXT DEFAULT 'planned',
+  created_at TIMESTAMPTZ DEFAULT now()
+);
 ```
 
 ---
 
-## 7. Resumo Executivo
+## 6. Métricas de Sucesso
 
-### Diagnóstico Principal
-A navegação atual mistura conceitos (features vs. intenção) e exibe muitos placeholders, gerando confusão sobre o que funciona e onde encontrar cada análise.
-
-### Solução Proposta
-Reorganizar por **intenção de uso** (Operar → Analisar → Planejar) e **ocultar funcionalidades não implementadas** até estarem prontas.
-
-### Impacto Esperado
-- Usuário encontra rapidamente o que precisa para o dia a dia (Operar)
-- Deep-dives organizados logicamente (Analisar)
-- Planejamento separado para não poluir navegação diária
-- Menos frustração com placeholders
-
-### Próximos Passos
-1. Aprovar reorganização proposta
-2. Implementar Fase 0 (navegação e abas)
-3. Validar com uso real
-4. Iterar nas próximas fases
+| Métrica | Estado Atual | Meta |
+|---------|--------------|------|
+| Páginas placeholder | 6 | 0 |
+| Cobertura de funcionalidades do PRD | ~70% | 95% |
+| Itens de menu funcionais | 18/24 | 24/24 |
+| Tempo médio para encontrar uma análise | Desconhecido | < 3 cliques |
 
