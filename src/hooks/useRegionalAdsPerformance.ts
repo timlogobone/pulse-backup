@@ -266,7 +266,9 @@ export function useRegionalAdsPerformance(
 
   // Fetch orders with state data (current period)
   const { data: ordersData, isLoading: ordersLoading } = useQuery({
-    queryKey: ["regional-orders", currentAccount?.id, startDateStr, endDateStr],
+    // Include timestamp boundaries in the key so we don't reuse stale cached results
+    // from older implementations that queried only by yyyy-MM-dd.
+    queryKey: ["regional-orders", currentAccount?.id, startTs, endTs],
     queryFn: async () => {
       if (!currentAccount?.id) return [];
 
@@ -291,7 +293,7 @@ export function useRegionalAdsPerformance(
 
   // Fetch orders (previous period for comparison)
   const { data: previousOrdersData, isLoading: previousOrdersLoading } = useQuery({
-    queryKey: ["regional-orders-previous", currentAccount?.id, previousStartDateStr, previousEndDateStr],
+    queryKey: ["regional-orders-previous", currentAccount?.id, previousStartTs, previousEndTs],
     queryFn: async () => {
       if (!currentAccount?.id) return [];
 
@@ -312,7 +314,7 @@ export function useRegionalAdsPerformance(
 
   // Fetch new customers (first_order_date in period)
   const { data: newCustomersData, isLoading: newCustomersLoading } = useQuery({
-    queryKey: ["regional-new-customers", currentAccount?.id, startDateStr, endDateStr],
+    queryKey: ["regional-new-customers", currentAccount?.id, startTs, endTs],
     queryFn: async () => {
       if (!currentAccount?.id) return [];
 
