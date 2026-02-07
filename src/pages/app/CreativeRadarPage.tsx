@@ -15,7 +15,6 @@ import {
   CreativeCard,
   CreativeRadarAIInsights,
   CreativeMediaModal,
-  AdsMarginByStateCard,
 } from "@/components/creative";
 
 export default function CreativeRadarPage() {
@@ -244,9 +243,6 @@ export default function CreativeRadarPage() {
             </div>
           )}
         </div>
-
-        {/* Ads Margin by State */}
-        <AdsMarginByStateCard days={days} />
 
         {/* AI Insights */}
         <CreativeRadarAIInsights
