@@ -34,6 +34,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Command,
   Download,
   GitCompare,
   Grid3X3,
@@ -51,6 +52,7 @@ import {
   Plug,
   Radar,
   RefreshCw,
+  Search,
   Settings,
   ShieldCheck,
   ShoppingBag,
@@ -65,6 +67,7 @@ import {
 } from "lucide-react";
 import { PERIOD_OPTIONS, ACCOUNT_ROLES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { CommandPalette } from "@/components/shared/CommandPalette";
 
 // Routes that have their own date selector
 const ROUTES_WITH_LOCAL_DATE_SELECTOR = ["/daily", "/month", "/planning", "/year", "/action-planning"];
@@ -176,6 +179,7 @@ export function AccountLayout({ children }: AccountLayoutProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('sidebar-collapsed') === 'true';
@@ -609,6 +613,20 @@ export function AccountLayout({ children }: AccountLayoutProps) {
               </div>
             </div>
 
+            {/* Search button */}
+            <Button
+              variant="outline"
+              size="sm"
+              className="hidden sm:flex gap-2 text-muted-foreground"
+              onClick={() => setCommandOpen(true)}
+            >
+              <Search className="h-4 w-4" />
+              <span className="text-xs">Buscar...</span>
+              <kbd className="pointer-events-none hidden sm:inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
+                <span className="text-xs">⌘</span>K
+              </kbd>
+            </Button>
+
             {!hideGlobalPeriodSelector && (
               <Select value={period} onValueChange={setPeriod}>
                 <SelectTrigger className="w-[140px]">
@@ -624,7 +642,7 @@ export function AccountLayout({ children }: AccountLayoutProps) {
               </Select>
             )}
 
-            <Button variant="outline" size="sm" className="hidden sm:flex">
+            <Button variant="outline" size="sm" className="hidden md:flex">
               <Download className="h-4 w-4 mr-2" />
               Exportar CSV
             </Button>
@@ -660,6 +678,9 @@ export function AccountLayout({ children }: AccountLayoutProps) {
             {children}
           </main>
         </div>
+
+        {/* Command Palette */}
+        <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
       </div>
     </TooltipProvider>
   );
