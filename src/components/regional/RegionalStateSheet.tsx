@@ -243,7 +243,7 @@ export function RegionalStateSheet({
                 <p className="text-xs text-muted-foreground">Margem</p>
                 <p className={cn(
                   "text-lg font-bold tabular-nums",
-                  state.marginPct >= 20 ? "text-emerald-400" : state.marginPct >= 10 ? "text-yellow-400" : "text-red-400"
+                  state.marginPct <= 10 ? "text-emerald-400" : state.marginPct <= 25 ? "text-yellow-400" : "text-red-400"
                 )}>
                   {state.marginPct.toFixed(1)}%
                 </p>
