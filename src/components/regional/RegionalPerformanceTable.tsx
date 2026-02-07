@@ -34,15 +34,16 @@ function formatCurrency(value: number): string {
   }).format(value);
 }
 
+// Margem = investimento / vendas (quanto menor, melhor)
 function getMarginBadgeVariant(margin: number): "default" | "secondary" | "destructive" {
-  if (margin >= 20) return "default"; // Green
-  if (margin >= 10) return "secondary"; // Yellow
-  return "destructive"; // Red
+  if (margin <= 10) return "default"; // Green - eficiente
+  if (margin <= 25) return "secondary"; // Yellow - atenção
+  return "destructive"; // Red - crítico
 }
 
 function getMarginColor(margin: number): string {
-  if (margin >= 20) return "text-emerald-400";
-  if (margin >= 10) return "text-yellow-400";
+  if (margin <= 10) return "text-emerald-400";
+  if (margin <= 25) return "text-yellow-400";
   return "text-red-400";
 }
 
@@ -109,7 +110,8 @@ export function RegionalPerformanceTable({
     const totalNewCustomers = filteredAndSortedData.reduce((acc, s) => acc + s.newCustomers, 0);
     const totalSessions = filteredAndSortedData.reduce((acc, s) => acc + s.sessions, 0);
     const avgRoas = totalSpend > 0 ? totalRevenue / totalSpend : 0;
-    const avgMargin = totalRevenue > 0 ? ((totalRevenue - totalSpend) / totalRevenue) * 100 : 0;
+    // Margem = investimento / vendas (quanto % o investimento representa do faturamento)
+    const avgMargin = totalRevenue > 0 ? (totalSpend / totalRevenue) * 100 : 0;
     const avgCac = totalNewCustomers > 0 ? totalSpend / totalNewCustomers : 0;
     const avgCpa = totalOrders > 0 ? totalSpend / totalOrders : 0;
     const avgTicket = totalOrders > 0 ? totalRevenue / totalOrders : 0;
