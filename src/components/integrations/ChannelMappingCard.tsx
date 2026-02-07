@@ -58,10 +58,17 @@ export function ChannelMappingCard({
   isNew,
 }: ChannelMappingCardProps) {
   const [showPreview, setShowPreview] = React.useState(false);
+  const [showOnlyUnmapped, setShowOnlyUnmapped] = React.useState(true);
   const channelInfo = CHANNEL_OPTIONS.find((c) => c.value === mapping.channel);
   const categoryInfo = CHANNEL_CATEGORIES.find((c) => c.value === mapping.category);
 
+  // Separate unmapped UTMs from all matching UTMs
+  const unmappedMatchingUtms = matchingUtms.filter(
+    utm => !utm.assigned_channel || utm.assigned_channel === "other"
+  );
+  const displayUtms = showOnlyUnmapped ? unmappedMatchingUtms : matchingUtms;
   const totalMatchedSessions = matchingUtms.reduce((sum, u) => sum + u.sessions_count, 0);
+  const unmappedSessions = unmappedMatchingUtms.reduce((sum, u) => sum + u.sessions_count, 0);
 
   const {
     attributes,
@@ -114,8 +121,14 @@ export function ChannelMappingCard({
                 {channelInfo?.label || "Novo Canal"}
               </CardTitle>
               {matchingUtms.length > 0 && (
-                <Badge variant="secondary" className="ml-2 text-xs">
-                  {matchingUtms.length} UTMs • {formatNumber(totalMatchedSessions)} sessões
+                <Badge 
+                  variant={unmappedMatchingUtms.length > 0 ? "destructive" : "secondary"} 
+                  className="ml-2 text-xs"
+                >
+                  {unmappedMatchingUtms.length > 0 
+                    ? `${unmappedMatchingUtms.length} não mapeadas`
+                    : `${matchingUtms.length} UTMs mapeadas`
+                  }
                 </Badge>
               )}
             </div>
@@ -220,27 +233,71 @@ export function ChannelMappingCard({
               <CollapsibleTrigger asChild>
                 <Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground hover:text-foreground h-8">
                   <Eye className="h-4 w-4 mr-2" />
-                  {showPreview ? "Ocultar" : "Visualizar"} {matchingUtms.length} UTMs que serão capturadas
+                  {showPreview ? "Ocultar" : "Visualizar"} UTMs capturadas
+                  <Badge variant="outline" className="ml-2 text-xs">
+                    {unmappedMatchingUtms.length} não mapeadas / {matchingUtms.length} total
+                  </Badge>
                 </Button>
               </CollapsibleTrigger>
               <CollapsibleContent className="mt-2">
-                <div className="bg-muted/50 rounded-lg p-3 max-h-[120px] overflow-auto">
-                  <div className="grid grid-cols-3 gap-2 text-xs font-medium text-muted-foreground mb-2">
-                    <span>Source</span>
-                    <span>Medium</span>
-                    <span className="text-right">Sessões</span>
+                <div className="bg-muted/50 rounded-lg p-3 max-h-[150px] overflow-auto">
+                  {/* Toggle filter */}
+                  <div className="flex items-center justify-between mb-2 pb-2 border-b border-border/50">
+                    <span className="text-xs text-muted-foreground">
+                      {showOnlyUnmapped 
+                        ? `Mostrando ${unmappedMatchingUtms.length} UTMs não mapeadas`
+                        : `Mostrando todas ${matchingUtms.length} UTMs`
+                      }
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 text-xs px-2"
+                      onClick={() => setShowOnlyUnmapped(!showOnlyUnmapped)}
+                    >
+                      {showOnlyUnmapped ? "Mostrar Todas" : "Apenas Não Mapeadas"}
+                    </Button>
                   </div>
-                  {matchingUtms.slice(0, 10).map((utm) => (
-                    <div key={utm.id} className="grid grid-cols-3 gap-2 text-sm py-1 border-t border-border/50">
-                      <span className="font-mono truncate">{utm.utm_source || "(not set)"}</span>
-                      <span className="font-mono truncate">{utm.utm_medium || "(not set)"}</span>
-                      <span className="text-right tabular-nums">{formatNumber(utm.sessions_count)}</span>
-                    </div>
-                  ))}
-                  {matchingUtms.length > 10 && (
-                    <p className="text-xs text-muted-foreground mt-2 text-center">
-                      + {matchingUtms.length - 10} outras UTMs
+                  
+                  {displayUtms.length === 0 ? (
+                    <p className="text-xs text-muted-foreground text-center py-2">
+                      ✅ Todas as UTMs correspondentes já estão mapeadas!
                     </p>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-4 gap-2 text-xs font-medium text-muted-foreground mb-2">
+                        <span>Source</span>
+                        <span>Medium</span>
+                        <span className="text-right">Sessões</span>
+                        <span className="text-right">Status</span>
+                      </div>
+                      {displayUtms.slice(0, 10).map((utm) => {
+                        const isMapped = utm.assigned_channel && utm.assigned_channel !== "other";
+                        return (
+                          <div key={utm.id} className="grid grid-cols-4 gap-2 text-sm py-1 border-t border-border/50">
+                            <span className="font-mono truncate">{utm.utm_source || "(not set)"}</span>
+                            <span className="font-mono truncate">{utm.utm_medium || "(not set)"}</span>
+                            <span className="text-right tabular-nums">{formatNumber(utm.sessions_count)}</span>
+                            <span className="text-right">
+                              {isMapped ? (
+                                <Badge variant="secondary" className="text-xs h-5">
+                                  ✓
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="text-xs h-5 border-warning text-warning">
+                                  Novo
+                                </Badge>
+                              )}
+                            </span>
+                          </div>
+                        );
+                      })}
+                      {displayUtms.length > 10 && (
+                        <p className="text-xs text-muted-foreground mt-2 text-center">
+                          + {displayUtms.length - 10} outras UTMs
+                        </p>
+                      )}
+                    </>
                   )}
                 </div>
               </CollapsibleContent>

@@ -487,27 +487,50 @@ Deno.serve(async (req) => {
         dailyData[formattedDate].purchase += purchases;
         dailyData[formattedDate].revenue_ga4 += revenue;
 
-        // Classify by channel
+        // Classify by channel name - map related channels to main session columns
         const channelName = classification.channel;
-        if (channelName === "facebook") {
+        
+        // Facebook/Meta ecosystem → sessions_facebook
+        if (channelName === "facebook" || channelName === "instagram" || 
+            channelName === "ig_shopping" || channelName === "meta") {
           dailyData[formattedDate].sessions_facebook += sessions;
-        } else if (channelName === "google") {
+        } 
+        // Google ecosystem → sessions_google
+        else if (channelName === "google" || channelName === "youtube") {
           dailyData[formattedDate].sessions_google += sessions;
-        } else if (channelName === "organic") {
+        } 
+        // Organic search → sessions_organic
+        else if (channelName === "organic" || channelName === "seo") {
           dailyData[formattedDate].sessions_organic += sessions;
-        } else if (channelName === "direct") {
+        } 
+        // Direct traffic → sessions_direct
+        else if (channelName === "direct") {
           dailyData[formattedDate].sessions_direct += sessions;
-        } else if (channelName === "tiktok") {
+        } 
+        // TikTok → sessions_tiktok
+        else if (channelName === "tiktok") {
           dailyData[formattedDate].sessions_tiktok += sessions;
         }
+        // Pinterest → sessions_social (no dedicated column)
+        else if (channelName === "pinterest") {
+          dailyData[formattedDate].sessions_social += sessions;
+        }
+        // Influencer → sessions_social
+        else if (channelName === "influencer") {
+          dailyData[formattedDate].sessions_social += sessions;
+        }
+        // Referral → sessions_organic (similar behavior)
+        else if (channelName === "referral") {
+          dailyData[formattedDate].sessions_organic += sessions;
+        }
 
-        // Classify by category (WhatsApp, Email, Social)
+        // Classify by category (WhatsApp, Email, Social, VIP Groups)
         const category = classification.category;
-        if (category === "whatsapp") {
+        if (category === "whatsapp" || channelName === "whatsapp" || channelName === "vip_group") {
           dailyData[formattedDate].sessions_whatsapp += sessions;
-        } else if (category === "email") {
+        } else if (category === "email" || channelName === "email") {
           dailyData[formattedDate].sessions_email += sessions;
-        } else if (category === "social") {
+        } else if (category === "social" || channelName === "social") {
           dailyData[formattedDate].sessions_social += sessions;
         }
       }

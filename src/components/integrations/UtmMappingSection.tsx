@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Search, Layers, ChevronDown, ChevronUp } from "lucide-react";
+import { Plus, Search, Layers, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { UtmChannelMapping, useIntegrations } from "@/hooks/useIntegrations";
 import { toast } from "sonner";
 import { UtmDiscoveredTable } from "./UtmDiscoveredTable";
@@ -14,6 +14,16 @@ import { SortableContext, verticalListSortingStrategy, arrayMove } from "@dnd-ki
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 export function UtmMappingSection() {
   const { currentAccount } = useApp();
@@ -23,6 +33,7 @@ export function UtmMappingSection() {
     isLoadingUtmDiscovered,
     saveUtmMapping, 
     deleteUtmMapping,
+    reclassifyUtms,
     initializeDefaultMappings,
     refetchUtmDiscovered,
     integrations,
@@ -37,6 +48,8 @@ export function UtmMappingSection() {
   const [pendingScrollToId, setPendingScrollToId] = useState<string | null>(null);
   const [hasLocalEdits, setHasLocalEdits] = useState(false);
   const [isExpanded, setIsExpanded] = useState(true);
+  const [showReclassifyDialog, setShowReclassifyDialog] = useState(false);
+  const [pendingRuleToSave, setPendingRuleToSave] = useState<ChannelMappingData | null>(null);
   const mappingListRef = useRef<HTMLDivElement>(null);
 
   // Sync from server when mappings change and there are no local edits
@@ -122,10 +135,34 @@ export function UtmMappingSection() {
       } as UtmChannelMapping);
       
       setHasLocalEdits(false);
-      refetchUtmDiscovered();
+      
+      // Check if there are unmapped UTMs that could be affected
+      const unmappedCount = utmDiscovered.filter(
+        u => !u.assigned_channel || u.assigned_channel === "other"
+      ).length;
+      
+      if (unmappedCount > 0) {
+        setPendingRuleToSave(mapping);
+        setShowReclassifyDialog(true);
+      } else {
+        refetchUtmDiscovered();
+      }
     } finally {
       setSavingId(null);
     }
+  };
+
+  const handleReclassify = async () => {
+    setShowReclassifyDialog(false);
+    setPendingRuleToSave(null);
+    await reclassifyUtms.mutateAsync();
+    refetchUtmDiscovered();
+  };
+
+  const handleSkipReclassify = () => {
+    setShowReclassifyDialog(false);
+    setPendingRuleToSave(null);
+    refetchUtmDiscovered();
   };
 
   const handleDeleteMapping = async (id: string) => {
@@ -268,6 +305,17 @@ export function UtmMappingSection() {
                     </p>
                   </div>
                   <div className="flex gap-2">
+                    {unmappedCount > 0 && (
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        onClick={() => reclassifyUtms.mutateAsync()}
+                        disabled={reclassifyUtms.isPending}
+                      >
+                        <RefreshCw className={`h-4 w-4 mr-1 ${reclassifyUtms.isPending ? 'animate-spin' : ''}`} />
+                        Reclassificar
+                      </Button>
+                    )}
                     {localMappings.length === 0 && (
                       <Button variant="outline" size="sm" onClick={handleInitializeDefaults}>
                         Usar Padrões
@@ -318,6 +366,31 @@ export function UtmMappingSection() {
           </CardContent>
         </CollapsibleContent>
       </Collapsible>
+
+      {/* Reclassify confirmation dialog */}
+      <AlertDialog open={showReclassifyDialog} onOpenChange={setShowReclassifyDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reclassificar UTMs?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Você salvou uma nova regra de mapeamento. Deseja aplicar essa regra às{" "}
+              <strong>{unmappedCount} UTMs não mapeadas</strong> existentes agora?
+              <br /><br />
+              Isso atualizará a classificação de canal dessas UTMs imediatamente, sem precisar 
+              aguardar a próxima sincronização.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={handleSkipReclassify}>
+              Depois
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={handleReclassify}>
+              <RefreshCw className="h-4 w-4 mr-1" />
+              Reclassificar Agora
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

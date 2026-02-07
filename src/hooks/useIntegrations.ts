@@ -416,7 +416,6 @@ export function useIntegrations() {
     },
   });
 
-  // Delete UTM mapping
   const deleteUtmMapping = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase
@@ -428,6 +427,92 @@ export function useIntegrations() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["utm_mappings", accountId] });
       toast.success("Mapeamento removido");
+    },
+  });
+
+  // Re-classify all discovered UTMs based on current mappings
+  const reclassifyUtms = useMutation({
+    mutationFn: async () => {
+      if (!accountId) throw new Error("No account selected");
+
+      // Fetch current active mappings
+      const { data: mappings, error: mappingsError } = await supabase
+        .from("utm_channel_mappings")
+        .select("*")
+        .eq("account_id", accountId)
+        .eq("is_active", true)
+        .order("priority", { ascending: false });
+
+      if (mappingsError) throw mappingsError;
+
+      // Fetch all discovered UTMs
+      const { data: utms, error: utmsError } = await supabase
+        .from("utm_discovered")
+        .select("*")
+        .eq("account_id", accountId);
+
+      if (utmsError) throw utmsError;
+      if (!utms || utms.length === 0) return 0;
+
+      let updated = 0;
+
+      // Re-classify each UTM based on current mappings
+      for (const utm of utms) {
+        const source = (utm.utm_source || "").toLowerCase();
+        const medium = (utm.utm_medium || "").toLowerCase();
+        let newChannel: string | null = null;
+
+        // Apply mappings in priority order
+        for (const mapping of mappings || []) {
+          let sourceMatch = !mapping.utm_source;
+          let mediumMatch = !mapping.utm_medium;
+
+          if (mapping.utm_source) {
+            const patterns = mapping.utm_source.split(",").map((s: string) => s.trim().toLowerCase());
+            sourceMatch = patterns.some((p: string) => source.includes(p));
+          }
+          if (mapping.utm_medium) {
+            const patterns = mapping.utm_medium.split(",").map((s: string) => s.trim().toLowerCase());
+            mediumMatch = patterns.some((p: string) => medium.includes(p));
+          }
+
+          if (sourceMatch && mediumMatch) {
+            newChannel = mapping.channel;
+            break;
+          }
+        }
+
+        // Default fallbacks
+        if (!newChannel) {
+          if (source === "(direct)" || source === "direct" || medium === "(none)") {
+            newChannel = "direct";
+          } else {
+            newChannel = "other";
+          }
+        }
+
+        // Update if changed
+        if (newChannel !== utm.assigned_channel) {
+          await supabase
+            .from("utm_discovered")
+            .update({ assigned_channel: newChannel })
+            .eq("id", utm.id);
+          updated++;
+        }
+      }
+
+      return updated;
+    },
+    onSuccess: (count) => {
+      queryClient.invalidateQueries({ queryKey: ["utm_discovered", accountId] });
+      if (count && count > 0) {
+        toast.success(`${count} UTMs reclassificadas com sucesso`);
+      } else {
+        toast.info("Nenhuma UTM precisou ser reclassificada");
+      }
+    },
+    onError: (error) => {
+      toast.error("Erro ao reclassificar UTMs: " + error.message);
     },
   });
 
@@ -830,6 +915,7 @@ export function useIntegrations() {
     initializeDefaultMappings,
     saveUtmMapping,
     deleteUtmMapping,
+    reclassifyUtms,
     triggerSync,
     cancelSync,
     recoverStuckSyncs,

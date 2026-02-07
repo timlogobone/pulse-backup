@@ -9,10 +9,11 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, Check, AlertCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { CHANNEL_OPTIONS } from "@/lib/constants";
 import { formatNumber } from "@/lib/constants";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 export interface UtmDiscoveredRow {
   id: string;
@@ -36,17 +37,44 @@ export function UtmDiscoveredTable({
   onCreateRule 
 }: UtmDiscoveredTableProps) {
   const [search, setSearch] = React.useState("");
+  const [statusFilter, setStatusFilter] = React.useState<"unmapped" | "mapped" | "all">("unmapped");
+
+  // Count mapped/unmapped
+  const { unmappedCount, mappedCount } = React.useMemo(() => {
+    let unmapped = 0;
+    let mapped = 0;
+    for (const row of data) {
+      const isMapped = row.assigned_channel && row.assigned_channel !== "other";
+      if (isMapped) mapped++;
+      else unmapped++;
+    }
+    return { unmappedCount: unmapped, mappedCount: mapped };
+  }, [data]);
 
   const filteredData = React.useMemo(() => {
-    if (!search) return data;
-    const lower = search.toLowerCase();
-    return data.filter(
-      (row) =>
-        row.utm_source?.toLowerCase().includes(lower) ||
-        row.utm_medium?.toLowerCase().includes(lower) ||
-        row.assigned_channel?.toLowerCase().includes(lower)
-    );
-  }, [data, search]);
+    let result = data;
+    
+    // Apply status filter
+    if (statusFilter !== "all") {
+      result = result.filter((row) => {
+        const isMapped = row.assigned_channel && row.assigned_channel !== "other";
+        return statusFilter === "mapped" ? isMapped : !isMapped;
+      });
+    }
+
+    // Apply search filter
+    if (search) {
+      const lower = search.toLowerCase();
+      result = result.filter(
+        (row) =>
+          row.utm_source?.toLowerCase().includes(lower) ||
+          row.utm_medium?.toLowerCase().includes(lower) ||
+          row.assigned_channel?.toLowerCase().includes(lower)
+      );
+    }
+
+    return result;
+  }, [data, search, statusFilter]);
 
   const getChannelInfo = (channel: string | null) => {
     const found = CHANNEL_OPTIONS.find((c) => c.value === channel);
@@ -73,7 +101,41 @@ export function UtmDiscoveredTable({
 
   return (
     <div className="flex flex-1 flex-col min-h-0">
-      <div className="flex items-center gap-2 mb-4 flex-shrink-0">
+      {/* Status filter toggle */}
+      <div className="flex items-center gap-3 mb-3 flex-shrink-0">
+        <ToggleGroup 
+          type="single" 
+          value={statusFilter} 
+          onValueChange={(v) => v && setStatusFilter(v as typeof statusFilter)}
+          className="justify-start"
+        >
+          <ToggleGroupItem value="unmapped" className="gap-1.5 text-xs px-3">
+            <AlertCircle className="h-3.5 w-3.5" />
+            Não Mapeadas
+            {unmappedCount > 0 && (
+              <Badge variant="destructive" className="ml-1 h-5 px-1.5 text-xs">
+                {unmappedCount}
+              </Badge>
+            )}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="mapped" className="gap-1.5 text-xs px-3">
+            <Check className="h-3.5 w-3.5" />
+            Mapeadas
+            <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">
+              {mappedCount}
+            </Badge>
+          </ToggleGroupItem>
+          <ToggleGroupItem value="all" className="gap-1.5 text-xs px-3">
+            Todas
+            <Badge variant="outline" className="ml-1 h-5 px-1.5 text-xs">
+              {data.length}
+            </Badge>
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+
+      {/* Search input */}
+      <div className="flex items-center gap-2 mb-3 flex-shrink-0">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -84,7 +146,7 @@ export function UtmDiscoveredTable({
           />
         </div>
         <Badge variant="secondary" className="whitespace-nowrap">
-          {filteredData.length} de {data.length}
+          {filteredData.length} resultados
         </Badge>
       </div>
 
@@ -140,9 +202,16 @@ export function UtmDiscoveredTable({
         </Table>
       </div>
 
-      <p className="text-xs text-muted-foreground mt-3 flex-shrink-0">
-        💡 UTMs com canal "Outros" ou "Não mapeado" precisam de uma regra de mapeamento para serem classificadas corretamente.
-      </p>
+      {statusFilter === "unmapped" && unmappedCount > 0 && (
+        <p className="text-xs text-muted-foreground mt-3 flex-shrink-0">
+          💡 Clique em "+ Regra" para criar um mapeamento e classificar essas UTMs corretamente.
+        </p>
+      )}
+      {statusFilter === "mapped" && mappedCount > 0 && (
+        <p className="text-xs text-muted-foreground mt-3 flex-shrink-0">
+          ✅ Essas UTMs já estão mapeadas para canais. A classificação é aplicada automaticamente nas próximas sincronizações.
+        </p>
+      )}
     </div>
   );
 }
