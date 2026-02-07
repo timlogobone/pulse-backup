@@ -16,6 +16,71 @@ interface Credentials {
   expires_at: number;
 }
 
+// GA4 region name to Brazilian UF mapping
+const GA4_REGION_TO_UF: Record<string, string> = {
+  "state of acre": "AC",
+  "state of alagoas": "AL",
+  "state of amapa": "AP",
+  "state of amazonas": "AM",
+  "state of bahia": "BA",
+  "state of ceara": "CE",
+  "federal district": "DF",
+  "state of espirito santo": "ES",
+  "state of goias": "GO",
+  "state of maranhao": "MA",
+  "state of mato grosso": "MT",
+  "state of mato grosso do sul": "MS",
+  "state of minas gerais": "MG",
+  "state of para": "PA",
+  "state of paraiba": "PB",
+  "state of parana": "PR",
+  "state of pernambuco": "PE",
+  "state of piaui": "PI",
+  "state of rio de janeiro": "RJ",
+  "state of rio grande do norte": "RN",
+  "state of rio grande do sul": "RS",
+  "state of rondonia": "RO",
+  "state of roraima": "RR",
+  "state of santa catarina": "SC",
+  "state of sao paulo": "SP",
+  "state of sergipe": "SE",
+  "state of tocantins": "TO",
+  // Also add without "State of" prefix
+  "acre": "AC",
+  "alagoas": "AL",
+  "amapa": "AP", "amapá": "AP",
+  "amazonas": "AM",
+  "bahia": "BA",
+  "ceara": "CE", "ceará": "CE",
+  "distrito federal": "DF",
+  "espirito santo": "ES", "espírito santo": "ES",
+  "goias": "GO", "goiás": "GO",
+  "maranhao": "MA", "maranhão": "MA",
+  "mato grosso": "MT",
+  "mato grosso do sul": "MS",
+  "minas gerais": "MG",
+  "para": "PA", "pará": "PA",
+  "paraiba": "PB", "paraíba": "PB",
+  "parana": "PR", "paraná": "PR",
+  "pernambuco": "PE",
+  "piaui": "PI", "piauí": "PI",
+  "rio de janeiro": "RJ",
+  "rio grande do norte": "RN",
+  "rio grande do sul": "RS",
+  "rondonia": "RO", "rondônia": "RO",
+  "roraima": "RR",
+  "santa catarina": "SC",
+  "sao paulo": "SP", "são paulo": "SP",
+  "sergipe": "SE",
+  "tocantins": "TO",
+};
+
+function normalizeGA4Region(region: string): string | null {
+  if (!region) return null;
+  const normalized = region.toLowerCase().trim();
+  return GA4_REGION_TO_UF[normalized] || null;
+}
+
 async function refreshAccessToken(credentials: Credentials): Promise<Credentials> {
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -92,6 +157,67 @@ async function fetchGoogleAdsDataViaGA4(
   return response.json();
 }
 
+// Fetch Google Ads regional data via GA4 API
+async function fetchGoogleAdsRegionalDataViaGA4(
+  accessToken: string,
+  propertyId: string,
+  startDate: string,
+  endDate: string
+) {
+  const response = await fetch(
+    `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        dateRanges: [{ startDate, endDate }],
+        dimensions: [
+          { name: "date" },
+          { name: "region" }, // Geographic region (state)
+        ],
+        metrics: [
+          { name: "advertiserAdCost" },           // Total spend from Google Ads
+          { name: "advertiserAdClicks" },          // Clicks from Google Ads  
+          { name: "advertiserAdImpressions" },     // Impressions from Google Ads
+          { name: "purchaseRevenue" },             // Purchase revenue (GA4)
+          { name: "ecommercePurchases" },          // Number of purchases (GA4)
+        ],
+        dimensionFilter: {
+          andGroup: {
+            expressions: [
+              {
+                filter: {
+                  fieldName: "country",
+                  stringFilter: { matchType: "EXACT", value: "Brazil" },
+                },
+              },
+              {
+                filter: {
+                  fieldName: "sessionGoogleAdsAccountName",
+                  stringFilter: { matchType: "FULL_REGEXP", value: ".+" },
+                },
+              },
+            ],
+          },
+        },
+        orderBys: [{ dimension: { dimensionName: "date" }, desc: false }],
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error("GA4 Regional API error:", errorText);
+    // Don't throw - return empty data instead, regional is optional
+    return { rows: [] };
+  }
+
+  return response.json();
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -99,6 +225,7 @@ Deno.serve(async (req) => {
 
   const startTime = Date.now();
   let recordsSynced = 0;
+  let regionalRecordsSynced = 0;
 
   try {
     // Validate authorization
@@ -202,7 +329,11 @@ Deno.serve(async (req) => {
     const startDate = date_from || syncFromDate || 
       new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
-    // Fetch Google Ads data via GA4 API
+    console.log("=== SYNC-GOOGLE_ADS STARTED ===");
+    console.log("Account:", account_id);
+    console.log("Date range:", startDate, "to", endDate);
+
+    // Fetch Google Ads data via GA4 API (national totals)
     const adsData = await fetchGoogleAdsDataViaGA4(
       credentials.access_token,
       ga4Settings.property_id,
@@ -267,6 +398,70 @@ Deno.serve(async (req) => {
       recordsSynced++;
     }
 
+    console.log("Updated", recordsSynced, "national records");
+
+    // ===== FETCH REGIONAL DATA (NEW) =====
+    console.log("Fetching regional Google Ads data via GA4...");
+
+    const regionalData = await fetchGoogleAdsRegionalDataViaGA4(
+      credentials.access_token,
+      ga4Settings.property_id,
+      startDate,
+      endDate
+    );
+
+    console.log("Fetched", regionalData.rows?.length || 0, "regional rows");
+
+    // Process regional data
+    if (regionalData.rows && Array.isArray(regionalData.rows)) {
+      for (const row of regionalData.rows) {
+        const dateRaw = row.dimensionValues?.[0]?.value;
+        const regionRaw = row.dimensionValues?.[1]?.value;
+        
+        if (!dateRaw || dateRaw === "(other)") continue;
+        if (!regionRaw || regionRaw === "(not set)") continue;
+
+        // Format date from YYYYMMDD to YYYY-MM-DD
+        const date = `${dateRaw.slice(0, 4)}-${dateRaw.slice(4, 6)}-${dateRaw.slice(6, 8)}`;
+        
+        // Normalize region to UF
+        const uf = normalizeGA4Region(regionRaw);
+        if (!uf) continue;
+
+        const spend = parseFloat(row.metricValues?.[0]?.value || "0");
+        const clicks = parseInt(row.metricValues?.[1]?.value || "0");
+        const impressions = parseInt(row.metricValues?.[2]?.value || "0");
+        const revenue = parseFloat(row.metricValues?.[3]?.value || "0");
+        const conversions = parseInt(row.metricValues?.[4]?.value || "0");
+
+        // Upsert regional data
+        const { error: upsertError } = await supabase
+          .from("ads_spend_by_region")
+          .upsert({
+            account_id,
+            date,
+            region: uf,
+            provider: "google_ads",
+            spend,
+            impressions,
+            clicks,
+            reach: 0, // GA4 doesn't provide reach for Google Ads
+            conversions,
+            conversion_value: revenue,
+          }, {
+            onConflict: "account_id,date,region,provider",
+          });
+
+        if (upsertError) {
+          console.error("Upsert regional error for", date, uf, ":", upsertError);
+        } else {
+          regionalRecordsSynced++;
+        }
+      }
+    }
+
+    console.log("Updated", regionalRecordsSynced, "regional records");
+
     // Update Google Ads integration status
     if (googleAdsIntegration) {
       await supabase
@@ -285,15 +480,20 @@ Deno.serve(async (req) => {
       account_id,
       provider: "google_ads",
       status: "success",
-      records_synced: recordsSynced,
+      records_synced: recordsSynced + regionalRecordsSynced,
       date_range: { from: startDate, to: endDate },
       duration_ms: Date.now() - startTime,
       triggered_by: syncTriggeredBy,
     }]);
 
+    console.log("=== SYNC-GOOGLE_ADS COMPLETED ===");
+    console.log("Duration:", Date.now() - startTime, "ms");
+    console.log("National records:", recordsSynced, "| Regional records:", regionalRecordsSynced);
+
     return new Response(JSON.stringify({ 
       success: true, 
       records_synced: recordsSynced,
+      regional_records_synced: regionalRecordsSynced,
       date_range: { from: startDate, to: endDate },
       method: "ga4_linked" // Indicates data was fetched via GA4
     }), {

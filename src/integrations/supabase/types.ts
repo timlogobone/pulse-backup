@@ -98,6 +98,51 @@ export type Database = {
         }
         Relationships: []
       }
+      ads_spend_by_region: {
+        Row: {
+          account_id: string
+          clicks: number | null
+          conversion_value: number | null
+          conversions: number | null
+          created_at: string | null
+          date: string
+          id: string
+          impressions: number | null
+          provider: string
+          reach: number | null
+          region: string
+          spend: number | null
+        }
+        Insert: {
+          account_id: string
+          clicks?: number | null
+          conversion_value?: number | null
+          conversions?: number | null
+          created_at?: string | null
+          date: string
+          id?: string
+          impressions?: number | null
+          provider: string
+          reach?: number | null
+          region: string
+          spend?: number | null
+        }
+        Update: {
+          account_id?: string
+          clicks?: number | null
+          conversion_value?: number | null
+          conversions?: number | null
+          created_at?: string | null
+          date?: string
+          id?: string
+          impressions?: number | null
+          provider?: string
+          reach?: number | null
+          region?: string
+          spend?: number | null
+        }
+        Relationships: []
+      }
       ai_insights: {
         Row: {
           account_id: string
