@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { useMemo } from "react";
 import { formatInTimeZone } from "date-fns-tz";
+import { getEndOfDayInSaoPaulo, getStartOfDayInSaoPaulo } from "@/lib/timezone";
 
 export type BrazilianRegion = "norte" | "nordeste" | "centro-oeste" | "sudeste" | "sul";
 
@@ -255,6 +256,14 @@ export function useRegionalAdsPerformance(
   const previousStartDate = new Date(previousEndDate);
   previousStartDate.setDate(previousStartDate.getDate() - daysDiff);
 
+  // Timestamp boundaries (inclusive) in São Paulo timezone
+  // IMPORTANT: using only yyyy-MM-dd on a timestamp column makes the end date equal 00:00,
+  // which forces users to select the next day to see data.
+  const startTs = getStartOfDayInSaoPaulo(startDate);
+  const endTs = getEndOfDayInSaoPaulo(endDate);
+  const previousStartTs = getStartOfDayInSaoPaulo(previousStartDate);
+  const previousEndTs = getEndOfDayInSaoPaulo(previousEndDate);
+
   // Fetch orders with state data (current period)
   const { data: ordersData, isLoading: ordersLoading } = useQuery({
     queryKey: ["regional-orders", currentAccount?.id, startDateStr, endDateStr],
@@ -265,8 +274,8 @@ export function useRegionalAdsPerformance(
         .from("ecommerce_orders")
         .select("total, is_paid, raw_data, customer_email")
         .eq("account_id", currentAccount.id)
-        .gte("order_date", startDateStr)
-        .lte("order_date", endDateStr)
+        .gte("order_date", startTs)
+        .lte("order_date", endTs)
         .eq("is_paid", true);
 
       if (error) throw error;
@@ -290,8 +299,8 @@ export function useRegionalAdsPerformance(
         .from("ecommerce_orders")
         .select("total, is_paid, raw_data, customer_email")
         .eq("account_id", currentAccount.id)
-        .gte("order_date", previousStartDateStr)
-        .lte("order_date", previousEndDateStr)
+        .gte("order_date", previousStartTs)
+        .lte("order_date", previousEndTs)
         .eq("is_paid", true);
 
       if (error) throw error;
@@ -311,8 +320,8 @@ export function useRegionalAdsPerformance(
         .from("customer_rfv_summary")
         .select("customer_email, state, first_order_date")
         .eq("account_id", currentAccount.id)
-        .gte("first_order_date", `${startDateStr}T00:00:00`)
-        .lte("first_order_date", `${endDateStr}T23:59:59`);
+        .gte("first_order_date", startTs)
+        .lte("first_order_date", endTs);
 
       if (error) throw error;
       return data || [];
