@@ -373,14 +373,16 @@ export function useRegionalAdsPerformance(
   });
 
   // Fetch regional session data
+  // Use precise timestamps for cache key consistency, but query with date strings
+  // since kpi_daily_by_region.date is a date column (not timestamp)
   const { data: regionalData, isLoading: regionalLoading } = useQuery({
-    queryKey: ["regional-sessions", currentAccount?.id, startDateStr, endDateStr],
+    queryKey: ["regional-sessions", currentAccount?.id, startTs, endTs],
     queryFn: async () => {
       if (!currentAccount?.id) return [];
 
       const { data, error } = await supabase
         .from("kpi_daily_by_region")
-        .select("region, sessions")
+        .select("region, sessions, date")
         .eq("account_id", currentAccount.id)
         .gte("date", startDateStr)
         .lte("date", endDateStr);
@@ -585,7 +587,8 @@ export function useRegionalAdsPerformance(
       const totalSpend = spendData.total;
       
       const marginValue = orderData.revenue - totalSpend;
-      const marginPct = orderData.revenue > 0 ? (marginValue / orderData.revenue) * 100 : 0;
+      // Margem = quanto % o investimento representa do faturamento (spend / revenue)
+      const marginPct = orderData.revenue > 0 ? (totalSpend / orderData.revenue) * 100 : 0;
       const roas = totalSpend > 0 ? orderData.revenue / totalSpend : 0;
       
       const sessions = sessionsByState.get(state) || 0;
@@ -641,7 +644,7 @@ export function useRegionalAdsPerformance(
       totalSpendGoogle: filteredTotalSpendGoogle,
       totalSpendTiktok: filteredTotalSpendTiktok,
       avgRoas: filteredTotalSpend > 0 ? filteredTotalRevenue / filteredTotalSpend : 0,
-      avgMargin: filteredTotalRevenue > 0 ? ((filteredTotalRevenue - filteredTotalSpend) / filteredTotalRevenue) * 100 : 0,
+      avgMargin: filteredTotalRevenue > 0 ? (filteredTotalSpend / filteredTotalRevenue) * 100 : 0,
       totalNewCustomers,
       avgCac: totalNewCustomers > 0 ? filteredTotalSpend / totalNewCustomers : 0,
       avgCpa: filteredTotalOrders > 0 ? filteredTotalSpend / filteredTotalOrders : 0,
@@ -730,7 +733,7 @@ export function useRegionalAdsPerformance(
           totalSpendGoogle: prevTotalSpendGoogle,
           totalSpendTiktok: prevTotalSpendTiktok,
           avgRoas: prevTotalSpend > 0 ? prevTotalRevenue / prevTotalSpend : 0,
-          avgMargin: prevTotalRevenue > 0 ? ((prevTotalRevenue - prevTotalSpend) / prevTotalRevenue) * 100 : 0,
+          avgMargin: prevTotalRevenue > 0 ? (prevTotalSpend / prevTotalRevenue) * 100 : 0,
           totalNewCustomers: 0, // Not calculated for previous period
           avgCac: 0,
           avgCpa: prevTotalOrders > 0 ? prevTotalSpend / prevTotalOrders : 0,
