@@ -7,6 +7,26 @@ import { buttonVariants } from "@/components/ui/button";
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker>;
 
+const _IconLeft = React.forwardRef<
+  SVGSVGElement,
+  React.ComponentPropsWithoutRef<typeof ChevronLeft>
+>(({ className, ...props }, ref) => (
+  <ChevronLeft ref={ref} className={cn("h-4 w-4", className)} {...props} />
+));
+_IconLeft.displayName = "CalendarIconLeft";
+
+const _IconRight = React.forwardRef<
+  SVGSVGElement,
+  React.ComponentPropsWithoutRef<typeof ChevronRight>
+>(({ className, ...props }, ref) => (
+  <ChevronRight ref={ref} className={cn("h-4 w-4", className)} {...props} />
+));
+_IconRight.displayName = "CalendarIconRight";
+
+// DayPicker types expect plain function components; cast keeps ref-support without type errors.
+const IconLeft = _IconLeft as unknown as (props: any) => JSX.Element;
+const IconRight = _IconRight as unknown as (props: any) => JSX.Element;
+
 function Calendar({ className, classNames, showOutsideDays = true, ...props }: CalendarProps) {
   return (
     <DayPicker
@@ -42,8 +62,8 @@ function Calendar({ className, classNames, showOutsideDays = true, ...props }: C
         ...classNames,
       }}
       components={{
-        IconLeft: ({ ..._props }) => <ChevronLeft className="h-4 w-4" />,
-        IconRight: ({ ..._props }) => <ChevronRight className="h-4 w-4" />,
+        IconLeft,
+        IconRight,
       }}
       {...props}
     />
