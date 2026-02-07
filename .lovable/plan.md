@@ -1,222 +1,218 @@
 
-# Página "Performance Regional de Ads"
+# Correção da Página "Performance Regional de Ads"
 
-## Visão Geral
+## Diagnóstico dos Problemas
 
-Transformar o card "Margem Ads por UF" em uma página dedicada dentro do grupo **Analisar**, seguindo o layout de referência fornecido. A página será um dashboard completo de análise de performance de anúncios por estado/região, com foco em métricas de eficiência de investimento.
+### Problema 1: Estrutura de Estado nos Pedidos
+O hook está procurando o estado em caminhos incorretos no `raw_data`:
+- **Código atual**: `rawData.customer.address.state` ou `rawData.shipping.address.state`
+- **Estrutura real (Wbuy)**: `rawData.cliente.uf`
 
----
-
-## Arquitetura da Solução
-
-### Novo Hook: `useRegionalAdsPerformance.ts`
-
-Expande o hook existente `useAdsMarginByState` para calcular métricas adicionais:
-
-| Métrica | Descrição | Cálculo |
-|---------|-----------|---------|
-| **Vendas (R$)** | Receita total do estado | `SUM(total)` de `ecommerce_orders` |
-| **Pedidos** | Quantidade de compras | `COUNT(*)` de `ecommerce_orders` |
-| **Investimento (R$)** | Gasto estimado em ads | Proporcional à receita × `spend` total |
-| **ROAS** | Retorno sobre investimento | `revenue / estimatedSpend` |
-| **Margem (%)** | Margem após investimento | `(revenue - spend) / revenue × 100` |
-| **Novos Clientes** | Clientes que fizeram 1ª compra no período | Cruzamento com `customer_rfv_summary.first_order_date` |
-| **CAC** | Custo de aquisição de cliente | `spend / novos_clientes` |
-| **CPA** | Custo por aquisição (pedido) | `spend / orders` |
-| **Ticket Médio** | Valor médio por pedido | `revenue / orders` |
-| **Sessões** | Tráfego por UF | De `kpi_daily_by_region` |
-| **Taxa de Conversão** | Eficiência de tráfego | `orders / sessions × 100` |
-
-### Fontes de Dados
-
-```text
-┌─────────────────────────┐
-│   ecommerce_orders      │ → Receita, pedidos, estado (raw_data.endereco.uf)
-└───────────┬─────────────┘
-            │
-┌───────────▼─────────────┐
-│   customer_rfv_summary  │ → Identificar novos clientes (first_order_date)
-└───────────┬─────────────┘
-            │
-┌───────────▼─────────────┐
-│   kpi_daily             │ → Investimento total (spend)
-└───────────┬─────────────┘
-            │
-┌───────────▼─────────────┐
-│   kpi_daily_by_region   │ → Sessões por UF
-└─────────────────────────┘
+**Evidência do banco:**
+```sql
+SELECT raw_data->'cliente'->>'uf' as estado
+-- Retorna: SP, MG, RJ, PR, SC... (correto!)
 ```
 
----
+### Problema 2: Mapeamento de Sessões Regionais
+O campo `region` na tabela `kpi_daily_by_region` contém nomes completos do GA4:
+- **Valor atual**: `"State of Sao Paulo"`, `"State of Minas Gerais"`
+- **O que o código espera**: `"SP"`, `"MG"`
 
-## Estrutura da Página
+A função `normalizeState()` não consegue converter "State of Sao Paulo" para "SP".
 
-### 1. Header + Filtros
-
-- **Período:** Seletor de dias (30, 60, 90, 180 dias)
-- **Região:** Filtro de região geográfica (Todas, Norte, Nordeste, Centro-Oeste, Sudeste, Sul)
-- **Busca:** Campo para buscar UF específica
-
-### 2. KPIs Summary Cards (6 cards)
-
-| Card | Valor | Comparativo |
-|------|-------|-------------|
-| Vendas (R$) | Total de receita | vs. período anterior |
-| Compras | Total de pedidos | vs. período anterior |
-| Investimento (R$) | Total de spend | vs. período anterior |
-| ROAS (x) | ROAS médio | vs. período anterior |
-| Margem (%) | Margem média | vs. período anterior |
-| CAC (R$) | CAC médio | vs. período anterior |
-
-### 3. Tabela Principal "Performance por UF"
-
-| UF | Vendas (R$) | Compras | Investimento (R$) | ROAS (x) | Margem (%) | CAC (R$) | Ações |
-|----|-------------|---------|-------------------|----------|------------|----------|-------|
-| SP | R$ 1.234.560 | 798 | R$ 257.600 | 4,89x | 18,2% | R$ 316 | ⋯ |
-| ... | ... | ... | ... | ... | ... | ... | ... |
-
-**Funcionalidades:**
-- Ordenação por qualquer coluna
-- Cores de margem: Verde (>20%), Amarelo (10-20%), Vermelho (<10%)
-- Linha TOTAL no final
-- Contador: "Mostrando 27 resultados"
-- Clique na linha abre modal de detalhes
-
-### 4. Modal de Detalhes do Estado
-
-**Ao clicar em um estado, abre um Sheet/Dialog com:**
-
-#### Seção 1: Resumo do Estado
-- Nome completo do estado
-- Região geográfica
-- Cards mini: Receita, Pedidos, ROAS, Margem
-
-#### Seção 2: Métricas de Eficiência de Ads (essenciais para ação)
-| Métrica | Valor | Insight |
-|---------|-------|---------|
-| **CAC** | R$ 316 | Custo para adquirir 1 cliente novo |
-| **CPA** | R$ 285 | Custo por cada pedido |
-| **ROAS** | 4,89x | Retorno sobre investimento |
-| **Margem** | 18,2% | Quanto sobra após invest. |
-| **Taxa de Conversão** | 2,3% | Eficiência do tráfego |
-| **Ticket Médio** | R$ 1.548 | Valor médio por pedido |
-
-#### Seção 3: Comparativo vs. Média Nacional
-- Barra visual mostrando se está acima/abaixo da média
-- Indicadores: "12% acima da média" / "8% abaixo da média"
-
-#### Seção 4: Evolução Temporal (opcional)
-- Mini gráfico de linha: Revenue e ROAS nos últimos 30 dias
-
-#### Seção 5: Recomendações de Ação
-- Baseado nas métricas, sugerir ações como:
-  - "CAC alto: considere otimizar segmentação"
-  - "ROAS baixo: revise criativos e landing pages"
-  - "Margem negativa: este estado pode estar consumindo mais do que gera"
-
-### 5. Seção de Insights de IA (opcional, fase 2)
-
-Cards de insights gerados por IA analisando padrões regionais, similar ao print de referência.
+### Problema 3: Campo `state` em `customer_rfv_summary`
+Todos os registros retornam `state: null`, impossibilitando o cálculo de "Novos Clientes por Estado".
 
 ---
 
-## Arquivos a Criar/Modificar
+## Solução Proposta
 
-### Novos Arquivos
-
-| Arquivo | Descrição |
-|---------|-----------|
-| `src/pages/app/RegionalAdsPage.tsx` | Página principal |
-| `src/hooks/useRegionalAdsPerformance.ts` | Hook expandido com todas as métricas |
-| `src/components/regional/RegionalSummaryCards.tsx` | KPIs no topo |
-| `src/components/regional/RegionalPerformanceTable.tsx` | Tabela principal |
-| `src/components/regional/RegionalStateSheet.tsx` | Modal/Sheet de detalhes |
-| `src/components/regional/RegionalFilters.tsx` | Filtros de período e região |
-| `src/components/regional/index.ts` | Barrel exports |
-
-### Arquivos a Modificar
-
-| Arquivo | Modificação |
-|---------|-------------|
-| `src/App.tsx` | Adicionar rota `/account/:accountId/regional-ads` |
-| `src/components/layouts/AccountLayout.tsx` | Adicionar item no menu "Analisar": "Performance Regional" |
-| `src/pages/app/CreativeRadarPage.tsx` | Remover `AdsMarginByStateCard` (agora tem página dedicada) |
-
----
-
-## Mapeamento de Regiões Brasileiras
+### 1. Corrigir Extração de Estado nos Pedidos
+Atualizar o hook para buscar na estrutura correta do Wbuy:
 
 ```typescript
-const BRAZILIAN_REGIONS = {
-  norte: ["AC", "AM", "AP", "PA", "RO", "RR", "TO"],
-  nordeste: ["AL", "BA", "CE", "MA", "PB", "PE", "PI", "RN", "SE"],
-  "centro-oeste": ["DF", "GO", "MT", "MS"],
-  sudeste: ["ES", "MG", "RJ", "SP"],
-  sul: ["PR", "RS", "SC"],
+// ANTES (incorreto)
+if (rawData?.customer?.address?.state) {
+  state = normalizeState(rawData.customer.address.state);
+}
+
+// DEPOIS (correto para Wbuy)
+if (rawData?.cliente?.uf) {
+  state = normalizeState(rawData.cliente.uf);
+}
+```
+
+### 2. Expandir Mapeamento de Nomes de Região
+Adicionar um mapeamento para converter nomes do GA4 para UF:
+
+```typescript
+const GA4_REGION_TO_UF: Record<string, string> = {
+  "state of sao paulo": "SP",
+  "sao paulo": "SP",
+  "state of minas gerais": "MG",
+  "minas gerais": "MG",
+  "state of rio de janeiro": "RJ",
+  "rio de janeiro": "RJ",
+  "state of parana": "PR",
+  "parana": "PR",
+  "state of santa catarina": "SC",
+  "santa catarina": "SC",
+  "state of rio grande do sul": "RS",
+  "rio grande do sul": "RS",
+  "federal district": "DF",
+  "distrito federal": "DF",
+  "state of bahia": "BA",
+  "bahia": "BA",
+  "state of goias": "GO",
+  "goias": "GO",
+  "state of espirito santo": "ES",
+  "espirito santo": "ES",
+  // ... todos os 27 estados
 };
 ```
 
+### 3. Buscar Estado de Novos Clientes via Pedido
+Como `customer_rfv_summary.state` está `null`, precisamos obter o estado do primeiro pedido do cliente:
+
+**Opção A (Mais simples - implementar agora):**
+Cruzar `newCustomersData` com `ordersData` pelo email para obter o estado do primeiro pedido.
+
+**Opção B (Estrutural - fazer depois):**
+Atualizar a RPC `refresh_customer_rfv_summary` para popular o campo `state` a partir do `raw_data` dos pedidos.
+
 ---
 
-## Lógica para Identificar Novos Clientes
+## Arquivos a Modificar
 
-Para calcular **Novos Clientes** por estado, cruzar dados:
+| Arquivo | Modificação |
+|---------|-------------|
+| `src/hooks/useRegionalAdsPerformance.ts` | Corrigir extração de estado + adicionar mapeamento GA4 |
+
+---
+
+## Mudanças Técnicas Detalhadas
+
+### useRegionalAdsPerformance.ts
+
+#### 1. Adicionar mapeamento GA4 para UF
 
 ```typescript
-// 1. Buscar todos os emails com first_order_date no período
-const newCustomersInPeriod = await supabase
-  .from("customer_rfv_summary")
-  .select("customer_email, state, first_order_date")
-  .eq("account_id", accountId)
-  .gte("first_order_date", startDate)
-  .lte("first_order_date", endDate);
-
-// 2. Agrupar por estado para obter contagem de novos
-const newCustomersByState = groupBy(newCustomersInPeriod, "state");
+// GA4 region names to UF mapping (usado em kpi_daily_by_region)
+const GA4_REGION_TO_UF: Record<string, string> = {
+  "state of sao paulo": "SP",
+  "sao paulo": "SP",
+  "state of minas gerais": "MG",
+  "minas gerais": "MG",
+  "state of rio de janeiro": "RJ",
+  "rio de janeiro": "RJ",
+  "state of parana": "PR",
+  "parana": "PR",
+  "state of santa catarina": "SC",
+  "santa catarina": "SC",
+  "state of rio grande do sul": "RS",
+  "rio grande do sul": "RS",
+  "federal district": "DF",
+  "distrito federal": "DF",
+  "state of bahia": "BA",
+  "bahia": "BA",
+  "state of goias": "GO",
+  "goias": "GO",
+  "state of espirito santo": "ES",
+  "espirito santo": "ES",
+  "state of pernambuco": "PE",
+  "pernambuco": "PE",
+  "state of ceara": "CE",
+  "ceara": "CE",
+  // ... todos os estados
+};
 ```
 
----
-
-## Fluxo de Implementação
-
-1. **Hook `useRegionalAdsPerformance`** - Expande o atual com métricas de CAC, CPA, novos clientes
-2. **Componentes de UI** - Tabela, cards, filtros, sheet de detalhes
-3. **Página principal** - Composição dos componentes
-4. **Navegação** - Rota e item no menu
-5. **Remover redundância** - Remover card do Creative Radar
-
----
-
-## Seção Técnica: Estrutura de Tipos
+#### 2. Atualizar função `normalizeState`
 
 ```typescript
-export interface RegionalPerformanceData {
-  state: string;
-  stateName: string; // Nome completo
-  region: "norte" | "nordeste" | "centro-oeste" | "sudeste" | "sul";
-  revenue: number;
-  orders: number;
-  estimatedSpend: number;
-  roas: number;
-  marginPct: number;
-  marginValue: number;
-  newCustomers: number;
-  cac: number;
-  cpa: number;
-  avgTicket: number;
-  sessions: number;
-  conversionRate: number;
+function normalizeState(state: string | null): string | null {
+  if (!state) return null;
+  const normalized = state.trim().toLowerCase();
+  
+  // Verificar se já é uma UF de 2 caracteres
+  if (normalized.length === 2) {
+    const upper = normalized.toUpperCase();
+    return STATE_NAMES[upper] ? upper : null;
+  }
+  
+  // Tentar mapeamento de nome completo para UF (português)
+  if (STATE_NAME_TO_UF[normalized]) {
+    return STATE_NAME_TO_UF[normalized];
+  }
+  
+  // Tentar mapeamento de região GA4 (inglês)
+  if (GA4_REGION_TO_UF[normalized]) {
+    return GA4_REGION_TO_UF[normalized];
+  }
+  
+  return null;
+}
+```
+
+#### 3. Corrigir extração de estado nos pedidos
+
+```typescript
+for (const order of ordersData) {
+  const rawData = order.raw_data as Record<string, any> | null;
+  let state: string | null = null;
+  
+  // Estrutura Wbuy: cliente.uf
+  if (rawData?.cliente?.uf) {
+    state = normalizeState(rawData.cliente.uf);
+  }
+  // Fallback: outras estruturas possíveis
+  else if (rawData?.customer?.address?.state) {
+    state = normalizeState(rawData.customer.address.state);
+  } else if (rawData?.shipping?.address?.state) {
+    state = normalizeState(rawData.shipping.address.state);
+  } else if (rawData?.state) {
+    state = normalizeState(rawData.state);
+  }
+  
+  if (!state) continue;
+  
+  // ... resto do código
+}
+```
+
+#### 4. Calcular novos clientes por estado via pedidos
+
+```typescript
+// Criar mapa de email -> estado do primeiro pedido
+const emailToState = new Map<string, string>();
+for (const order of ordersData) {
+  const rawData = order.raw_data as Record<string, any> | null;
+  const email = order.customer_email;
+  if (!email || emailToState.has(email)) continue;
+  
+  let state: string | null = null;
+  if (rawData?.cliente?.uf) {
+    state = normalizeState(rawData.cliente.uf);
+  }
+  if (state) {
+    emailToState.set(email, state);
+  }
 }
 
-export interface RegionalPerformanceTotals {
-  totalRevenue: number;
-  totalOrders: number;
-  totalSpend: number;
-  avgRoas: number;
-  avgMargin: number;
-  totalNewCustomers: number;
-  avgCac: number;
-  avgCpa: number;
+// Agregar novos clientes por estado
+const newCustomersByState = new Map<string, number>();
+for (const customer of newCustomersData || []) {
+  // Tentar obter estado do customer_rfv_summary
+  let state = normalizeState(customer.state);
+  
+  // Se null, buscar do mapa de emails
+  if (!state && customer.customer_email) {
+    state = emailToState.get(customer.customer_email) || null;
+  }
+  
+  if (!state) continue;
+  newCustomersByState.set(state, (newCustomersByState.get(state) || 0) + 1);
 }
 ```
 
@@ -224,11 +220,19 @@ export interface RegionalPerformanceTotals {
 
 ## Resultado Esperado
 
-Uma página completa de análise regional que permite:
+Após as correções:
+1. A tabela mostrará todos os 27 estados com dados de vendas
+2. As sessões serão corretamente mapeadas do GA4
+3. Novos clientes serão contabilizados por estado (via email)
+4. Todas as métricas (ROAS, CAC, CPA, Margem) serão calculadas corretamente
 
-1. **Visão macro:** Entender rapidamente quais estados performam melhor
-2. **Deep-dive:** Clicar em um estado e ver detalhes para tomada de decisão
-3. **Ação:** Identificar onde otimizar investimento (CAC alto, margem baixa)
-4. **Filtros:** Focar em regiões específicas ou períodos
+---
 
-O layout seguirá o padrão visual do print de referência, com tabela ordenável, cards de KPI no topo, e modal lateral para detalhes.
+## Melhoria Futura (Opcional)
+
+Para resolver permanentemente o problema de `state` null em `customer_rfv_summary`, podemos:
+
+1. Atualizar a RPC `refresh_customer_rfv_summary` para extrair o estado do `raw_data` dos pedidos
+2. Rodar uma migration para popular os registros existentes
+
+Isso eliminaria a necessidade do workaround com `emailToState`.
