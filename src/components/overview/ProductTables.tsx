@@ -11,6 +11,7 @@ import {
 import { ProductAnalysisData, ProductItem, CouponItem } from "@/hooks/useProductAnalysis";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Package, Tag, UserPlus, Users } from "lucide-react";
+import { ProductABCChart } from "./ProductABCChart";
 
 interface ProductTablesProps {
   data: ProductAnalysisData | undefined;
@@ -110,15 +111,24 @@ export function ProductTables({ data, isLoading }: ProductTablesProps) {
     return null;
   }
 
+  // Prepare ABC data from top products
+  const abcProducts = data.topProducts.map(p => ({
+    product_name: p.name,
+    revenue: p.totalValue,
+    quantity: p.quantity,
+  }));
+
   return (
     <div className="space-y-4">
       <h3 className="text-lg font-semibold">Análise de Produtos</h3>
       
-      {/* First row: All Products + Coupon Performance */}
+      {/* First row: ABC Curve + All Products */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <ProductABCChart products={abcProducts} isLoading={false} />
+        
         <ProductTable 
           products={data.topProducts} 
-          title="Todos os Produtos" 
+          title="Top Produtos por Receita" 
           icon={Package}
           emptyMessage="Sem dados de produtos"
         />
