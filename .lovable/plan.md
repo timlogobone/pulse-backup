@@ -1,238 +1,214 @@
 
-# Correção da Página "Performance Regional de Ads"
+# Melhorias na Página "Performance Regional de Ads"
 
-## Diagnóstico dos Problemas
+## Visão Geral das Mudanças
 
-### Problema 1: Estrutura de Estado nos Pedidos
-O hook está procurando o estado em caminhos incorretos no `raw_data`:
-- **Código atual**: `rawData.customer.address.state` ou `rawData.shipping.address.state`
-- **Estrutura real (Wbuy)**: `rawData.cliente.uf`
-
-**Evidência do banco:**
-```sql
-SELECT raw_data->'cliente'->>'uf' as estado
--- Retorna: SP, MG, RJ, PR, SC... (correto!)
-```
-
-### Problema 2: Mapeamento de Sessões Regionais
-O campo `region` na tabela `kpi_daily_by_region` contém nomes completos do GA4:
-- **Valor atual**: `"State of Sao Paulo"`, `"State of Minas Gerais"`
-- **O que o código espera**: `"SP"`, `"MG"`
-
-A função `normalizeState()` não consegue converter "State of Sao Paulo" para "SP".
-
-### Problema 3: Campo `state` em `customer_rfv_summary`
-Todos os registros retornam `state: null`, impossibilitando o cálculo de "Novos Clientes por Estado".
+Implementar as 5 melhorias solicitadas para a página de Performance Regional de Ads, incluindo breakdown de investimento por plataforma, seletor de período personalizado, formatação financeira correta, toggle de detalhes e colunas faltantes.
 
 ---
 
-## Solução Proposta
+## 1. Investimento por Plataforma (Meta, Google, TikTok)
 
-### 1. Corrigir Extração de Estado nos Pedidos
-Atualizar o hook para buscar na estrutura correta do Wbuy:
+### Situação Atual
+A tabela `kpi_daily` possui as colunas `spend_facebook`, `spend_google` e `spend_tiktok`, porém **não existe dados de gasto por estado** - apenas totais nacionais diários.
 
-```typescript
-// ANTES (incorreto)
-if (rawData?.customer?.address?.state) {
-  state = normalizeState(rawData.customer.address.state);
-}
+### Lógica de Alocação
+Como não temos dados de investimento segmentados por UF, manteremos a **alocação proporcional à receita**, mas agora calcularemos **por plataforma**:
 
-// DEPOIS (correto para Wbuy)
-if (rawData?.cliente?.uf) {
-  state = normalizeState(rawData.cliente.uf);
-}
-```
+| Estado | Receita | % do Total | Meta (R$) | Google (R$) | TikTok (R$) | Total (R$) |
+|--------|---------|------------|-----------|-------------|-------------|------------|
+| SP | R$ 100.000 | 50% | R$ 2.000 | R$ 500 | R$ 200 | R$ 2.700 |
+| RJ | R$ 50.000 | 25% | R$ 1.000 | R$ 250 | R$ 100 | R$ 1.350 |
+| ... | ... | ... | ... | ... | ... | ... |
 
-### 2. Expandir Mapeamento de Nomes de Região
-Adicionar um mapeamento para converter nomes do GA4 para UF:
+### Mudanças no Hook
+Expandir a busca em `kpi_daily` para incluir as colunas de plataforma:
 
 ```typescript
-const GA4_REGION_TO_UF: Record<string, string> = {
-  "state of sao paulo": "SP",
-  "sao paulo": "SP",
-  "state of minas gerais": "MG",
-  "minas gerais": "MG",
-  "state of rio de janeiro": "RJ",
-  "rio de janeiro": "RJ",
-  "state of parana": "PR",
-  "parana": "PR",
-  "state of santa catarina": "SC",
-  "santa catarina": "SC",
-  "state of rio grande do sul": "RS",
-  "rio grande do sul": "RS",
-  "federal district": "DF",
-  "distrito federal": "DF",
-  "state of bahia": "BA",
-  "bahia": "BA",
-  "state of goias": "GO",
-  "goias": "GO",
-  "state of espirito santo": "ES",
-  "espirito santo": "ES",
-  // ... todos os 27 estados
-};
+interface SpendByPlatform {
+  meta: number;
+  google: number;
+  tiktok: number;
+  total: number;
+}
+
+// Na interface RegionalPerformanceData:
+spendMeta: number;
+spendGoogle: number;
+spendTiktok: number;
 ```
-
-### 3. Buscar Estado de Novos Clientes via Pedido
-Como `customer_rfv_summary.state` está `null`, precisamos obter o estado do primeiro pedido do cliente:
-
-**Opção A (Mais simples - implementar agora):**
-Cruzar `newCustomersData` com `ordersData` pelo email para obter o estado do primeiro pedido.
-
-**Opção B (Estrutural - fazer depois):**
-Atualizar a RPC `refresh_customer_rfv_summary` para popular o campo `state` a partir do `raw_data` dos pedidos.
 
 ---
 
-## Arquivos a Modificar
+## 2. Seletor de Período Personalizado (DateRange Picker)
+
+### Implementação
+Reutilizar o padrão já existente em `CreativeRadarFilters.tsx`:
+
+- Adicionar opção "Personalizado" ao seletor de período
+- Ao selecionar, abrir Popover com Calendar (modo range)
+- Dois meses visíveis para facilitar seleção
+- Botões "Cancelar" e "Aplicar"
+
+### Mudanças na Interface
+```typescript
+// RegionalFiltersProps
+startDate: Date;
+endDate: Date;
+setStartDate: (date: Date) => void;
+setEndDate: (date: Date) => void;
+// ou
+customDateRange?: DateRange;
+setCustomDateRange?: (range: DateRange | undefined) => void;
+```
+
+---
+
+## 3. Formatação Financeira com 2 Casas Decimais
+
+### Mudança na Função de Formatação
+```typescript
+// ANTES
+function formatCurrency(value: number): string {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+// DEPOIS
+function formatCurrency(value: number): string {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+```
+
+### Arquivos Afetados
+- `RegionalPerformanceTable.tsx`
+- `RegionalSummaryCards.tsx`
+- `RegionalStateSheet.tsx`
+
+---
+
+## 4. Toggle "Ver mais detalhes / Ocultar detalhes"
+
+### Funcionalidade
+Botão que alterna entre duas visualizações da tabela:
+
+**Modo Compacto (padrão):**
+| UF | Vendas | Compras | Investimento Total | ROAS | Margem | CAC | Ações |
+
+**Modo Expandido:**
+| UF | Vendas | Compras | Invest. Meta | Invest. Google | Invest. Total | ROAS | Ticket Médio | Sessões | Margem | CAC |
+
+### Implementação
+```typescript
+const [showDetails, setShowDetails] = useState(false);
+
+<Button variant="outline" onClick={() => setShowDetails(!showDetails)}>
+  {showDetails ? (
+    <><EyeOff className="h-4 w-4 mr-2" /> Ocultar detalhes</>
+  ) : (
+    <><Eye className="h-4 w-4 mr-2" /> Ver mais detalhes</>
+  )}
+</Button>
+```
+
+---
+
+## 5. Colunas Faltantes: Ticket Médio e Sessões
+
+### Colunas a Adicionar
+Os dados já existem na interface `RegionalPerformanceData`:
+- `avgTicket: number` - Ticket Médio
+- `sessions: number` - Sessões
+
+### Visibilidade
+Serão visíveis apenas no **modo expandido** (quando "Ver mais detalhes" estiver ativo).
+
+---
+
+## Resumo de Arquivos a Modificar
 
 | Arquivo | Modificação |
 |---------|-------------|
-| `src/hooks/useRegionalAdsPerformance.ts` | Corrigir extração de estado + adicionar mapeamento GA4 |
+| `src/hooks/useRegionalAdsPerformance.ts` | Buscar `spend_facebook`, `spend_google`, `spend_tiktok`; adicionar campos por plataforma; aceitar `startDate/endDate` como props |
+| `src/components/regional/RegionalFilters.tsx` | Adicionar DateRange picker com opção "Personalizado" |
+| `src/components/regional/RegionalPerformanceTable.tsx` | Adicionar toggle de detalhes; mostrar colunas condicionais; adicionar colunas por plataforma, ticket, sessões; formatação 2 casas |
+| `src/components/regional/RegionalSummaryCards.tsx` | Formatação 2 casas decimais |
+| `src/components/regional/RegionalStateSheet.tsx` | Formatação 2 casas decimais; mostrar spend por plataforma |
+| `src/pages/app/RegionalAdsPage.tsx` | Gerenciar estado do DateRange e toggle de detalhes |
 
 ---
 
-## Mudanças Técnicas Detalhadas
-
-### useRegionalAdsPerformance.ts
-
-#### 1. Adicionar mapeamento GA4 para UF
+## Nova Estrutura de Dados
 
 ```typescript
-// GA4 region names to UF mapping (usado em kpi_daily_by_region)
-const GA4_REGION_TO_UF: Record<string, string> = {
-  "state of sao paulo": "SP",
-  "sao paulo": "SP",
-  "state of minas gerais": "MG",
-  "minas gerais": "MG",
-  "state of rio de janeiro": "RJ",
-  "rio de janeiro": "RJ",
-  "state of parana": "PR",
-  "parana": "PR",
-  "state of santa catarina": "SC",
-  "santa catarina": "SC",
-  "state of rio grande do sul": "RS",
-  "rio grande do sul": "RS",
-  "federal district": "DF",
-  "distrito federal": "DF",
-  "state of bahia": "BA",
-  "bahia": "BA",
-  "state of goias": "GO",
-  "goias": "GO",
-  "state of espirito santo": "ES",
-  "espirito santo": "ES",
-  "state of pernambuco": "PE",
-  "pernambuco": "PE",
-  "state of ceara": "CE",
-  "ceara": "CE",
-  // ... todos os estados
-};
-```
-
-#### 2. Atualizar função `normalizeState`
-
-```typescript
-function normalizeState(state: string | null): string | null {
-  if (!state) return null;
-  const normalized = state.trim().toLowerCase();
-  
-  // Verificar se já é uma UF de 2 caracteres
-  if (normalized.length === 2) {
-    const upper = normalized.toUpperCase();
-    return STATE_NAMES[upper] ? upper : null;
-  }
-  
-  // Tentar mapeamento de nome completo para UF (português)
-  if (STATE_NAME_TO_UF[normalized]) {
-    return STATE_NAME_TO_UF[normalized];
-  }
-  
-  // Tentar mapeamento de região GA4 (inglês)
-  if (GA4_REGION_TO_UF[normalized]) {
-    return GA4_REGION_TO_UF[normalized];
-  }
-  
-  return null;
-}
-```
-
-#### 3. Corrigir extração de estado nos pedidos
-
-```typescript
-for (const order of ordersData) {
-  const rawData = order.raw_data as Record<string, any> | null;
-  let state: string | null = null;
-  
-  // Estrutura Wbuy: cliente.uf
-  if (rawData?.cliente?.uf) {
-    state = normalizeState(rawData.cliente.uf);
-  }
-  // Fallback: outras estruturas possíveis
-  else if (rawData?.customer?.address?.state) {
-    state = normalizeState(rawData.customer.address.state);
-  } else if (rawData?.shipping?.address?.state) {
-    state = normalizeState(rawData.shipping.address.state);
-  } else if (rawData?.state) {
-    state = normalizeState(rawData.state);
-  }
-  
-  if (!state) continue;
-  
-  // ... resto do código
-}
-```
-
-#### 4. Calcular novos clientes por estado via pedidos
-
-```typescript
-// Criar mapa de email -> estado do primeiro pedido
-const emailToState = new Map<string, string>();
-for (const order of ordersData) {
-  const rawData = order.raw_data as Record<string, any> | null;
-  const email = order.customer_email;
-  if (!email || emailToState.has(email)) continue;
-  
-  let state: string | null = null;
-  if (rawData?.cliente?.uf) {
-    state = normalizeState(rawData.cliente.uf);
-  }
-  if (state) {
-    emailToState.set(email, state);
-  }
-}
-
-// Agregar novos clientes por estado
-const newCustomersByState = new Map<string, number>();
-for (const customer of newCustomersData || []) {
-  // Tentar obter estado do customer_rfv_summary
-  let state = normalizeState(customer.state);
-  
-  // Se null, buscar do mapa de emails
-  if (!state && customer.customer_email) {
-    state = emailToState.get(customer.customer_email) || null;
-  }
-  
-  if (!state) continue;
-  newCustomersByState.set(state, (newCustomersByState.get(state) || 0) + 1);
+export interface RegionalPerformanceData {
+  state: string;
+  stateName: string;
+  region: BrazilianRegion;
+  revenue: number;
+  orders: number;
+  // Spend por plataforma
+  spendMeta: number;
+  spendGoogle: number;
+  spendTiktok: number;
+  estimatedSpend: number; // total (meta + google + tiktok)
+  // Métricas derivadas
+  roas: number;
+  marginPct: number;
+  marginValue: number;
+  avgTicket: number;
+  sessions: number;
+  conversionRate: number;
+  newCustomers: number;
+  cac: number;
+  cpa: number;
 }
 ```
 
 ---
 
-## Resultado Esperado
+## Resultado Visual Esperado
 
-Após as correções:
-1. A tabela mostrará todos os 27 estados com dados de vendas
-2. As sessões serão corretamente mapeadas do GA4
-3. Novos clientes serão contabilizados por estado (via email)
-4. Todas as métricas (ROAS, CAC, CPA, Margem) serão calculadas corretamente
+### Modo Compacto
+```text
+┌────────────────────────────────────────────────────────────────────────────────────┐
+│ Performance por UF                           [📅 Ver mais detalhes] [🔍 Buscar UF] │
+├────────────────────────────────────────────────────────────────────────────────────┤
+│ UF    Vendas (R$)      Compras   Invest. Total (R$)   ROAS    Margem   CAC    → │
+│ SP    R$ 41.560,00     24        R$ 8.490,00          4.89x   3.1%     R$ 354 → │
+│ AM    R$ 45.670,00     28        R$ 9.330,00          4.89x   5.4%     R$ 333 → │
+└────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Modo Expandido
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Performance por UF                                                     [🚫 Ocultar detalhes] [🔍 Buscar UF]     │
+├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ UF   Vendas       Compras   Invest. Meta   Invest. Google   Invest. Total   ROAS    Ticket Médio   Margem   CAC │
+│ SP   R$ 41.560    24        R$ 6.230       R$ 2.260         R$ 8.490        4.89x   R$ 1.732       3.1%     →   │
+│ AM   R$ 45.670    28        R$ 6.850       R$ 2.480         R$ 9.330        4.89x   R$ 1.631       5.4%     →   │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
 
 ---
 
-## Melhoria Futura (Opcional)
+## Nota Importante: Limitação dos Dados de Investimento
 
-Para resolver permanentemente o problema de `state` null em `customer_rfv_summary`, podemos:
+Os valores de investimento **por plataforma por estado são estimativas proporcionais**, não dados reais segmentados por UF.
 
-1. Atualizar a RPC `refresh_customer_rfv_summary` para extrair o estado do `raw_data` dos pedidos
-2. Rodar uma migration para popular os registros existentes
+Para ter dados reais de investimento por região, seria necessário:
+1. Configurar as campanhas de Meta/Google com segmentação geográfica
+2. Usar a API de relatórios geográficos de cada plataforma
+3. Armazenar esses dados em uma nova tabela (`ads_spend_by_region`)
 
-Isso eliminaria a necessidade do workaround com `emailToState`.
+Isso pode ser uma melhoria futura, mas requer integração adicional com as APIs de anúncios.
