@@ -1,52 +1,214 @@
 
-# Correção: Produtos por Pedido e Distribuição de Pedidos por Cliente
+# Plano de Melhoria: Sistema de Mapeamento de Canais GA4
 
-## Problema 1: "Produtos por Pedido" e "Preço Médio Produto" mostram 0
+## Problemas Identificados
 
-### Causa Raiz
+### Problema 1: UTMs Descobertas Acumulam Infinitamente
+A tabela `utm_discovered` recebe upserts a cada sincronização do GA4 (linhas 715-737 do `sync-ga4/index.ts`), mas:
+- A contagem de sessões (`sessions_count`) é **substituída** a cada sync, não acumulada
+- UTMs já mapeadas continuam aparecendo na lista de "descobertas"
+- Não há diferenciação visual clara entre UTMs mapeadas e não mapeadas
 
-No arquivo `src/hooks/useOverviewMetrics.ts` (linhas 288-295), os valores estão **hardcoded como 0**:
+### Problema 2: Preview das Regras Mostra TODAS as UTMs
+No `ChannelMappingCard.tsx`, a função `getMatchingUtms` filtra UTMs que correspondem ao padrão da regra, mas:
+- Mostra tanto UTMs já atribuídas quanto não atribuídas
+- Não há opção de filtrar apenas UTMs **não atribuídas**
+- Isso confunde o usuário sobre o impacto real da regra
 
-```typescript
-// Note: These metrics are set to 0 since fetching raw_data causes timeouts
-// In a future optimization, we could fetch these via a separate Edge Function
-const cProductsPerOrder = 0;
-const pProductsPerOrder = 0;
-const cAvgProductPrice = 0;
-const pAvgProductPrice = 0;
-const cOrdersWithCoupon = 0;
-const pOrdersWithCoupon = 0;
-```
+### Problema 3: Regras de Mapeamento Fragmentadas
+O sistema tem regras criadas manualmente sem consolidação:
+- Múltiplas regras para o mesmo canal (ex: 3 regras para "facebook")
+- Padrões duplicados ou sobrepostos
+- Difícil visualizar cobertura total
 
-Os dados EXISTEM na tabela `ecommerce_orders.raw_data.produtos` (cada produto tem campo `qtd`), mas não estão sendo lidos porque a consulta causava timeouts no Supabase.
-
-### Solução
-
-Pré-agregar a contagem de produtos durante a sincronização Wbuy e armazenar em `kpi_daily`:
-
-1. **Criar novas colunas em `kpi_daily`**: `products_count`, `products_revenue`
-2. **Atualizar `sync-wbuy`**: Contar produtos durante agregação
-3. **Atualizar `useOverviewMetrics`**: Ler de `kpi_daily` ao invés de 0
+### Problema 4: Relatórios Não Refletem Canais Corretamente
+O `kpi_daily` só tem colunas fixas para canais específicos (`sessions_facebook`, `sessions_google`, etc.):
+- Canais como "social", "whatsapp", "email" só são populados pela **categoria**
+- Canais como "ig_shopping", "influencer" não têm coluna dedicada
+- Regras de mapeamento atualizadas não recalculam dados históricos
 
 ---
 
-## Problema 2: Distribuição de Receita precisa mostrar também distribuição de PEDIDOS
+## Soluções Propostas
 
-### Situação Atual
+### Solução 1: Separar UTMs Mapeadas de Não Mapeadas
 
-O hook `useCustomerAnalysis.ts` já calcula:
-- `newCustomers.orders` = 12 (quantidade de pedidos de clientes novos)
-- `returningCustomers.orders` = 18 (quantidade de pedidos recorrentes)
-- `newCustomersPct` = 42.7% (baseado em RECEITA)
-- `returningCustomersPct` = 57.3% (baseado em RECEITA)
+**Arquivo:** `src/components/integrations/UtmDiscoveredTable.tsx`
 
-### Solução
+Adicionar filtro de status com 3 opções:
+1. "Todas" - mostra tudo
+2. "Não mapeadas" - apenas `assigned_channel = null` ou `other`
+3. "Mapeadas" - apenas com canal atribuído
 
-Adicionar novas métricas de porcentagem baseadas em PEDIDOS:
-- `newOrdersPct` = (pedidos novos / total pedidos) × 100
-- `returningOrdersPct` = (pedidos recorrentes / total pedidos) × 100
+```typescript
+// Novo estado para filtro
+const [statusFilter, setStatusFilter] = useState<"all" | "unmapped" | "mapped">("unmapped");
 
-E atualizar o componente para mostrar ambas as distribuições.
+// Filtro aplicado
+const filteredByStatus = filteredData.filter(row => {
+  if (statusFilter === "all") return true;
+  const isMapped = row.assigned_channel && row.assigned_channel !== "other";
+  return statusFilter === "mapped" ? isMapped : !isMapped;
+});
+```
+
+**UI:** Adicionar ToggleGroup antes da tabela:
+```
+[Não Mapeadas (5)] [Mapeadas (23)] [Todas (28)]
+```
+
+### Solução 2: Filtro de UTMs Não Atribuídas no Preview das Regras
+
+**Arquivo:** `src/components/integrations/ChannelMappingCard.tsx`
+
+Modificar o preview para mostrar APENAS UTMs que:
+1. Correspondem ao padrão da regra
+2. Ainda NÃO têm canal atribuído (ou têm `other`)
+
+```typescript
+const unmappedMatchingUtms = matchingUtms.filter(
+  utm => !utm.assigned_channel || utm.assigned_channel === "other"
+);
+
+// E mostrar contador separado
+{matchingUtms.length > 0 && (
+  <Badge variant="secondary" className="ml-2 text-xs">
+    {unmappedMatchingUtms.length} não atribuídas / {matchingUtms.length} total
+  </Badge>
+)}
+```
+
+Adicionar toggle no preview para alternar entre:
+- "Apenas não atribuídas" (padrão)
+- "Todas que correspondem"
+
+### Solução 3: Consolidador de Regras
+
+**Novo Arquivo:** `src/components/integrations/RuleConsolidator.tsx`
+
+Criar ferramenta para analisar e consolidar regras fragmentadas:
+
+```
+┌────────────────────────────────────────────────────────────────┐
+│  Analisar Regras                                               │
+├────────────────────────────────────────────────────────────────┤
+│                                                                │
+│  ⚠️ Detectamos 3 regras para "Facebook" que podem ser         │
+│     consolidadas em 1 regra:                                   │
+│                                                                │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │ Regra #1: utm_source contém "instagram_ads"              │  │
+│  │ Regra #8: utm_source contém "ig"                         │  │
+│  │ Regra #10: utm_source contém "ads, ades"                 │  │
+│  │                                                          │  │
+│  │ → Sugestão: Consolidar em:                               │  │
+│  │   utm_source: instagram_ads, ig, ads, ades               │  │
+│  │   utm_medium: cpc, paid, pago, instagram_ads             │  │
+│  └──────────────────────────────────────────────────────────┘  │
+│                                                                │
+│  [Aplicar Consolidação]   [Ignorar]                            │
+│                                                                │
+└────────────────────────────────────────────────────────────────┘
+```
+
+### Solução 4: Re-Classificação em Lote
+
+**Novo Endpoint:** Quando regras são salvas, oferecer opção de re-classificar UTMs descobertas:
+
+**Arquivo:** `src/hooks/useIntegrations.ts`
+
+```typescript
+// Nova mutation para re-classificar UTMs após salvar regra
+const reclassifyUtms = useMutation({
+  mutationFn: async () => {
+    const { data: mappings } = await supabase
+      .from("utm_channel_mappings")
+      .select("*")
+      .eq("account_id", accountId)
+      .eq("is_active", true)
+      .order("priority", { ascending: false });
+
+    const { data: utms } = await supabase
+      .from("utm_discovered")
+      .select("*")
+      .eq("account_id", accountId);
+
+    // Re-classificar cada UTM baseado nas regras atuais
+    for (const utm of utms || []) {
+      const newChannel = classifyChannelLocally(utm.utm_source, utm.utm_medium, mappings || []);
+      await supabase
+        .from("utm_discovered")
+        .update({ assigned_channel: newChannel })
+        .eq("id", utm.id);
+    }
+  },
+});
+```
+
+### Solução 5: Melhoria na UI da Tabela de UTMs Descobertas
+
+**Arquivo:** `src/components/integrations/UtmDiscoveredTable.tsx`
+
+Adicionar:
+1. Coluna de "Ações" com botão "Aplicar Regra"
+2. Checkbox para seleção múltipla
+3. Botão "Criar Regra para Selecionados"
+4. Ordenação por diferentes colunas (sessões, canal, data)
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  [ ] utm_source        utm_medium       Sessões    Canal         Ações     │
+├─────────────────────────────────────────────────────────────────────────────┤
+│  [x] instagram_ads     cpc              5.425      📘 Facebook   ✓ Mapeado │
+│  [ ] (not set)         (not set)        2.040      ❓ Outros     [+ Regra] │
+│  [ ] l.instagram.com   referral         1.509      🔗 Referral   ✓ Mapeado │
+│  [x] ig                Instagram_Feed   444        ❓ Outros     [+ Regra] │
+│  [x] rptn              whatsapp         233        ❓ Outros     [+ Regra] │
+├─────────────────────────────────────────────────────────────────────────────┤
+│  [2 selecionados]  [Criar Regra para Selecionados ▼]                        │
+│                    ├─ WhatsApp (rptn)                                       │
+│                    └─ Social (ig)                                           │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Solução 6: Melhorar Sincronização de Canais nos Relatórios
+
+**Problema identificado:** O `sync-ga4` classifica sessões apenas em colunas fixas no `kpi_daily`:
+
+```typescript
+// sync-ga4 linha 490-512:
+if (channelName === "facebook") dailyData[...].sessions_facebook += sessions;
+else if (channelName === "google") dailyData[...].sessions_google += sessions;
+// ... apenas 5 canais hardcoded
+```
+
+Canais como `ig_shopping`, `influencer`, etc. caem em "Outros".
+
+**Opção A (Curto Prazo):** Mapear mais canais para categorias existentes:
+```typescript
+// Em sync-ga4, expandir mapeamento:
+const channelToColumn: Record<string, string> = {
+  facebook: "sessions_facebook",
+  google: "sessions_google",
+  tiktok: "sessions_tiktok",
+  ig_shopping: "sessions_facebook", // IG Shopping → Facebook
+  influencer: "sessions_social",    // Influencer → Social
+  // ...
+};
+```
+
+**Opção B (Médio Prazo):** Criar tabela `kpi_daily_by_channel` mais flexível:
+```sql
+CREATE TABLE kpi_daily_by_channel (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID REFERENCES ecommerce_accounts(id),
+  date DATE NOT NULL,
+  channel TEXT NOT NULL,
+  category TEXT NOT NULL,
+  sessions INTEGER DEFAULT 0,
+  UNIQUE(account_id, date, channel)
+);
+```
 
 ---
 
@@ -54,152 +216,78 @@ E atualizar o componente para mostrar ambas as distribuições.
 
 | Arquivo | Mudança |
 |---------|---------|
-| `supabase/functions/sync-wbuy/index.ts` | Agregar `products_count` e `products_revenue` por dia |
-| `src/hooks/useOverviewMetrics.ts` | Ler `products_count` de `kpi_daily` e calcular métricas |
-| `src/hooks/useCustomerAnalysis.ts` | Adicionar `newOrdersPct` e `returningOrdersPct` |
-| `src/components/overview/CustomerAnalysisSection.tsx` | Adicionar segundo gráfico ou tabs para distribuição de pedidos |
+| `src/components/integrations/UtmDiscoveredTable.tsx` | Adicionar filtro de status (mapeado/não mapeado), seleção múltipla |
+| `src/components/integrations/ChannelMappingCard.tsx` | Filtrar preview para mostrar apenas UTMs não atribuídas |
+| `src/components/integrations/UtmMappingSection.tsx` | Adicionar botão "Reclassificar UTMs" e consolidador de regras |
+| `src/hooks/useIntegrations.ts` | Adicionar mutation `reclassifyUtms` |
+| `supabase/functions/sync-ga4/index.ts` | Expandir mapeamento de canais para colunas de sessão |
 
 ---
 
-## Implementação Detalhada
+## Fluxo de Trabalho Melhorado
 
-### Parte 1: Migração do Banco de Dados
-
-Adicionar colunas em `kpi_daily`:
-
-```sql
-ALTER TABLE public.kpi_daily 
-ADD COLUMN IF NOT EXISTS products_count INTEGER DEFAULT 0,
-ADD COLUMN IF NOT EXISTS orders_with_coupon INTEGER DEFAULT 0;
-```
-
-### Parte 2: Atualizar sync-wbuy
-
-Na função `aggregateOrdersByDate`, adicionar contagem de produtos:
-
-```typescript
-interface DailyAggregation {
-  // ... campos existentes ...
-  products_count: number;        // NOVO: total de produtos vendidos
-  orders_with_coupon: number;    // NOVO: pedidos com cupom
-}
-
-// No loop de agregação:
-const produtos = order.produtos || [];
-const productsInOrder = produtos.reduce((sum, p) => 
-  sum + (Number(p.qtd) || Number(p.quantidade) || 1), 0);
-agg.products_count += productsInOrder;
-
-// Verificar cupom
-if (order.cupom?.cupom || order.cupom?.codigo) {
-  agg.orders_with_coupon++;
-}
-```
-
-### Parte 3: Atualizar useOverviewMetrics
-
-Substituir os valores hardcoded por cálculos reais:
-
-```typescript
-// Ler products_count de kpi_daily
-const cProductsCount = sumKpi(currentKpi, "products_count");
-const pProductsCount = sumKpi(prevKpi, "products_count");
-
-// Calcular métricas
-const cProductsPerOrder = cOrdersPaid > 0 ? cProductsCount / cOrdersPaid : 0;
-const pProductsPerOrder = pOrdersPaid > 0 ? pProductsCount / pOrdersPaid : 0;
-
-const cAvgProductPrice = cProductsCount > 0 ? cGrossProfit / cProductsCount : 0;
-const pAvgProductPrice = pProductsCount > 0 ? pGrossProfit / pProductsCount : 0;
-
-// Cupom
-const cOrdersWithCoupon = sumKpi(currentKpi, "orders_with_coupon");
-const pOrdersWithCoupon = sumKpi(prevKpi, "orders_with_coupon");
-```
-
-### Parte 4: Atualizar useCustomerAnalysis
-
-Adicionar percentuais baseados em quantidade de pedidos:
-
-```typescript
-export interface CustomerAnalysisData {
-  // ... campos existentes ...
-  newOrdersPct: number;        // NOVO: % de pedidos de clientes novos
-  returningOrdersPct: number;  // NOVO: % de pedidos recorrentes
-}
-
-// No final da função:
-const totalOrders = newCustomers.orders + returningCustomers.orders;
-const newOrdersPct = totalOrders > 0 ? (newCustomers.orders / totalOrders) * 100 : 0;
-const returningOrdersPct = totalOrders > 0 ? (returningCustomers.orders / totalOrders) * 100 : 0;
-```
-
-### Parte 5: Atualizar CustomerAnalysisSection UI
-
-Transformar o card de "Distribuição de Receita" em um card com duas visualizações:
-
-```
-┌─────────────────────────────────────────────────────────┐
-│  Distribuição de Receita                                │
-├─────────────────────────────────────────────────────────┤
-│                                                         │
-│  [🍩 Gráfico Donut]        ● Novos                      │
-│                              42.7% - R$ 12.998,73       │
-│                            ● Recorrentes                │
-│                              57.3% - R$ 17.408,62       │
-│                                                         │
-│  ─────────────────────────────────────────────────────  │
-│                                                         │
-│  Distribuição de Pedidos                                │
-│  ┌────────────────────────────────────────────────────┐ │
-│  │ ████████████░░░░░░░░░░░░░░░░░░░░░ 40%  12 novos    │ │
-│  │ ██████████████████████░░░░░░░░░░░ 60%  18 recorr.  │ │
-│  └────────────────────────────────────────────────────┘ │
-│                                                         │
-└─────────────────────────────────────────────────────────┘
-```
-
-O card manterá o gráfico de pizza para receita e adicionará uma barra horizontal para distribuição de pedidos, fornecendo ambas as visualizações de forma compacta.
-
----
-
-## Fluxo de Dados Após Correção
-
-```
-1. sync-wbuy processa pedidos da Wbuy
-           ↓
-2. Para cada pedido, conta produtos em raw_data.produtos
-           ↓
-3. Agrega por dia e salva em kpi_daily:
-   - products_count (soma de todos qtd)
-   - orders_with_coupon
-           ↓
-4. useOverviewMetrics lê de kpi_daily:
-   - productsPerOrder = products_count / orders_paid
-   - avgProductPrice = revenue_products / products_count
-           ↓
-5. UI exibe valores reais nos cards
+```text
+1. DESCOBERTA
+   ┌──────────────────────────────────────────────────────┐
+   │ sync-ga4 sincroniza e descobre UTMs                  │
+   │ utm_discovered recebe upsert                         │
+   │ assigned_channel é calculado na hora                 │
+   └──────────────────────────────────────────────────────┘
+                           ↓
+2. TRIAGEM (novo!)
+   ┌──────────────────────────────────────────────────────┐
+   │ UI mostra aba "Não Mapeadas" por padrão              │
+   │ Usuário vê apenas o que precisa de atenção           │
+   │ Contador "5 não mapeados" aparece no badge           │
+   └──────────────────────────────────────────────────────┘
+                           ↓
+3. CRIAÇÃO DE REGRA
+   ┌──────────────────────────────────────────────────────┐
+   │ Usuário seleciona UTMs não mapeadas                  │
+   │ Clica "Criar Regra" → abre card com padrões sugeridos│
+   │ Salva regra                                          │
+   └──────────────────────────────────────────────────────┘
+                           ↓
+4. RE-CLASSIFICAÇÃO (novo!)
+   ┌──────────────────────────────────────────────────────┐
+   │ Ao salvar regra, aparece modal:                      │
+   │ "Deseja re-classificar 5 UTMs com a nova regra?"     │
+   │ [Sim] atualiza assigned_channel imediatamente        │
+   └──────────────────────────────────────────────────────┘
+                           ↓
+5. VALIDAÇÃO
+   ┌──────────────────────────────────────────────────────┐
+   │ Preview da regra mostra apenas UTMs NÃO atribuídas   │
+   │ Usuário confirma que a regra captura o esperado      │
+   │ Badge de "não mapeados" diminui para 0               │
+   └──────────────────────────────────────────────────────┘
+                           ↓
+6. RELATÓRIOS (próxima sync)
+   ┌──────────────────────────────────────────────────────┐
+   │ sync-ga4 usa regras atualizadas                      │
+   │ kpi_daily recebe sessões nos canais corretos         │
+   │ Gráficos de distribuição refletem dados atualizados  │
+   └──────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Nota sobre Re-sincronização
+## Prioridade de Implementação
 
-Após implementar as mudanças no `sync-wbuy`, será necessário **re-sincronizar os dados** para popular as novas colunas. O usuário pode:
-
-1. Ir em Integrações → Wbuy → "Sincronizar Agora"
-2. Ou aguardar a próxima sincronização automática
-
-Os dados históricos só terão as novas métricas após a re-sincronização.
+| Prioridade | Tarefa | Impacto |
+|------------|--------|---------|
+| 1 | Filtro mapeado/não mapeado na tabela UTM | Organiza a visualização imediatamente |
+| 2 | Filtro no preview das regras | Evita confusão sobre impacto da regra |
+| 3 | Reclassificação ao salvar regra | UTMs são atualizadas sem re-sync |
+| 4 | Expandir mapeamento no sync-ga4 | Relatórios refletem mais canais |
+| 5 | Consolidador de regras | Reduz fragmentação |
 
 ---
 
-## Resumo das Mudanças
+## Resultado Esperado
 
-| Mudança | Impacto |
-|---------|---------|
-| Nova coluna `products_count` em `kpi_daily` | Permite calcular produtos/pedido sem timeout |
-| Nova coluna `orders_with_coupon` em `kpi_daily` | Permite contar cupons sem ler raw_data |
-| `useOverviewMetrics` lê de kpi_daily | Cards mostram valores reais |
-| `useCustomerAnalysis` retorna `newOrdersPct` | Permite exibir distribuição de pedidos |
-| `CustomerAnalysisSection` mostra barra horizontal | UI completa com receita E pedidos |
+1. **Tabela organizada**: Usuário vê por padrão apenas UTMs que precisam de ação
+2. **Preview preciso**: Ao editar regra, vê apenas UTMs que serão NOVAS capturas
+3. **Classificação instantânea**: Ao salvar regra, UTMs já existentes são reclassificadas
+4. **Relatórios corretos**: Distribuição de canais reflete mapeamentos configurados
+5. **Menos fragmentação**: Ferramenta sugere consolidação de regras similares
