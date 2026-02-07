@@ -26,12 +26,13 @@
 
 | Funcionalidade | Prioridade | Status Atual |
 |----------------|-----------|--------------|
-| Página de Tarefas funcional (Kanban) | Alta | ❌ Placeholder |
-| Busca global (Ctrl+K) | Média | ❌ Não existe |
-| Breadcrumbs | Baixa | ❌ Não existe |
+| Página de Tarefas funcional (Kanban) | Alta | ✅ Completo |
+| Busca global (Ctrl+K) | Média | ✅ Completo |
+| Breadcrumbs | Baixa | ✅ Completo |
+| Badge de insights não lidos | Baixa | ✅ Completo |
+| Página de Correlações | Média | ✅ Completo |
 | Exportação para Google Sheets | Baixa | ❌ Não existe |
 | Margem Ads por estado | Média | ❌ Não existe |
-| Correlações guiadas | Média | ❌ Placeholder |
 | Página "Ano" agregada | Baixa | ❌ Placeholder |
 | Conteúdo Social | Baixa | ❌ Placeholder |
 | Planejamento de Ações | Média | ❌ Placeholder |

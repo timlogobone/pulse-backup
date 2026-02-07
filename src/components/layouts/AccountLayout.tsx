@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccount } from "@/contexts/AccountContext";
+import { useUnreadInsights } from "@/hooks/useUnreadInsights";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -77,6 +78,7 @@ interface NavItem {
   label: string;
   icon?: LucideIcon;
   isNew?: boolean;
+  hasBadge?: boolean; // For items that show dynamic badges like unread counts
 }
 
 interface NavGroup {
@@ -124,7 +126,8 @@ const accountNavGroups: NavGroup[] = [
     label: "Insights",
     icon: Brain,
     items: [
-      { path: "insights", label: "Feed de IA", icon: Brain },
+      { path: "insights", label: "Feed de IA", icon: Brain, hasBadge: true },
+      { path: "correlations", label: "Correlações", icon: GitCompare },
     ],
   },
   {
@@ -176,6 +179,7 @@ export function AccountLayout({ children }: AccountLayoutProps) {
     setPeriod,
     orgName,
   } = useAccount();
+  const { data: unreadCount = 0 } = useUnreadInsights();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -278,6 +282,7 @@ export function AccountLayout({ children }: AccountLayoutProps) {
   const renderNavItem = (item: NavItem, indented = false) => {
     const Icon = item.icon;
     const active = isActive(item.path);
+    const showBadge = item.hasBadge && unreadCount > 0;
 
     if (isCollapsed) {
       return (
@@ -286,18 +291,26 @@ export function AccountLayout({ children }: AccountLayoutProps) {
             <Link
               to={getNavPath(item.path)}
               className={cn(
-                "flex items-center justify-center h-10 w-full rounded-lg transition-colors",
+                "flex items-center justify-center h-10 w-full rounded-lg transition-colors relative",
                 "text-sidebar-foreground hover:bg-muted/50",
                 active && "bg-primary/10 text-primary"
               )}
               onClick={() => setSidebarOpen(false)}
             >
               {Icon && <Icon className="h-5 w-5" />}
+              {showBadge && (
+                <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-primary" />
+              )}
             </Link>
           </TooltipTrigger>
           <TooltipContent side="right">
             <div className="flex items-center gap-2">
               {item.label}
+              {showBadge && (
+                <Badge className="text-[9px] px-1.5 py-0 bg-primary text-primary-foreground">
+                  {unreadCount}
+                </Badge>
+              )}
               {item.isNew && (
                 <Badge variant="secondary" className="text-[9px] px-1 py-0">
                   Em breve
@@ -322,6 +335,11 @@ export function AccountLayout({ children }: AccountLayoutProps) {
       >
         {Icon && <Icon className="h-4 w-4 flex-shrink-0" />}
         <span className="truncate flex-1">{item.label}</span>
+        {showBadge && (
+          <Badge className="text-[9px] px-1.5 py-0 ml-auto flex-shrink-0 bg-primary text-primary-foreground">
+            {unreadCount}
+          </Badge>
+        )}
         {item.isNew && (
           <Badge variant="secondary" className="text-[9px] px-1.5 py-0 ml-auto flex-shrink-0">
             Em breve
