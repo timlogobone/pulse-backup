@@ -9,20 +9,16 @@ interface RegionalSummaryCardsProps {
 }
 
 function formatCurrency(value: number): string {
-  if (value >= 1000000) {
-    return `R$ ${(value / 1000000).toFixed(1)}M`;
-  }
-  if (value >= 1000) {
-    return `R$ ${(value / 1000).toFixed(1)}K`;
-  }
-  return `R$ ${value.toFixed(0)}`;
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
 }
 
 function formatNumber(value: number): string {
-  if (value >= 1000) {
-    return `${(value / 1000).toFixed(1)}K`;
-  }
-  return value.toFixed(0);
+  return new Intl.NumberFormat("pt-BR").format(Math.round(value));
 }
 
 function calculateVariation(current: number, previous: number): number {
@@ -45,7 +41,7 @@ function MetricCard({ label, value, variation, inverted = false }: MetricCardPro
     <Card className="bg-card/50 border-border/50">
       <CardContent className="p-4">
         <p className="text-xs text-muted-foreground mb-1">{label}</p>
-        <p className="text-xl font-bold">{value}</p>
+        <p className="text-xl font-bold tabular-nums">{value}</p>
         {hasVariation && (
           <div className={cn(
             "flex items-center gap-1 text-xs mt-1",
@@ -56,7 +52,7 @@ function MetricCard({ label, value, variation, inverted = false }: MetricCardPro
             ) : (
               <TrendingDown className="h-3 w-3" />
             )}
-            <span>{Math.abs(variation!).toFixed(1)}%</span>
+            <span className="tabular-nums">{Math.abs(variation!).toFixed(1)}%</span>
           </div>
         )}
         {variation === 0 && (

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,6 +15,7 @@ import {
   RegionalPerformanceTable,
   RegionalStateSheet,
 } from "@/components/regional";
+import { DateRange } from "react-day-picker";
 
 export default function RegionalAdsPage() {
   const { currentAccount } = useApp();
@@ -22,11 +23,25 @@ export default function RegionalAdsPage() {
   const [regionFilter, setRegionFilter] = useState<BrazilianRegion | "all">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedState, setSelectedState] = useState<RegionalPerformanceData | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
+  const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>(undefined);
 
-  const { data, comparison, nationalAverages, isLoading } = useRegionalAdsPerformance(
-    days,
-    regionFilter
-  );
+  // Compute effective dates for the hook
+  const hookParams = useMemo(() => {
+    if (customDateRange?.from && customDateRange?.to) {
+      return {
+        startDate: customDateRange.from,
+        endDate: customDateRange.to,
+        regionFilter,
+      };
+    }
+    return {
+      days,
+      regionFilter,
+    };
+  }, [days, regionFilter, customDateRange]);
+
+  const { data, comparison, nationalAverages, isLoading } = useRegionalAdsPerformance(hookParams);
 
   const handleStateClick = (state: RegionalPerformanceData) => {
     setSelectedState(state);
@@ -53,6 +68,8 @@ export default function RegionalAdsPage() {
           setRegionFilter={setRegionFilter}
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
+          customDateRange={customDateRange}
+          setCustomDateRange={setCustomDateRange}
         />
 
         {/* Summary Cards */}
@@ -77,6 +94,8 @@ export default function RegionalAdsPage() {
             data={data}
             searchQuery={searchQuery}
             onStateClick={handleStateClick}
+            showDetails={showDetails}
+            onToggleDetails={() => setShowDetails(!showDetails)}
           />
         ) : (
           <div className="text-center py-12 text-muted-foreground">

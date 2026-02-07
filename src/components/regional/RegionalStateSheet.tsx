@@ -43,8 +43,8 @@ function formatCurrency(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency: "BRL",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(value);
 }
 
@@ -85,7 +85,7 @@ function MetricComparison({
           {icon}
           <span>{label}</span>
         </div>
-        <span className="font-bold">{formatValue(value)}</span>
+        <span className="font-bold tabular-nums">{formatValue(value)}</span>
       </div>
       <div className="space-y-1">
         <Progress
@@ -93,12 +93,12 @@ function MetricComparison({
           className="h-2"
         />
         <div className="flex items-center justify-between text-xs">
-          <span className="text-muted-foreground">
+          <span className="text-muted-foreground tabular-nums">
             Média nacional: {formatValue(nationalAvg)}
           </span>
           {diff !== 0 && (
             <span className={cn(
-              "flex items-center gap-1",
+              "flex items-center gap-1 tabular-nums",
               isGood ? "text-emerald-400" : "text-red-400"
             )}>
               {isAbove ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
@@ -218,20 +218,20 @@ export function RegionalStateSheet({
             <Card className="bg-card/50">
               <CardContent className="p-3 text-center">
                 <p className="text-xs text-muted-foreground">Receita</p>
-                <p className="text-lg font-bold">{formatCurrency(state.revenue)}</p>
+                <p className="text-lg font-bold tabular-nums">{formatCurrency(state.revenue)}</p>
               </CardContent>
             </Card>
             <Card className="bg-card/50">
               <CardContent className="p-3 text-center">
                 <p className="text-xs text-muted-foreground">Pedidos</p>
-                <p className="text-lg font-bold">{state.orders}</p>
+                <p className="text-lg font-bold tabular-nums">{state.orders}</p>
               </CardContent>
             </Card>
             <Card className="bg-card/50">
               <CardContent className="p-3 text-center">
                 <p className="text-xs text-muted-foreground">ROAS</p>
                 <p className={cn(
-                  "text-lg font-bold",
+                  "text-lg font-bold tabular-nums",
                   state.roas >= 3 ? "text-emerald-400" : state.roas >= 2 ? "text-yellow-400" : "text-red-400"
                 )}>
                   {state.roas.toFixed(2)}x
@@ -242,7 +242,7 @@ export function RegionalStateSheet({
               <CardContent className="p-3 text-center">
                 <p className="text-xs text-muted-foreground">Margem</p>
                 <p className={cn(
-                  "text-lg font-bold",
+                  "text-lg font-bold tabular-nums",
                   state.marginPct >= 20 ? "text-emerald-400" : state.marginPct >= 10 ? "text-yellow-400" : "text-red-400"
                 )}>
                   {state.marginPct.toFixed(1)}%
@@ -250,6 +250,34 @@ export function RegionalStateSheet({
               </CardContent>
             </Card>
           </div>
+
+          <Separator />
+
+          {/* Spend by Platform */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm">Investimento por Plataforma</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Meta Ads</span>
+                <span className="font-medium tabular-nums">{formatCurrency(state.spendMeta)}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Google Ads</span>
+                <span className="font-medium tabular-nums">{formatCurrency(state.spendGoogle)}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">TikTok Ads</span>
+                <span className="font-medium tabular-nums">{formatCurrency(state.spendTiktok)}</span>
+              </div>
+              <Separator className="my-2" />
+              <div className="flex items-center justify-between font-medium">
+                <span className="text-sm">Total Estimado</span>
+                <span className="tabular-nums">{formatCurrency(state.estimatedSpend)}</span>
+              </div>
+            </CardContent>
+          </Card>
 
           <Separator />
 
@@ -312,19 +340,19 @@ export function RegionalStateSheet({
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
               <p className="text-muted-foreground">Novos Clientes</p>
-              <p className="font-medium">{state.newCustomers}</p>
+              <p className="font-medium tabular-nums">{state.newCustomers}</p>
             </div>
             <div>
               <p className="text-muted-foreground">Sessões</p>
-              <p className="font-medium">{state.sessions.toLocaleString("pt-BR")}</p>
+              <p className="font-medium tabular-nums">{state.sessions.toLocaleString("pt-BR")}</p>
             </div>
             <div>
               <p className="text-muted-foreground">Investimento Est.</p>
-              <p className="font-medium">{formatCurrency(state.estimatedSpend)}</p>
+              <p className="font-medium tabular-nums">{formatCurrency(state.estimatedSpend)}</p>
             </div>
             <div>
               <p className="text-muted-foreground">Margem Absoluta</p>
-              <p className="font-medium">{formatCurrency(state.marginValue)}</p>
+              <p className="font-medium tabular-nums">{formatCurrency(state.marginValue)}</p>
             </div>
           </div>
 
