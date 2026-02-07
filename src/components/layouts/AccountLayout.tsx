@@ -53,6 +53,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
+  Tag,
   Target,
   TrendingUp,
   Truck,
@@ -136,6 +137,8 @@ const accountNavGroups: NavGroup[] = [
     icon: ShoppingBag,
     items: [
       { path: "orders", label: "Pedidos", icon: ShoppingBag },
+      { path: "shipping", label: "Frete", icon: Truck },
+      { path: "coupons", label: "Cupons", icon: Tag },
     ],
   },
   {
