@@ -11,6 +11,10 @@ export interface RegionalPerformanceData {
   region: BrazilianRegion;
   revenue: number;
   orders: number;
+  // Spend by platform
+  spendMeta: number;
+  spendGoogle: number;
+  spendTiktok: number;
   estimatedSpend: number;
   roas: number;
   marginPct: number;
@@ -27,6 +31,9 @@ export interface RegionalPerformanceTotals {
   totalRevenue: number;
   totalOrders: number;
   totalSpend: number;
+  totalSpendMeta: number;
+  totalSpendGoogle: number;
+  totalSpendTiktok: number;
   avgRoas: number;
   avgMargin: number;
   totalNewCustomers: number;
@@ -200,24 +207,37 @@ function getStateRegion(state: string): BrazilianRegion {
   return "sudeste"; // default fallback
 }
 
+export interface UseRegionalAdsPerformanceParams {
+  days?: number;
+  regionFilter?: BrazilianRegion | "all";
+  startDate?: Date;
+  endDate?: Date;
+}
+
 export function useRegionalAdsPerformance(
-  days: number = 30,
-  regionFilter: BrazilianRegion | "all" = "all"
+  params: UseRegionalAdsPerformanceParams = {}
 ): UseRegionalAdsPerformanceResult {
   const { currentAccount } = useApp();
+  const { days = 30, regionFilter = "all", startDate: customStartDate, endDate: customEndDate } = params;
 
-  const endDate = new Date();
-  const startDate = new Date();
-  startDate.setDate(startDate.getDate() - days);
+  // Calculate date range
+  const endDate = customEndDate || new Date();
+  const startDate = customStartDate || (() => {
+    const d = new Date();
+    d.setDate(d.getDate() - days);
+    return d;
+  })();
   
+  // Calculate previous period for comparison
+  const daysDiff = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
   const previousEndDate = new Date(startDate);
   previousEndDate.setDate(previousEndDate.getDate() - 1);
   const previousStartDate = new Date(previousEndDate);
-  previousStartDate.setDate(previousStartDate.getDate() - days);
+  previousStartDate.setDate(previousStartDate.getDate() - daysDiff);
 
   // Fetch orders with state data (current period)
   const { data: ordersData, isLoading: ordersLoading } = useQuery({
-    queryKey: ["regional-orders", currentAccount?.id, days],
+    queryKey: ["regional-orders", currentAccount?.id, startDate.toISOString(), endDate.toISOString()],
     queryFn: async () => {
       if (!currentAccount?.id) return [];
 
@@ -238,7 +258,7 @@ export function useRegionalAdsPerformance(
 
   // Fetch orders (previous period for comparison)
   const { data: previousOrdersData, isLoading: previousOrdersLoading } = useQuery({
-    queryKey: ["regional-orders-previous", currentAccount?.id, days],
+    queryKey: ["regional-orders-previous", currentAccount?.id, previousStartDate.toISOString(), previousEndDate.toISOString()],
     queryFn: async () => {
       if (!currentAccount?.id) return [];
 
@@ -259,7 +279,7 @@ export function useRegionalAdsPerformance(
 
   // Fetch new customers (first_order_date in period)
   const { data: newCustomersData, isLoading: newCustomersLoading } = useQuery({
-    queryKey: ["regional-new-customers", currentAccount?.id, days],
+    queryKey: ["regional-new-customers", currentAccount?.id, startDate.toISOString(), endDate.toISOString()],
     queryFn: async () => {
       if (!currentAccount?.id) return [];
 
@@ -277,25 +297,27 @@ export function useRegionalAdsPerformance(
     staleTime: 10 * 60 * 1000,
   });
 
-  // Fetch KPI data for total spend
+  // Fetch KPI data for total spend by platform
   const { data: kpiData, isLoading: kpiLoading } = useQuery({
-    queryKey: ["regional-kpi", currentAccount?.id, days],
+    queryKey: ["regional-kpi-platform", currentAccount?.id, startDate.toISOString(), endDate.toISOString()],
     queryFn: async () => {
       if (!currentAccount?.id) return null;
 
       const { data, error } = await supabase
         .from("kpi_daily")
-        .select("spend")
+        .select("spend, spend_facebook, spend_google, spend_tiktok")
         .eq("account_id", currentAccount.id)
         .gte("date", startDate.toISOString().split("T")[0])
         .lte("date", endDate.toISOString().split("T")[0]);
 
       if (error) throw error;
       
-      const totalSpend = (data || []).reduce((acc, row) => 
-        acc + (row.spend || 0), 0);
+      const totalSpend = (data || []).reduce((acc, row) => acc + (row.spend || 0), 0);
+      const totalSpendMeta = (data || []).reduce((acc, row) => acc + (row.spend_facebook || 0), 0);
+      const totalSpendGoogle = (data || []).reduce((acc, row) => acc + (row.spend_google || 0), 0);
+      const totalSpendTiktok = (data || []).reduce((acc, row) => acc + (row.spend_tiktok || 0), 0);
       
-      return { totalSpend };
+      return { totalSpend, totalSpendMeta, totalSpendGoogle, totalSpendTiktok };
     },
     enabled: !!currentAccount?.id,
     staleTime: 10 * 60 * 1000,
@@ -303,23 +325,25 @@ export function useRegionalAdsPerformance(
 
   // Fetch previous period KPI data
   const { data: previousKpiData, isLoading: previousKpiLoading } = useQuery({
-    queryKey: ["regional-kpi-previous", currentAccount?.id, days],
+    queryKey: ["regional-kpi-previous", currentAccount?.id, previousStartDate.toISOString(), previousEndDate.toISOString()],
     queryFn: async () => {
       if (!currentAccount?.id) return null;
 
       const { data, error } = await supabase
         .from("kpi_daily")
-        .select("spend")
+        .select("spend, spend_facebook, spend_google, spend_tiktok")
         .eq("account_id", currentAccount.id)
         .gte("date", previousStartDate.toISOString().split("T")[0])
         .lte("date", previousEndDate.toISOString().split("T")[0]);
 
       if (error) throw error;
       
-      const totalSpend = (data || []).reduce((acc, row) => 
-        acc + (row.spend || 0), 0);
+      const totalSpend = (data || []).reduce((acc, row) => acc + (row.spend || 0), 0);
+      const totalSpendMeta = (data || []).reduce((acc, row) => acc + (row.spend_facebook || 0), 0);
+      const totalSpendGoogle = (data || []).reduce((acc, row) => acc + (row.spend_google || 0), 0);
+      const totalSpendTiktok = (data || []).reduce((acc, row) => acc + (row.spend_tiktok || 0), 0);
       
-      return { totalSpend };
+      return { totalSpend, totalSpendMeta, totalSpendGoogle, totalSpendTiktok };
     },
     enabled: !!currentAccount?.id,
     staleTime: 10 * 60 * 1000,
@@ -327,7 +351,7 @@ export function useRegionalAdsPerformance(
 
   // Fetch regional session data
   const { data: regionalData, isLoading: regionalLoading } = useQuery({
-    queryKey: ["regional-sessions", currentAccount?.id, days],
+    queryKey: ["regional-sessions", currentAccount?.id, startDate.toISOString(), endDate.toISOString()],
     queryFn: async () => {
       if (!currentAccount?.id) return [];
 
@@ -353,6 +377,9 @@ export function useRegionalAdsPerformance(
           totalRevenue: 0,
           totalOrders: 0,
           totalSpend: 0,
+          totalSpendMeta: 0,
+          totalSpendGoogle: 0,
+          totalSpendTiktok: 0,
           avgRoas: 0,
           avgMargin: 0,
           totalNewCustomers: 0,
@@ -440,6 +467,9 @@ export function useRegionalAdsPerformance(
     // Calculate totals
     const totalRevenue = Array.from(stateMap.values()).reduce((acc, v) => acc + v.revenue, 0);
     const totalSpend = kpiData.totalSpend || 0;
+    const totalSpendMeta = kpiData.totalSpendMeta || 0;
+    const totalSpendGoogle = kpiData.totalSpendGoogle || 0;
+    const totalSpendTiktok = kpiData.totalSpendTiktok || 0;
 
     // Build state data
     const result: RegionalPerformanceData[] = [];
@@ -453,6 +483,9 @@ export function useRegionalAdsPerformance(
       // Estimate spend proportional to revenue contribution
       const revenueShare = totalRevenue > 0 ? data.revenue / totalRevenue : 0;
       const estimatedSpend = totalSpend * revenueShare;
+      const spendMeta = totalSpendMeta * revenueShare;
+      const spendGoogle = totalSpendGoogle * revenueShare;
+      const spendTiktok = totalSpendTiktok * revenueShare;
       
       const marginValue = data.revenue - estimatedSpend;
       const marginPct = data.revenue > 0 ? (marginValue / data.revenue) * 100 : 0;
@@ -472,6 +505,9 @@ export function useRegionalAdsPerformance(
         region,
         revenue: data.revenue,
         orders: data.orders,
+        spendMeta,
+        spendGoogle,
+        spendTiktok,
         estimatedSpend,
         roas,
         marginPct,
@@ -489,24 +525,30 @@ export function useRegionalAdsPerformance(
     result.sort((a, b) => b.revenue - a.revenue);
 
     // Calculate totals
-    const totalOrders = result.reduce((acc, s) => acc + s.orders, 0);
+    const filteredTotalOrders = result.reduce((acc, s) => acc + s.orders, 0);
     const totalNewCustomers = result.reduce((acc, s) => acc + s.newCustomers, 0);
     const filteredTotalSpend = result.reduce((acc, s) => acc + s.estimatedSpend, 0);
+    const filteredTotalSpendMeta = result.reduce((acc, s) => acc + s.spendMeta, 0);
+    const filteredTotalSpendGoogle = result.reduce((acc, s) => acc + s.spendGoogle, 0);
+    const filteredTotalSpendTiktok = result.reduce((acc, s) => acc + s.spendTiktok, 0);
     const filteredTotalRevenue = result.reduce((acc, s) => acc + s.revenue, 0);
     const filteredTotalSessions = result.reduce((acc, s) => acc + s.sessions, 0);
 
     const calculatedTotals: RegionalPerformanceTotals = {
       totalRevenue: filteredTotalRevenue,
-      totalOrders,
+      totalOrders: filteredTotalOrders,
       totalSpend: filteredTotalSpend,
+      totalSpendMeta: filteredTotalSpendMeta,
+      totalSpendGoogle: filteredTotalSpendGoogle,
+      totalSpendTiktok: filteredTotalSpendTiktok,
       avgRoas: filteredTotalSpend > 0 ? filteredTotalRevenue / filteredTotalSpend : 0,
       avgMargin: filteredTotalRevenue > 0 ? ((filteredTotalRevenue - filteredTotalSpend) / filteredTotalRevenue) * 100 : 0,
       totalNewCustomers,
       avgCac: totalNewCustomers > 0 ? filteredTotalSpend / totalNewCustomers : 0,
-      avgCpa: totalOrders > 0 ? filteredTotalSpend / totalOrders : 0,
-      avgTicket: totalOrders > 0 ? filteredTotalRevenue / totalOrders : 0,
+      avgCpa: filteredTotalOrders > 0 ? filteredTotalSpend / filteredTotalOrders : 0,
+      avgTicket: filteredTotalOrders > 0 ? filteredTotalRevenue / filteredTotalOrders : 0,
       totalSessions: filteredTotalSessions,
-      avgConversionRate: filteredTotalSessions > 0 ? (totalOrders / filteredTotalSessions) * 100 : 0,
+      avgConversionRate: filteredTotalSessions > 0 ? (filteredTotalOrders / filteredTotalSessions) * 100 : 0,
     };
 
     // Calculate national averages (for comparison in state details)
@@ -541,7 +583,10 @@ export function useRegionalAdsPerformance(
         const rawData = order.raw_data as Record<string, any> | null;
         let state: string | null = null;
         
-        if (rawData?.customer?.address?.state) {
+        // Wbuy structure: cliente.uf
+        if (rawData?.cliente?.uf) {
+          state = normalizeState(rawData.cliente.uf);
+        } else if (rawData?.customer?.address?.state) {
           state = normalizeState(rawData.customer.address.state);
         } else if (rawData?.shipping?.address?.state) {
           state = normalizeState(rawData.shipping.address.state);
@@ -570,6 +615,9 @@ export function useRegionalAdsPerformance(
           totalRevenue: prevTotalRevenue,
           totalOrders: prevTotalOrders,
           totalSpend: prevTotalSpend,
+          totalSpendMeta: previousKpiData.totalSpendMeta || 0,
+          totalSpendGoogle: previousKpiData.totalSpendGoogle || 0,
+          totalSpendTiktok: previousKpiData.totalSpendTiktok || 0,
           avgRoas: prevTotalSpend > 0 ? prevTotalRevenue / prevTotalSpend : 0,
           avgMargin: prevTotalRevenue > 0 ? ((prevTotalRevenue - prevTotalSpend) / prevTotalRevenue) * 100 : 0,
           totalNewCustomers: 0, // Not calculated for previous period

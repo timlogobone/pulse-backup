@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowUpDown, ChevronRight } from "lucide-react";
+import { ArrowUpDown, ChevronRight, Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RegionalPerformanceData, REGION_NAMES, BrazilianRegion } from "@/hooks/useRegionalAdsPerformance";
 
@@ -18,17 +18,19 @@ interface RegionalPerformanceTableProps {
   data: RegionalPerformanceData[];
   searchQuery: string;
   onStateClick: (state: RegionalPerformanceData) => void;
+  showDetails: boolean;
+  onToggleDetails: () => void;
 }
 
-type SortField = "state" | "revenue" | "orders" | "estimatedSpend" | "roas" | "marginPct" | "cac" | "cpa" | "newCustomers";
+type SortField = "state" | "revenue" | "orders" | "estimatedSpend" | "roas" | "marginPct" | "cac" | "cpa" | "newCustomers" | "avgTicket" | "sessions" | "spendMeta" | "spendGoogle";
 type SortDirection = "asc" | "desc";
 
 function formatCurrency(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency: "BRL",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(value);
 }
 
@@ -48,6 +50,8 @@ export function RegionalPerformanceTable({
   data,
   searchQuery,
   onStateClick,
+  showDetails,
+  onToggleDetails,
 }: RegionalPerformanceTableProps) {
   const [sortField, setSortField] = useState<SortField>("revenue");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
@@ -99,21 +103,31 @@ export function RegionalPerformanceTable({
     const totalRevenue = filteredAndSortedData.reduce((acc, s) => acc + s.revenue, 0);
     const totalOrders = filteredAndSortedData.reduce((acc, s) => acc + s.orders, 0);
     const totalSpend = filteredAndSortedData.reduce((acc, s) => acc + s.estimatedSpend, 0);
+    const totalSpendMeta = filteredAndSortedData.reduce((acc, s) => acc + s.spendMeta, 0);
+    const totalSpendGoogle = filteredAndSortedData.reduce((acc, s) => acc + s.spendGoogle, 0);
+    const totalSpendTiktok = filteredAndSortedData.reduce((acc, s) => acc + s.spendTiktok, 0);
     const totalNewCustomers = filteredAndSortedData.reduce((acc, s) => acc + s.newCustomers, 0);
+    const totalSessions = filteredAndSortedData.reduce((acc, s) => acc + s.sessions, 0);
     const avgRoas = totalSpend > 0 ? totalRevenue / totalSpend : 0;
     const avgMargin = totalRevenue > 0 ? ((totalRevenue - totalSpend) / totalRevenue) * 100 : 0;
     const avgCac = totalNewCustomers > 0 ? totalSpend / totalNewCustomers : 0;
     const avgCpa = totalOrders > 0 ? totalSpend / totalOrders : 0;
+    const avgTicket = totalOrders > 0 ? totalRevenue / totalOrders : 0;
 
     return {
       totalRevenue,
       totalOrders,
       totalSpend,
+      totalSpendMeta,
+      totalSpendGoogle,
+      totalSpendTiktok,
       totalNewCustomers,
+      totalSessions,
       avgRoas,
       avgMargin,
       avgCac,
       avgCpa,
+      avgTicket,
     };
   }, [filteredAndSortedData]);
 
@@ -131,11 +145,26 @@ export function RegionalPerformanceTable({
 
   return (
     <div className="space-y-2">
-      <p className="text-sm text-muted-foreground">
-        Mostrando {filteredAndSortedData.length} resultado{filteredAndSortedData.length !== 1 ? "s" : ""}
-      </p>
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-muted-foreground">
+          Mostrando {filteredAndSortedData.length} resultado{filteredAndSortedData.length !== 1 ? "s" : ""}
+        </p>
+        <Button variant="outline" size="sm" onClick={onToggleDetails}>
+          {showDetails ? (
+            <>
+              <EyeOff className="h-4 w-4 mr-2" />
+              Ocultar detalhes
+            </>
+          ) : (
+            <>
+              <Eye className="h-4 w-4 mr-2" />
+              Ver mais detalhes
+            </>
+          )}
+        </Button>
+      </div>
       
-      <div className="rounded-md border border-border overflow-hidden">
+      <div className="rounded-md border border-border overflow-hidden overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/30">
@@ -148,12 +177,32 @@ export function RegionalPerformanceTable({
               <TableHead>
                 <SortButton field="orders">Compras</SortButton>
               </TableHead>
+              {showDetails && (
+                <>
+                  <TableHead>
+                    <SortButton field="spendMeta">Meta (R$)</SortButton>
+                  </TableHead>
+                  <TableHead>
+                    <SortButton field="spendGoogle">Google (R$)</SortButton>
+                  </TableHead>
+                </>
+              )}
               <TableHead>
-                <SortButton field="estimatedSpend">Invest. (R$)</SortButton>
+                <SortButton field="estimatedSpend">Invest. Total (R$)</SortButton>
               </TableHead>
               <TableHead>
                 <SortButton field="roas">ROAS</SortButton>
               </TableHead>
+              {showDetails && (
+                <>
+                  <TableHead>
+                    <SortButton field="avgTicket">Ticket Médio</SortButton>
+                  </TableHead>
+                  <TableHead>
+                    <SortButton field="sessions">Sessões</SortButton>
+                  </TableHead>
+                </>
+              )}
               <TableHead>
                 <SortButton field="marginPct">Margem</SortButton>
               </TableHead>
@@ -184,24 +233,44 @@ export function RegionalPerformanceTable({
                     </span>
                   </div>
                 </TableCell>
-                <TableCell className="font-medium">
+                <TableCell className="font-medium tabular-nums">
                   {formatCurrency(item.revenue)}
                 </TableCell>
-                <TableCell>{item.orders}</TableCell>
-                <TableCell>{formatCurrency(item.estimatedSpend)}</TableCell>
+                <TableCell className="tabular-nums">{item.orders}</TableCell>
+                {showDetails && (
+                  <>
+                    <TableCell className="tabular-nums">
+                      {formatCurrency(item.spendMeta)}
+                    </TableCell>
+                    <TableCell className="tabular-nums">
+                      {formatCurrency(item.spendGoogle)}
+                    </TableCell>
+                  </>
+                )}
+                <TableCell className="tabular-nums">{formatCurrency(item.estimatedSpend)}</TableCell>
                 <TableCell>
                   <span className={cn(
-                    "font-medium",
+                    "font-medium tabular-nums",
                     item.roas >= 3 ? "text-emerald-400" : item.roas >= 2 ? "text-yellow-400" : "text-red-400"
                   )}>
                     {item.roas.toFixed(2)}x
                   </span>
                 </TableCell>
+                {showDetails && (
+                  <>
+                    <TableCell className="tabular-nums">
+                      {formatCurrency(item.avgTicket)}
+                    </TableCell>
+                    <TableCell className="tabular-nums">
+                      {item.sessions.toLocaleString("pt-BR")}
+                    </TableCell>
+                  </>
+                )}
                 <TableCell>
                   <Badge
                     variant={getMarginBadgeVariant(item.marginPct)}
                     className={cn(
-                      "font-medium",
+                      "font-medium tabular-nums",
                       getMarginBadgeVariant(item.marginPct) === "default" && "bg-emerald-500/20 text-emerald-400 border-emerald-500/30",
                       getMarginBadgeVariant(item.marginPct) === "secondary" && "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
                       getMarginBadgeVariant(item.marginPct) === "destructive" && "bg-red-500/20 text-red-400 border-red-500/30"
@@ -210,11 +279,11 @@ export function RegionalPerformanceTable({
                     {item.marginPct.toFixed(1)}%
                   </Badge>
                 </TableCell>
-                <TableCell>{item.newCustomers}</TableCell>
-                <TableCell>
+                <TableCell className="tabular-nums">{item.newCustomers}</TableCell>
+                <TableCell className="tabular-nums">
                   {item.cac > 0 ? formatCurrency(item.cac) : "-"}
                 </TableCell>
-                <TableCell>
+                <TableCell className="tabular-nums">
                   {item.cpa > 0 ? formatCurrency(item.cpa) : "-"}
                 </TableCell>
                 <TableCell>
@@ -226,27 +295,39 @@ export function RegionalPerformanceTable({
           <TableFooter>
             <TableRow className="bg-muted/50 font-medium">
               <TableCell>TOTAL</TableCell>
-              <TableCell className="font-bold">{formatCurrency(totals.totalRevenue)}</TableCell>
-              <TableCell>{totals.totalOrders}</TableCell>
-              <TableCell>{formatCurrency(totals.totalSpend)}</TableCell>
+              <TableCell className="font-bold tabular-nums">{formatCurrency(totals.totalRevenue)}</TableCell>
+              <TableCell className="tabular-nums">{totals.totalOrders}</TableCell>
+              {showDetails && (
+                <>
+                  <TableCell className="tabular-nums">{formatCurrency(totals.totalSpendMeta)}</TableCell>
+                  <TableCell className="tabular-nums">{formatCurrency(totals.totalSpendGoogle)}</TableCell>
+                </>
+              )}
+              <TableCell className="tabular-nums">{formatCurrency(totals.totalSpend)}</TableCell>
               <TableCell>
                 <span className={cn(
-                  "font-medium",
+                  "font-medium tabular-nums",
                   totals.avgRoas >= 3 ? "text-emerald-400" : totals.avgRoas >= 2 ? "text-yellow-400" : "text-red-400"
                 )}>
                   {totals.avgRoas.toFixed(2)}x
                 </span>
               </TableCell>
+              {showDetails && (
+                <>
+                  <TableCell className="tabular-nums">{formatCurrency(totals.avgTicket)}</TableCell>
+                  <TableCell className="tabular-nums">{totals.totalSessions.toLocaleString("pt-BR")}</TableCell>
+                </>
+              )}
               <TableCell>
                 <span className={getMarginColor(totals.avgMargin)}>
                   {totals.avgMargin.toFixed(1)}%
                 </span>
               </TableCell>
-              <TableCell>{totals.totalNewCustomers}</TableCell>
-              <TableCell>
+              <TableCell className="tabular-nums">{totals.totalNewCustomers}</TableCell>
+              <TableCell className="tabular-nums">
                 {totals.avgCac > 0 ? formatCurrency(totals.avgCac) : "-"}
               </TableCell>
-              <TableCell>
+              <TableCell className="tabular-nums">
                 {totals.avgCpa > 0 ? formatCurrency(totals.avgCpa) : "-"}
               </TableCell>
               <TableCell></TableCell>
