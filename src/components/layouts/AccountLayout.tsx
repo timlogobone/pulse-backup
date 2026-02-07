@@ -81,43 +81,37 @@ interface NavGroup {
   items: NavItem[];
 }
 
+// Navigation organized by INTENT: Operar (daily) → Analisar (deep-dives) → Planejar (strategic)
 const accountNavGroups: NavGroup[] = [
   {
-    id: "planejamento",
-    label: "Planejamento",
-    icon: Target,
-    items: [
-      { path: "planning", label: "Planejamento Anual", icon: Target },
-      { path: "action-planning", label: "Planejamento de Ações", icon: CalendarDays, isNew: true },
-    ],
-  },
-  {
-    id: "acompanhamento",
-    label: "Acompanhamento",
-    icon: TrendingUp,
+    id: "operar",
+    label: "Operar",
+    icon: Calendar,
     items: [
       { path: "daily", label: "Diário", icon: Calendar },
       { path: "month", label: "Mês", icon: BarChart3 },
-      { path: "year", label: "Ano", icon: CalendarRange, isNew: true },
+      { path: "tasks", label: "Tarefas", icon: ListTodo },
+    ],
+  },
+  {
+    id: "analisar",
+    label: "Analisar",
+    icon: Users,
+    items: [
+      { path: "customers", label: "Clientes", icon: Users },
+      { path: "creative-radar", label: "Ads / Criativos", icon: Radar },
+      { path: "cohort", label: "Cohort", icon: Grid3X3 },
+      { path: "retention", label: "Retenção", icon: RefreshCw },
+    ],
+  },
+  {
+    id: "planejar",
+    label: "Planejar",
+    icon: Target,
+    items: [
+      { path: "planning", label: "Planejamento Anual", icon: Target },
       { path: "forecast", label: "Forecast", icon: TrendingUp },
-      { path: "correlations", label: "Correlações", icon: GitCompare, isNew: true },
       { path: "projections", label: "Projeções", icon: LineChart },
-    ],
-  },
-  {
-    id: "tarefas",
-    label: "Tarefas",
-    icon: ListTodo,
-    items: [
-      { path: "tasks", label: "Quadro de Tarefas", icon: ListTodo },
-    ],
-  },
-  {
-    id: "insights",
-    label: "Insights",
-    icon: Brain,
-    items: [
-      { path: "insights", label: "Insights (Cortex)", icon: Brain },
     ],
   },
   {
@@ -126,20 +120,14 @@ const accountNavGroups: NavGroup[] = [
     icon: Instagram,
     items: [
       { path: "social-consulting", label: "Social Consulting", icon: Instagram },
-      { path: "social-content", label: "Conteúdo Social", icon: LayoutGrid, isNew: true },
-      { path: "creative-radar", label: "Creative Radar", icon: Radar },
     ],
   },
   {
-    id: "pedidos",
-    label: "Pedidos",
+    id: "operacoes",
+    label: "Operações",
     icon: ShoppingBag,
     items: [
-      { path: "orders", label: "Listagem de Pedidos", icon: ShoppingBag },
-      { path: "shipping", label: "Frete", icon: Truck, isNew: true },
-      { path: "customers", label: "Clientes", icon: Users },
-      { path: "cohort", label: "Análise Cohort", icon: Grid3X3, isNew: true },
-      { path: "retention", label: "Retenção", icon: RefreshCw, isNew: true },
+      { path: "orders", label: "Pedidos", icon: ShoppingBag },
     ],
   },
   {
@@ -189,11 +177,13 @@ export function AccountLayout({ children }: AccountLayoutProps) {
         try {
           return JSON.parse(saved);
         } catch {
-          return {};
+          // Default: expand "operar" group for daily use
+          return { operar: true };
         }
       }
     }
-    return {};
+    // Default: expand "operar" group for daily use
+    return { operar: true };
   });
 
   const currentPath = location.pathname;
