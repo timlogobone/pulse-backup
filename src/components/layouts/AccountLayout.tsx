@@ -97,6 +97,7 @@ const accountNavGroups: NavGroup[] = [
     items: [
       { path: "daily", label: "Diário", icon: Calendar },
       { path: "month", label: "Mês", icon: BarChart3 },
+      { path: "year", label: "Ano", icon: CalendarRange },
       { path: "tasks", label: "Tarefas", icon: ListTodo },
     ],
   },
