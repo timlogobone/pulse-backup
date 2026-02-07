@@ -45,6 +45,7 @@ import {
   ListTodo,
   LogOut,
   Menu,
+  Package,
   PanelLeftClose,
   PanelLeft,
   Plug,
@@ -137,6 +138,7 @@ const accountNavGroups: NavGroup[] = [
     icon: ShoppingBag,
     items: [
       { path: "orders", label: "Pedidos", icon: ShoppingBag },
+      { path: "products", label: "Produtos", icon: Package },
       { path: "shipping", label: "Frete", icon: Truck },
       { path: "coupons", label: "Cupons", icon: Tag },
     ],
