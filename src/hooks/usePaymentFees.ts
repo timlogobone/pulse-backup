@@ -244,8 +244,8 @@ export function usePaymentFees(dateRange: FeesDateRange) {
 
       if (error) throw error;
 
-      // Filter for invoiced orders (faturado, enviado, entregue, concluido)
-      const invoicedKeywords = ['faturado', 'enviado', 'entregue', 'concluido', 'concluído', 'shipped', 'delivered'];
+      // Filter for invoiced orders (faturado, enviado, entregue, concluido, transporte, efetuado)
+      const invoicedKeywords = ['faturado', 'enviado', 'entregue', 'concluido', 'concluído', 'shipped', 'delivered', 'transporte', 'efetuado'];
       const invoicedOrders = (orders || []).filter(order => {
         const status = (order.status || '').toLowerCase();
         return invoicedKeywords.some(kw => status.includes(kw));
