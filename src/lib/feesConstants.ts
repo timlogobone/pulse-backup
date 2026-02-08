@@ -18,6 +18,7 @@ export interface FeeRule {
     merchant_until?: number;
     customer_above?: number;
   };
+  customer_surcharge_percent: number;  // % charged to customer for installments (e.g., 10% for Criare)
   is_active: boolean;
   created_at: string;
   updated_at: string;
