@@ -26,6 +26,7 @@ function formatPercent(value: number): string {
 
 const CARD_TOOLTIPS: Record<string, string> = {
   "Receita Paga": "Soma do subtotal dos pedidos pagos (is_paid = true) no período. Exclui frete e descontos.",
+  "Valor Transacionado": "Base para cálculo de taxa: PIX (subtotal+frete), Cartão (total pago pelo cliente).",
   "Taxas Estimadas": "Total de taxas de gateway estimadas com base nas regras configuradas por método de pagamento e parcelas.",
   "% da Receita": "Proporção das taxas em relação à receita. Quanto menor, melhor para sua margem.",
   "Lojista Absorve": "Taxas absorvidas pelo lojista conforme configuração de absorption_mode.",

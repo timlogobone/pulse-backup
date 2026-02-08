@@ -71,6 +71,7 @@ export interface PaymentSummary {
   gateway: string;
   ordersCount: number;
   revenue: number;
+  transactionValue: number;  // Base para cálculo de taxa (subtotal+frete para PIX, total para cartão)
   feesEstimated: number;
   feesPct: number;
   shareOrders: number;
@@ -93,6 +94,7 @@ export interface InstallmentSummary {
 
 export interface FeesTotals {
   revenueTotal: number;
+  transactionTotal: number;       // Valor total transacionado (base para taxa)
   revenueSource: 'products' | 'total'; // Fonte de receita configurada
   ordersTotal: number;
   feesTotal: number;
@@ -261,6 +263,7 @@ export function usePaymentFees(dateRange: FeesDateRange) {
         return {
           totals: { 
             revenueTotal: 0, 
+            transactionTotal: 0,
             revenueSource: 'total' as const,
             ordersTotal: 0, 
             feesTotal: 0, 
@@ -308,6 +311,7 @@ export function usePaymentFees(dateRange: FeesDateRange) {
       const byDate: Record<string, DailyFees> = {};
 
       let totalRevenue = 0;
+      let totalTransactionValue = 0;  // Base para cálculo de taxa
       let totalOrders = 0;
       let totalFees = 0;
       let totalCustomerPaid = 0;
@@ -326,15 +330,24 @@ export function usePaymentFees(dateRange: FeesDateRange) {
         const installments = Number(pagamento.parcelas) || 1;
         const total = Number(valorTotal.total) || 0;
         const subtotal = Number(valorTotal.subtotal) || 0;
+        const frete = Number(valorTotal.frete) || 0;
         const acrescimo = Number(valorTotal.acrescimo) || 0; // Customer paid interest
 
         const orderDate = format(new Date(order.order_date), 'yyyy-MM-dd');
 
-        // Calculate estimated fee
+        // FASE 4: Base correta para cálculo de taxa
+        // PIX: subtotal + frete (lojista absorve, não cobra acréscimo)
+        // Cartão: total (já inclui subtotal + frete + acréscimo)
+        const transactionValue = method === 'pix' 
+          ? subtotal + frete  
+          : total;            
+
+        // Calculate estimated fee on TRANSACTION VALUE (what gateway charges)
         const feeRate = getFeeRate(rules, method, gateway, installments);
-        const feeEstimated = (subtotal * feeRate) / 100;
+        const feeEstimated = (transactionValue * feeRate) / 100;
 
         totalRevenue += subtotal;
+        totalTransactionValue += transactionValue;
         totalOrders++;
         totalFees += feeEstimated;
         totalCustomerPaid += acrescimo;
@@ -348,6 +361,7 @@ export function usePaymentFees(dateRange: FeesDateRange) {
             gateway,
             ordersCount: 0,
             revenue: 0,
+            transactionValue: 0,
             feesEstimated: 0,
             feesPct: 0,
             shareOrders: 0,
@@ -358,6 +372,7 @@ export function usePaymentFees(dateRange: FeesDateRange) {
         }
         byMethod[methodKey].ordersCount++;
         byMethod[methodKey].revenue += subtotal;
+        byMethod[methodKey].transactionValue += transactionValue;
         byMethod[methodKey].feesEstimated += feeEstimated;
         byMethod[methodKey].customerPaidInterest += acrescimo;
 
@@ -433,6 +448,7 @@ export function usePaymentFees(dateRange: FeesDateRange) {
 
       const totals: FeesTotals = {
         revenueTotal: totalRevenue,
+        transactionTotal: totalTransactionValue,  // Base para taxa (subtotal+frete ou total)
         revenueSource,
         ordersTotal: totalOrders,
         feesTotal: totalFees,
