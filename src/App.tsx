@@ -71,6 +71,7 @@ import RegionalAdsPage from "./pages/app/RegionalAdsPage";
 import IntegrationsPage from "./pages/app/IntegrationsPage";
 import ImportDataPage from "./pages/app/ImportDataPage";
 import SettingsPage from "./pages/app/SettingsPage";
+import FeesPage from "./pages/app/FeesPage";
 
 import NotFound from "./pages/NotFound";
 
@@ -150,6 +151,7 @@ const App = () => (
                 <Route path="/account/:accountId/import-data" element={<AccountProtectedRoute><ImportDataPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/members" element={<AccountProtectedRoute><AccountMembersPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/settings" element={<AccountProtectedRoute><SettingsPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/operations/fees" element={<AccountProtectedRoute><FeesPage /></AccountProtectedRoute>} />
 
                 {/* Legacy redirects - redirect old routes to new structure */}
                 <Route path="/admin" element={<Navigate to="/superadmin" replace />} />

@@ -1,0 +1,442 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useApp } from "@/contexts/AppContext";
+import { startOfDay, endOfDay, subDays, startOfMonth, endOfMonth, subMonths, format } from "date-fns";
+import { DEFAULT_FEE_RATES, PaymentMethod, AbsorptionMode } from "@/lib/feesConstants";
+import type { Json } from "@/integrations/supabase/types";
+
+export type FeesPeriodOption = "last7days" | "last30days" | "currentMonth" | "lastMonth" | "custom";
+
+export interface FeesDateRange {
+  from: Date;
+  to: Date;
+}
+
+export function calculateFeesDateRange(period: FeesPeriodOption): FeesDateRange {
+  const now = new Date();
+  
+  switch (period) {
+    case "last7days":
+      return { from: startOfDay(subDays(now, 6)), to: endOfDay(now) };
+    case "last30days":
+      return { from: startOfDay(subDays(now, 29)), to: endOfDay(now) };
+    case "currentMonth":
+      return { from: startOfMonth(now), to: endOfDay(now) };
+    case "lastMonth":
+      const lastMonth = subMonths(now, 1);
+      return { from: startOfMonth(lastMonth), to: endOfMonth(lastMonth) };
+    case "custom":
+    default:
+      return { from: startOfDay(subDays(now, 29)), to: endOfDay(now) };
+  }
+}
+
+export interface FeeRule {
+  id: string;
+  account_id: string;
+  payment_method: string;
+  gateway: string | null;
+  fixed_fee_cents: number;
+  base_percent: number;
+  installments_percent_json: Record<string, number>;
+  absorption_mode: string;
+  hybrid_rule_json: Record<string, unknown>;
+  is_active: boolean;
+}
+
+export interface PaymentSummary {
+  method: PaymentMethod;
+  methodLabel: string;
+  gateway: string;
+  ordersCount: number;
+  revenue: number;
+  feesEstimated: number;
+  feesPct: number;
+  shareOrders: number;
+  shareRevenue: number;
+  avgTicket: number;
+  customerPaidInterest: number;
+}
+
+export interface InstallmentSummary {
+  installments: number;
+  ordersCount: number;
+  revenue: number;
+  feesEstimated: number;
+  feesPct: number;
+  customerPaidInterest: number;
+  avgTicket: number;
+}
+
+export interface FeesTotals {
+  revenueTotal: number;
+  ordersTotal: number;
+  feesTotal: number;
+  feesPctOfRevenue: number;
+  merchantPaidFees: number;
+  customerPaidFees: number;
+  feePerOrderAvg: number;
+}
+
+export interface DailyFees {
+  date: string;
+  revenue: number;
+  fees: number;
+  feesPct: number;
+  ordersCount: number;
+}
+
+export function usePaymentFeeRules() {
+  const { currentAccount } = useApp();
+  const queryClient = useQueryClient();
+
+  const query = useQuery({
+    queryKey: ["payment-fee-rules", currentAccount?.id],
+    queryFn: async () => {
+      if (!currentAccount?.id) return [];
+      
+      const { data, error } = await supabase
+        .from("payment_fee_rules")
+        .select("*")
+        .eq("account_id", currentAccount.id)
+        .eq("is_active", true);
+
+      if (error) throw error;
+      return (data || []) as FeeRule[];
+    },
+    enabled: !!currentAccount?.id,
+  });
+
+  const upsertRule = useMutation({
+    mutationFn: async (rule: Partial<FeeRule> & { payment_method: string }) => {
+      if (!currentAccount?.id) throw new Error("No account selected");
+
+      // First try to find existing rule
+      const { data: existing } = await supabase
+        .from("payment_fee_rules")
+        .select("id")
+        .eq("account_id", currentAccount.id)
+        .eq("payment_method", rule.payment_method)
+        .eq("gateway", rule.gateway || '')
+        .maybeSingle();
+
+      const ruleData = {
+        account_id: currentAccount.id,
+        payment_method: rule.payment_method,
+        gateway: rule.gateway || null,
+        fixed_fee_cents: rule.fixed_fee_cents || 0,
+        base_percent: rule.base_percent || 0,
+        installments_percent_json: (rule.installments_percent_json || {}) as Json,
+        absorption_mode: (rule.absorption_mode || 'merchant_absorbs') as 'customer_pays' | 'merchant_absorbs' | 'hybrid',
+        hybrid_rule_json: (rule.hybrid_rule_json || {}) as Json,
+        is_active: true,
+      };
+
+      let result;
+
+      if (existing?.id) {
+        // Update existing
+        result = await supabase
+          .from("payment_fee_rules")
+          .update(ruleData)
+          .eq("id", existing.id)
+          .select()
+          .single();
+      } else {
+        // Insert new
+        result = await supabase
+          .from("payment_fee_rules")
+          .insert(ruleData)
+          .select()
+          .single();
+      }
+
+      if (result.error) throw result.error;
+      return result.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["payment-fee-rules", currentAccount?.id] });
+    },
+  });
+
+  return {
+    rules: query.data || [],
+    isLoading: query.isLoading,
+    error: query.error,
+    upsertRule,
+  };
+}
+
+// Get fee rate for a specific payment
+function getFeeRate(
+  rules: FeeRule[],
+  method: string,
+  gateway: string,
+  installments: number
+): number {
+  // Try to find a specific rule for this gateway
+  let rule = rules.find(r => 
+    r.payment_method === method && 
+    r.gateway === gateway && 
+    r.is_active
+  );
+
+  // Fallback to default rule for method
+  if (!rule) {
+    rule = rules.find(r => 
+      r.payment_method === method && 
+      !r.gateway && 
+      r.is_active
+    );
+  }
+
+  // If we have a rule, calculate the rate
+  if (rule) {
+    const installmentRate = rule.installments_percent_json?.[String(installments)];
+    if (installmentRate !== undefined) {
+      return installmentRate;
+    }
+    return rule.base_percent;
+  }
+
+  // Fallback to default rates
+  const methodKey = method as keyof typeof DEFAULT_FEE_RATES;
+  const defaults = DEFAULT_FEE_RATES[methodKey];
+  if (defaults) {
+    const gatewayRates = defaults[gateway] || defaults['default'];
+    if (gatewayRates) {
+      const installmentRate = gatewayRates.installments[installments];
+      if (installmentRate !== undefined) {
+        return installmentRate;
+      }
+      return gatewayRates.base;
+    }
+  }
+
+  // Ultimate fallback
+  return method === 'pix' ? 0.99 : 4.49;
+}
+
+export function usePaymentFees(dateRange: FeesDateRange) {
+  const { currentAccount } = useApp();
+  const { rules } = usePaymentFeeRules();
+
+  return useQuery({
+    queryKey: ["payment-fees", currentAccount?.id, dateRange.from.toISOString(), dateRange.to.toISOString()],
+    queryFn: async () => {
+      if (!currentAccount?.id) {
+        return {
+          totals: { revenueTotal: 0, ordersTotal: 0, feesTotal: 0, feesPctOfRevenue: 0, merchantPaidFees: 0, customerPaidFees: 0, feePerOrderAvg: 0 },
+          byPaymentMethod: [],
+          byInstallments: [],
+          dailyFees: [],
+        };
+      }
+
+      // Query orders with payment data - only invoiced/shipped orders (faturados)
+      const { data: orders, error } = await supabase
+        .from("ecommerce_orders")
+        .select("id, order_date, is_paid, status, subtotal, total, raw_data")
+        .eq("account_id", currentAccount.id)
+        .eq("is_paid", true)
+        .gte("order_date", dateRange.from.toISOString())
+        .lte("order_date", dateRange.to.toISOString());
+
+      if (error) throw error;
+
+      // Filter for invoiced orders (faturado, enviado, entregue, concluido)
+      const invoicedKeywords = ['faturado', 'enviado', 'entregue', 'concluido', 'concluído', 'shipped', 'delivered'];
+      const invoicedOrders = (orders || []).filter(order => {
+        const status = (order.status || '').toLowerCase();
+        return invoicedKeywords.some(kw => status.includes(kw));
+      });
+
+      // Aggregate by payment method
+      const byMethod: Record<string, PaymentSummary> = {};
+      const byInstallments: Record<number, InstallmentSummary> = {};
+      const byDate: Record<string, DailyFees> = {};
+
+      let totalRevenue = 0;
+      let totalOrders = 0;
+      let totalFees = 0;
+      let totalCustomerPaid = 0;
+
+      for (const order of invoicedOrders) {
+        const rawData = order.raw_data as Record<string, unknown> | null;
+        if (!rawData) continue;
+
+        const pagamento = rawData.pagamento as Record<string, unknown> | null;
+        const valorTotal = rawData.valor_total as Record<string, unknown> | null;
+
+        if (!pagamento || !valorTotal) continue;
+
+        const method = (pagamento.tipo_interno as string) || 'other';
+        const gateway = (pagamento.servico as string) || 'default';
+        const installments = Number(pagamento.parcelas) || 1;
+        const total = Number(valorTotal.total) || 0;
+        const subtotal = Number(valorTotal.subtotal) || 0;
+        const acrescimo = Number(valorTotal.acrescimo) || 0; // Customer paid interest
+
+        const orderDate = format(new Date(order.order_date), 'yyyy-MM-dd');
+
+        // Calculate estimated fee
+        const feeRate = getFeeRate(rules, method, gateway, installments);
+        const feeEstimated = (subtotal * feeRate) / 100;
+
+        totalRevenue += subtotal;
+        totalOrders++;
+        totalFees += feeEstimated;
+        totalCustomerPaid += acrescimo;
+
+        // Aggregate by method + gateway
+        const methodKey = `${method}|${gateway}`;
+        if (!byMethod[methodKey]) {
+          byMethod[methodKey] = {
+            method: method as PaymentMethod,
+            methodLabel: method === 'pix' ? 'PIX' : method === 'credit_card' ? 'Cartão' : method === 'boleto' ? 'Boleto' : 'Outros',
+            gateway,
+            ordersCount: 0,
+            revenue: 0,
+            feesEstimated: 0,
+            feesPct: 0,
+            shareOrders: 0,
+            shareRevenue: 0,
+            avgTicket: 0,
+            customerPaidInterest: 0,
+          };
+        }
+        byMethod[methodKey].ordersCount++;
+        byMethod[methodKey].revenue += subtotal;
+        byMethod[methodKey].feesEstimated += feeEstimated;
+        byMethod[methodKey].customerPaidInterest += acrescimo;
+
+        // Aggregate by installments (only for credit card)
+        if (method === 'credit_card') {
+          if (!byInstallments[installments]) {
+            byInstallments[installments] = {
+              installments,
+              ordersCount: 0,
+              revenue: 0,
+              feesEstimated: 0,
+              feesPct: 0,
+              customerPaidInterest: 0,
+              avgTicket: 0,
+            };
+          }
+          byInstallments[installments].ordersCount++;
+          byInstallments[installments].revenue += subtotal;
+          byInstallments[installments].feesEstimated += feeEstimated;
+          byInstallments[installments].customerPaidInterest += acrescimo;
+        }
+
+        // Aggregate by date
+        if (!byDate[orderDate]) {
+          byDate[orderDate] = {
+            date: orderDate,
+            revenue: 0,
+            fees: 0,
+            feesPct: 0,
+            ordersCount: 0,
+          };
+        }
+        byDate[orderDate].revenue += subtotal;
+        byDate[orderDate].fees += feeEstimated;
+        byDate[orderDate].ordersCount++;
+      }
+
+      // Calculate percentages and shares
+      const byPaymentMethod = Object.values(byMethod).map(item => ({
+        ...item,
+        feesPct: item.revenue > 0 ? (item.feesEstimated / item.revenue) * 100 : 0,
+        shareOrders: totalOrders > 0 ? (item.ordersCount / totalOrders) * 100 : 0,
+        shareRevenue: totalRevenue > 0 ? (item.revenue / totalRevenue) * 100 : 0,
+        avgTicket: item.ordersCount > 0 ? item.revenue / item.ordersCount : 0,
+      })).sort((a, b) => b.revenue - a.revenue);
+
+      const byInstallmentsArray = Object.values(byInstallments).map(item => ({
+        ...item,
+        feesPct: item.revenue > 0 ? (item.feesEstimated / item.revenue) * 100 : 0,
+        avgTicket: item.ordersCount > 0 ? item.revenue / item.ordersCount : 0,
+      })).sort((a, b) => a.installments - b.installments);
+
+      const dailyFees = Object.values(byDate).map(item => ({
+        ...item,
+        feesPct: item.revenue > 0 ? (item.fees / item.revenue) * 100 : 0,
+      })).sort((a, b) => a.date.localeCompare(b.date));
+
+      const totals: FeesTotals = {
+        revenueTotal: totalRevenue,
+        ordersTotal: totalOrders,
+        feesTotal: totalFees,
+        feesPctOfRevenue: totalRevenue > 0 ? (totalFees / totalRevenue) * 100 : 0,
+        merchantPaidFees: totalFees, // All fees are merchant-paid based on absorption_mode config
+        customerPaidFees: totalCustomerPaid, // Interest passed to customer (acrescimo)
+        feePerOrderAvg: totalOrders > 0 ? totalFees / totalOrders : 0,
+      };
+
+      return {
+        totals,
+        byPaymentMethod,
+        byInstallments: byInstallmentsArray,
+        dailyFees,
+      };
+    },
+    enabled: !!currentAccount?.id,
+  });
+}
+
+// Simulator: What if we increase Pix share?
+export function usePaymentFeesSimulator(
+  currentData: { byPaymentMethod: PaymentSummary[] } | undefined,
+  targetPixShare: number // 0-100
+) {
+  if (!currentData?.byPaymentMethod?.length) {
+    return {
+      currentPixShare: 0,
+      targetPixShare,
+      currentFees: 0,
+      projectedFees: 0,
+      savings: 0,
+      savingsPct: 0,
+    };
+  }
+
+  const { byPaymentMethod } = currentData;
+  
+  // Current state
+  const totalRevenue = byPaymentMethod.reduce((sum, m) => sum + m.revenue, 0);
+  const currentPixData = byPaymentMethod.filter(m => m.method === 'pix');
+  const currentCardData = byPaymentMethod.filter(m => m.method === 'credit_card');
+  
+  const currentPixRevenue = currentPixData.reduce((sum, m) => sum + m.revenue, 0);
+  const currentCardRevenue = currentCardData.reduce((sum, m) => sum + m.revenue, 0);
+  const currentPixShare = totalRevenue > 0 ? (currentPixRevenue / totalRevenue) * 100 : 0;
+  
+  const currentPixFees = currentPixData.reduce((sum, m) => sum + m.feesEstimated, 0);
+  const currentCardFees = currentCardData.reduce((sum, m) => sum + m.feesEstimated, 0);
+  const currentTotalFees = currentPixFees + currentCardFees;
+
+  // Average fee rates
+  const avgPixFeeRate = currentPixRevenue > 0 ? (currentPixFees / currentPixRevenue) * 100 : 0.99;
+  const avgCardFeeRate = currentCardRevenue > 0 ? (currentCardFees / currentCardRevenue) * 100 : 4.49;
+
+  // Projected state with target Pix share
+  const targetPixRevenue = (totalRevenue * targetPixShare) / 100;
+  const targetCardRevenue = totalRevenue - targetPixRevenue;
+  
+  const projectedPixFees = (targetPixRevenue * avgPixFeeRate) / 100;
+  const projectedCardFees = (targetCardRevenue * avgCardFeeRate) / 100;
+  const projectedTotalFees = projectedPixFees + projectedCardFees;
+
+  const savings = currentTotalFees - projectedTotalFees;
+  const savingsPct = currentTotalFees > 0 ? (savings / currentTotalFees) * 100 : 0;
+
+  return {
+    currentPixShare,
+    targetPixShare,
+    currentFees: currentTotalFees,
+    projectedFees: projectedTotalFees,
+    savings,
+    savingsPct,
+  };
+}
