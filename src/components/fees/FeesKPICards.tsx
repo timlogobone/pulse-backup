@@ -1,6 +1,6 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DollarSign, Percent, TrendingDown, Receipt, CreditCard, Wallet, HelpCircle } from "lucide-react";
+import { DollarSign, Percent, TrendingDown, TrendingUp, Receipt, CreditCard, Wallet, HelpCircle, ArrowUpDown } from "lucide-react";
 import { FeesTotals } from "@/hooks/usePaymentFees";
 import { getFeeImpactBadge } from "@/lib/feesConstants";
 import { Badge } from "@/components/ui/badge";
@@ -25,11 +25,12 @@ function formatPercent(value: number): string {
 }
 
 const CARD_TOOLTIPS: Record<string, string> = {
-  "Receita Faturada": "Soma do subtotal dos pedidos faturados (enviados/entregues) no período. Exclui frete e descontos.",
+  "Receita Paga": "Soma do subtotal dos pedidos pagos (is_paid = true) no período. Exclui frete e descontos.",
   "Taxas Estimadas": "Total de taxas de gateway estimadas com base nas regras configuradas por método de pagamento e parcelas.",
-  "% da Receita": "Proporção das taxas em relação à receita faturada. Quanto menor, melhor para sua margem.",
-  "Lojista Paga": "Taxas absorvidas pelo lojista conforme configuração de absorption_mode.",
-  "Cliente Paga": "Juros (acréscimos) repassados ao cliente em compras parceladas.",
+  "% da Receita": "Proporção das taxas em relação à receita. Quanto menor, melhor para sua margem.",
+  "Lojista Absorve": "Taxas absorvidas pelo lojista conforme configuração de absorption_mode.",
+  "Juros Recebidos": "Total de juros/acréscimo cobrados do cliente em vendas parceladas.",
+  "Margem Parcelamento": "Lucro ou prejuízo sobre parcelamento = Juros Cobrados - Taxa do Gateway.",
   "Taxa/Pedido": "Média de taxa por pedido = Taxas Estimadas ÷ Quantidade de Pedidos.",
 };
 
@@ -52,13 +53,29 @@ export function FeesKPICards({ totals, isLoading }: FeesKPICardsProps) {
   if (!totals) return null;
 
   const feeImpact = getFeeImpactBadge(totals.feesPctOfRevenue);
+  
+  // Check if there's customer-paid interest (hybrid model)
+  const hasCustomerPaidInterest = totals.customerPaidFees > 0;
+  const installmentProfitLoss = totals.installmentProfitLoss || 0;
+  const isProfit = installmentProfitLoss > 0;
 
-  const cards = [
+  interface CardData {
+    title: string;
+    value: string;
+    icon: React.ElementType;
+    description?: string;
+    highlight?: boolean;
+    badge?: { variant: "default" | "secondary" | "destructive" | "outline"; label: string };
+    isProfit?: boolean;
+  }
+
+  // Build cards dynamically based on data
+  const cards: CardData[] = [
     {
-      title: "Receita Faturada",
+      title: "Receita Paga",
       value: formatCurrency(totals.revenueTotal),
       icon: DollarSign,
-      description: `${totals.ordersTotal.toLocaleString('pt-BR')} pedidos`,
+      description: `${totals.ordersTotal.toLocaleString('pt-BR')} pedidos${totals.revenueSource === 'products' ? ' (produtos)' : ''}`,
     },
     {
       title: "Taxas Estimadas",
@@ -74,24 +91,44 @@ export function FeesKPICards({ totals, isLoading }: FeesKPICardsProps) {
       badge: feeImpact,
     },
     {
-      title: "Lojista Paga",
+      title: "Lojista Absorve",
       value: formatCurrency(totals.merchantPaidFees),
       icon: Wallet,
       description: "Taxas absorvidas",
     },
-    {
+  ];
+
+  // Add hybrid-specific cards when customer pays interest
+  if (hasCustomerPaidInterest) {
+    cards.push({
+      title: "Juros Recebidos",
+      value: formatCurrency(totals.customerPaidFees),
+      icon: CreditCard,
+      description: "Cobrados do cliente",
+    });
+    cards.push({
+      title: "Margem Parcelamento",
+      value: `${isProfit ? "+" : ""}${formatCurrency(installmentProfitLoss)}`,
+      icon: isProfit ? TrendingUp : TrendingDown,
+      description: isProfit ? "Lucro sobre juros" : "Prejuízo sobre juros",
+      highlight: !isProfit && installmentProfitLoss < 0,
+      isProfit,
+    });
+  } else {
+    // Standard cards when merchant absorbs all
+    cards.push({
       title: "Cliente Paga",
       value: formatCurrency(totals.customerPaidFees),
       icon: CreditCard,
       description: "Juros repassados",
-    },
-    {
+    });
+    cards.push({
       title: "Taxa/Pedido",
       value: formatCurrency(totals.feePerOrderAvg),
       icon: TrendingDown,
       description: "Média por pedido",
-    },
-  ];
+    });
+  }
 
   return (
     <TooltipProvider>
@@ -99,8 +136,19 @@ export function FeesKPICards({ totals, isLoading }: FeesKPICardsProps) {
         {cards.map((card, i) => {
           const Icon = card.icon;
           const tooltipText = CARD_TOOLTIPS[card.title];
+          const isMarginCard = card.title === "Margem Parcelamento";
+          
           return (
-            <Card key={i} className={card.highlight ? "border-destructive/50" : ""}>
+            <Card 
+              key={i} 
+              className={
+                card.highlight && !isMarginCard 
+                  ? "border-destructive/50" 
+                  : isMarginCard && (card as { isProfit?: boolean }).isProfit 
+                    ? "border-primary/50 bg-primary/5" 
+                    : ""
+              }
+            >
               <CardContent className="p-4">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-1">
@@ -116,10 +164,12 @@ export function FeesKPICards({ totals, isLoading }: FeesKPICardsProps) {
                       </Tooltip>
                     )}
                   </div>
-                  <Icon className="h-4 w-4 text-muted-foreground" />
+                  <Icon className={`h-4 w-4 ${isMarginCard && (card as { isProfit?: boolean }).isProfit ? "text-primary" : "text-muted-foreground"}`} />
                 </div>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold">{card.value}</span>
+                  <span className={`text-2xl font-bold ${isMarginCard && (card as { isProfit?: boolean }).isProfit ? "text-primary" : ""}`}>
+                    {card.value}
+                  </span>
                   {card.badge && (
                     <Badge variant={card.badge.variant} className="text-[10px]">
                       {card.badge.label}

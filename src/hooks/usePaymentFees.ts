@@ -86,16 +86,20 @@ export interface InstallmentSummary {
   feesPct: number;
   customerPaidInterest: number;
   avgTicket: number;
+  profitLoss: number;           // Margem: Juros Cliente - Taxa Gateway
+  absorptionMode: string;       // Quem absorve esta parcela
 }
 
 export interface FeesTotals {
   revenueTotal: number;
+  revenueSource: 'products' | 'total'; // Fonte de receita configurada
   ordersTotal: number;
   feesTotal: number;
   feesPctOfRevenue: number;
   merchantPaidFees: number;
   customerPaidFees: number;
   feePerOrderAvg: number;
+  installmentProfitLoss: number;  // Margem total: Juros - Taxas Gateway
 }
 
 export interface DailyFees {
@@ -254,12 +258,33 @@ export function usePaymentFees(dateRange: FeesDateRange) {
     queryFn: async () => {
       if (!currentAccount?.id) {
         return {
-          totals: { revenueTotal: 0, ordersTotal: 0, feesTotal: 0, feesPctOfRevenue: 0, merchantPaidFees: 0, customerPaidFees: 0, feePerOrderAvg: 0 },
+          totals: { 
+            revenueTotal: 0, 
+            revenueSource: 'total' as const,
+            ordersTotal: 0, 
+            feesTotal: 0, 
+            feesPctOfRevenue: 0, 
+            merchantPaidFees: 0, 
+            customerPaidFees: 0, 
+            feePerOrderAvg: 0,
+            installmentProfitLoss: 0,
+          },
           byPaymentMethod: [],
           byInstallments: [],
           dailyFees: [],
         };
       }
+
+      // Fetch revenue_source setting from integration
+      const { data: integration } = await supabase
+        .from("account_integrations")
+        .select("settings")
+        .eq("account_id", currentAccount.id)
+        .eq("provider", "wbuy")
+        .maybeSingle();
+
+      const integrationSettings = integration?.settings as { revenue_source?: string } | null;
+      const revenueSource = (integrationSettings?.revenue_source || 'total') as 'products' | 'total';
 
       // Query all PAID orders - gateway fees are charged on payment, not on shipping
       // This ensures all orders that generated payment fees are included (regardless of fulfillment status)
@@ -337,6 +362,15 @@ export function usePaymentFees(dateRange: FeesDateRange) {
 
         // Aggregate by installments (only for credit card)
         if (method === 'credit_card') {
+          // Find card rule to determine absorption mode
+          const cardRule = rules.find(r => r.payment_method === 'credit_card' && r.is_active);
+          const absorptionMode = cardRule?.absorption_mode || 'merchant_absorbs';
+          const merchantUntil = absorptionMode === 'hybrid' 
+            ? ((cardRule?.hybrid_rule_json as { merchant_until?: number })?.merchant_until || 3)
+            : (absorptionMode === 'merchant_absorbs' ? 12 : 0);
+          
+          const installmentAbsorption = installments <= merchantUntil ? 'merchant_absorbs' : 'customer_pays';
+          
           if (!byInstallments[installments]) {
             byInstallments[installments] = {
               installments,
@@ -346,12 +380,16 @@ export function usePaymentFees(dateRange: FeesDateRange) {
               feesPct: 0,
               customerPaidInterest: 0,
               avgTicket: 0,
+              profitLoss: 0,
+              absorptionMode: installmentAbsorption,
             };
           }
           byInstallments[installments].ordersCount++;
           byInstallments[installments].revenue += subtotal;
           byInstallments[installments].feesEstimated += feeEstimated;
           byInstallments[installments].customerPaidInterest += acrescimo;
+          // Calculate profit/loss: what customer paid vs what gateway charges
+          byInstallments[installments].profitLoss += (acrescimo - feeEstimated);
         }
 
         // Aggregate by date
@@ -378,7 +416,7 @@ export function usePaymentFees(dateRange: FeesDateRange) {
         avgTicket: item.ordersCount > 0 ? item.revenue / item.ordersCount : 0,
       })).sort((a, b) => b.revenue - a.revenue);
 
-      const byInstallmentsArray = Object.values(byInstallments).map(item => ({
+      const byInstallmentsArray: InstallmentSummary[] = Object.values(byInstallments).map(item => ({
         ...item,
         feesPct: item.revenue > 0 ? (item.feesEstimated / item.revenue) * 100 : 0,
         avgTicket: item.ordersCount > 0 ? item.revenue / item.ordersCount : 0,
@@ -389,14 +427,19 @@ export function usePaymentFees(dateRange: FeesDateRange) {
         feesPct: item.revenue > 0 ? (item.fees / item.revenue) * 100 : 0,
       })).sort((a, b) => a.date.localeCompare(b.date));
 
+      // Calculate total installment profit/loss
+      const installmentProfitLoss = byInstallmentsArray.reduce((sum, i) => sum + i.profitLoss, 0);
+
       const totals: FeesTotals = {
         revenueTotal: totalRevenue,
+        revenueSource,
         ordersTotal: totalOrders,
         feesTotal: totalFees,
         feesPctOfRevenue: totalRevenue > 0 ? (totalFees / totalRevenue) * 100 : 0,
         merchantPaidFees: totalFees, // All fees are merchant-paid based on absorption_mode config
         customerPaidFees: totalCustomerPaid, // Interest passed to customer (acrescimo)
         feePerOrderAvg: totalOrders > 0 ? totalFees / totalOrders : 0,
+        installmentProfitLoss,
       };
 
       return {
