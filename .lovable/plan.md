@@ -1,202 +1,152 @@
 
-# Plano de Correções — Módulo de Taxas (Fase 3)
 
-## Resumo do Problema
+# Plano de Correção — Base de Cálculo de Taxas (Fase 4)
 
-O módulo de Taxas não está respeitando a configuração `revenue_source` da conta e não calcula corretamente o **diferencial de lucro** entre o que é cobrado do cliente (acréscimo/juros) e o que é pago ao gateway (MDR).
+## Problema Identificado
 
----
+A lógica atual calcula taxas sobre o `subtotal` (só produtos), mas o gateway cobra % sobre o **valor total da transação**:
 
-## Cenários de Absorção e Repasse
+| Método | Base Correta para Taxa | Exemplo 07/02 |
+|--------|----------------------|---------------|
+| **PIX** | `subtotal + frete` | R$ 6.985 + R$ 174,71 = **R$ 7.159,71** |
+| **Cartão** | `subtotal + frete + acréscimo` | R$ 4.050 + R$ 97,24 + R$ 414,73 = **R$ 4.561,97** |
 
-### Cenário 1: Lojista Absorve (Letty)
-- `absorption_mode: merchant_absorbs` até 5x
-- Cliente não paga juros (acréscimo = 0)
-- Lojista paga taxa do gateway integralmente
-- **Resultado**: Taxa = Custo puro
+### Números Corretos vs Atual
 
-### Cenário 2: Híbrido com Repasse Fixo (Criare)
-- `absorption_mode: hybrid` com `merchant_until: 1`
-- Cliente paga **10% fixo** de taxa de parcelamento em cartão
-- Gateway cobra MDR variável (4.37% em 1x, 7.69% em 6x, 11.52% em 12x)
-- **Resultado**: Pode haver LUCRO ou PREJUÍZO sobre o parcelamento
-
-**Cálculo do Diferencial:**
-```
-Lucro/Prejuízo = Acréscimo Cobrado do Cliente - Taxa Real do Gateway
-```
-
-**Exemplo pedido 6x na Criare:**
-- Subtotal: R$ 1.285,00
-- Acréscimo cobrado (10%): R$ 128,50
-- Taxa gateway (7.69%): R$ 98,82
-- **Lucro sobre parcelamento**: R$ 29,68
+| Métrica | Valor Atual (Errado) | Valor Correto |
+|---------|---------------------|---------------|
+| Receita Base PIX | R$ 6.985 | R$ 7.159,71 |
+| Receita Base Cartão | R$ 4.050 | R$ 4.561,97 |
+| Taxa PIX (~0.99%) | R$ 69,15 | **R$ 70,88** |
 
 ---
 
-## Alterações Técnicas
+## Correções Necessárias
 
-### 1. Respeitar `revenue_source` da Conta
+### 1. Alterar Base de Cálculo de Taxa no Hook
 
 **Arquivo:** `src/hooks/usePaymentFees.ts`
 
-Buscar as configurações da integração e usar o valor apropriado:
+A taxa do gateway é cobrada sobre o **valor transacionado** (o que o cliente pagou):
 
 ```typescript
-// Buscar settings da integração Wbuy
-const { data: integration } = await supabase
-  .from("account_integrations")
-  .select("settings")
-  .eq("account_id", currentAccount.id)
-  .eq("provider", "wbuy")
-  .maybeSingle();
+// ANTES (errado):
+const feeEstimated = (subtotal * feeRate) / 100;
 
-const revenueSource = integration?.settings?.revenue_source || 'total';
+// DEPOIS (correto):
+// Para PIX: base = subtotal + frete (lojista absorve, não cobra acréscimo)
+// Para Cartão: base = subtotal + frete + acréscimo (valor total cobrado do cliente)
+const frete = Number(valorTotal.frete) || 0;
+const transactionValue = method === 'pix' 
+  ? subtotal + frete  // PIX: produtos + frete
+  : total;            // Cartão: valor total (já inclui frete + acréscimo)
 
-// Na agregação, usar valor apropriado:
-const revenueValue = revenueSource === 'products' ? subtotal : total;
+const feeEstimated = (transactionValue * feeRate) / 100;
 ```
 
-### 2. Calcular "Margem sobre Parcelamento"
+### 2. Separar "Receita Base" de "Valor Transacionado"
 
-Adicionar novo campo nos totais e agregados:
+Manter duas métricas distintas:
+- **`revenueTotal`**: Soma dos produtos (para relatórios de margem)
+- **`transactionTotal`**: Valor cobrado do gateway (para cálculo de taxas)
 
 ```typescript
 interface FeesTotals {
-  // ... campos existentes
-  installmentProfitLoss: number; // Acréscimo cobrado - Taxa gateway
-  customerPaidInterest: number;  // Total de acréscimo cobrado do cliente
-  gatewayFeeOnInterest: number;  // Taxa gateway sobre vendas com juros
+  revenueTotal: number;         // Subtotal produtos (para margem)
+  transactionTotal: number;     // Valor transacionado (para taxas)
+  revenueSource: 'products' | 'total';
+  // ... resto igual
 }
 ```
 
-**Cálculo por pedido:**
-```typescript
-// Para cada pedido com cartão
-const acrescimo = valorTotal.acrescimo || 0;
-const feeEstimated = (subtotal * feeRate) / 100;
+### 3. Atualizar Configuração da Criare
 
-// Se cliente pagou acréscimo, calcular margem
-if (acrescimo > 0) {
-  const installmentProfitLoss = acrescimo - feeEstimated;
-  // positivo = lucro, negativo = prejuízo
-}
-```
+A conta Criare precisa das seguintes configurações:
 
-### 3. Separar "Quem Paga" por Parcela na Tabela
+| Campo | Valor Atual | Valor Correto |
+|-------|-------------|---------------|
+| `customer_surcharge_percent` | 0 | **10** |
+| `hybrid_rule_json.merchant_until` | 6 | **1** (só absorve 1x e PIX) |
 
-Para contas híbridas, mostrar claramente:
+**Ação:** Corrigir via UI em "Configurar Taxas" ou update direto.
 
-| Parcelas | Quem Absorve | Juros Cliente | Taxa Gateway | Lucro/Prejuízo |
-|----------|--------------|---------------|--------------|----------------|
-| 1x | Lojista | R$ 0 | R$ 56,20 | -R$ 56,20 |
-| 2x | Cliente | R$ 70,34 | R$ 34,78 | +R$ 35,56 |
-| 6x | Cliente | R$ 128,50 | R$ 98,82 | +R$ 29,68 |
+### 4. Cálculo de Margem sobre Parcelamento
 
-### 4. Novos KPIs para Cenário Híbrido
-
-Adicionar cards específicos:
-
-| Card | Descrição |
-|------|-----------|
-| **Juros Recebidos** | Total de acréscimo cobrado do cliente |
-| **Margem Parcelamento** | Juros - Taxas Gateway (pode ser positivo!) |
-| **Taxa Líquida** | (Taxas Gateway - Juros) / Receita (pode ser negativo = ganho) |
-
-### 5. Atualizar FeesKPICards
-
-Modificar para mostrar contexto correto:
+O cálculo de Lucro/Prejuízo deve considerar:
 
 ```typescript
-// Quando há acréscimo significativo (>10% da taxa)
-if (totals.customerPaidFees > totals.feesTotal * 0.1) {
-  // Mostrar "Margem Parcelamento" em vez de "Cliente Paga"
-  cards.push({
-    title: "Margem Parcelamento",
-    value: formatCurrency(totals.installmentProfitLoss),
-    icon: TrendingUp, // ou TrendingDown se negativo
-    description: totals.installmentProfitLoss > 0 ? "Lucro sobre juros" : "Prejuízo sobre juros",
-    highlight: totals.installmentProfitLoss < 0,
-  });
-}
+// Acréscimo cobrado do cliente (10% sobre subtotal+frete)
+const acrescimoBase = subtotal + frete;
+const acrescimoEsperado = acrescimoBase * (customerSurchargePercent / 100);
+
+// Taxa cobrada pelo gateway (sobre valor total transacionado)
+const taxaGateway = transactionValue * (feeRate / 100);
+
+// Margem = o que cobramos - o que pagamos
+const margem = acrescimo - taxaGateway;
 ```
 
 ---
 
 ## Arquivos a Modificar
 
-| Arquivo | Modificações |
-|---------|--------------|
-| `src/hooks/usePaymentFees.ts` | Respeitar `revenue_source`, calcular margem de parcelamento |
-| `src/components/fees/FeesKPICards.tsx` | Novos cards contextuais para margem |
-| `src/components/fees/FeesInstallmentsTable.tsx` | Coluna "Lucro/Prejuízo" por parcela |
-| `src/components/fees/FeesMethodTable.tsx` | Indicador de absorção por método |
-| `src/components/fees/FeesCognitiveCard.tsx` | Incluir `installment_profit_loss` no payload da IA |
-| `supabase/functions/generate-fees-insights/index.ts` | Processar novo campo de margem |
+| Arquivo | Alteração |
+|---------|-----------|
+| `src/hooks/usePaymentFees.ts` | Alterar base de cálculo para `subtotal+frete` (PIX) e `total` (Cartão) |
+| `src/components/fees/FeesKPICards.tsx` | Mostrar "Valor Transacionado" vs "Receita Produtos" |
+| `src/components/fees/FeesMethodTable.tsx` | Coluna "Base Taxa" mostrando valor correto |
 
 ---
 
-## Novos Campos de Interface
+## Exemplo de Cálculo Corrigido (07/02)
 
-```typescript
-// usePaymentFees.ts
-export interface FeesTotals {
-  revenueTotal: number;
-  revenueSource: 'products' | 'total'; // NOVO: fonte de receita
-  ordersTotal: number;
-  feesTotal: number;
-  feesPctOfRevenue: number;
-  merchantPaidFees: number;
-  customerPaidFees: number;       // Acréscimo/juros cobrado do cliente
-  feePerOrderAvg: number;
-  installmentProfitLoss: number;  // NOVO: Juros - Taxas = Margem
-}
+### PIX (7 pedidos)
+- Produtos: R$ 6.985,00
+- Frete: R$ 174,71
+- **Base para Taxa**: R$ 7.159,71
+- Taxa (0.99%): **R$ 70,88** ✓
 
-export interface InstallmentSummary {
-  installments: number;
-  ordersCount: number;
-  revenue: number;
-  feesEstimated: number;
-  feesPct: number;
-  customerPaidInterest: number;
-  avgTicket: number;
-  profitLoss: number;             // NOVO: Margem por parcela
-  absorptionMode: string;         // NOVO: Quem absorve esta parcela
-}
+### Cartão (4 pedidos)
+- Produtos: R$ 4.050,00
+- Frete: R$ 97,24
+- Acréscimo (10%): R$ 414,73
+- **Base para Taxa**: R$ 4.561,97
+- Taxa média (~7%): ~R$ 319,34
+- **Margem sobre Parcelamento**: R$ 414,73 - R$ 319,34 = +R$ 95,39 (lucro)
+
+---
+
+## Regra de Negócio Refinada
+
+### Para PIX:
+```text
+Taxa Gateway = (subtotal + frete) × taxa_pix%
+Quem Paga: Lojista absorve 100%
+```
+
+### Para Cartão (Caso Criare):
+```text
+Base = subtotal + frete
+Acréscimo ao Cliente = Base × 10%
+Valor Transacionado = Base + Acréscimo = subtotal + frete + acréscimo
+Taxa Gateway = Valor Transacionado × taxa_parcela%
+Margem = Acréscimo - Taxa Gateway
+```
+
+### Para Cartão (Caso Normal - Letty):
+```text
+Valor Transacionado = subtotal + frete (sem acréscimo)
+Taxa Gateway = Valor Transacionado × taxa_parcela%
+Quem Paga: Lojista absorve até 5x
 ```
 
 ---
 
 ## Sequência de Implementação
 
-1. **Buscar `revenue_source`** da integração e usar valor correto (total vs products)
-2. **Calcular margem de parcelamento** por pedido (acréscimo - taxa gateway)
-3. **Adicionar campo `profitLoss`** nos agregados por parcela
-4. **Atualizar KPI Cards** para mostrar "Margem Parcelamento" quando relevante
-5. **Atualizar tabela de parcelas** com coluna de Lucro/Prejuízo
-6. **Atualizar IA** para considerar margem de parcelamento nas análises
-7. **Testes** com contas Criare e Letty para validar cenários diferentes
+1. **Corrigir `usePaymentFees.ts`** — usar base correta para cálculo de taxa
+2. **Adicionar campo `transactionValue`** nos aggregates para clareza
+3. **Atualizar UI** — mostrar "Base para Taxa" nas tabelas
+4. **Corrigir configuração Criare** — `customer_surcharge_percent: 10`, `merchant_until: 1`
+5. **Validar com dados reais** — confirmar R$ 70,88 para PIX no dia 07/02
 
----
-
-## Regras de Negócio
-
-### Quando `revenue_source = 'products'`:
-- Usar `subtotal` (soma dos produtos) como base
-- Desconsiderar frete e acréscimos na "Receita"
-
-### Quando `revenue_source = 'total'`:
-- Usar `total` (valor final do pedido) como base
-- Incluir frete e acréscimos na "Receita"
-
-### Cálculo de Margem sobre Parcelamento:
-```
-Margem = Acréscimo Cobrado do Cliente - Taxa Estimada do Gateway
-```
-- **Margem > 0**: Lojista lucra com o parcelamento
-- **Margem = 0**: Ponto de equilíbrio
-- **Margem < 0**: Lojista perde dinheiro no parcelamento
-
-### Absorção Híbrida com `merchant_until`:
-- Parcelas até N: Lojista absorve 100% da taxa
-- Parcelas acima de N: Cliente paga juros (calcular margem)
