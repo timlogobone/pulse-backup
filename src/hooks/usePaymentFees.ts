@@ -261,7 +261,8 @@ export function usePaymentFees(dateRange: FeesDateRange) {
         };
       }
 
-      // Query orders with payment data - only invoiced/shipped orders (faturados)
+      // Query all PAID orders - gateway fees are charged on payment, not on shipping
+      // This ensures all orders that generated payment fees are included (regardless of fulfillment status)
       const { data: orders, error } = await supabase
         .from("ecommerce_orders")
         .select("id, order_date, is_paid, status, subtotal, total, raw_data")
@@ -272,12 +273,8 @@ export function usePaymentFees(dateRange: FeesDateRange) {
 
       if (error) throw error;
 
-      // Filter for invoiced orders (faturado, enviado, entregue, concluido, transporte, efetuado)
-      const invoicedKeywords = ['faturado', 'enviado', 'entregue', 'concluido', 'concluído', 'shipped', 'delivered', 'transporte', 'efetuado'];
-      const invoicedOrders = (orders || []).filter(order => {
-        const status = (order.status || '').toLowerCase();
-        return invoicedKeywords.some(kw => status.includes(kw));
-      });
+      // Use all paid orders (no status filter - fees are charged on payment)
+      const paidOrders = orders || [];
 
       // Aggregate by payment method
       const byMethod: Record<string, PaymentSummary> = {};
@@ -289,7 +286,7 @@ export function usePaymentFees(dateRange: FeesDateRange) {
       let totalFees = 0;
       let totalCustomerPaid = 0;
 
-      for (const order of invoicedOrders) {
+      for (const order of paidOrders) {
         const rawData = order.raw_data as Record<string, unknown> | null;
         if (!rawData) continue;
 
