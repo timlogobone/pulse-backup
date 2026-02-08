@@ -61,6 +61,7 @@ export interface FeeRule {
   installments_percent_json: Record<string, number>;
   absorption_mode: string;
   hybrid_rule_json: Record<string, unknown>;
+  customer_surcharge_percent: number;  // % charged to customer for installments
   is_active: boolean;
 }
 

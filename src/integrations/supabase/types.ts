@@ -1185,6 +1185,7 @@ export type Database = {
           account_id: string
           base_percent: number | null
           created_at: string | null
+          customer_surcharge_percent: number | null
           fixed_fee_cents: number | null
           gateway: string | null
           hybrid_rule_json: Json | null
@@ -1201,6 +1202,7 @@ export type Database = {
           account_id: string
           base_percent?: number | null
           created_at?: string | null
+          customer_surcharge_percent?: number | null
           fixed_fee_cents?: number | null
           gateway?: string | null
           hybrid_rule_json?: Json | null
@@ -1217,6 +1219,7 @@ export type Database = {
           account_id?: string
           base_percent?: number | null
           created_at?: string | null
+          customer_surcharge_percent?: number | null
           fixed_fee_cents?: number | null
           gateway?: string | null
           hybrid_rule_json?: Json | null

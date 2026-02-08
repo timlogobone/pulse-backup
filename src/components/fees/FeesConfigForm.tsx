@@ -52,6 +52,7 @@ export function FeesConfigForm({ onSaved }: FeesConfigFormProps) {
     if (field === 'installments_percent_json') return defaults.installments_percent_json;
     if (field === 'absorption_mode') return 'merchant_absorbs';
     if (field === 'hybrid_rule_json') return { merchant_until: 3 };
+    if (field === 'customer_surcharge_percent') return 0;
     return null;
   };
 
@@ -85,6 +86,7 @@ export function FeesConfigForm({ onSaved }: FeesConfigFormProps) {
         absorption_mode: (editing.absorption_mode ?? existing?.absorption_mode ?? 'merchant_absorbs') as AbsorptionMode,
         fixed_fee_cents: (editing.fixed_fee_cents ?? existing?.fixed_fee_cents ?? 0) as number,
         hybrid_rule_json: (editing.hybrid_rule_json ?? existing?.hybrid_rule_json ?? { merchant_until: 3 }) as Record<string, unknown>,
+        customer_surcharge_percent: (editing.customer_surcharge_percent ?? existing?.customer_surcharge_percent ?? 0) as number,
       });
 
       toast.success(`Regra salva: ${PAYMENT_METHOD_LABELS[method]} - ${GATEWAY_LABELS[gateway] || gateway}`);
@@ -156,6 +158,7 @@ export function FeesConfigForm({ onSaved }: FeesConfigFormProps) {
                       const installmentsJson = getEditingValue(method, gateway, 'installments_percent_json') as Record<string, number>;
                       const hybridRuleJson = getEditingValue(method, gateway, 'hybrid_rule_json') as { merchant_until?: number };
                       const merchantUntil = hybridRuleJson?.merchant_until || 3;
+                      const customerSurchargePercent = getEditingValue(method, gateway, 'customer_surcharge_percent') as number;
                       const isSaving = savingKey === key;
                       const hasEdits = key in editingRules;
 
@@ -225,6 +228,53 @@ export function FeesConfigForm({ onSaved }: FeesConfigFormProps) {
                                 </Select>
                               </div>
                             </div>
+
+                            {/* Customer surcharge configuration - shown for hybrid or customer_pays */}
+                            {(absorptionMode === 'hybrid' || absorptionMode === 'customer_pays') && method === 'credit_card' && (
+                              <div className="p-3 bg-warning/10 border border-warning/30 rounded-lg space-y-3">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-2">
+                                    <Label className="text-xs font-medium">% Acréscimo ao Cliente</Label>
+                                    <Tooltip>
+                                      <TooltipTrigger>
+                                        <HelpCircle className="h-3 w-3 text-muted-foreground" />
+                                      </TooltipTrigger>
+                                      <TooltipContent className="max-w-xs">
+                                        <p className="text-xs">
+                                          <strong>Taxa fixa de parcelamento</strong> que você cobra do cliente.
+                                          <br /><br />
+                                          Exemplo: Se você cobra 10%, um pedido de R$ 1.000 terá R$ 100 de acréscimo.
+                                          <br /><br />
+                                          A diferença entre este valor e a taxa do gateway é sua margem (positiva = lucro).
+                                        </p>
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  </div>
+                                  <Badge variant={customerSurchargePercent > 0 ? "default" : "outline"} className="text-xs">
+                                    {customerSurchargePercent > 0 ? `${customerSurchargePercent}%` : 'Não configurado'}
+                                  </Badge>
+                                </div>
+                                
+                                <div className="flex items-center gap-3">
+                                  <Input
+                                    type="number"
+                                    step="0.5"
+                                    min="0"
+                                    max="25"
+                                    value={customerSurchargePercent}
+                                    onChange={(e) => setEditingValue(method, gateway, 'customer_surcharge_percent', parseFloat(e.target.value) || 0)}
+                                    className="h-9 w-24"
+                                  />
+                                  <span className="text-sm text-muted-foreground">% do subtotal</span>
+                                </div>
+                                
+                                {customerSurchargePercent > 0 && (
+                                  <p className="text-xs text-muted-foreground">
+                                    Ex: Pedido R$ 1.000 → Acréscimo <strong className="text-foreground">R$ {(1000 * customerSurchargePercent / 100).toFixed(2)}</strong>
+                                  </p>
+                                )}
+                              </div>
+                            )}
 
                             {/* Hybrid rule configuration */}
                             {absorptionMode === 'hybrid' && method === 'credit_card' && (
