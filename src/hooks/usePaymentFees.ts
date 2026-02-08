@@ -471,10 +471,286 @@ export function usePaymentFees(dateRange: FeesDateRange) {
   });
 }
 
-// Simulator: What if we increase Pix share?
+// ==========================================
+// SIMULADOR PIX COM DESCONTO (Estratégico)
+// ==========================================
+
+export interface PixDiscountScenario {
+  discountPct: number;
+  migrationPP: number;
+  projectedPixShare: number;
+  taxSavings: number;
+  discountCost: number;
+  netResult: number;
+}
+
+export interface PixDiscountSimulation {
+  // Dados atuais
+  currentPixShare: number;
+  currentCardShare: number;
+  avgPixFeeRate: number;
+  avgCardFeeRate: number;
+  totalRevenue: number;
+  currentPixRevenue: number;
+  currentCardRevenue: number;
+  
+  // Simulação com desconto selecionado
+  discountPct: number;
+  elasticity: number;
+  projectedPixShare: number;
+  migrationPP: number;
+  taxSavings: number;
+  discountCost: number;
+  netResult: number;
+  breakEvenDiscount: number;
+  
+  // Cenários pré-calculados
+  scenarios: PixDiscountScenario[];
+}
+
+export function usePixDiscountSimulator(
+  currentData: { byPaymentMethod: PaymentSummary[] } | undefined,
+  discountPct: number, // 0-15
+  elasticity: number = 2 // pp de migração por 1% de desconto
+): PixDiscountSimulation {
+  const empty: PixDiscountSimulation = {
+    currentPixShare: 0,
+    currentCardShare: 0,
+    avgPixFeeRate: 0.99,
+    avgCardFeeRate: 4.49,
+    totalRevenue: 0,
+    currentPixRevenue: 0,
+    currentCardRevenue: 0,
+    discountPct,
+    elasticity,
+    projectedPixShare: 0,
+    migrationPP: 0,
+    taxSavings: 0,
+    discountCost: 0,
+    netResult: 0,
+    breakEvenDiscount: 0,
+    scenarios: [],
+  };
+
+  if (!currentData?.byPaymentMethod?.length) {
+    return empty;
+  }
+
+  const { byPaymentMethod } = currentData;
+  
+  // Dados atuais
+  const totalRevenue = byPaymentMethod.reduce((sum, m) => sum + m.revenue, 0);
+  const currentPixData = byPaymentMethod.filter(m => m.method === 'pix');
+  const currentCardData = byPaymentMethod.filter(m => m.method === 'credit_card');
+  
+  const currentPixRevenue = currentPixData.reduce((sum, m) => sum + m.revenue, 0);
+  const currentCardRevenue = currentCardData.reduce((sum, m) => sum + m.revenue, 0);
+  const currentPixShare = totalRevenue > 0 ? (currentPixRevenue / totalRevenue) * 100 : 0;
+  const currentCardShare = totalRevenue > 0 ? (currentCardRevenue / totalRevenue) * 100 : 0;
+  
+  const currentPixFees = currentPixData.reduce((sum, m) => sum + m.feesEstimated, 0);
+  const currentCardFees = currentCardData.reduce((sum, m) => sum + m.feesEstimated, 0);
+
+  // Taxas médias
+  const avgPixFeeRate = currentPixRevenue > 0 ? (currentPixFees / currentPixRevenue) * 100 : 0.99;
+  const avgCardFeeRate = currentCardRevenue > 0 ? (currentCardFees / currentCardRevenue) * 100 : 4.49;
+
+  // Função de cálculo de cenário
+  const calculateScenario = (discount: number): PixDiscountScenario => {
+    const migrationPP = discount * elasticity;
+    const projectedPixShare = Math.min(currentPixShare + migrationPP, 100);
+    
+    // Receita que migra do cartão para PIX
+    const revenueToMigrate = totalRevenue * (migrationPP / 100);
+    
+    // Economia de taxa na receita migrada (cartão → PIX)
+    const taxSavings = revenueToMigrate * ((avgCardFeeRate - avgPixFeeRate) / 100);
+    
+    // Custo do desconto sobre a receita PIX projetada
+    const projectedPixRevenue = totalRevenue * (projectedPixShare / 100);
+    const discountCost = projectedPixRevenue * (discount / 100);
+    
+    // Resultado líquido
+    const netResult = taxSavings - discountCost;
+
+    return {
+      discountPct: discount,
+      migrationPP,
+      projectedPixShare,
+      taxSavings,
+      discountCost,
+      netResult,
+    };
+  };
+
+  // Calcular cenário atual com o desconto selecionado
+  const currentScenario = calculateScenario(discountPct);
+
+  // Calcular break-even (desconto máximo onde netResult >= 0)
+  // Aproximação: testamos de 0 a 15 em incrementos de 0.1
+  let breakEvenDiscount = 0;
+  for (let d = 0; d <= 15; d += 0.1) {
+    const scenario = calculateScenario(d);
+    if (scenario.netResult >= 0) {
+      breakEvenDiscount = d;
+    } else {
+      break;
+    }
+  }
+
+  // Gerar cenários pré-calculados
+  const scenarios: PixDiscountScenario[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15]
+    .map(d => calculateScenario(d));
+
+  return {
+    currentPixShare,
+    currentCardShare,
+    avgPixFeeRate,
+    avgCardFeeRate,
+    totalRevenue,
+    currentPixRevenue,
+    currentCardRevenue,
+    discountPct,
+    elasticity,
+    projectedPixShare: currentScenario.projectedPixShare,
+    migrationPP: currentScenario.migrationPP,
+    taxSavings: currentScenario.taxSavings,
+    discountCost: currentScenario.discountCost,
+    netResult: currentScenario.netResult,
+    breakEvenDiscount,
+    scenarios,
+  };
+}
+
+// ==========================================
+// SIMULADOR CARTÃO - ABSORÇÃO DE TAXAS
+// ==========================================
+
+export interface CardAbsorptionScenario {
+  absorbUntil: number;
+  merchantAbsorbs: number;
+  customerPays: number;
+  savingsVsAbsorbAll: number;
+}
+
+export interface CardAbsorptionSimulation {
+  // Dados atuais
+  totalCardFees: number;
+  totalCardRevenue: number;
+  currentMaxInstallments: number;
+  
+  // Simulação com limite selecionado
+  absorbUntil: number;
+  merchantAbsorbs: number;
+  customerPays: number;
+  currentCost: number;
+  projectedCost: number;
+  savings: number;
+  
+  // Por parcela
+  byInstallment: {
+    installments: number;
+    fees: number;
+    revenue: number;
+    ordersCount: number;
+    willMerchantAbsorb: boolean;
+  }[];
+  
+  // Cenários pré-calculados
+  scenarios: CardAbsorptionScenario[];
+}
+
+export function useCardAbsorptionSimulator(
+  byInstallments: InstallmentSummary[],
+  absorbUntil: number // 1-12
+): CardAbsorptionSimulation {
+  const empty: CardAbsorptionSimulation = {
+    totalCardFees: 0,
+    totalCardRevenue: 0,
+    currentMaxInstallments: 12,
+    absorbUntil,
+    merchantAbsorbs: 0,
+    customerPays: 0,
+    currentCost: 0,
+    projectedCost: 0,
+    savings: 0,
+    byInstallment: [],
+    scenarios: [],
+  };
+
+  if (!byInstallments?.length) {
+    return empty;
+  }
+
+  const totalCardFees = byInstallments.reduce((sum, i) => sum + i.feesEstimated, 0);
+  const totalCardRevenue = byInstallments.reduce((sum, i) => sum + i.revenue, 0);
+  const currentMaxInstallments = Math.max(...byInstallments.map(i => i.installments));
+
+  // Calcular cenário para um limite específico
+  const calculateAbsorption = (limit: number): { merchantAbsorbs: number; customerPays: number } => {
+    let merchantAbsorbs = 0;
+    let customerPays = 0;
+    
+    for (const inst of byInstallments) {
+      if (inst.installments <= limit) {
+        merchantAbsorbs += inst.feesEstimated;
+      } else {
+        customerPays += inst.feesEstimated;
+      }
+    }
+    
+    return { merchantAbsorbs, customerPays };
+  };
+
+  // Cenário atual com limite selecionado
+  const current = calculateAbsorption(absorbUntil);
+  const currentCost = totalCardFees; // Se absorver todas
+  const projectedCost = current.merchantAbsorbs;
+  const savings = currentCost - projectedCost;
+
+  // Dados por parcela
+  const byInstallment = byInstallments.map(inst => ({
+    installments: inst.installments,
+    fees: inst.feesEstimated,
+    revenue: inst.revenue,
+    ordersCount: inst.ordersCount,
+    willMerchantAbsorb: inst.installments <= absorbUntil,
+  }));
+
+  // Gerar cenários pré-calculados
+  const scenarios: CardAbsorptionScenario[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    .map(limit => {
+      const result = calculateAbsorption(limit);
+      return {
+        absorbUntil: limit,
+        merchantAbsorbs: result.merchantAbsorbs,
+        customerPays: result.customerPays,
+        savingsVsAbsorbAll: totalCardFees - result.merchantAbsorbs,
+      };
+    });
+
+  return {
+    totalCardFees,
+    totalCardRevenue,
+    currentMaxInstallments,
+    absorbUntil,
+    merchantAbsorbs: current.merchantAbsorbs,
+    customerPays: current.customerPays,
+    currentCost,
+    projectedCost,
+    savings,
+    byInstallment,
+    scenarios,
+  };
+}
+
+// ==========================================
+// LEGADO - Mantido para compatibilidade
+// ==========================================
+
 export function usePaymentFeesSimulator(
   currentData: { byPaymentMethod: PaymentSummary[] } | undefined,
-  targetPixShare: number // 0-100
+  targetPixShare: number
 ) {
   if (!currentData?.byPaymentMethod?.length) {
     return {
@@ -493,7 +769,6 @@ export function usePaymentFeesSimulator(
 
   const { byPaymentMethod } = currentData;
   
-  // Current state
   const totalRevenue = byPaymentMethod.reduce((sum, m) => sum + m.revenue, 0);
   const currentPixData = byPaymentMethod.filter(m => m.method === 'pix');
   const currentCardData = byPaymentMethod.filter(m => m.method === 'credit_card');
@@ -507,11 +782,9 @@ export function usePaymentFeesSimulator(
   const currentCardFees = currentCardData.reduce((sum, m) => sum + m.feesEstimated, 0);
   const currentTotalFees = currentPixFees + currentCardFees;
 
-  // Average fee rates
   const avgPixFeeRate = currentPixRevenue > 0 ? (currentPixFees / currentPixRevenue) * 100 : 0.99;
   const avgCardFeeRate = currentCardRevenue > 0 ? (currentCardFees / currentCardRevenue) * 100 : 4.49;
 
-  // Projected state with target Pix share
   const targetPixRevenue = (totalRevenue * targetPixShare) / 100;
   const targetCardRevenue = totalRevenue - targetPixRevenue;
   
