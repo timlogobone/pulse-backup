@@ -15,6 +15,7 @@ interface PaymentMethodData {
   share_orders: number;
   share_revenue: number;
   avg_ticket: number;
+  customer_paid_interest?: number;
 }
 
 interface InstallmentData {
@@ -24,6 +25,14 @@ interface InstallmentData {
   fees_estimated: number;
   fees_pct: number;
   customer_paid_interest: number;
+}
+
+interface AbsorptionRule {
+  payment_method: string;
+  gateway: string | null;
+  absorption_mode: string;
+  absorption_label: string;
+  hybrid_threshold: number | null;
 }
 
 interface FeesInsightRequest {
@@ -46,6 +55,7 @@ interface FeesInsightRequest {
     customer_paid_fees: number;
     fee_per_order_avg: number;
   };
+  absorption_rules?: AbsorptionRule[];
   by_payment_method: PaymentMethodData[];
   by_installments: InstallmentData[];
 }
@@ -78,7 +88,7 @@ serve(async (req) => {
       throw new Error("LOVABLE_API_KEY is not configured");
     }
 
-    const { context, totals_kpis, by_payment_method, by_installments } = inputData;
+    const { context, totals_kpis, absorption_rules, by_payment_method, by_installments } = inputData;
 
     // Format helper
     const formatCurrency = (value: number) => 
@@ -102,21 +112,43 @@ serve(async (req) => {
       `${i.installments}x: ${i.orders_count} pedidos, ${formatCurrency(i.revenue)}, ${i.fees_pct.toFixed(1)}% taxa`
     ).join('\n');
 
+    // Build absorption rules summary
+    let absorptionRulesSummary = "Não configuradas (assumindo lojista absorve todas as taxas)";
+    if (absorption_rules && absorption_rules.length > 0) {
+      absorptionRulesSummary = absorption_rules.map(r => {
+        let desc = `- ${r.payment_method}`;
+        if (r.gateway) desc += ` (${r.gateway})`;
+        desc += `: ${r.absorption_label}`;
+        if (r.absorption_mode === 'hybrid' && r.hybrid_threshold) {
+          desc += ` — lojista absorve até ${r.hybrid_threshold}x, cliente paga a partir de ${r.hybrid_threshold + 1}x`;
+        }
+        return desc;
+      }).join('\n');
+    }
+
     const systemPrompt = `Você é um analista financeiro especializado em taxas de pagamento e gateway para e-commerce brasileiro.
 Analise os dados de taxas e forneça insights estratégicos acionáveis para otimizar custos.
 Seja direto, específico e quantitativo. Use linguagem profissional em português brasileiro.
-Formate os insights em Markdown para fácil leitura.`;
+Formate os insights em Markdown para fácil leitura.
+
+IMPORTANTE: Ao analisar "quem paga" as taxas, considere as REGRAS DE ABSORÇÃO configuradas pelo lojista.
+- "Lojista absorve": a taxa é custo do lojista
+- "Cliente paga juros": o cliente paga a taxa via juros/acréscimo
+- "Híbrido": até certa parcela o lojista absorve, acima o cliente paga`;
 
     const userPrompt = `Analise os dados de taxas de pagamento do período ${context.period.start} a ${context.period.end}:
 
 **RESUMO GERAL:**
-- Receita Faturada: ${formatCurrency(totals_kpis.revenue_total)}
+- Receita Paga: ${formatCurrency(totals_kpis.revenue_total)}
 - Total de Pedidos: ${totals_kpis.orders_total.toLocaleString('pt-BR')}
 - Taxas Estimadas: ${formatCurrency(totals_kpis.fees_total)}
 - % da Receita em Taxas: ${totals_kpis.fees_pct_of_revenue.toFixed(2)}%
 - Taxa Média por Pedido: ${formatCurrency(totals_kpis.fee_per_order_avg)}
 - Lojista Absorve: ${formatCurrency(totals_kpis.merchant_paid_fees)}
 - Cliente Paga (Juros): ${formatCurrency(totals_kpis.customer_paid_fees)}
+
+**REGRAS DE ABSORÇÃO CONFIGURADAS:**
+${absorptionRulesSummary}
 
 **POR MÉTODO DE PAGAMENTO:**
 - PIX: ${formatCurrency(pixRevenue)} (${pixShare.toFixed(1)}% share), taxas ${formatCurrency(pixFees)} (${pixRevenue > 0 ? ((pixFees/pixRevenue)*100).toFixed(2) : 0}%)
@@ -131,8 +163,8 @@ ${highCostInstallments.length > 0
   : 'Nenhuma identificada'}
 
 Forneça uma análise detalhada em Markdown com:
-1. **Diagnóstico**: Status geral das taxas vs benchmark do mercado (3-4% é saudável)
-2. **Oportunidades de Economia**: Ações concretas para reduzir taxas (ex: aumentar Pix share, limitar parcelas)
+1. **Diagnóstico**: Status geral das taxas vs benchmark do mercado (3-4% é saudável). Considere quem está pagando as taxas conforme as regras de absorção.
+2. **Oportunidades de Economia**: Ações concretas para reduzir taxas (ex: aumentar Pix share, limitar parcelas, ajustar regras de absorção)
 3. **Alertas**: Pontos críticos que precisam de atenção imediata
 4. **Recomendação Principal**: A ação de maior impacto que deve ser priorizada
 

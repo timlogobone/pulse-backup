@@ -9,10 +9,11 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { InstallmentSummary } from "@/hooks/usePaymentFees";
 import { getFeePercentColor } from "@/lib/feesConstants";
-import { AlertTriangle } from "lucide-react";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { AlertTriangle, HelpCircle } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface FeesInstallmentsTableProps {
   data: InstallmentSummary[];
@@ -32,6 +33,34 @@ function formatPercent(value: number): string {
   return `${value.toFixed(2)}%`;
 }
 
+interface HeaderWithTooltipProps {
+  label: string;
+  tooltip: string;
+  align?: 'left' | 'right';
+  className?: string;
+}
+
+function HeaderWithTooltip({ label, tooltip, align = 'right', className }: HeaderWithTooltipProps) {
+  return (
+    <TableHead className={cn(align === 'right' ? "text-right" : "text-left", className)}>
+      <div className={cn(
+        "flex items-center gap-1.5",
+        align === 'right' ? "justify-end" : "justify-start"
+      )}>
+        <span>{label}</span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <HelpCircle className="h-3.5 w-3.5 text-muted-foreground/60 hover:text-muted-foreground" />
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-xs">
+            <p className="text-xs">{tooltip}</p>
+          </TooltipContent>
+        </Tooltip>
+      </div>
+    </TableHead>
+  );
+}
+
 export function FeesInstallmentsTable({ data, isLoading }: FeesInstallmentsTableProps) {
   const totalRevenue = data.reduce((sum, d) => sum + d.revenue, 0);
   const totalFees = data.reduce((sum, d) => sum + d.feesEstimated, 0);
@@ -47,29 +76,63 @@ export function FeesInstallmentsTable({ data, isLoading }: FeesInstallmentsTable
   }
 
   return (
-    <TooltipProvider>
-      <div className="rounded-md border">
+    <TooltipProvider delayDuration={200}>
+      <div className="rounded-lg border bg-card">
         <Table>
           <TableHeader>
-            <TableRow>
-              <TableHead>Parcelas</TableHead>
-              <TableHead className="text-right">Pedidos</TableHead>
-              <TableHead className="text-right">Receita</TableHead>
-              <TableHead className="w-32">Share</TableHead>
-              <TableHead className="text-right">Taxas Est.</TableHead>
-              <TableHead className="text-right">Taxa %</TableHead>
-              <TableHead className="text-right">Juros Cliente</TableHead>
-              <TableHead className="text-right">Ticket Médio</TableHead>
+            <TableRow className="hover:bg-transparent">
+              <HeaderWithTooltip 
+                label="Parcelas" 
+                tooltip="Número de parcelas escolhidas pelo cliente (1x a 12x)"
+                align="left"
+              />
+              <HeaderWithTooltip 
+                label="Pedidos" 
+                tooltip="Quantidade de pedidos pagos neste parcelamento"
+              />
+              <HeaderWithTooltip 
+                label="Receita" 
+                tooltip="Soma do subtotal dos pedidos (valor dos produtos)"
+              />
+              <HeaderWithTooltip 
+                label="Share" 
+                tooltip="Participação percentual deste parcelamento na receita total de cartão"
+                className="w-32"
+                align="left"
+              />
+              <HeaderWithTooltip 
+                label="Taxas Est." 
+                tooltip="Valor estimado de taxas (MDR) baseado nas regras configuradas para cada parcela"
+              />
+              <HeaderWithTooltip 
+                label="Taxa %" 
+                tooltip="Percentual da receita consumido por taxas. Parcelas maiores têm taxas maiores (10-12x pode chegar a 12-15%)"
+              />
+              <HeaderWithTooltip 
+                label="Juros Cliente" 
+                tooltip="Valor de juros/acréscimo repassado ao cliente (quando configurado 'Cliente paga juros')"
+              />
+              <HeaderWithTooltip 
+                label="Ticket Médio" 
+                tooltip="Valor médio dos pedidos neste parcelamento (Receita ÷ Pedidos)"
+              />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {data.map((item) => {
+            {data.map((item, idx) => {
               const shareRevenue = totalRevenue > 0 ? (item.revenue / totalRevenue) * 100 : 0;
               const isHighFee = item.feesPct > 10;
               const isDrainingMargin = item.feesPct > 12 && shareRevenue > 5;
 
               return (
-                <TableRow key={item.installments} className={isDrainingMargin ? "bg-destructive/5" : ""}>
+                <TableRow 
+                  key={item.installments} 
+                  className={cn(
+                    idx % 2 === 0 ? "bg-background" : "bg-muted/30",
+                    isDrainingMargin && "bg-destructive/5",
+                    "hover:bg-muted/50 transition-colors"
+                  )}
+                >
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <Badge variant={item.installments === 1 ? 'default' : 'outline'}>
@@ -80,38 +143,44 @@ export function FeesInstallmentsTable({ data, isLoading }: FeesInstallmentsTable
                           <TooltipTrigger>
                             <AlertTriangle className="h-4 w-4 text-destructive" />
                           </TooltipTrigger>
-                          <TooltipContent>
-                            <p>Taxa alta ({formatPercent(item.feesPct)}) com share significativo ({formatPercent(shareRevenue)})</p>
-                            <p className="text-xs text-muted-foreground">Considere limitar ou repassar juros</p>
+                          <TooltipContent className="max-w-xs">
+                            <p className="font-medium">Taxa alta drenando margem</p>
+                            <p className="text-xs text-muted-foreground mt-1">
+                              Taxa de {formatPercent(item.feesPct)} com share de {formatPercent(shareRevenue)}. 
+                              Considere limitar parcelamento ou repassar juros ao cliente.
+                            </p>
                           </TooltipContent>
                         </Tooltip>
                       )}
                     </div>
                   </TableCell>
-                  <TableCell className="text-right font-mono">
+                  <TableCell className="text-right tabular-nums font-medium">
                     {item.ordersCount.toLocaleString('pt-BR')}
                   </TableCell>
-                  <TableCell className="text-right font-mono">
+                  <TableCell className="text-right tabular-nums font-medium">
                     {formatCurrency(item.revenue)}
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <Progress value={shareRevenue} className="h-2 w-16" />
-                      <span className="text-xs font-mono text-muted-foreground">
+                      <span className="text-xs tabular-nums text-muted-foreground w-12 text-right">
                         {shareRevenue.toFixed(1)}%
                       </span>
                     </div>
                   </TableCell>
-                  <TableCell className="text-right font-mono">
+                  <TableCell className="text-right tabular-nums font-medium">
                     {formatCurrency(item.feesEstimated)}
                   </TableCell>
-                  <TableCell className={`text-right font-mono font-semibold ${getFeePercentColor(item.feesPct)}`}>
+                  <TableCell className={cn(
+                    "text-right tabular-nums font-semibold",
+                    getFeePercentColor(item.feesPct)
+                  )}>
                     {formatPercent(item.feesPct)}
                   </TableCell>
-                  <TableCell className="text-right font-mono text-muted-foreground">
+                  <TableCell className="text-right tabular-nums text-muted-foreground">
                     {formatCurrency(item.customerPaidInterest)}
                   </TableCell>
-                  <TableCell className="text-right font-mono">
+                  <TableCell className="text-right tabular-nums font-medium">
                     {formatCurrency(item.avgTicket)}
                   </TableCell>
                 </TableRow>
@@ -125,27 +194,33 @@ export function FeesInstallmentsTable({ data, isLoading }: FeesInstallmentsTable
               </TableRow>
             )}
             {data.length > 0 && (
-              <TableRow className="bg-muted/50 font-semibold">
+              <TableRow className="bg-muted/70 font-semibold hover:bg-muted/70">
                 <TableCell>Total</TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {data.reduce((sum, d) => sum + d.ordersCount, 0).toLocaleString('pt-BR')}
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {formatCurrency(totalRevenue)}
                 </TableCell>
                 <TableCell>
-                  <Progress value={100} className="h-2 w-16" />
+                  <div className="flex items-center gap-2">
+                    <Progress value={100} className="h-2 w-16" />
+                    <span className="text-xs tabular-nums text-muted-foreground w-12 text-right">100%</span>
+                  </div>
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {formatCurrency(totalFees)}
                 </TableCell>
-                <TableCell className={`text-right font-mono ${getFeePercentColor(totalRevenue > 0 ? (totalFees / totalRevenue) * 100 : 0)}`}>
+                <TableCell className={cn(
+                  "text-right tabular-nums",
+                  getFeePercentColor(totalRevenue > 0 ? (totalFees / totalRevenue) * 100 : 0)
+                )}>
                   {formatPercent(totalRevenue > 0 ? (totalFees / totalRevenue) * 100 : 0)}
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {formatCurrency(data.reduce((sum, d) => sum + d.customerPaidInterest, 0))}
                 </TableCell>
-                <TableCell className="text-right font-mono">
+                <TableCell className="text-right tabular-nums">
                   {formatCurrency(data.reduce((sum, d) => sum + d.ordersCount, 0) > 0 
                     ? totalRevenue / data.reduce((sum, d) => sum + d.ordersCount, 0) 
                     : 0

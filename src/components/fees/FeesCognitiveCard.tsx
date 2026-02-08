@@ -2,11 +2,12 @@ import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Brain, Loader2, Sparkles, AlertTriangle, TrendingUp, TrendingDown } from "lucide-react";
-import { FeesTotals, PaymentSummary, InstallmentSummary } from "@/hooks/usePaymentFees";
+import { FeesTotals, PaymentSummary, InstallmentSummary, usePaymentFeeRules } from "@/hooks/usePaymentFees";
 import { useApp } from "@/contexts/AppContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
+import { ABSORPTION_MODE_LABELS, AbsorptionMode } from "@/lib/feesConstants";
 
 interface FeesCognitiveCardProps {
   totals: FeesTotals | undefined;
@@ -22,6 +23,7 @@ export function FeesCognitiveCard({
   dateRange 
 }: FeesCognitiveCardProps) {
   const { currentAccount } = useApp();
+  const { rules } = usePaymentFeeRules();
   const [isGenerating, setIsGenerating] = useState(false);
   const [insights, setInsights] = useState<string | null>(null);
 
@@ -30,6 +32,17 @@ export function FeesCognitiveCard({
 
     setIsGenerating(true);
     try {
+      // Build absorption rules summary for AI context
+      const absorptionRules = rules.map(r => ({
+        payment_method: r.payment_method,
+        gateway: r.gateway,
+        absorption_mode: r.absorption_mode,
+        absorption_label: ABSORPTION_MODE_LABELS[r.absorption_mode as AbsorptionMode] || r.absorption_mode,
+        hybrid_threshold: r.absorption_mode === 'hybrid' 
+          ? (r.hybrid_rule_json as { merchant_until?: number })?.merchant_until || 3
+          : null,
+      }));
+
       // Prepare input JSON for the cognitive agent
       const inputJson = {
         context: {
@@ -51,6 +64,7 @@ export function FeesCognitiveCard({
           customer_paid_fees: totals.customerPaidFees,
           fee_per_order_avg: totals.feePerOrderAvg,
         },
+        absorption_rules: absorptionRules,
         by_payment_method: byPaymentMethod.map(m => ({
           method: m.method,
           gateway: m.gateway,
@@ -61,6 +75,7 @@ export function FeesCognitiveCard({
           share_orders: m.shareOrders,
           share_revenue: m.shareRevenue,
           avg_ticket: m.avgTicket,
+          customer_paid_interest: m.customerPaidInterest,
         })),
         by_installments: byInstallments.map(i => ({
           installments: i.installments,
