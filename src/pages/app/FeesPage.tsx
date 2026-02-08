@@ -16,10 +16,11 @@ import {
   FeesTimeChart, 
   FeesDistributionChart,
   FeesSimulator,
+  FeesCardSimulator,
   FeesCognitiveCard,
-  FeesConfigForm 
+  FeesConfigForm,
+  FeesBreakdownSummary
 } from "@/components/fees";
-import { FeesBreakdownSummary } from "@/components/fees/FeesBreakdownSummary";
 import { usePaymentFees, calculateFeesDateRange, FeesPeriodOption, FeesDateRange } from "@/hooks/usePaymentFees";
 
 const PERIOD_OPTIONS: { value: FeesPeriodOption; label: string }[] = [
@@ -174,12 +175,13 @@ export default function FeesPage() {
               <FeesDistributionChart data={data?.byPaymentMethod || []} isLoading={isLoading} />
             </div>
 
-            {/* Simulator */}
-            <div className="grid gap-6 lg:grid-cols-3">
-              <div className="lg:col-span-2">
-                <FeesMethodTable data={data?.byPaymentMethod || []} isLoading={isLoading} />
-              </div>
+            {/* Simulators */}
+            <div className="grid gap-6 lg:grid-cols-2">
               <FeesSimulator data={data} />
+              <FeesCardSimulator 
+                byPaymentMethod={data?.byPaymentMethod || []} 
+                byInstallments={data?.byInstallments || []} 
+              />
             </div>
           </TabsContent>
 
@@ -191,18 +193,16 @@ export default function FeesPage() {
               byInstallments={data?.byInstallments || []} 
             />
 
-            <div className="grid gap-6 lg:grid-cols-2">
-              {/* By Payment Method */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold">Por Meio de Pagamento</h3>
-                <FeesMethodTable data={data?.byPaymentMethod || []} isLoading={isLoading} />
-              </div>
+            {/* By Payment Method - Full width row */}
+            <div className="space-y-4">
+              <h3 className="text-lg font-semibold">Por Meio de Pagamento</h3>
+              <FeesMethodTable data={data?.byPaymentMethod || []} isLoading={isLoading} />
+            </div>
 
-              {/* By Installments */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold">Por Parcelas (Cartão)</h3>
-                <FeesInstallmentsTable data={data?.byInstallments || []} isLoading={isLoading} />
-              </div>
+            {/* By Installments - Full width row */}
+            <div className="space-y-4">
+              <h3 className="text-lg font-semibold">Por Parcelas (Cartão)</h3>
+              <FeesInstallmentsTable data={data?.byInstallments || []} isLoading={isLoading} />
             </div>
 
             {/* Actionable Chips */}

@@ -4,6 +4,7 @@ export { FeesInstallmentsTable } from "./FeesInstallmentsTable";
 export { FeesTimeChart } from "./FeesTimeChart";
 export { FeesDistributionChart } from "./FeesDistributionChart";
 export { FeesSimulator } from "./FeesSimulator";
+export { FeesCardSimulator } from "./FeesCardSimulator";
 export { FeesCognitiveCard } from "./FeesCognitiveCard";
 export { FeesConfigForm } from "./FeesConfigForm";
 export { FeesBreakdownSummary } from "./FeesBreakdownSummary";
