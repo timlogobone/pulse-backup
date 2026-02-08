@@ -116,9 +116,21 @@ Analise e retorne EXATAMENTE neste formato JSON:
     }
 
     const aiResponse = await response.json();
+    console.log("AI Response:", JSON.stringify(aiResponse, null, 2));
+    
     const content = aiResponse.choices?.[0]?.message?.content;
 
     if (!content) {
+      // Check if there's a tool call response instead
+      const toolCall = aiResponse.choices?.[0]?.message?.tool_calls?.[0];
+      if (toolCall?.function?.arguments) {
+        const result = JSON.parse(toolCall.function.arguments);
+        return new Response(JSON.stringify(result), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      
+      console.error("No content in AI response. Full response:", JSON.stringify(aiResponse));
       throw new Error("No content in AI response");
     }
 
@@ -130,7 +142,19 @@ Analise e retorne EXATAMENTE neste formato JSON:
       jsonStr = content.split("```")[1].split("```")[0].trim();
     }
 
-    const result = JSON.parse(jsonStr);
+    let result;
+    try {
+      result = JSON.parse(jsonStr);
+    } catch (parseErr) {
+      console.error("Failed to parse JSON:", jsonStr);
+      // Try to extract JSON from the content
+      const jsonMatch = content.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        result = JSON.parse(jsonMatch[0]);
+      } else {
+        throw new Error("Failed to parse AI response as JSON");
+      }
+    }
 
     return new Response(JSON.stringify(result), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
