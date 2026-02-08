@@ -5,27 +5,45 @@ import { startOfDay, endOfDay, subDays, startOfMonth, endOfMonth, subMonths, for
 import { DEFAULT_FEE_RATES, PaymentMethod, AbsorptionMode } from "@/lib/feesConstants";
 import type { Json } from "@/integrations/supabase/types";
 
-export type FeesPeriodOption = "last7days" | "last30days" | "currentMonth" | "lastMonth" | "custom";
+export type FeesPeriodOption = 
+  | "last7days" 
+  | "last14days" 
+  | "last30days" 
+  | "last60days" 
+  | "last90days" 
+  | "currentMonth" 
+  | "lastMonth" 
+  | "custom";
 
 export interface FeesDateRange {
   from: Date;
   to: Date;
 }
 
-export function calculateFeesDateRange(period: FeesPeriodOption): FeesDateRange {
+export function calculateFeesDateRange(period: FeesPeriodOption, customRange?: FeesDateRange): FeesDateRange {
   const now = new Date();
   
   switch (period) {
     case "last7days":
       return { from: startOfDay(subDays(now, 6)), to: endOfDay(now) };
+    case "last14days":
+      return { from: startOfDay(subDays(now, 13)), to: endOfDay(now) };
     case "last30days":
       return { from: startOfDay(subDays(now, 29)), to: endOfDay(now) };
+    case "last60days":
+      return { from: startOfDay(subDays(now, 59)), to: endOfDay(now) };
+    case "last90days":
+      return { from: startOfDay(subDays(now, 89)), to: endOfDay(now) };
     case "currentMonth":
       return { from: startOfMonth(now), to: endOfDay(now) };
     case "lastMonth":
       const lastMonth = subMonths(now, 1);
       return { from: startOfMonth(lastMonth), to: endOfMonth(lastMonth) };
     case "custom":
+      if (customRange) {
+        return { from: startOfDay(customRange.from), to: endOfDay(customRange.to) };
+      }
+      return { from: startOfDay(subDays(now, 29)), to: endOfDay(now) };
     default:
       return { from: startOfDay(subDays(now, 29)), to: endOfDay(now) };
   }
@@ -398,6 +416,10 @@ export function usePaymentFeesSimulator(
       projectedFees: 0,
       savings: 0,
       savingsPct: 0,
+      avgPixFeeRate: 0,
+      avgCardFeeRate: 0,
+      totalRevenue: 0,
+      currentCardShare: 0,
     };
   }
 
@@ -411,6 +433,7 @@ export function usePaymentFeesSimulator(
   const currentPixRevenue = currentPixData.reduce((sum, m) => sum + m.revenue, 0);
   const currentCardRevenue = currentCardData.reduce((sum, m) => sum + m.revenue, 0);
   const currentPixShare = totalRevenue > 0 ? (currentPixRevenue / totalRevenue) * 100 : 0;
+  const currentCardShare = totalRevenue > 0 ? (currentCardRevenue / totalRevenue) * 100 : 0;
   
   const currentPixFees = currentPixData.reduce((sum, m) => sum + m.feesEstimated, 0);
   const currentCardFees = currentCardData.reduce((sum, m) => sum + m.feesEstimated, 0);
@@ -438,5 +461,9 @@ export function usePaymentFeesSimulator(
     projectedFees: projectedTotalFees,
     savings,
     savingsPct,
+    avgPixFeeRate,
+    avgCardFeeRate,
+    totalRevenue,
+    currentCardShare,
   };
 }

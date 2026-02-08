@@ -6,3 +6,4 @@ export { FeesDistributionChart } from "./FeesDistributionChart";
 export { FeesSimulator } from "./FeesSimulator";
 export { FeesCognitiveCard } from "./FeesCognitiveCard";
 export { FeesConfigForm } from "./FeesConfigForm";
+export { FeesBreakdownSummary } from "./FeesBreakdownSummary";
