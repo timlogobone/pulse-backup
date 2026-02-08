@@ -57,12 +57,14 @@ export function FeesCognitiveCard({
         },
         totals_kpis: {
           revenue_total: totals.revenueTotal,
+          revenue_source: totals.revenueSource,
           orders_total: totals.ordersTotal,
           fees_total: totals.feesTotal,
           fees_pct_of_revenue: totals.feesPctOfRevenue,
           merchant_paid_fees: totals.merchantPaidFees,
           customer_paid_fees: totals.customerPaidFees,
           fee_per_order_avg: totals.feePerOrderAvg,
+          installment_profit_loss: totals.installmentProfitLoss,
         },
         absorption_rules: absorptionRules,
         by_payment_method: byPaymentMethod.map(m => ({
@@ -84,6 +86,8 @@ export function FeesCognitiveCard({
           fees_estimated: i.feesEstimated,
           fees_pct: i.feesPct,
           customer_paid_interest: i.customerPaidInterest,
+          profit_loss: i.profitLoss,
+          absorption_mode: i.absorptionMode,
         })),
       };
 

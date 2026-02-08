@@ -11,8 +11,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { InstallmentSummary } from "@/hooks/usePaymentFees";
-import { getFeePercentColor } from "@/lib/feesConstants";
-import { AlertTriangle, HelpCircle } from "lucide-react";
+import { getFeePercentColor, ABSORPTION_MODE_LABELS, AbsorptionMode } from "@/lib/feesConstants";
+import { AlertTriangle, HelpCircle, TrendingUp, TrendingDown, User, Store } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface FeesInstallmentsTableProps {
@@ -64,6 +64,11 @@ function HeaderWithTooltip({ label, tooltip, align = 'right', className }: Heade
 export function FeesInstallmentsTable({ data, isLoading }: FeesInstallmentsTableProps) {
   const totalRevenue = data.reduce((sum, d) => sum + d.revenue, 0);
   const totalFees = data.reduce((sum, d) => sum + d.feesEstimated, 0);
+  const totalProfitLoss = data.reduce((sum, d) => sum + d.profitLoss, 0);
+  const totalCustomerInterest = data.reduce((sum, d) => sum + d.customerPaidInterest, 0);
+
+  // Check if there's any customer paid interest (hybrid mode)
+  const hasCustomerInterest = totalCustomerInterest > 0;
 
   if (isLoading) {
     return (
@@ -87,18 +92,17 @@ export function FeesInstallmentsTable({ data, isLoading }: FeesInstallmentsTable
                 align="left"
               />
               <HeaderWithTooltip 
+                label="Quem Absorve" 
+                tooltip="Indica se a taxa é absorvida pelo lojista ou repassada ao cliente via juros"
+                align="left"
+              />
+              <HeaderWithTooltip 
                 label="Pedidos" 
                 tooltip="Quantidade de pedidos pagos neste parcelamento"
               />
               <HeaderWithTooltip 
                 label="Receita" 
                 tooltip="Soma do subtotal dos pedidos (valor dos produtos)"
-              />
-              <HeaderWithTooltip 
-                label="Share" 
-                tooltip="Participação percentual deste parcelamento na receita total de cartão"
-                className="w-32"
-                align="left"
               />
               <HeaderWithTooltip 
                 label="Taxas Est." 
@@ -112,6 +116,12 @@ export function FeesInstallmentsTable({ data, isLoading }: FeesInstallmentsTable
                 label="Juros Cliente" 
                 tooltip="Valor de juros/acréscimo repassado ao cliente (quando configurado 'Cliente paga juros')"
               />
+              {hasCustomerInterest && (
+                <HeaderWithTooltip 
+                  label="Lucro/Prejuízo" 
+                  tooltip="Margem sobre parcelamento = Juros cobrados do Cliente - Taxa do Gateway. Positivo = lucro, negativo = prejuízo"
+                />
+              )}
               <HeaderWithTooltip 
                 label="Ticket Médio" 
                 tooltip="Valor médio dos pedidos neste parcelamento (Receita ÷ Pedidos)"
@@ -123,6 +133,8 @@ export function FeesInstallmentsTable({ data, isLoading }: FeesInstallmentsTable
               const shareRevenue = totalRevenue > 0 ? (item.revenue / totalRevenue) * 100 : 0;
               const isHighFee = item.feesPct > 10;
               const isDrainingMargin = item.feesPct > 12 && shareRevenue > 5;
+              const isMerchantAbsorbs = item.absorptionMode === 'merchant_absorbs';
+              const hasProfitLoss = item.customerPaidInterest > 0;
 
               return (
                 <TableRow 
@@ -154,19 +166,32 @@ export function FeesInstallmentsTable({ data, isLoading }: FeesInstallmentsTable
                       )}
                     </div>
                   </TableCell>
+                  <TableCell>
+                    <Badge 
+                      variant={isMerchantAbsorbs ? "secondary" : "outline"}
+                      className={cn(
+                        "gap-1",
+                        isMerchantAbsorbs ? "" : "border-primary/50 text-primary"
+                      )}
+                    >
+                      {isMerchantAbsorbs ? (
+                        <>
+                          <Store className="h-3 w-3" />
+                          Lojista
+                        </>
+                      ) : (
+                        <>
+                          <User className="h-3 w-3" />
+                          Cliente
+                        </>
+                      )}
+                    </Badge>
+                  </TableCell>
                   <TableCell className="text-right tabular-nums font-medium">
                     {item.ordersCount.toLocaleString('pt-BR')}
                   </TableCell>
                   <TableCell className="text-right tabular-nums font-medium">
                     {formatCurrency(item.revenue)}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <Progress value={shareRevenue} className="h-2 w-16" />
-                      <span className="text-xs tabular-nums text-muted-foreground w-12 text-right">
-                        {shareRevenue.toFixed(1)}%
-                      </span>
-                    </div>
                   </TableCell>
                   <TableCell className="text-right tabular-nums font-medium">
                     {formatCurrency(item.feesEstimated)}
@@ -180,6 +205,21 @@ export function FeesInstallmentsTable({ data, isLoading }: FeesInstallmentsTable
                   <TableCell className="text-right tabular-nums text-muted-foreground">
                     {formatCurrency(item.customerPaidInterest)}
                   </TableCell>
+                  {hasCustomerInterest && (
+                    <TableCell className={cn(
+                      "text-right tabular-nums font-semibold",
+                      item.profitLoss > 0 ? "text-primary" : item.profitLoss < 0 ? "text-destructive" : ""
+                    )}>
+                      <div className="flex items-center justify-end gap-1">
+                        {item.profitLoss > 0 ? (
+                          <TrendingUp className="h-3.5 w-3.5" />
+                        ) : item.profitLoss < 0 ? (
+                          <TrendingDown className="h-3.5 w-3.5" />
+                        ) : null}
+                        {item.profitLoss >= 0 ? "+" : ""}{formatCurrency(item.profitLoss)}
+                      </div>
+                    </TableCell>
+                  )}
                   <TableCell className="text-right tabular-nums font-medium">
                     {formatCurrency(item.avgTicket)}
                   </TableCell>
@@ -188,7 +228,7 @@ export function FeesInstallmentsTable({ data, isLoading }: FeesInstallmentsTable
             })}
             {data.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
+                <TableCell colSpan={hasCustomerInterest ? 10 : 9} className="text-center text-muted-foreground py-8">
                   Nenhum dado de parcelamento encontrado
                 </TableCell>
               </TableRow>
@@ -196,17 +236,12 @@ export function FeesInstallmentsTable({ data, isLoading }: FeesInstallmentsTable
             {data.length > 0 && (
               <TableRow className="bg-muted/70 font-semibold hover:bg-muted/70">
                 <TableCell>Total</TableCell>
+                <TableCell />
                 <TableCell className="text-right tabular-nums">
                   {data.reduce((sum, d) => sum + d.ordersCount, 0).toLocaleString('pt-BR')}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {formatCurrency(totalRevenue)}
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    <Progress value={100} className="h-2 w-16" />
-                    <span className="text-xs tabular-nums text-muted-foreground w-12 text-right">100%</span>
-                  </div>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {formatCurrency(totalFees)}
@@ -218,8 +253,23 @@ export function FeesInstallmentsTable({ data, isLoading }: FeesInstallmentsTable
                   {formatPercent(totalRevenue > 0 ? (totalFees / totalRevenue) * 100 : 0)}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {formatCurrency(data.reduce((sum, d) => sum + d.customerPaidInterest, 0))}
+                  {formatCurrency(totalCustomerInterest)}
                 </TableCell>
+                {hasCustomerInterest && (
+                  <TableCell className={cn(
+                    "text-right tabular-nums font-bold",
+                    totalProfitLoss > 0 ? "text-primary" : totalProfitLoss < 0 ? "text-destructive" : ""
+                  )}>
+                    <div className="flex items-center justify-end gap-1">
+                      {totalProfitLoss > 0 ? (
+                        <TrendingUp className="h-4 w-4" />
+                      ) : totalProfitLoss < 0 ? (
+                        <TrendingDown className="h-4 w-4" />
+                      ) : null}
+                      {totalProfitLoss >= 0 ? "+" : ""}{formatCurrency(totalProfitLoss)}
+                    </div>
+                  </TableCell>
+                )}
                 <TableCell className="text-right tabular-nums">
                   {formatCurrency(data.reduce((sum, d) => sum + d.ordersCount, 0) > 0 
                     ? totalRevenue / data.reduce((sum, d) => sum + d.ordersCount, 0) 
