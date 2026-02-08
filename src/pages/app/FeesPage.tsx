@@ -179,7 +179,6 @@ export default function FeesPage() {
             <div className="grid gap-6 lg:grid-cols-2">
               <FeesSimulator data={data} />
               <FeesCardSimulator 
-                byPaymentMethod={data?.byPaymentMethod || []} 
                 byInstallments={data?.byInstallments || []} 
               />
             </div>
