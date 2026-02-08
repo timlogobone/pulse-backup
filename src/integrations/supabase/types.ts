@@ -1775,6 +1775,54 @@ export type Database = {
         }
         Relationships: []
       }
+      user_saved_filters: {
+        Row: {
+          account_id: string
+          created_at: string
+          filter_key: string
+          id: string
+          name: string
+          rules: Json
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          account_id: string
+          created_at?: string
+          filter_key: string
+          id?: string
+          name: string
+          rules?: Json
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          account_id?: string
+          created_at?: string
+          filter_key?: string
+          id?: string
+          name?: string
+          rules?: Json
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_saved_filters_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "ecommerce_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_saved_filters_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "app_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       utm_channel_mappings: {
         Row: {
           account_id: string
