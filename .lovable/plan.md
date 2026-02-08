@@ -1,112 +1,217 @@
 
-## Objetivo
-Fazer a página **Performance Regional de Ads** mostrar investimento real por UF:
-- **Meta Ads**: preencher os estados que hoje não aparecem (ex.: RJ/SP/DF/AC) quando existir gasto.
-- **Google Ads**: passar a popular **ads_spend_by_region** (hoje está 0 para todos os estados porque não há linhas de Google nessa tabela).
+# Plano de Correções — Módulo de Taxas
 
-## O que eu já confirmei no seu backend (conta “Criare”)
-1) A tabela `ads_spend_by_region` **só tem provider = `meta_ads`** para essa conta (0 linhas de `google_ads`).
-2) No `meta_ads`, existem linhas para **23 UFs**, mas **não existe nenhuma linha** para `RJ`, `SP`, `DF`, `AC` (isso explica “vários estados” faltando).
-3) A diferença entre **spend nacional do Meta** (`kpi_daily.spend_facebook`) e a soma por UF em `ads_spend_by_region` é grande (ex.: em 2026‑02‑05: 418 vs 296), indicando que parte do gasto não está sendo atribuída por UF (provável falha de normalização ou registros “não mapeados” sendo descartados).
+## Resumo das Correções Solicitadas
 
-## Hipóteses de causa (mais prováveis)
-### A) Google Ads por UF não entra no banco
-No `sync-google_ads`, a busca regional via GA4 tem alta chance de estar retornando vazio/erro por causa de **filtro usando dimensões que não estão no request** (ou incompatibilidade). O código hoje “engole” o erro e retorna `rows: []`, então o sync “parece sucesso”, mas não escreve nada em `ads_spend_by_region`.
-
-### B) Meta Ads perde algumas UFs
-No `sync-meta-ads`, a função `normalizeMetaRegion()` provavelmente não reconhece alguns formatos de nome de região que a API devolve (ex.: `"Rio de Janeiro, Rio de Janeiro"`, `"São Paulo State"`, `"BR-SP"`, `"Federal District"`, etc.). Como o código faz `continue` quando não consegue mapear, **o gasto é descartado**.
-
-Além disso, como o sync roda em chunks de 90 dias e faz upsert linha-a-linha, existe risco de **timeout** em alguns jobs e o processo não completar.
+1. **Valores financeiros com 2 casas decimais** em todas as abas (padrão do projeto)
+2. **Tooltips explicativos** nos cards de KPI da aba "Visão Geral"
+3. **Simulador com IA integrada** para cálculos avançados e recomendação de desconto Pix ideal
+4. **UX melhorada** na aba "Parcelas & Meios" — tabelas mais claras e legíveis
+5. **Mais opções de período** no seletor de datas (7d, 14d, 60d, 90d, mês atual, mês anterior, personalizado)
 
 ---
 
-## Implementação (o que vou mudar)
+## 1. Valores Financeiros com 2 Casas Decimais
 
-### 1) Corrigir Google Ads regional (por UF)
-**Arquivo:** `supabase/functions/sync-google_ads/index.ts`
+**Arquivos afetados:**
+- `src/components/fees/FeesKPICards.tsx`
+- `src/components/fees/FeesMethodTable.tsx`
+- `src/components/fees/FeesInstallmentsTable.tsx`
+- `src/components/fees/FeesSimulator.tsx`
+- `src/components/fees/FeesTimeChart.tsx`
+- `src/components/fees/FeesDistributionChart.tsx`
 
-1. Ajustar `fetchGoogleAdsRegionalDataViaGA4()` para:
-   - incluir as dimensões necessárias no request (ex.: `country` e, se mantivermos o filtro, `sessionGoogleAdsAccountName`) **ou** remover o filtro `sessionGoogleAdsAccountName` e confiar no metric `advertiserAdCost` (decisão técnica após validar compatibilidade).
-2. **Agregar antes de gravar**:
-   - se o relatório vier granular (por conta), somar por `(date, UF)` para evitar upserts que sobrescrevem valores.
-3. Melhorar tratamento de erro:
-   - se a chamada GA4 regional falhar, registrar claramente e marcar sync como **partial/error** em vez de “sucesso silencioso”.
-4. Upsert em lote (chunks) em `ads_spend_by_region` para evitar lentidão/timeouts.
-5. Ajustar o retorno JSON para que `records_synced` represente o **total** (nacional + regional), e manter campos separados:
-   - `national_records_synced`
-   - `regional_records_synced`
+**Alteração:**
+Modificar todas as funções `formatCurrency` para usar `minimumFractionDigits: 2` e `maximumFractionDigits: 2` em vez de `0`:
 
-**Resultado esperado:** após resync/backfill, `ads_spend_by_region` passa a ter `provider='google_ads'` com linhas por UF e a tabela regional deixa de ficar “0” no Google.
-
----
-
-### 2) Tornar a normalização do Meta mais robusta (e não descartar gasto)
-**Arquivo:** `supabase/functions/sync-meta-ads/index.ts`
-
-1. Melhorar `normalizeMetaRegion(region)` para reconhecer mais variações:
-   - aceitar UF direta (`"SP"`, `"RJ"`)
-   - aceitar `"BR-SP"` / `"BR-RJ"` (extrair sufixo)
-   - se houver vírgula, tentar mapear cada “pedaço” (`"Rio de Janeiro, Rio de Janeiro, Brazil"` → `"Rio de Janeiro"`)
-   - remover sufixos comuns (`" state"`)
-   - remover acentos via `normalize("NFD")` + regex de diacríticos
-   - adicionar mapeamentos faltantes (ex.: `"federal district" → DF`)
-2. Em vez de “sumir” com gasto não mapeado, aplicar estratégia de diagnóstico:
-   - contar quantas linhas vieram com `region` não mapeável
-   - logar amostra dos nomes não mapeados (para conseguirmos fechar 100% depois)
-   - opcional: escrever esses casos em um “bucket” (ex.: `region='UNK'`) **apenas para auditoria** (e depois a UI pode mostrar “Não atribuído”)
-3. Upsert em lote (chunks) para performance.
-4. Ajustar retorno JSON para `records_synced` = total (nacional + regional).
-
-**Resultado esperado:** RJ/SP/DF/AC passam a aparecer quando houver entrega/gasto nesses estados e a soma regional se aproxima do nacional (diferença só quando a própria API classificar como “unknown”).
+```typescript
+function formatCurrency(value: number): string {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+```
 
 ---
 
-### 3) Reduzir chance de timeout no backfill do Meta
-**Arquivo:** `supabase/functions/sync-cron-universal/index.ts`
+## 2. Tooltips Explicativos nos Cards de KPI
 
-Hoje o chunk do `meta_ads` está em **90 dias**. Isso aumenta payload e volume de upserts por job.
-- Vou reduzir o chunk de `meta_ads` para **7 ou 14 dias** (eu sugiro 14 para equilibrar volume vs quantidade de jobs).
-- Google Ads pode permanecer 90 dias (geralmente menos pesado), mas podemos reduzir também se necessário.
+**Arquivo afetado:** `src/components/fees/FeesKPICards.tsx`
 
-**Resultado esperado:** menos jobs estourando 50s e mais consistência na cobertura por UF.
+**Alteração:**
+Adicionar tooltips descritivos para cada card explicando:
 
----
+| Card | Tooltip |
+|------|---------|
+| Receita Faturada | "Soma do subtotal dos pedidos faturados (enviados/entregues) no período. Exclui frete e descontos." |
+| Taxas Estimadas | "Total de taxas de gateway estimadas com base nas regras configuradas por método de pagamento e parcelas." |
+| % da Receita | "Proporção das taxas em relação à receita faturada. Quanto menor, melhor para sua margem." |
+| Lojista Paga | "Taxas absorvidas pelo lojista conforme configuração de absorption_mode." |
+| Cliente Paga | "Juros (acréscimos) repassados ao cliente em compras parceladas." |
+| Taxa/Pedido | "Média de taxa por pedido = Taxas Estimadas / Quantidade de Pedidos." |
 
-### 4) Pós-correção: reimportar histórico (sem você “reconectar” nada)
-Depois que o código estiver atualizado, você só precisa:
-1. Ir em **Integrações**
-2. Em **Meta Ads** e **Google Ads**, clicar no botão de **Refazer histórico completo (13 meses)** (ícone de histórico).
-3. Acompanhar na aba **Fila de Sync** até concluir.
-
-Isso vai reprocessar e preencher:
-- `ads_spend_by_region` com `google_ads`
-- estados faltantes do `meta_ads`
-
----
-
-## Como vamos validar que ficou certo (checklist)
-1) Banco:
-- `ads_spend_by_region` deve ter **providers distintos** (`meta_ads` e `google_ads`) para a conta.
-- Deve existir linhas para `RJ`, `SP`, `DF`, `AC` em `meta_ads` (se houver gasto nesses estados no período).
-2) Consistência:
-- Para um dia específico, comparar:
-  - `kpi_daily.spend_facebook` vs `sum(ads_spend_by_region.spend where provider='meta_ads')`
-  - `kpi_daily.spend_google` vs `sum(ads_spend_by_region.spend where provider='google_ads')`
-  Diferença grande indicará “não atribuído”/erro de mapeamento ainda pendente.
-3) UI:
-- Na página /regional-ads, a coluna Google deixa de ser 0 e alguns estados do Meta passam a aparecer com gasto.
+**Implementação:**
+- Envolver cada card com `Tooltip` do Radix UI
+- Mostrar o tooltip no hover do título do card
 
 ---
 
-## Arquivos que serão alterados
-- `supabase/functions/sync-google_ads/index.ts`
-- `supabase/functions/sync-meta-ads/index.ts`
-- `supabase/functions/sync-cron-universal/index.ts` (chunk do Meta)
-(opcional, se quisermos melhorar logs/duplicidade: `supabase/functions/process-sync-queue/index.ts`)
+## 3. Simulador com IA Integrada
+
+**Arquivos afetados:**
+- `src/components/fees/FeesSimulator.tsx`
+- Criar edge function: `supabase/functions/simulate-pix-discount/index.ts`
+
+**Funcionalidade aprimorada:**
+1. Manter o slider manual para simulação rápida
+2. Adicionar botão "Calcular com IA" que:
+   - Envia dados de taxas atuais, ticket médio, share atual de Pix/Cartão
+   - A IA calcula:
+     - **Desconto Pix ideal** (considerando economia de taxa vs perda de margem)
+     - **Break-even**: até quanto de desconto faz sentido financeiro
+     - **Cenário projetado**: quantos pedidos migrariam e economia resultante
+
+**Lógica de cálculo (prompt para IA):**
+```text
+Você é um analista financeiro de e-commerce.
+
+DADOS ATUAIS:
+- Receita total: R$ X
+- Share Pix: Y%
+- Share Cartão: Z%
+- Taxa média Pix: A%
+- Taxa média Cartão: B%
+- Ticket médio: R$ C
+
+OBJETIVO:
+1. Calcule o desconto máximo viável para Pix (break-even), onde:
+   desconto_pix <= (taxa_cartao - taxa_pix)
+   
+2. Estime migração de share se oferecer desconto de D%
+   (use elasticidade conservadora: cada 1% de desconto migra 2-3pp de share)
+
+3. Retorne:
+   - recommended_discount_pct: número (ex: 5)
+   - break_even_discount_pct: número (ex: 3.5)
+   - projected_pix_share: número (ex: 65)
+   - projected_savings: número (ex: 1500)
+   - explanation: string (2-3 frases explicando a recomendação)
+```
+
+**Nova estrutura do componente:**
+- Seção 1: Simulação manual (slider atual)
+- Seção 2: "Recomendação IA" com botão de geração
+- Card de resultado com: desconto recomendado, economia projetada, explicação
 
 ---
 
-## Riscos e mitigação
-- Se a API do GA4 não permitir combinar certas dimensões com `region`, vou ajustar para um request compatível e agregar corretamente (e deixar o sync falhar claramente em vez de “sucesso vazio”).
-- Se o Meta continuar trazendo nomes “estranhos”, o modo diagnóstico vai registrar exemplos para completar o mapeamento sem perder gasto.
+## 4. UX Melhorada na Aba "Parcelas & Meios"
 
+**Arquivos afetados:**
+- `src/components/fees/FeesMethodTable.tsx`
+- `src/components/fees/FeesInstallmentsTable.tsx`
+- `src/pages/app/FeesPage.tsx`
+
+**Problemas atuais:**
+- Tabelas lado a lado em grid sem contexto
+- Muitas colunas dificultam leitura
+- Falta de hierarquia visual
+
+**Soluções:**
+
+### 4.1 Cards de Resumo no Topo
+Adicionar 4 mini-cards antes das tabelas:
+- Total Pix (receita + % share)
+- Total Cartão (receita + % share)
+- Parcela mais comum (ex: "3x - 45% dos pedidos cartão")
+- Parcela mais cara (ex: "12x - 14.5% de taxa média")
+
+### 4.2 Tabela de Métodos Simplificada
+- Remover coluna "Gateway" (agrupar por método apenas)
+- Destaque visual para Pix (badge verde) vs Cartão (badge azul)
+- Progress bar para Share de Receita
+- Cores de taxa invertidas (verde = baixo, vermelho = alto)
+
+### 4.3 Tabela de Parcelas Redesenhada
+- Mostrar como cards horizontais em vez de tabela
+- Cada card = uma parcela (1x, 2x, 3x...)
+- Mostrar: pedidos, receita, taxa%, indicador visual
+- Destaque para "parcelas problema" (taxa > 10% e share > 5%)
+
+### 4.4 Layout Responsivo
+- Em desktop: tabelas lado a lado
+- Em mobile: empilhar verticalmente com accordions
+
+---
+
+## 5. Mais Opções de Período
+
+**Arquivos afetados:**
+- `src/hooks/usePaymentFees.ts`
+- `src/pages/app/FeesPage.tsx`
+
+**Novos períodos:**
+```typescript
+export type FeesPeriodOption = 
+  | "last7days" 
+  | "last14days"    // NOVO
+  | "last30days" 
+  | "last60days"    // NOVO
+  | "last90days"    // NOVO
+  | "currentMonth" 
+  | "lastMonth"
+  | "custom";       // NOVO
+
+const PERIOD_OPTIONS = [
+  { value: "last7days", label: "Últimos 7 dias" },
+  { value: "last14days", label: "Últimos 14 dias" },      // NOVO
+  { value: "last30days", label: "Últimos 30 dias" },
+  { value: "last60days", label: "Últimos 60 dias" },      // NOVO
+  { value: "last90days", label: "Últimos 90 dias" },      // NOVO
+  { value: "currentMonth", label: "Mês atual" },
+  { value: "lastMonth", label: "Mês anterior" },
+  { value: "custom", label: "Personalizado" },            // NOVO
+];
+```
+
+**Implementação do "Personalizado":**
+- Adicionar `Popover` com `Calendar` (já existe no projeto)
+- Estado `customDateRange: { from: Date, to: Date }`
+- Validação: `from <= to`
+
+---
+
+## Arquivos a Criar
+
+| Arquivo | Descrição |
+|---------|-----------|
+| `supabase/functions/simulate-pix-discount/index.ts` | Edge function para cálculo de desconto Pix ideal com IA |
+
+## Arquivos a Modificar
+
+| Arquivo | Modificações |
+|---------|--------------|
+| `src/components/fees/FeesKPICards.tsx` | Tooltips + formatação 2 decimais |
+| `src/components/fees/FeesMethodTable.tsx` | Simplificação + formatação 2 decimais |
+| `src/components/fees/FeesInstallmentsTable.tsx` | Redesign para cards + formatação |
+| `src/components/fees/FeesSimulator.tsx` | Integração IA + formatação 2 decimais |
+| `src/components/fees/FeesTimeChart.tsx` | Formatação 2 decimais |
+| `src/components/fees/FeesDistributionChart.tsx` | Formatação 2 decimais |
+| `src/pages/app/FeesPage.tsx` | Novos períodos + custom date picker + layout breakdown |
+| `src/hooks/usePaymentFees.ts` | Novos cálculos de período |
+| `supabase/config.toml` | Registrar nova edge function |
+
+---
+
+## Sequência de Implementação
+
+1. **Formatação global** (2 decimais em todos os componentes)
+2. **Tooltips nos KPIs**
+3. **Novos períodos** no seletor de datas
+4. **Redesign da aba Parcelas & Meios** (cards + tabelas simplificadas)
+5. **Edge function de simulação Pix**
+6. **Integração do Simulador com IA**
+7. Testes e validação
