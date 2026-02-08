@@ -2,9 +2,11 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { startOfDay, endOfDay, subDays, startOfMonth, endOfMonth, subMonths, format } from "date-fns";
+import { toZonedTime, formatInTimeZone } from "date-fns-tz";
 import { DEFAULT_FEE_RATES, PaymentMethod, AbsorptionMode } from "@/lib/feesConstants";
 import type { Json } from "@/integrations/supabase/types";
 
+const TIMEZONE = "America/Sao_Paulo";
 export type FeesPeriodOption = 
   | "last7days" 
   | "last14days" 
@@ -239,8 +241,16 @@ export function usePaymentFees(dateRange: FeesDateRange) {
   const { currentAccount } = useApp();
   const { rules } = usePaymentFeeRules();
 
+  // Normalize dates to local timezone for proper day boundary queries
+  const fromNormalized = startOfDay(toZonedTime(dateRange.from, TIMEZONE));
+  const toNormalized = endOfDay(toZonedTime(dateRange.to, TIMEZONE));
+
+  // Format as ISO strings with proper timezone handling for Supabase query
+  const fromIso = formatInTimeZone(fromNormalized, TIMEZONE, "yyyy-MM-dd'T'HH:mm:ss");
+  const toIso = formatInTimeZone(toNormalized, TIMEZONE, "yyyy-MM-dd'T'HH:mm:ss");
+
   return useQuery({
-    queryKey: ["payment-fees", currentAccount?.id, dateRange.from.toISOString(), dateRange.to.toISOString()],
+    queryKey: ["payment-fees", currentAccount?.id, fromIso, toIso],
     queryFn: async () => {
       if (!currentAccount?.id) {
         return {
@@ -257,8 +267,8 @@ export function usePaymentFees(dateRange: FeesDateRange) {
         .select("id, order_date, is_paid, status, subtotal, total, raw_data")
         .eq("account_id", currentAccount.id)
         .eq("is_paid", true)
-        .gte("order_date", dateRange.from.toISOString())
-        .lte("order_date", dateRange.to.toISOString());
+        .gte("order_date", fromIso)
+        .lte("order_date", toIso);
 
       if (error) throw error;
 

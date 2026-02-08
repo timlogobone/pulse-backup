@@ -59,3 +59,6 @@ verify_jwt = false
 
 [functions.simulate-pix-discount]
 verify_jwt = false
+
+[functions.simulate-card-installments]
+verify_jwt = false
