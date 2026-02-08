@@ -14,8 +14,8 @@ function formatCurrency(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency: "BRL",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(value);
 }
 
@@ -64,7 +64,7 @@ export function FeesTimeChart({ data, isLoading }: FeesTimeChartProps) {
                 tickFormatter={(v) => formatCurrency(v)}
                 tick={{ fontSize: 11 }}
                 className="text-muted-foreground"
-                width={80}
+                width={90}
               />
               <Tooltip 
                 content={({ active, payload, label }) => {
