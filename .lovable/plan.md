@@ -1,174 +1,125 @@
 
-# Plano de Correções — Módulo de Taxas (Fase 2)
+# Plano de Correções — Módulo de Taxas (Fase 3)
 
-## Resumo dos Problemas Identificados
+## Resumo do Problema
 
-### 1. **Problema de Dados — Filtro de Status Muito Restritivo**
-**Diagnóstico:** A query está buscando 52 pedidos pagos (R$ 63.270,29), mas o filtro `invoicedKeywords` exclui status como "em producao" (25 pedidos), "nota fiscal emitida" (4 pedidos), e "em expedicao" (1 pedido).
-
-**Causa raiz:** O módulo foi projetado para "Receita Faturada" (enviado/entregue), mas o conceito correto para taxas deveria ser **"Receita Paga"** — todo pedido pago gera taxa de gateway, independente de ter sido enviado.
-
-**Solução:** Remover o filtro de status e usar apenas `is_paid = true` para o cálculo de taxas, pois a taxa do gateway é cobrada no momento do pagamento, não no envio.
-
-### 2. **Modo Híbrido de Absorção Não Funciona**
-**Diagnóstico:** A regra `hybrid` permite configurar "lojista absorve até Nx, cliente paga acima", mas:
-- O campo `hybrid_rule_json` está vazio `{}`
-- O cálculo em `usePaymentFees` ignora completamente a lógica híbrida
-- A interface de configuração não mostra campos para definir "até qual parcela"
-
-**Solução:** Implementar lógica completa de absorção híbrida com UI para configurar.
-
-### 3. **IA Não Considera Modo de Absorção nas Análises**
-**Diagnóstico:** O edge function `generate-fees-insights` recebe `merchant_paid_fees` e `customer_paid_fees`, mas não recebe as **regras de absorção configuradas** (`absorption_mode`, `hybrid_rule_json`).
-
-**Solução:** Incluir as regras de absorção no payload da IA para análises contextualizadas.
-
-### 4. **Tabelas com Fonte Feia + Sem Tooltips nos Headers**
-**Diagnóstico:** As tabelas usam `font-mono` que é adequado, mas falta:
-- Formatação tabular (alinhamento consistente)
-- Tooltips explicativos nos cabeçalhos de coluna
-- Estilização visual mais clara (zebra stripes, espaçamento)
-
-**Solução:** Adicionar tooltips em todos os headers e melhorar estilos.
+O módulo de Taxas não está respeitando a configuração `revenue_source` da conta e não calcula corretamente o **diferencial de lucro** entre o que é cobrado do cliente (acréscimo/juros) e o que é pago ao gateway (MDR).
 
 ---
 
-## Detalhamento Técnico
+## Cenários de Absorção e Repasse
 
-### 1. Corrigir Filtro de Dados — Usar "Receita Paga" em vez de "Receita Faturada"
+### Cenário 1: Lojista Absorve (Letty)
+- `absorption_mode: merchant_absorbs` até 5x
+- Cliente não paga juros (acréscimo = 0)
+- Lojista paga taxa do gateway integralmente
+- **Resultado**: Taxa = Custo puro
+
+### Cenário 2: Híbrido com Repasse Fixo (Criare)
+- `absorption_mode: hybrid` com `merchant_until: 1`
+- Cliente paga **10% fixo** de taxa de parcelamento em cartão
+- Gateway cobra MDR variável (4.37% em 1x, 7.69% em 6x, 11.52% em 12x)
+- **Resultado**: Pode haver LUCRO ou PREJUÍZO sobre o parcelamento
+
+**Cálculo do Diferencial:**
+```
+Lucro/Prejuízo = Acréscimo Cobrado do Cliente - Taxa Real do Gateway
+```
+
+**Exemplo pedido 6x na Criare:**
+- Subtotal: R$ 1.285,00
+- Acréscimo cobrado (10%): R$ 128,50
+- Taxa gateway (7.69%): R$ 98,82
+- **Lucro sobre parcelamento**: R$ 29,68
+
+---
+
+## Alterações Técnicas
+
+### 1. Respeitar `revenue_source` da Conta
 
 **Arquivo:** `src/hooks/usePaymentFees.ts`
 
-**Alteração:**
-```typescript
-// REMOVER o filtro de status invoiced:
-// const invoicedOrders = (orders || []).filter(order => { ... });
+Buscar as configurações da integração e usar o valor apropriado:
 
-// USAR diretamente os pedidos pagos:
-const paidOrders = orders || [];
+```typescript
+// Buscar settings da integração Wbuy
+const { data: integration } = await supabase
+  .from("account_integrations")
+  .select("settings")
+  .eq("account_id", currentAccount.id)
+  .eq("provider", "wbuy")
+  .maybeSingle();
+
+const revenueSource = integration?.settings?.revenue_source || 'total';
+
+// Na agregação, usar valor apropriado:
+const revenueValue = revenueSource === 'products' ? subtotal : total;
 ```
 
-**Justificativa:** 
-- Taxas de gateway são cobradas no momento do pagamento
-- Todo pedido com `is_paid = true` gerou taxa
-- Status como "em produção" ainda representam vendas com taxa cobrada
+### 2. Calcular "Margem sobre Parcelamento"
 
----
+Adicionar novo campo nos totais e agregados:
 
-### 2. Implementar Lógica Híbrida de Absorção
-
-**Arquivos afetados:**
-- `src/hooks/usePaymentFees.ts` — adicionar cálculo híbrido
-- `src/components/fees/FeesConfigForm.tsx` — UI para configurar regras híbridas
-- `src/lib/feesConstants.ts` — atualizar tipagem
-
-**Nova lógica de cálculo:**
 ```typescript
-function getAbsorptionSplit(
-  rules: FeeRule[],
-  method: string,
-  gateway: string,
-  installments: number,
-  feeAmount: number
-): { merchantPays: number; customerPays: number } {
-  const rule = findRule(rules, method, gateway);
-  
-  if (!rule) return { merchantPays: feeAmount, customerPays: 0 };
-  
-  switch (rule.absorption_mode) {
-    case 'merchant_absorbs':
-      return { merchantPays: feeAmount, customerPays: 0 };
-    case 'customer_pays':
-      return { merchantPays: 0, customerPays: feeAmount };
-    case 'hybrid':
-      const threshold = rule.hybrid_rule_json?.merchant_until || 3;
-      if (installments <= threshold) {
-        return { merchantPays: feeAmount, customerPays: 0 };
-      }
-      return { merchantPays: 0, customerPays: feeAmount };
-    default:
-      return { merchantPays: feeAmount, customerPays: 0 };
-  }
+interface FeesTotals {
+  // ... campos existentes
+  installmentProfitLoss: number; // Acréscimo cobrado - Taxa gateway
+  customerPaidInterest: number;  // Total de acréscimo cobrado do cliente
+  gatewayFeeOnInterest: number;  // Taxa gateway sobre vendas com juros
 }
 ```
 
-**UI de Configuração Híbrida:**
-Quando `absorption_mode = 'hybrid'`, mostrar campos:
-- "Lojista absorve até Nx" (slider ou input 1-12)
-- Checkbox: "Cliente paga juros acima de Nx"
-
----
-
-### 3. Atualizar IA para Considerar Regras de Absorção
-
-**Arquivo:** `src/components/fees/FeesCognitiveCard.tsx`
-
-**Alteração no payload:**
+**Cálculo por pedido:**
 ```typescript
-const inputJson = {
-  // ... existing context and totals
-  absorption_rules: rules.map(r => ({
-    payment_method: r.payment_method,
-    gateway: r.gateway,
-    absorption_mode: r.absorption_mode,
-    hybrid_threshold: r.hybrid_rule_json?.merchant_until || null,
-  })),
-};
+// Para cada pedido com cartão
+const acrescimo = valorTotal.acrescimo || 0;
+const feeEstimated = (subtotal * feeRate) / 100;
+
+// Se cliente pagou acréscimo, calcular margem
+if (acrescimo > 0) {
+  const installmentProfitLoss = acrescimo - feeEstimated;
+  // positivo = lucro, negativo = prejuízo
+}
 ```
 
-**Arquivo:** `supabase/functions/generate-fees-insights/index.ts`
+### 3. Separar "Quem Paga" por Parcela na Tabela
 
-Adicionar na descrição do prompt:
-```
-**REGRAS DE ABSORÇÃO CONFIGURADAS:**
-${absorptionRulesSummary}
+Para contas híbridas, mostrar claramente:
 
-Considere essas regras ao analisar "quem paga" e ao recomendar ações.
-```
+| Parcelas | Quem Absorve | Juros Cliente | Taxa Gateway | Lucro/Prejuízo |
+|----------|--------------|---------------|--------------|----------------|
+| 1x | Lojista | R$ 0 | R$ 56,20 | -R$ 56,20 |
+| 2x | Cliente | R$ 70,34 | R$ 34,78 | +R$ 35,56 |
+| 6x | Cliente | R$ 128,50 | R$ 98,82 | +R$ 29,68 |
 
----
+### 4. Novos KPIs para Cenário Híbrido
 
-### 4. Melhorar UX das Tabelas — Tooltips + Estilização
+Adicionar cards específicos:
 
-**Arquivos:**
-- `src/components/fees/FeesMethodTable.tsx`
-- `src/components/fees/FeesInstallmentsTable.tsx`
+| Card | Descrição |
+|------|-----------|
+| **Juros Recebidos** | Total de acréscimo cobrado do cliente |
+| **Margem Parcelamento** | Juros - Taxas Gateway (pode ser positivo!) |
+| **Taxa Líquida** | (Taxas Gateway - Juros) / Receita (pode ser negativo = ganho) |
 
-**Tooltips por coluna (exemplo FeesMethodTable):**
+### 5. Atualizar FeesKPICards
 
-| Coluna | Tooltip |
-|--------|---------|
-| Método | "Forma de pagamento utilizada (Pix, Cartão, Boleto)" |
-| Gateway | "Processador de pagamento que cobra a taxa" |
-| Pedidos | "Quantidade de pedidos pagos no período" |
-| Receita | "Soma do subtotal dos pedidos (sem frete)" |
-| Share | "Participação deste método na receita total" |
-| Taxas Est. | "Valor estimado de taxas baseado nas regras configuradas" |
-| Taxa % | "Percentual da receita consumido por taxas (verde <3%, vermelho >6%)" |
-| Juros Cliente | "Valor de juros/acréscimo repassado ao cliente" |
+Modificar para mostrar contexto correto:
 
-**Melhorias de estilo:**
 ```typescript
-// Adicionar zebra stripes
-<TableRow className={cn(
-  idx % 2 === 0 ? "bg-background" : "bg-muted/30",
-  "hover:bg-muted/50"
-)}>
-
-// Melhorar tipografia numérica
-<TableCell className="text-right tabular-nums font-medium">
+// Quando há acréscimo significativo (>10% da taxa)
+if (totals.customerPaidFees > totals.feesTotal * 0.1) {
+  // Mostrar "Margem Parcelamento" em vez de "Cliente Paga"
+  cards.push({
+    title: "Margem Parcelamento",
+    value: formatCurrency(totals.installmentProfitLoss),
+    icon: TrendingUp, // ou TrendingDown se negativo
+    description: totals.installmentProfitLoss > 0 ? "Lucro sobre juros" : "Prejuízo sobre juros",
+    highlight: totals.installmentProfitLoss < 0,
+  });
+}
 ```
-
----
-
-### 5. Preparar Estrutura para Múltiplos Gateways
-
-**Problema atual:** O sistema suporta múltiplos gateways, mas não há UI clara para adicionar novos.
-
-**Solução:** Adicionar botão "Adicionar Gateway" no `FeesConfigForm` que permite:
-1. Selecionar método (Pix, Cartão, Boleto)
-2. Digitar nome do gateway
-3. Configurar taxas base e por parcela
 
 ---
 
@@ -176,20 +127,76 @@ Considere essas regras ao analisar "quem paga" e ao recomendar ações.
 
 | Arquivo | Modificações |
 |---------|--------------|
-| `src/hooks/usePaymentFees.ts` | Remover filtro de status, adicionar lógica híbrida |
-| `src/components/fees/FeesConfigForm.tsx` | UI para regras híbridas |
-| `src/components/fees/FeesMethodTable.tsx` | Tooltips + estilos |
-| `src/components/fees/FeesInstallmentsTable.tsx` | Tooltips + estilos |
-| `src/components/fees/FeesCognitiveCard.tsx` | Incluir absorption_rules no payload |
-| `supabase/functions/generate-fees-insights/index.ts` | Processar regras de absorção |
+| `src/hooks/usePaymentFees.ts` | Respeitar `revenue_source`, calcular margem de parcelamento |
+| `src/components/fees/FeesKPICards.tsx` | Novos cards contextuais para margem |
+| `src/components/fees/FeesInstallmentsTable.tsx` | Coluna "Lucro/Prejuízo" por parcela |
+| `src/components/fees/FeesMethodTable.tsx` | Indicador de absorção por método |
+| `src/components/fees/FeesCognitiveCard.tsx` | Incluir `installment_profit_loss` no payload da IA |
+| `supabase/functions/generate-fees-insights/index.ts` | Processar novo campo de margem |
+
+---
+
+## Novos Campos de Interface
+
+```typescript
+// usePaymentFees.ts
+export interface FeesTotals {
+  revenueTotal: number;
+  revenueSource: 'products' | 'total'; // NOVO: fonte de receita
+  ordersTotal: number;
+  feesTotal: number;
+  feesPctOfRevenue: number;
+  merchantPaidFees: number;
+  customerPaidFees: number;       // Acréscimo/juros cobrado do cliente
+  feePerOrderAvg: number;
+  installmentProfitLoss: number;  // NOVO: Juros - Taxas = Margem
+}
+
+export interface InstallmentSummary {
+  installments: number;
+  ordersCount: number;
+  revenue: number;
+  feesEstimated: number;
+  feesPct: number;
+  customerPaidInterest: number;
+  avgTicket: number;
+  profitLoss: number;             // NOVO: Margem por parcela
+  absorptionMode: string;         // NOVO: Quem absorve esta parcela
+}
+```
 
 ---
 
 ## Sequência de Implementação
 
-1. **Corrigir filtro de dados** — remover filtro `invoicedKeywords` (impacto imediato)
-2. **Adicionar tooltips nas tabelas** — melhoria visual rápida
-3. **Implementar lógica híbrida** — cálculo e UI
-4. **Atualizar IA** — incluir regras de absorção
-5. **Refinar estilos das tabelas** — zebra stripes, tipografia
-6. **Preparar para múltiplos gateways** — botão "Adicionar Gateway"
+1. **Buscar `revenue_source`** da integração e usar valor correto (total vs products)
+2. **Calcular margem de parcelamento** por pedido (acréscimo - taxa gateway)
+3. **Adicionar campo `profitLoss`** nos agregados por parcela
+4. **Atualizar KPI Cards** para mostrar "Margem Parcelamento" quando relevante
+5. **Atualizar tabela de parcelas** com coluna de Lucro/Prejuízo
+6. **Atualizar IA** para considerar margem de parcelamento nas análises
+7. **Testes** com contas Criare e Letty para validar cenários diferentes
+
+---
+
+## Regras de Negócio
+
+### Quando `revenue_source = 'products'`:
+- Usar `subtotal` (soma dos produtos) como base
+- Desconsiderar frete e acréscimos na "Receita"
+
+### Quando `revenue_source = 'total'`:
+- Usar `total` (valor final do pedido) como base
+- Incluir frete e acréscimos na "Receita"
+
+### Cálculo de Margem sobre Parcelamento:
+```
+Margem = Acréscimo Cobrado do Cliente - Taxa Estimada do Gateway
+```
+- **Margem > 0**: Lojista lucra com o parcelamento
+- **Margem = 0**: Ponto de equilíbrio
+- **Margem < 0**: Lojista perde dinheiro no parcelamento
+
+### Absorção Híbrida com `merchant_until`:
+- Parcelas até N: Lojista absorve 100% da taxa
+- Parcelas acima de N: Cliente paga juros (calcular margem)
