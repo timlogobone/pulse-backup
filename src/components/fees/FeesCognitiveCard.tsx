@@ -3,7 +3,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Brain, Loader2, Sparkles, AlertTriangle, TrendingUp, TrendingDown } from "lucide-react";
 import { FeesTotals, PaymentSummary, InstallmentSummary } from "@/hooks/usePaymentFees";
-import { COGNITIVE_AGENT_PROMPT_FEES } from "@/lib/feesConstants";
 import { useApp } from "@/contexts/AppContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -73,12 +72,9 @@ export function FeesCognitiveCard({
         })),
       };
 
-      // Call edge function for AI insights
-      const { data, error } = await supabase.functions.invoke('generate-planning-insights', {
-        body: {
-          prompt: COGNITIVE_AGENT_PROMPT_FEES.replace('{{INPUT_JSON}}', JSON.stringify(inputJson, null, 2)),
-          accountId: currentAccount.id,
-        },
+      // Call dedicated fees insights edge function
+      const { data, error } = await supabase.functions.invoke('generate-fees-insights', {
+        body: inputJson,
       });
 
       if (error) throw error;

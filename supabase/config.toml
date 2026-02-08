@@ -62,3 +62,6 @@ verify_jwt = false
 
 [functions.simulate-card-installments]
 verify_jwt = false
+
+[functions.generate-fees-insights]
+verify_jwt = false
