@@ -156,6 +156,7 @@ export function usePaymentFeeRules() {
         installments_percent_json: (rule.installments_percent_json || {}) as Json,
         absorption_mode: (rule.absorption_mode || 'merchant_absorbs') as 'customer_pays' | 'merchant_absorbs' | 'hybrid',
         hybrid_rule_json: (rule.hybrid_rule_json || {}) as Json,
+        customer_surcharge_percent: rule.customer_surcharge_percent ?? 0,
         is_active: true,
       };
 
