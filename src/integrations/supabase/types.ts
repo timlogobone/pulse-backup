@@ -1177,6 +1177,57 @@ export type Database = {
           },
         ]
       }
+      payment_fee_rules: {
+        Row: {
+          absorption_mode:
+            | Database["public"]["Enums"]["fee_absorption_mode"]
+            | null
+          account_id: string
+          base_percent: number | null
+          created_at: string | null
+          fixed_fee_cents: number | null
+          gateway: string | null
+          hybrid_rule_json: Json | null
+          id: string
+          installments_percent_json: Json | null
+          is_active: boolean | null
+          payment_method: string
+          updated_at: string | null
+        }
+        Insert: {
+          absorption_mode?:
+            | Database["public"]["Enums"]["fee_absorption_mode"]
+            | null
+          account_id: string
+          base_percent?: number | null
+          created_at?: string | null
+          fixed_fee_cents?: number | null
+          gateway?: string | null
+          hybrid_rule_json?: Json | null
+          id?: string
+          installments_percent_json?: Json | null
+          is_active?: boolean | null
+          payment_method: string
+          updated_at?: string | null
+        }
+        Update: {
+          absorption_mode?:
+            | Database["public"]["Enums"]["fee_absorption_mode"]
+            | null
+          account_id?: string
+          base_percent?: number | null
+          created_at?: string | null
+          fixed_fee_cents?: number | null
+          gateway?: string | null
+          hybrid_rule_json?: Json | null
+          id?: string
+          installments_percent_json?: Json | null
+          is_active?: boolean | null
+          payment_method?: string
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       plan_drivers: {
         Row: {
           account_id: string
@@ -2071,6 +2122,7 @@ export type Database = {
       access_status: "pending" | "approved" | "blocked"
       account_role: "account_admin" | "account_member" | "account_viewer"
       app_role: "superadmin" | "admin" | "moderator" | "user"
+      fee_absorption_mode: "customer_pays" | "merchant_absorbs" | "hybrid"
       invitation_status: "pending" | "accepted" | "revoked" | "expired"
       invite_scope: "org" | "account"
       org_role: "org_owner" | "org_admin" | "org_member" | "org_viewer"
@@ -2207,6 +2259,7 @@ export const Constants = {
       access_status: ["pending", "approved", "blocked"],
       account_role: ["account_admin", "account_member", "account_viewer"],
       app_role: ["superadmin", "admin", "moderator", "user"],
+      fee_absorption_mode: ["customer_pays", "merchant_absorbs", "hybrid"],
       invitation_status: ["pending", "accepted", "revoked", "expired"],
       invite_scope: ["org", "account"],
       org_role: ["org_owner", "org_admin", "org_member", "org_viewer"],
