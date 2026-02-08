@@ -130,10 +130,14 @@ export function FeesMethodTable({ data, isLoading }: FeesMethodTableProps) {
               />
               <HeaderWithTooltip 
                 label="Receita" 
-                tooltip="Soma do subtotal dos pedidos (valor dos produtos, sem frete)"
+                tooltip="Soma do subtotal dos pedidos (valor dos produtos)"
                 sortKey="revenue"
                 currentSortKey={sortKey}
                 onSort={handleSort}
+              />
+              <HeaderWithTooltip 
+                label="Base Taxa" 
+                tooltip="Valor usado para cálculo da taxa do gateway. PIX: produtos+frete. Cartão: valor total pago (produtos+frete+acréscimo)"
               />
               <HeaderWithTooltip 
                 label="Share" 
@@ -144,14 +148,14 @@ export function FeesMethodTable({ data, isLoading }: FeesMethodTableProps) {
               />
               <HeaderWithTooltip 
                 label="Taxas Est." 
-                tooltip="Valor estimado de taxas baseado nas regras configuradas (MDR + taxa fixa)"
+                tooltip="Valor estimado de taxas baseado nas regras configuradas (MDR × Base Taxa)"
                 sortKey="feesEstimated"
                 currentSortKey={sortKey}
                 onSort={handleSort}
               />
               <HeaderWithTooltip 
                 label="Taxa %" 
-                tooltip="Percentual da receita consumido por taxas. Verde (<3%) = saudável, Vermelho (>6%) = atenção"
+                tooltip="Percentual da BASE TAXA consumido por taxas. Verde (<3%) = saudável, Vermelho (>6%) = atenção"
                 sortKey="feesPct"
                 currentSortKey={sortKey}
                 onSort={handleSort}
@@ -185,6 +189,9 @@ export function FeesMethodTable({ data, isLoading }: FeesMethodTableProps) {
                 <TableCell className="text-right tabular-nums font-medium">
                   {formatCurrency(item.revenue)}
                 </TableCell>
+                <TableCell className="text-right tabular-nums font-medium text-primary">
+                  {formatCurrency(item.transactionValue)}
+                </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {formatPercent(item.shareRevenue, 1)}
                 </TableCell>
@@ -204,7 +211,7 @@ export function FeesMethodTable({ data, isLoading }: FeesMethodTableProps) {
             ))}
             {sortedData.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
+                <TableCell colSpan={9} className="text-center text-muted-foreground py-8">
                   Nenhum dado de pagamento encontrado no período
                 </TableCell>
               </TableRow>
