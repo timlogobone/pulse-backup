@@ -1,217 +1,195 @@
 
-# Plano de Correções — Módulo de Taxas
+# Plano de Correções — Módulo de Taxas (Fase 2)
 
-## Resumo das Correções Solicitadas
+## Resumo dos Problemas Identificados
 
-1. **Valores financeiros com 2 casas decimais** em todas as abas (padrão do projeto)
-2. **Tooltips explicativos** nos cards de KPI da aba "Visão Geral"
-3. **Simulador com IA integrada** para cálculos avançados e recomendação de desconto Pix ideal
-4. **UX melhorada** na aba "Parcelas & Meios" — tabelas mais claras e legíveis
-5. **Mais opções de período** no seletor de datas (7d, 14d, 60d, 90d, mês atual, mês anterior, personalizado)
+### 1. **Problema de Dados — Filtro de Status Muito Restritivo**
+**Diagnóstico:** A query está buscando 52 pedidos pagos (R$ 63.270,29), mas o filtro `invoicedKeywords` exclui status como "em producao" (25 pedidos), "nota fiscal emitida" (4 pedidos), e "em expedicao" (1 pedido).
+
+**Causa raiz:** O módulo foi projetado para "Receita Faturada" (enviado/entregue), mas o conceito correto para taxas deveria ser **"Receita Paga"** — todo pedido pago gera taxa de gateway, independente de ter sido enviado.
+
+**Solução:** Remover o filtro de status e usar apenas `is_paid = true` para o cálculo de taxas, pois a taxa do gateway é cobrada no momento do pagamento, não no envio.
+
+### 2. **Modo Híbrido de Absorção Não Funciona**
+**Diagnóstico:** A regra `hybrid` permite configurar "lojista absorve até Nx, cliente paga acima", mas:
+- O campo `hybrid_rule_json` está vazio `{}`
+- O cálculo em `usePaymentFees` ignora completamente a lógica híbrida
+- A interface de configuração não mostra campos para definir "até qual parcela"
+
+**Solução:** Implementar lógica completa de absorção híbrida com UI para configurar.
+
+### 3. **IA Não Considera Modo de Absorção nas Análises**
+**Diagnóstico:** O edge function `generate-fees-insights` recebe `merchant_paid_fees` e `customer_paid_fees`, mas não recebe as **regras de absorção configuradas** (`absorption_mode`, `hybrid_rule_json`).
+
+**Solução:** Incluir as regras de absorção no payload da IA para análises contextualizadas.
+
+### 4. **Tabelas com Fonte Feia + Sem Tooltips nos Headers**
+**Diagnóstico:** As tabelas usam `font-mono` que é adequado, mas falta:
+- Formatação tabular (alinhamento consistente)
+- Tooltips explicativos nos cabeçalhos de coluna
+- Estilização visual mais clara (zebra stripes, espaçamento)
+
+**Solução:** Adicionar tooltips em todos os headers e melhorar estilos.
 
 ---
 
-## 1. Valores Financeiros com 2 Casas Decimais
+## Detalhamento Técnico
 
-**Arquivos afetados:**
-- `src/components/fees/FeesKPICards.tsx`
-- `src/components/fees/FeesMethodTable.tsx`
-- `src/components/fees/FeesInstallmentsTable.tsx`
-- `src/components/fees/FeesSimulator.tsx`
-- `src/components/fees/FeesTimeChart.tsx`
-- `src/components/fees/FeesDistributionChart.tsx`
+### 1. Corrigir Filtro de Dados — Usar "Receita Paga" em vez de "Receita Faturada"
+
+**Arquivo:** `src/hooks/usePaymentFees.ts`
 
 **Alteração:**
-Modificar todas as funções `formatCurrency` para usar `minimumFractionDigits: 2` e `maximumFractionDigits: 2` em vez de `0`:
-
 ```typescript
-function formatCurrency(value: number): string {
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
+// REMOVER o filtro de status invoiced:
+// const invoicedOrders = (orders || []).filter(order => { ... });
+
+// USAR diretamente os pedidos pagos:
+const paidOrders = orders || [];
+```
+
+**Justificativa:** 
+- Taxas de gateway são cobradas no momento do pagamento
+- Todo pedido com `is_paid = true` gerou taxa
+- Status como "em produção" ainda representam vendas com taxa cobrada
+
+---
+
+### 2. Implementar Lógica Híbrida de Absorção
+
+**Arquivos afetados:**
+- `src/hooks/usePaymentFees.ts` — adicionar cálculo híbrido
+- `src/components/fees/FeesConfigForm.tsx` — UI para configurar regras híbridas
+- `src/lib/feesConstants.ts` — atualizar tipagem
+
+**Nova lógica de cálculo:**
+```typescript
+function getAbsorptionSplit(
+  rules: FeeRule[],
+  method: string,
+  gateway: string,
+  installments: number,
+  feeAmount: number
+): { merchantPays: number; customerPays: number } {
+  const rule = findRule(rules, method, gateway);
+  
+  if (!rule) return { merchantPays: feeAmount, customerPays: 0 };
+  
+  switch (rule.absorption_mode) {
+    case 'merchant_absorbs':
+      return { merchantPays: feeAmount, customerPays: 0 };
+    case 'customer_pays':
+      return { merchantPays: 0, customerPays: feeAmount };
+    case 'hybrid':
+      const threshold = rule.hybrid_rule_json?.merchant_until || 3;
+      if (installments <= threshold) {
+        return { merchantPays: feeAmount, customerPays: 0 };
+      }
+      return { merchantPays: 0, customerPays: feeAmount };
+    default:
+      return { merchantPays: feeAmount, customerPays: 0 };
+  }
 }
 ```
 
----
-
-## 2. Tooltips Explicativos nos Cards de KPI
-
-**Arquivo afetado:** `src/components/fees/FeesKPICards.tsx`
-
-**Alteração:**
-Adicionar tooltips descritivos para cada card explicando:
-
-| Card | Tooltip |
-|------|---------|
-| Receita Faturada | "Soma do subtotal dos pedidos faturados (enviados/entregues) no período. Exclui frete e descontos." |
-| Taxas Estimadas | "Total de taxas de gateway estimadas com base nas regras configuradas por método de pagamento e parcelas." |
-| % da Receita | "Proporção das taxas em relação à receita faturada. Quanto menor, melhor para sua margem." |
-| Lojista Paga | "Taxas absorvidas pelo lojista conforme configuração de absorption_mode." |
-| Cliente Paga | "Juros (acréscimos) repassados ao cliente em compras parceladas." |
-| Taxa/Pedido | "Média de taxa por pedido = Taxas Estimadas / Quantidade de Pedidos." |
-
-**Implementação:**
-- Envolver cada card com `Tooltip` do Radix UI
-- Mostrar o tooltip no hover do título do card
+**UI de Configuração Híbrida:**
+Quando `absorption_mode = 'hybrid'`, mostrar campos:
+- "Lojista absorve até Nx" (slider ou input 1-12)
+- Checkbox: "Cliente paga juros acima de Nx"
 
 ---
 
-## 3. Simulador com IA Integrada
+### 3. Atualizar IA para Considerar Regras de Absorção
 
-**Arquivos afetados:**
-- `src/components/fees/FeesSimulator.tsx`
-- Criar edge function: `supabase/functions/simulate-pix-discount/index.ts`
+**Arquivo:** `src/components/fees/FeesCognitiveCard.tsx`
 
-**Funcionalidade aprimorada:**
-1. Manter o slider manual para simulação rápida
-2. Adicionar botão "Calcular com IA" que:
-   - Envia dados de taxas atuais, ticket médio, share atual de Pix/Cartão
-   - A IA calcula:
-     - **Desconto Pix ideal** (considerando economia de taxa vs perda de margem)
-     - **Break-even**: até quanto de desconto faz sentido financeiro
-     - **Cenário projetado**: quantos pedidos migrariam e economia resultante
-
-**Lógica de cálculo (prompt para IA):**
-```text
-Você é um analista financeiro de e-commerce.
-
-DADOS ATUAIS:
-- Receita total: R$ X
-- Share Pix: Y%
-- Share Cartão: Z%
-- Taxa média Pix: A%
-- Taxa média Cartão: B%
-- Ticket médio: R$ C
-
-OBJETIVO:
-1. Calcule o desconto máximo viável para Pix (break-even), onde:
-   desconto_pix <= (taxa_cartao - taxa_pix)
-   
-2. Estime migração de share se oferecer desconto de D%
-   (use elasticidade conservadora: cada 1% de desconto migra 2-3pp de share)
-
-3. Retorne:
-   - recommended_discount_pct: número (ex: 5)
-   - break_even_discount_pct: número (ex: 3.5)
-   - projected_pix_share: número (ex: 65)
-   - projected_savings: número (ex: 1500)
-   - explanation: string (2-3 frases explicando a recomendação)
+**Alteração no payload:**
+```typescript
+const inputJson = {
+  // ... existing context and totals
+  absorption_rules: rules.map(r => ({
+    payment_method: r.payment_method,
+    gateway: r.gateway,
+    absorption_mode: r.absorption_mode,
+    hybrid_threshold: r.hybrid_rule_json?.merchant_until || null,
+  })),
+};
 ```
 
-**Nova estrutura do componente:**
-- Seção 1: Simulação manual (slider atual)
-- Seção 2: "Recomendação IA" com botão de geração
-- Card de resultado com: desconto recomendado, economia projetada, explicação
+**Arquivo:** `supabase/functions/generate-fees-insights/index.ts`
+
+Adicionar na descrição do prompt:
+```
+**REGRAS DE ABSORÇÃO CONFIGURADAS:**
+${absorptionRulesSummary}
+
+Considere essas regras ao analisar "quem paga" e ao recomendar ações.
+```
 
 ---
 
-## 4. UX Melhorada na Aba "Parcelas & Meios"
+### 4. Melhorar UX das Tabelas — Tooltips + Estilização
 
-**Arquivos afetados:**
+**Arquivos:**
 - `src/components/fees/FeesMethodTable.tsx`
 - `src/components/fees/FeesInstallmentsTable.tsx`
-- `src/pages/app/FeesPage.tsx`
 
-**Problemas atuais:**
-- Tabelas lado a lado em grid sem contexto
-- Muitas colunas dificultam leitura
-- Falta de hierarquia visual
+**Tooltips por coluna (exemplo FeesMethodTable):**
 
-**Soluções:**
+| Coluna | Tooltip |
+|--------|---------|
+| Método | "Forma de pagamento utilizada (Pix, Cartão, Boleto)" |
+| Gateway | "Processador de pagamento que cobra a taxa" |
+| Pedidos | "Quantidade de pedidos pagos no período" |
+| Receita | "Soma do subtotal dos pedidos (sem frete)" |
+| Share | "Participação deste método na receita total" |
+| Taxas Est. | "Valor estimado de taxas baseado nas regras configuradas" |
+| Taxa % | "Percentual da receita consumido por taxas (verde <3%, vermelho >6%)" |
+| Juros Cliente | "Valor de juros/acréscimo repassado ao cliente" |
 
-### 4.1 Cards de Resumo no Topo
-Adicionar 4 mini-cards antes das tabelas:
-- Total Pix (receita + % share)
-- Total Cartão (receita + % share)
-- Parcela mais comum (ex: "3x - 45% dos pedidos cartão")
-- Parcela mais cara (ex: "12x - 14.5% de taxa média")
-
-### 4.2 Tabela de Métodos Simplificada
-- Remover coluna "Gateway" (agrupar por método apenas)
-- Destaque visual para Pix (badge verde) vs Cartão (badge azul)
-- Progress bar para Share de Receita
-- Cores de taxa invertidas (verde = baixo, vermelho = alto)
-
-### 4.3 Tabela de Parcelas Redesenhada
-- Mostrar como cards horizontais em vez de tabela
-- Cada card = uma parcela (1x, 2x, 3x...)
-- Mostrar: pedidos, receita, taxa%, indicador visual
-- Destaque para "parcelas problema" (taxa > 10% e share > 5%)
-
-### 4.4 Layout Responsivo
-- Em desktop: tabelas lado a lado
-- Em mobile: empilhar verticalmente com accordions
-
----
-
-## 5. Mais Opções de Período
-
-**Arquivos afetados:**
-- `src/hooks/usePaymentFees.ts`
-- `src/pages/app/FeesPage.tsx`
-
-**Novos períodos:**
+**Melhorias de estilo:**
 ```typescript
-export type FeesPeriodOption = 
-  | "last7days" 
-  | "last14days"    // NOVO
-  | "last30days" 
-  | "last60days"    // NOVO
-  | "last90days"    // NOVO
-  | "currentMonth" 
-  | "lastMonth"
-  | "custom";       // NOVO
+// Adicionar zebra stripes
+<TableRow className={cn(
+  idx % 2 === 0 ? "bg-background" : "bg-muted/30",
+  "hover:bg-muted/50"
+)}>
 
-const PERIOD_OPTIONS = [
-  { value: "last7days", label: "Últimos 7 dias" },
-  { value: "last14days", label: "Últimos 14 dias" },      // NOVO
-  { value: "last30days", label: "Últimos 30 dias" },
-  { value: "last60days", label: "Últimos 60 dias" },      // NOVO
-  { value: "last90days", label: "Últimos 90 dias" },      // NOVO
-  { value: "currentMonth", label: "Mês atual" },
-  { value: "lastMonth", label: "Mês anterior" },
-  { value: "custom", label: "Personalizado" },            // NOVO
-];
+// Melhorar tipografia numérica
+<TableCell className="text-right tabular-nums font-medium">
 ```
 
-**Implementação do "Personalizado":**
-- Adicionar `Popover` com `Calendar` (já existe no projeto)
-- Estado `customDateRange: { from: Date, to: Date }`
-- Validação: `from <= to`
-
 ---
 
-## Arquivos a Criar
+### 5. Preparar Estrutura para Múltiplos Gateways
 
-| Arquivo | Descrição |
-|---------|-----------|
-| `supabase/functions/simulate-pix-discount/index.ts` | Edge function para cálculo de desconto Pix ideal com IA |
+**Problema atual:** O sistema suporta múltiplos gateways, mas não há UI clara para adicionar novos.
+
+**Solução:** Adicionar botão "Adicionar Gateway" no `FeesConfigForm` que permite:
+1. Selecionar método (Pix, Cartão, Boleto)
+2. Digitar nome do gateway
+3. Configurar taxas base e por parcela
+
+---
 
 ## Arquivos a Modificar
 
 | Arquivo | Modificações |
 |---------|--------------|
-| `src/components/fees/FeesKPICards.tsx` | Tooltips + formatação 2 decimais |
-| `src/components/fees/FeesMethodTable.tsx` | Simplificação + formatação 2 decimais |
-| `src/components/fees/FeesInstallmentsTable.tsx` | Redesign para cards + formatação |
-| `src/components/fees/FeesSimulator.tsx` | Integração IA + formatação 2 decimais |
-| `src/components/fees/FeesTimeChart.tsx` | Formatação 2 decimais |
-| `src/components/fees/FeesDistributionChart.tsx` | Formatação 2 decimais |
-| `src/pages/app/FeesPage.tsx` | Novos períodos + custom date picker + layout breakdown |
-| `src/hooks/usePaymentFees.ts` | Novos cálculos de período |
-| `supabase/config.toml` | Registrar nova edge function |
+| `src/hooks/usePaymentFees.ts` | Remover filtro de status, adicionar lógica híbrida |
+| `src/components/fees/FeesConfigForm.tsx` | UI para regras híbridas |
+| `src/components/fees/FeesMethodTable.tsx` | Tooltips + estilos |
+| `src/components/fees/FeesInstallmentsTable.tsx` | Tooltips + estilos |
+| `src/components/fees/FeesCognitiveCard.tsx` | Incluir absorption_rules no payload |
+| `supabase/functions/generate-fees-insights/index.ts` | Processar regras de absorção |
 
 ---
 
 ## Sequência de Implementação
 
-1. **Formatação global** (2 decimais em todos os componentes)
-2. **Tooltips nos KPIs**
-3. **Novos períodos** no seletor de datas
-4. **Redesign da aba Parcelas & Meios** (cards + tabelas simplificadas)
-5. **Edge function de simulação Pix**
-6. **Integração do Simulador com IA**
-7. Testes e validação
+1. **Corrigir filtro de dados** — remover filtro `invoicedKeywords` (impacto imediato)
+2. **Adicionar tooltips nas tabelas** — melhoria visual rápida
+3. **Implementar lógica híbrida** — cálculo e UI
+4. **Atualizar IA** — incluir regras de absorção
+5. **Refinar estilos das tabelas** — zebra stripes, tipografia
+6. **Preparar para múltiplos gateways** — botão "Adicionar Gateway"
