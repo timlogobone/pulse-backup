@@ -293,6 +293,45 @@ export function UtmMappingSection() {
                     data={utmDiscovered}
                     isLoading={isLoadingUtmDiscovered}
                     onCreateRule={(source, medium) => handleAddMapping(source, medium)}
+                    onAcceptSuggestion={async (_utmId, channel, category, source, medium) => {
+                      const newId = `new-${Date.now()}`;
+                      const mapping = {
+                        id: newId,
+                        channel,
+                        category,
+                        utm_source: source,
+                        utm_medium: medium,
+                        is_active: true,
+                        priority: localMappings.length + 10,
+                      };
+                      await handleSaveMapping(mapping);
+                    }}
+                    onAcceptAll={async (rules) => {
+                      let created = 0;
+                      for (const rule of rules) {
+                        try {
+                          await saveUtmMapping.mutateAsync({
+                            channel: rule.channel,
+                            category: rule.category,
+                            match_type: "contains" as const,
+                            utm_source: rule.source || null,
+                            utm_medium: rule.medium || null,
+                            utm_campaign: null,
+                            priority: localMappings.length + 10 + created,
+                            is_active: true,
+                          } as UtmChannelMapping);
+                          created++;
+                        } catch (e) {
+                          console.error("Error creating rule:", e);
+                        }
+                      }
+                      if (created > 0) {
+                        toast.success(`${created} regras criadas com sucesso`);
+                        setHasLocalEdits(false);
+                        await reclassifyUtms.mutateAsync();
+                        refetchUtmDiscovered();
+                      }
+                    }}
                   />
                 </div>
               </TabsContent>
