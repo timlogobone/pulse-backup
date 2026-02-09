@@ -65,3 +65,6 @@ verify_jwt = false
 
 [functions.generate-fees-insights]
 verify_jwt = false
+
+[functions.suggest-utm-mappings]
+verify_jwt = false
