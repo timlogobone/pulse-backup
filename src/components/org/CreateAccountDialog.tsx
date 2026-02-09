@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrg } from "@/contexts/OrgContext";
-import { useAuth } from "@/contexts/AuthContext";
 import {
   Dialog,
   DialogContent,
@@ -46,7 +45,6 @@ const CURRENCIES = [
 
 export function CreateAccountDialog({ open, onOpenChange, onSuccess }: CreateAccountDialogProps) {
   const { currentOrg } = useOrg();
-  const { user } = useAuth();
   const queryClient = useQueryClient();
 
   const [name, setName] = useState("");
@@ -58,55 +56,18 @@ export function CreateAccountDialog({ open, onOpenChange, onSuccess }: CreateAcc
   const createAccount = useMutation({
     mutationFn: async () => {
       if (!currentOrg?.id) throw new Error("Organização não selecionada");
-      if (!user?.id) throw new Error("Usuário não autenticado");
 
-      // Refresh session to ensure valid JWT for RLS
-      const { error: refreshError } = await supabase.auth.refreshSession();
-      if (refreshError) {
-        console.warn("Session refresh failed:", refreshError);
-      }
+      const { data, error } = await supabase.rpc('create_ecommerce_account', {
+        _org_id: currentOrg.id,
+        _name: name,
+        _platform: platform || null,
+        _segment: segment,
+        _timezone: timezone,
+        _currency: currency,
+      });
 
-      // 1. Create the account
-      const { data: account, error: accountError } = await supabase
-        .from("ecommerce_accounts")
-        .insert({
-          org_id: currentOrg.id,
-          name,
-          platform: platform || null,
-          segment,
-          timezone,
-          currency,
-        })
-        .select()
-        .single();
-
-      if (accountError) throw accountError;
-
-      // 2. Get app_user_id
-      const { data: appUser, error: appUserError } = await supabase
-        .from("app_users")
-        .select("id")
-        .eq("auth_user_id", user.id)
-        .single();
-
-      if (appUserError) throw appUserError;
-
-      // 3. Add creator as account_admin
-      const { error: memberError } = await supabase
-        .from("account_members")
-        .insert({
-          account_id: account.id,
-          user_id: appUser.id,
-          role: "account_admin",
-          is_active: true,
-        });
-
-      if (memberError) throw memberError;
-
-      // 4. Update org usage tracking
-      await supabase.rpc("update_org_usage", { _org_id: currentOrg.id });
-
-      return account;
+      if (error) throw error;
+      return data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["org-accounts", currentOrg?.id] });
