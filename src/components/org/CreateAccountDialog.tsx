@@ -60,6 +60,12 @@ export function CreateAccountDialog({ open, onOpenChange, onSuccess }: CreateAcc
       if (!currentOrg?.id) throw new Error("Organização não selecionada");
       if (!user?.id) throw new Error("Usuário não autenticado");
 
+      // Refresh session to ensure valid JWT for RLS
+      const { error: refreshError } = await supabase.auth.refreshSession();
+      if (refreshError) {
+        console.warn("Session refresh failed:", refreshError);
+      }
+
       // 1. Create the account
       const { data: account, error: accountError } = await supabase
         .from("ecommerce_accounts")
