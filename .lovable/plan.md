@@ -1,137 +1,66 @@
 
+# Correção: Criar Conta via Função SECURITY DEFINER
 
-# Auto-Mapeamento de UTMs com IA
+## Problema
 
-## Objetivo
+Apesar das policies estarem agora PERMISSIVE, a criação de conta continua falhando. A raiz do problema é que a cadeia `auth.uid()` -> `is_org_admin()` -> INSERT pode falhar por timing issues no JWT, especialmente após o `refreshSession()`.
 
-Adicionar um botao "Sugerir com IA" na aba de UTMs Descobertas que analisa todas as UTMs nao mapeadas e sugere automaticamente o canal correto para cada uma, permitindo aceitar individualmente ou em lote.
+## Solução
 
----
+Criar uma função `create_ecommerce_account()` no banco (SECURITY DEFINER) que faz tudo internamente -- igual ao padrão ja usado em `create_organization()`.
 
-## Como Funciona
-
-1. Usuario clica em "Sugerir com IA" na aba de UTMs Descobertas
-2. A IA recebe a lista de UTMs nao mapeadas + os canais disponiveis (CHANNEL_OPTIONS)
-3. A IA retorna sugestoes de canal para cada UTM com nivel de confianca
-4. O usuario ve as sugestoes inline na tabela e pode:
-   - Aceitar individualmente (cria a regra automaticamente)
-   - Aceitar todas de alta confianca em lote
-   - Ignorar/rejeitar sugestoes
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│  UTMs Descobertas                    [Sugerir com IA]      │
-├────────────┬──────────┬────────┬────────────┬──────────────┤
-│ utm_source │ medium   │ Sessoes│ Sugestao IA│ Acao         │
-├────────────┼──────────┼────────┼────────────┼──────────────┤
-│ fb         │ cpc      │ 1.200  │ Facebook   │ [Aceitar][x] │
-│ google     │ organic  │ 800    │ Organico   │ [Aceitar][x] │
-│ newsletter │ email    │ 350    │ Email Mktg │ [Aceitar][x] │
-│ tiktok     │ paid     │ 200    │ TikTok Ads │ [Aceitar][x] │
-├────────────┴──────────┴────────┴────────────┴──────────────┤
-│  4 sugestoes geradas          [Aceitar Todas (4)]          │
-└─────────────────────────────────────────────────────────────┘
-```
+### Vantagens
+- Bypassa RLS completamente (SECURITY DEFINER)
+- Validacao de permissao feita dentro da funcao
+- Operacao atomica: cria conta + adiciona membro + atualiza usage em uma unica chamada
+- Padrao consistente com `create_organization`
 
 ---
 
-## Arquivos a Criar/Modificar
+## Funcao SQL: `create_ecommerce_account`
+
+```sql
+CREATE FUNCTION create_ecommerce_account(
+  _org_id UUID,
+  _name TEXT,
+  _platform TEXT DEFAULT NULL,
+  _segment TEXT DEFAULT 'fashion',
+  _timezone TEXT DEFAULT 'America/Sao_Paulo',
+  _currency TEXT DEFAULT 'BRL'
+) RETURNS jsonb
+```
+
+A funcao:
+1. Valida que o usuario esta autenticado (`auth.uid()`)
+2. Busca o `app_user_id`
+3. Verifica que o usuario e `org_owner` ou `org_admin` na org
+4. Cria a conta em `ecommerce_accounts`
+5. Adiciona o criador como `account_admin` em `account_members`
+6. Atualiza `org_usage`
+7. Retorna JSON com sucesso e dados da conta
+
+---
+
+## Arquivos a Modificar
 
 | Arquivo | Alteracao |
 |---------|-----------|
-| `supabase/functions/suggest-utm-mappings/index.ts` | **Novo** - Edge Function que recebe UTMs e retorna sugestoes via Lovable AI |
-| `src/components/integrations/UtmDiscoveredTable.tsx` | Adicionar botao "Sugerir com IA", coluna de sugestao e acoes de aceitar/rejeitar |
-| `src/components/integrations/UtmMappingSection.tsx` | Passar callback para criar regras em lote a partir das sugestoes |
-| `supabase/config.toml` | Adicionar config da nova edge function |
+| Nova migracao SQL | Criar funcao `create_ecommerce_account` |
+| `src/components/org/CreateAccountDialog.tsx` | Substituir inserts manuais por `supabase.rpc('create_ecommerce_account', {...})` |
 
 ---
 
-## Logica da Edge Function
-
-A Edge Function recebe as UTMs nao mapeadas e os canais disponiveis, e usa tool calling para retornar um JSON estruturado:
+## Codigo do Componente (simplificado)
 
 ```typescript
-// Input
-{
-  utms: [
-    { id: "xxx", utm_source: "fb", utm_medium: "cpc", sessions_count: 1200 },
-    { id: "yyy", utm_source: "google", utm_medium: "organic", sessions_count: 800 }
-  ],
-  channels: [
-    { value: "facebook", label: "Facebook / Instagram Ads" },
-    { value: "organic", label: "Organico (SEO)" },
-    ...
-  ]
-}
-
-// Output (via tool calling)
-{
-  suggestions: [
-    { utm_id: "xxx", channel: "facebook", category: "media", confidence: "high", reason: "fb + cpc = Facebook Ads" },
-    { utm_id: "yyy", channel: "organic", category: "organic", confidence: "high", reason: "google + organic = SEO" }
-  ],
-  proposed_rules: [
-    { utm_source: "fb", utm_medium: "cpc", channel: "facebook", category: "media" },
-    ...
-  ]
-}
+const { data, error } = await supabase.rpc('create_ecommerce_account', {
+  _org_id: currentOrg.id,
+  _name: name,
+  _platform: platform || null,
+  _segment: segment,
+  _timezone: timezone,
+  _currency: currency,
+});
 ```
 
-A IA tambem sugere **regras agrupadas** (ex: "fb, facebook, ig, instagram" -> Facebook Ads) para consolidar UTMs similares numa unica regra.
-
----
-
-## Fluxo de Aceitacao
-
-### Aceitar Individual
-- Clica "Aceitar" na sugestao
-- Cria regra de mapeamento automaticamente (utm_source + utm_medium -> canal sugerido)
-- Reclassifica UTMs imediatamente
-
-### Aceitar em Lote
-- Botao "Aceitar Todas" cria regras agrupadas (consolida UTMs similares)
-- Dialogo de confirmacao mostrando quantas regras serao criadas
-- Reclassifica todas apos criar
-
----
-
-## Detalhes Tecnicos
-
-### Edge Function (`suggest-utm-mappings`)
-- Usa `LOVABLE_API_KEY` (ja configurado)
-- Modelo: `google/gemini-3-flash-preview` (rapido e barato)
-- Tool calling para output estruturado
-- Prompt contextualizado com os canais do sistema
-
-### UI Changes
-- Badge de confianca: verde (high), amarelo (medium), cinza (low)
-- Estado local para sugestoes (`useState<AISuggestion[]>`)
-- Loading state enquanto IA processa
-- Sugestoes ficam visiveis ate serem aceitas ou rejeitadas
-
-### Prompt da IA
-```
-Voce e um especialista em marketing digital. 
-Analise estas UTMs e classifique cada uma no canal mais adequado.
-
-Canais disponiveis: [lista de CHANNEL_OPTIONS]
-
-Para cada UTM, retorne:
-- channel: o valor do canal
-- category: a categoria de agregacao
-- confidence: high/medium/low
-- reason: explicacao curta
-
-Tambem sugira regras agrupadas quando UTMs similares puderem ser consolidadas.
-```
-
----
-
-## Sequencia de Implementacao
-
-1. Criar Edge Function `suggest-utm-mappings` com tool calling
-2. Adicionar config em `supabase/config.toml`
-3. Atualizar `UtmDiscoveredTable.tsx` com botao, coluna de sugestao e acoes
-4. Atualizar `UtmMappingSection.tsx` com callback de criacao em lote
-5. Testar com dados reais
-
+Toda a logica de 4 passos (insert conta, buscar app_user, insert membro, update usage) sera substituida por uma unica chamada RPC.
