@@ -2062,6 +2062,17 @@ export type Database = {
         Args: { _error?: string; _job_id: string; _success: boolean }
         Returns: undefined
       }
+      create_ecommerce_account: {
+        Args: {
+          _currency?: string
+          _name: string
+          _org_id: string
+          _platform?: string
+          _segment?: string
+          _timezone?: string
+        }
+        Returns: Json
+      }
       create_organization:
         | { Args: { custom_slug?: string; org_name: string }; Returns: Json }
         | {
