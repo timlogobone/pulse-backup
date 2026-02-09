@@ -1,222 +1,137 @@
 
-# Plano de Evolução dos Simuladores de Taxas
 
-## Problema Atual
+# Auto-Mapeamento de UTMs com IA
 
-Os simuladores existentes são muito básicos e não ajudam na tomada de decisão estratégica:
+## Objetivo
 
-| Simulador | O que faz hoje | O que falta |
-|-----------|---------------|-------------|
-| **PIX** | Mostra economia se share PIX aumentar | Não considera o **custo do desconto** oferecido |
-| **Cartão** | Mostra economia se limitar parcelas | Não mostra **custo de absorver** taxas por parcela |
+Adicionar um botao "Sugerir com IA" na aba de UTMs Descobertas que analisa todas as UTMs nao mapeadas e sugere automaticamente o canal correto para cada uma, permitindo aceitar individualmente ou em lote.
 
 ---
 
-## Nova Abordagem: Simuladores Estratégicos
+## Como Funciona
 
-### 1. Simulador PIX → "Calculadora de Desconto PIX"
+1. Usuario clica em "Sugerir com IA" na aba de UTMs Descobertas
+2. A IA recebe a lista de UTMs nao mapeadas + os canais disponiveis (CHANNEL_OPTIONS)
+3. A IA retorna sugestoes de canal para cada UTM com nivel de confianca
+4. O usuario ve as sugestoes inline na tabela e pode:
+   - Aceitar individualmente (cria a regra automaticamente)
+   - Aceitar todas de alta confianca em lote
+   - Ignorar/rejeitar sugestoes
 
-**Controles de entrada:**
-- **Desconto PIX (%)**: Slider de 0% a 15%
-- **Elasticidade**: Automática (cada 1% desconto migra ~2-3pp de share)
+```
+┌─────────────────────────────────────────────────────────────┐
+│  UTMs Descobertas                    [Sugerir com IA]      │
+├────────────┬──────────┬────────┬────────────┬──────────────┤
+│ utm_source │ medium   │ Sessoes│ Sugestao IA│ Acao         │
+├────────────┼──────────┼────────┼────────────┼──────────────┤
+│ fb         │ cpc      │ 1.200  │ Facebook   │ [Aceitar][x] │
+│ google     │ organic  │ 800    │ Organico   │ [Aceitar][x] │
+│ newsletter │ email    │ 350    │ Email Mktg │ [Aceitar][x] │
+│ tiktok     │ paid     │ 200    │ TikTok Ads │ [Aceitar][x] │
+├────────────┴──────────┴────────┴────────────┴──────────────┤
+│  4 sugestoes geradas          [Aceitar Todas (4)]          │
+└─────────────────────────────────────────────────────────────┘
+```
 
-**Métricas exibidas:**
-| Métrica | Descrição |
+---
+
+## Arquivos a Criar/Modificar
+
+| Arquivo | Alteracao |
 |---------|-----------|
-| Share PIX Atual | Valor atual dos dados |
-| Share PIX Projetado | Baseado na elasticidade do desconto |
-| Migração Estimada | Quantos % migram do cartão para PIX |
-| **Custo do Desconto** | Valor total dado como desconto (receita × desconto%) |
-| **Economia de Taxa** | Diferença entre taxa cartão e taxa PIX na receita migrada |
-| **Resultado Líquido** | Economia - Custo = Lucro ou Prejuízo |
-| Break-even | Desconto máximo onde ainda há ganho |
-
-**Visual:**
-```
-┌─────────────────────────────────────────────┐
-│  Desconto PIX: [====○======] 5%            │
-├─────────────────────────────────────────────┤
-│  Share Atual    →    Share Projetado       │
-│    59.7%               69.7%               │
-│              (+10pp migração)              │
-├─────────────────────────────────────────────┤
-│  Economia de Taxas      Custo do Desconto  │
-│    R$ 1.234,00           R$ 890,00         │
-├─────────────────────────────────────────────┤
-│  ✅ RESULTADO LÍQUIDO: +R$ 344,00          │
-│     Desconto vale a pena!                  │
-│     Break-even: 7.2% (limite seguro: 5%)   │
-└─────────────────────────────────────────────┘
-```
-
-**Tabela de cenários:**
-| Desconto | Migração | Economia Taxa | Custo Desconto | Resultado |
-|----------|----------|---------------|----------------|-----------|
-| 0% | +0pp | R$ 0 | R$ 0 | R$ 0 |
-| 3% | +6pp | R$ 800 | R$ 400 | +R$ 400 |
-| 5% | +10pp | R$ 1.200 | R$ 700 | +R$ 500 |
-| 7% | +14pp | R$ 1.500 | R$ 1.100 | +R$ 400 |
-| **Break-even** | - | - | - | R$ 0 |
+| `supabase/functions/suggest-utm-mappings/index.ts` | **Novo** - Edge Function que recebe UTMs e retorna sugestoes via Lovable AI |
+| `src/components/integrations/UtmDiscoveredTable.tsx` | Adicionar botao "Sugerir com IA", coluna de sugestao e acoes de aceitar/rejeitar |
+| `src/components/integrations/UtmMappingSection.tsx` | Passar callback para criar regras em lote a partir das sugestoes |
+| `supabase/config.toml` | Adicionar config da nova edge function |
 
 ---
 
-### 2. Simulador Cartão → "Calculadora de Absorção de Taxas"
+## Logica da Edge Function
 
-**Controles de entrada:**
-- **Absorver taxas até**: Slider de 1x a 12x
-- **Repassar % acima do limite**: Toggle (sim/não)
+A Edge Function recebe as UTMs nao mapeadas e os canais disponiveis, e usa tool calling para retornar um JSON estruturado:
 
-**Métricas exibidas:**
-| Métrica | Descrição |
-|---------|-----------|
-| Taxas Absorvidas | Custo para o lojista nas parcelas ≤ limite |
-| Taxas Repassadas | O que o cliente paga nas parcelas > limite |
-| Taxa Média Absorvida | % médio pago pelo lojista |
-| **Custo de Absorção** | Total em R$ que o lojista paga |
-| **Economia vs. Absorver Tudo** | Quanto economiza limitando absorção |
-
-**Visual:**
-```
-┌─────────────────────────────────────────────┐
-│  Absorver taxas até: [====○=====] 6x       │
-├─────────────────────────────────────────────┤
-│  Cenário Atual         Cenário Simulado    │
-│  Absorve 12x           Absorve 6x          │
-├─────────────────────────────────────────────┤
-│  VOCÊ ABSORVE          CLIENTE PAGA        │
-│  (1x a 6x)             (7x a 12x)          │
-│  R$ 2.100,00           R$ 1.200,00         │
-├─────────────────────────────────────────────┤
-│  Custo Atual: R$ 3.300    vs Novo: R$ 2.100│
-│  ✅ ECONOMIA: R$ 1.200/mês                  │
-└─────────────────────────────────────────────┘
-```
-
-**Tabela de cenários por limite:**
-| Absorver até | Custo Lojista | Cliente Paga | Economia vs. 12x |
-|--------------|---------------|--------------|------------------|
-| 1x | R$ 450 | R$ 2.850 | R$ 2.850 |
-| 3x | R$ 1.100 | R$ 2.200 | R$ 2.200 |
-| 6x | R$ 2.100 | R$ 1.200 | R$ 1.200 |
-| 10x | R$ 3.000 | R$ 300 | R$ 300 |
-| 12x | R$ 3.300 | R$ 0 | R$ 0 |
-
----
-
-## Arquivos a Modificar
-
-| Arquivo | Alterações |
-|---------|-----------|
-| `src/components/fees/FeesSimulator.tsx` | Redesign completo com input de desconto e tabela de cenários |
-| `src/components/fees/FeesCardSimulator.tsx` | Redesign com foco em absorção por parcela e tabela de cenários |
-| `src/hooks/usePaymentFees.ts` | Nova função `usePixDiscountSimulator` e `useCardAbsorptionSimulator` |
-
----
-
-## Lógica de Cálculo
-
-### Simulador PIX (com desconto)
 ```typescript
-// Parâmetros
-const discountPct = 5; // Input do usuário
-const elasticity = 2; // Cada 1% desconto migra 2pp de share
+// Input
+{
+  utms: [
+    { id: "xxx", utm_source: "fb", utm_medium: "cpc", sessions_count: 1200 },
+    { id: "yyy", utm_source: "google", utm_medium: "organic", sessions_count: 800 }
+  ],
+  channels: [
+    { value: "facebook", label: "Facebook / Instagram Ads" },
+    { value: "organic", label: "Organico (SEO)" },
+    ...
+  ]
+}
 
-// Cálculos
-const migrationPP = discountPct * elasticity;
-const newPixShare = Math.min(currentPixShare + migrationPP, 100);
-const revenueToMigrate = totalRevenue * (migrationPP / 100);
-
-// Economia de taxa (na receita migrada)
-const taxSavings = revenueToMigrate * ((avgCardFeeRate - avgPixFeeRate) / 100);
-
-// Custo do desconto (sobre a receita que foi para PIX)
-const projectedPixRevenue = totalRevenue * (newPixShare / 100);
-const discountCost = projectedPixRevenue * (discountPct / 100);
-
-// Resultado líquido
-const netResult = taxSavings - discountCost;
-
-// Break-even: quando taxSavings = discountCost
-// discountPct onde: revenueToMigrate × (cardFee - pixFee) = pixRevenue × discount
+// Output (via tool calling)
+{
+  suggestions: [
+    { utm_id: "xxx", channel: "facebook", category: "media", confidence: "high", reason: "fb + cpc = Facebook Ads" },
+    { utm_id: "yyy", channel: "organic", category: "organic", confidence: "high", reason: "google + organic = SEO" }
+  ],
+  proposed_rules: [
+    { utm_source: "fb", utm_medium: "cpc", channel: "facebook", category: "media" },
+    ...
+  ]
+}
 ```
 
-### Simulador Cartão (absorção por parcela)
-```typescript
-// Parâmetros
-const absorbUntil = 6; // Input do usuário
+A IA tambem sugere **regras agrupadas** (ex: "fb, facebook, ig, instagram" -> Facebook Ads) para consolidar UTMs similares numa unica regra.
 
-// Cálculos por parcela
-byInstallments.forEach(inst => {
-  if (inst.installments <= absorbUntil) {
-    merchantAbsorbs += inst.feesEstimated;
-  } else {
-    customerPays += inst.feesEstimated;
-  }
-});
+---
 
-// Comparar cenários
-const absorbAllCost = totalCardFees;
-const absorbPartialCost = merchantAbsorbs;
-const savings = absorbAllCost - absorbPartialCost;
+## Fluxo de Aceitacao
+
+### Aceitar Individual
+- Clica "Aceitar" na sugestao
+- Cria regra de mapeamento automaticamente (utm_source + utm_medium -> canal sugerido)
+- Reclassifica UTMs imediatamente
+
+### Aceitar em Lote
+- Botao "Aceitar Todas" cria regras agrupadas (consolida UTMs similares)
+- Dialogo de confirmacao mostrando quantas regras serao criadas
+- Reclassifica todas apos criar
+
+---
+
+## Detalhes Tecnicos
+
+### Edge Function (`suggest-utm-mappings`)
+- Usa `LOVABLE_API_KEY` (ja configurado)
+- Modelo: `google/gemini-3-flash-preview` (rapido e barato)
+- Tool calling para output estruturado
+- Prompt contextualizado com os canais do sistema
+
+### UI Changes
+- Badge de confianca: verde (high), amarelo (medium), cinza (low)
+- Estado local para sugestoes (`useState<AISuggestion[]>`)
+- Loading state enquanto IA processa
+- Sugestoes ficam visiveis ate serem aceitas ou rejeitadas
+
+### Prompt da IA
+```
+Voce e um especialista em marketing digital. 
+Analise estas UTMs e classifique cada uma no canal mais adequado.
+
+Canais disponiveis: [lista de CHANNEL_OPTIONS]
+
+Para cada UTM, retorne:
+- channel: o valor do canal
+- category: a categoria de agregacao
+- confidence: high/medium/low
+- reason: explicacao curta
+
+Tambem sugira regras agrupadas quando UTMs similares puderem ser consolidadas.
 ```
 
 ---
 
-## Seção Técnica
+## Sequencia de Implementacao
 
-### Novas Interfaces
-```typescript
-interface PixDiscountSimulation {
-  discountPct: number;
-  currentPixShare: number;
-  projectedPixShare: number;
-  migrationPP: number;
-  taxSavings: number;
-  discountCost: number;
-  netResult: number;
-  breakEvenDiscount: number;
-  scenarios: PixScenario[];
-}
+1. Criar Edge Function `suggest-utm-mappings` com tool calling
+2. Adicionar config em `supabase/config.toml`
+3. Atualizar `UtmDiscoveredTable.tsx` com botao, coluna de sugestao e acoes
+4. Atualizar `UtmMappingSection.tsx` com callback de criacao em lote
+5. Testar com dados reais
 
-interface PixScenario {
-  discountPct: number;
-  migrationPP: number;
-  taxSavings: number;
-  discountCost: number;
-  netResult: number;
-}
-
-interface CardAbsorptionSimulation {
-  absorbUntil: number;
-  merchantAbsorbs: number;
-  customerPays: number;
-  currentCost: number;
-  projectedCost: number;
-  savings: number;
-  scenarios: AbsorptionScenario[];
-}
-
-interface AbsorptionScenario {
-  absorbUntil: number;
-  merchantAbsorbs: number;
-  customerPays: number;
-  savingsVsAbsorbAll: number;
-}
-```
-
-### Componentes UI
-- **Slider com feedback visual**: Mostra cor verde quando há economia, vermelho quando há prejuízo
-- **Tabela de cenários pré-calculados**: Permite ver todos os cenários de uma vez
-- **Badge de resultado**: Verde (lucro), Amarelo (neutro), Vermelho (prejuízo)
-- **Break-even indicator**: Linha visual no slider mostrando o ponto de equilíbrio
-
----
-
-## Sequência de Implementação
-
-1. **Criar hooks de simulação** (`usePixDiscountSimulator`, `useCardAbsorptionSimulator`)
-2. **Redesign `FeesSimulator.tsx`** com input de desconto e tabela de cenários
-3. **Redesign `FeesCardSimulator.tsx`** com input de absorção e tabela de cenários
-4. **Manter IA como complemento** (análise estratégica on-demand)
-5. **Badge Em breve** (tirar do submenu Taxas o badge "em breve"
-6. **Testes visuais** com dados reais da Criare e Letty
