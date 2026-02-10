@@ -63,14 +63,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [hasOrganization, setHasOrganization] = useState<boolean | null>(null);
   const [primaryOrg, setPrimaryOrg] = useState<PrimaryOrg | null>(null);
 
-  const fetchAppUser = async (authUserId: string): Promise<string | null> => {
+  const fetchAppUser = async (authUserId: string, retryCount = 0): Promise<string | null> => {
     setProfileLoading(true);
     try {
-      const { data: appUserData } = await supabase
+      const { data: appUserData, error } = await supabase
         .from("app_users")
         .select("*")
         .eq("auth_user_id", authUserId)
         .maybeSingle();
+
+      if (error) {
+        console.error("Error fetching app user:", error);
+        if (retryCount < 1) {
+          await new Promise(r => setTimeout(r, 2000));
+          return fetchAppUser(authUserId, retryCount + 1);
+        }
+        return null;
+      }
 
       if (appUserData) {
         setAppUser({
@@ -95,17 +104,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       return null;
     } catch (error) {
-      console.error("Error fetching app user:", error);
+      console.error("Network error fetching app user:", error);
+      if (retryCount < 1) {
+        await new Promise(r => setTimeout(r, 2000));
+        return fetchAppUser(authUserId, retryCount + 1);
+      }
       return null;
     } finally {
       setProfileLoading(false);
     }
   };
 
-  const fetchUserOrganization = async (appUserId: string): Promise<void> => {
+  const fetchUserOrganization = async (appUserId: string, retryCount = 0): Promise<void> => {
     setOrgLoading(true);
     try {
-      // Get user's org memberships
       const { data: memberships, error } = await supabase
         .from("org_members")
         .select(`
@@ -120,7 +132,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (error) {
         console.error("Error fetching org membership:", error);
-        setHasOrganization(false);
+        if (retryCount < 1) {
+          await new Promise(r => setTimeout(r, 2000));
+          return fetchUserOrganization(appUserId, retryCount + 1);
+        }
+        // On final failure, set null (indeterminate) instead of false
+        setHasOrganization(null);
         setPrimaryOrg(null);
         return;
       }
@@ -145,15 +162,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setPrimaryOrg(null);
       }
     } catch (error) {
-      console.error("Error fetching organization:", error);
-      setHasOrganization(false);
+      console.error("Network error fetching organization:", error);
+      if (retryCount < 1) {
+        await new Promise(r => setTimeout(r, 2000));
+        return fetchUserOrganization(appUserId, retryCount + 1);
+      }
+      setHasOrganization(null);
       setPrimaryOrg(null);
     } finally {
       setOrgLoading(false);
     }
   };
 
-  const checkSuperadmin = async (userId: string): Promise<void> => {
+  const checkSuperadmin = async (userId: string, retryCount = 0): Promise<void> => {
     setRoleLoading(true);
     try {
       const { data, error } = await supabase
@@ -165,12 +186,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (error) {
         console.error("Error checking superadmin:", error);
+        if (retryCount < 1) {
+          await new Promise(r => setTimeout(r, 2000));
+          return checkSuperadmin(userId, retryCount + 1);
+        }
         setIsSuperadmin(false);
         return;
       }
 
       setIsSuperadmin(!!data);
-    } catch {
+    } catch (error) {
+      console.error("Network error checking superadmin:", error);
+      if (retryCount < 1) {
+        await new Promise(r => setTimeout(r, 2000));
+        return checkSuperadmin(userId, retryCount + 1);
+      }
       setIsSuperadmin(false);
     } finally {
       setRoleLoading(false);

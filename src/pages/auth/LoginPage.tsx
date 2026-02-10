@@ -14,6 +14,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [slowConnection, setSlowConnection] = useState(false);
   const { 
     signIn, 
     user, 
@@ -130,6 +131,16 @@ export default function LoginPage() {
     }
   };
 
+  // Show "slow connection" message after 5s
+  useEffect(() => {
+    if (!isLoading) {
+      setSlowConnection(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowConnection(true), 5000);
+    return () => clearTimeout(timer);
+  }, [isLoading]);
+
   // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
@@ -189,6 +200,12 @@ export default function LoginPage() {
             "Entrar"
           )}
         </Button>
+
+        {isLoading && slowConnection && (
+          <p className="text-sm text-muted-foreground text-center">
+            A conexão está lenta. Aguarde um momento...
+          </p>
+        )}
 
         <p className="text-center text-sm text-muted-foreground">
           Não tem uma conta?{" "}

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrg } from "@/contexts/OrgContext";
@@ -9,8 +9,18 @@ interface OrgProtectedRouteProps {
 }
 
 export function OrgProtectedRoute({ children }: OrgProtectedRouteProps) {
-  const { user, isLoading: authLoading, isSuperadmin, orgLoading, hasOrganization, primaryOrg } = useAuth();
+  const { user, isLoading: authLoading, isSuperadmin, orgLoading, hasOrganization, primaryOrg, refreshUser, refreshOrg } = useAuth();
   const { organizations, currentOrg, isLoading: orgContextLoading } = useOrg();
+  const retryAttempted = useRef(false);
+
+  // Retry once when hasOrganization is null (indeterminate due to network failure)
+  useEffect(() => {
+    if (!authLoading && !orgLoading && hasOrganization === null && user && !retryAttempted.current) {
+      retryAttempted.current = true;
+      console.log("OrgProtectedRoute: hasOrganization is null, retrying...");
+      refreshUser().then(() => refreshOrg());
+    }
+  }, [authLoading, orgLoading, hasOrganization, user, refreshUser, refreshOrg]);
 
   // Wait for all loading states
   if (authLoading || orgLoading || orgContextLoading) {
@@ -33,7 +43,7 @@ export function OrgProtectedRoute({ children }: OrgProtectedRouteProps) {
     return <Navigate to="/superadmin" replace />;
   }
 
-  // Still checking if user has org - wait for AuthContext to confirm
+  // Still checking if user has org (indeterminate after retry)
   if (hasOrganization === null) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background dark">
@@ -46,8 +56,6 @@ export function OrgProtectedRoute({ children }: OrgProtectedRouteProps) {
   }
 
   // User has no organizations - only redirect when BOTH contexts confirm
-  // hasOrganization comes from AuthContext (fast check)
-  // organizations comes from OrgContext (may have additional orgs)
   const confirmedNoOrg = hasOrganization === false && organizations.length === 0;
   if (confirmedNoOrg) {
     return <Navigate to="/onboarding/create-org" replace />;
