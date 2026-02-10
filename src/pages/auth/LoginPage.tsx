@@ -56,6 +56,12 @@ export default function LoginPage() {
     // Wait for superadmin check to complete
     if (isSuperadmin === null) return;
 
+    // Clear safety timeout since we're about to redirect
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+
     // 1. Super Admin → /superadmin
     if (isSuperadmin === true) {
       navigate(from || "/superadmin", { replace: true });
@@ -101,33 +107,24 @@ export default function LoginPage() {
     e.preventDefault();
     setIsLoading(true);
 
-    // UX timeout - don't leave user hanging forever
-    timeoutRef.current = setTimeout(() => {
-      setIsLoading(false);
-      toast.error("Login está demorando mais que o esperado. Tente novamente ou abra em uma nova aba.");
-    }, 8000);
-
     try {
       const { error } = await signIn(email, password);
-      
-      // Clear timeout since signIn completed
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-        timeoutRef.current = null;
-      }
 
       if (error) {
         toast.error(error.message);
         setIsLoading(false);
-      } else {
-        toast.success("Login realizado com sucesso!");
-        // Redirect will happen via useEffect based on role/org
+        return;
       }
+
+      toast.success("Login realizado com sucesso!");
+      
+      // Safety timeout - redirect chain (profile → org → accounts) can take time
+      timeoutRef.current = setTimeout(() => {
+        setIsLoading(false);
+        // Force navigate if redirect useEffect hasn't fired yet
+        navigate("/org", { replace: true });
+      }, 15000);
     } catch (err) {
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-        timeoutRef.current = null;
-      }
       toast.error("Erro ao fazer login. Tente novamente.");
       setIsLoading(false);
     }
