@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { toast } from "sonner";
 
-export type IntegrationProvider = "ga4" | "google_ads" | "meta_ads" | "wbuy";
+export type IntegrationProvider = "ga4" | "google_ads" | "meta_ads" | "wbuy" | "magazord";
 export type IntegrationStatus = "pending" | "connected" | "error" | "syncing";
 
 export interface IntegrationCredentials {
@@ -32,6 +32,9 @@ export interface IntegrationSettings {
   // Wbuy specific settings
   revenue_source?: "total" | "products";
   orders_source?: "paid" | "invoiced";
+  // Magazord specific settings
+  store_url?: string;
+  loja_id?: string;
 }
 
 export interface SyncProgress {
@@ -835,7 +838,8 @@ export function useIntegrations() {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s timeout
 
-        const functionName = provider === "google_ads" ? "sync-google_ads" : provider === "meta_ads" ? "sync-meta-ads" : `sync-${provider}`;
+        const functionNameMap: Record<string, string> = { google_ads: "sync-google_ads", meta_ads: "sync-meta-ads", magazord: "sync-magazord" };
+        const functionName = functionNameMap[provider] || `sync-${provider}`;
         const { data, error } = await supabase.functions.invoke(functionName, {
           body: { 
             account_id: accountId,

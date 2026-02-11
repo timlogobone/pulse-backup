@@ -15,6 +15,7 @@ function getSyncFunctionUrl(provider: string): string {
     ga4: "sync-ga4",
     google_ads: "sync-google_ads",
     meta_ads: "sync-meta-ads",
+    magazord: "sync-magazord",
   };
   
   const functionName = functionNames[provider];

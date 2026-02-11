@@ -1,0 +1,555 @@
+import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+interface SyncProgress {
+  current_page: number;
+  total_orders: number;
+  status_message: string;
+}
+
+interface DailyAggregation {
+  revenue_captured: number;
+  revenue_products_captured: number;
+  shipping_captured: number;
+  discount_captured: number;
+  orders_captured: number;
+  revenue_billed: number;
+  revenue_products_billed: number;
+  shipping_billed: number;
+  discount_billed: number;
+  orders_billed: number;
+  orders_invoiced: number;
+  products_count: number;
+  orders_with_coupon: number;
+}
+
+// Magazord paid statuses (normalized, no accents)
+const PAID_STATUSES = new Set([
+  "aprovado",
+  "aprovado e integrado",
+  "nota fiscal emitida",
+  "transporte",
+  "entregue",
+  "concluido",
+  "faturado",
+  "pago",
+  "enviado",
+  "despachado",
+]);
+
+const INVOICED_STATUSES = new Set([
+  "nota fiscal emitida",
+  "transporte",
+  "entregue",
+  "concluido",
+  "faturado",
+  "enviado",
+  "despachado",
+]);
+
+function normalizeStatus(status: string): string {
+  return status
+    .toLowerCase()
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ");
+}
+
+function isPaid(status: string): boolean {
+  return PAID_STATUSES.has(normalizeStatus(status));
+}
+
+function isInvoiced(status: string): boolean {
+  return INVOICED_STATUSES.has(normalizeStatus(status));
+}
+
+// Update sync progress
+async function updateProgress(
+  supabase: SupabaseClient,
+  accountId: string,
+  progress: SyncProgress
+): Promise<void> {
+  await supabase
+    .from("account_integrations")
+    .update({ sync_progress: progress } as Record<string, unknown>)
+    .eq("account_id", accountId)
+    .eq("provider", "magazord");
+}
+
+// Fetch with retry and backoff
+async function fetchWithRetry(
+  url: string,
+  authHeader: string,
+  maxRetries = 3
+): Promise<Response> {
+  let lastError: Error | null = null;
+
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      const response = await fetch(url, {
+        method: "GET",
+        headers: {
+          Authorization: authHeader,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+      });
+
+      if (response.ok) return response;
+
+      if (response.status === 429) {
+        console.log("Rate limited, waiting 30s...");
+        await new Promise((r) => setTimeout(r, 30000));
+        lastError = new Error("HTTP 429");
+        continue;
+      }
+
+      if (response.status >= 500) {
+        lastError = new Error(`HTTP ${response.status}`);
+        console.log(`Server error ${response.status}, retrying...`);
+      } else {
+        const errorText = await response.text();
+        throw new Error(`Magazord API error: ${response.status} - ${errorText.substring(0, 200)}`);
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("Magazord API error:")) throw error;
+      lastError = error instanceof Error ? error : new Error(String(error));
+    }
+
+    if (attempt < maxRetries) {
+      const delay = 1000 * Math.pow(2, attempt - 1);
+      await new Promise((r) => setTimeout(r, delay));
+    }
+  }
+
+  throw lastError || new Error("Max retries exceeded");
+}
+
+// Fetch orders from Magazord API with pagination
+async function fetchMagazordOrders(
+  baseUrl: string,
+  authHeader: string,
+  dateFrom: string,
+  dateTo: string,
+  supabase: SupabaseClient,
+  accountId: string
+): Promise<Record<string, unknown>[]> {
+  const allOrders: Record<string, unknown>[] = [];
+  let page = 1;
+  const limit = 100;
+
+  console.log(`Fetching Magazord orders from ${dateFrom} to ${dateTo}`);
+
+  await updateProgress(supabase, accountId, {
+    current_page: 0,
+    total_orders: 0,
+    status_message: `Iniciando busca de pedidos...`,
+  });
+
+  while (true) {
+    // Build URL with date filters - try common Magazord param names
+    const url = new URL(`${baseUrl}/v2/site/pedido`);
+    url.searchParams.set("dataInicio", dateFrom);
+    url.searchParams.set("dataFim", dateTo);
+    url.searchParams.set("page", String(page));
+    url.searchParams.set("limit", String(limit));
+
+    const response = await fetchWithRetry(url.toString(), authHeader);
+    const data = await response.json();
+
+    // Magazord may return data in different structures
+    const orders: Record<string, unknown>[] =
+      Array.isArray(data) ? data :
+      data?.data ? (Array.isArray(data.data) ? data.data : []) :
+      data?.pedidos ? data.pedidos :
+      data?.items ? data.items :
+      [];
+
+    if (orders.length === 0) break;
+
+    // Filter by date range client-side as safety net
+    const filtered = orders.filter((o) => {
+      const dateRaw = String(
+        o.dataPedido || o.data_pedido || o.data || o.dataCriacao || o.created_at || ""
+      );
+      const dateStr = dateRaw.split("T")[0].split(" ")[0];
+      return dateStr >= dateFrom && dateStr <= dateTo;
+    });
+
+    allOrders.push(...filtered);
+
+    await updateProgress(supabase, accountId, {
+      current_page: page,
+      total_orders: allOrders.length,
+      status_message: `Página ${page}: ${allOrders.length} pedidos encontrados`,
+    });
+
+    if (orders.length < limit) break;
+
+    page++;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+
+  console.log(`Total orders fetched: ${allOrders.length}`);
+  return allOrders;
+}
+
+// Extract order date string (YYYY-MM-DD)
+function extractDate(order: Record<string, unknown>): string | null {
+  const raw = String(
+    order.dataPedido || order.data_pedido || order.data || order.dataCriacao || order.created_at || ""
+  );
+  if (!raw) return null;
+
+  let date = raw.split("T")[0].split(" ")[0];
+
+  // Handle DD/MM/YYYY
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(date)) {
+    const [d, m, y] = date.split("/");
+    date = `${y}-${m}-${d}`;
+  }
+
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+}
+
+function num(value: unknown): number {
+  if (value === null || value === undefined) return 0;
+  if (typeof value === "number") return isNaN(value) ? 0 : value;
+  if (typeof value === "string") {
+    let s = value.replace(/[R$\s]/g, "");
+    if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+    const n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+  }
+  if (typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    return num(obj.total ?? obj.valor ?? obj.value ?? 0);
+  }
+  return 0;
+}
+
+// Extract values from order
+function extractValues(order: Record<string, unknown>) {
+  // Try nested valor_total object first
+  const vt = order.valorTotal || order.valor_total;
+  if (vt && typeof vt === "object") {
+    const obj = vt as Record<string, unknown>;
+    return {
+      total: num(obj.total ?? obj.valor),
+      subtotal: num(obj.subtotal ?? obj.valorProdutos ?? obj.valor_produtos),
+      shipping: num(obj.frete ?? obj.shipping ?? obj.valorFrete),
+      discount: num(obj.desconto ?? obj.discount ?? obj.valorDesconto),
+    };
+  }
+
+  return {
+    total: num(order.valorTotal ?? order.valor_total ?? order.total ?? order.valor),
+    subtotal: num(order.valorProdutos ?? order.valor_produtos ?? order.subtotal),
+    shipping: num(order.valorFrete ?? order.valor_frete ?? order.frete ?? order.shipping),
+    discount: num(order.valorDesconto ?? order.valor_desconto ?? order.desconto ?? order.discount),
+  };
+}
+
+function extractStatus(order: Record<string, unknown>): string {
+  const s = order.situacao || order.status || order.situacaoPedido;
+  if (!s) return "";
+  if (typeof s === "string") return s;
+  if (typeof s === "object") {
+    const obj = s as Record<string, unknown>;
+    return String(obj.nome || obj.descricao || obj.name || obj.description || "");
+  }
+  return String(s);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  const startTime = Date.now();
+  console.log("=== SYNC-MAGAZORD STARTED ===");
+
+  try {
+    // Auth: accept service role or user JWT
+    const authHeader = req.headers.get("Authorization") || "";
+    const isServiceRole = authHeader.includes(SUPABASE_SERVICE_ROLE_KEY);
+
+    const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+    let supabaseClient: SupabaseClient;
+    if (isServiceRole) {
+      supabaseClient = supabaseAdmin;
+    } else {
+      supabaseClient = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_ANON_KEY")!, {
+        global: { headers: { Authorization: authHeader } },
+      });
+      const { data: claimsData, error: claimsError } = await supabaseClient.auth.getClaims(
+        authHeader.replace("Bearer ", "")
+      );
+      if (claimsError || !claimsData?.claims) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: corsHeaders,
+        });
+      }
+    }
+
+    const body = await req.json();
+    const accountId = body.account_id || body.accountId;
+    const dateFrom = body.date_from || body.dateFrom;
+    const dateTo = body.date_to || body.dateTo;
+    const triggeredBy = body.triggeredBy || "manual";
+
+    if (!accountId) {
+      throw new Error("account_id is required");
+    }
+
+    console.log(`Account: ${accountId}, Range: ${dateFrom} to ${dateTo}, By: ${triggeredBy}`);
+
+    // Get integration credentials
+    const { data: integration, error: intError } = await supabaseAdmin
+      .from("account_integrations")
+      .select("credentials, settings, status")
+      .eq("account_id", accountId)
+      .eq("provider", "magazord")
+      .single();
+
+    if (intError || !integration) {
+      throw new Error("Magazord integration not found for this account");
+    }
+
+    const creds = integration.credentials as Record<string, string>;
+    const settings = integration.settings as Record<string, string>;
+
+    if (!creds?.api_user || !creds?.api_password) {
+      throw new Error("Magazord API credentials not configured");
+    }
+    if (!settings?.store_url) {
+      throw new Error("Magazord store URL not configured");
+    }
+
+    const mgzAuth = `Basic ${btoa(`${creds.api_user}:${creds.api_password}`)}`;
+    const baseUrl = settings.store_url.replace(/\/+$/, "");
+    const revenueSource = settings.revenue_source || "total";
+    const ordersSource = settings.orders_source || "paid";
+
+    // Update status to syncing
+    await supabaseAdmin
+      .from("account_integrations")
+      .update({ status: "syncing", updated_at: new Date().toISOString() })
+      .eq("account_id", accountId)
+      .eq("provider", "magazord");
+
+    // Determine date range
+    const effectiveDateFrom = dateFrom || new Date(Date.now() - 3 * 86400000).toISOString().split("T")[0];
+    const effectiveDateTo = dateTo || new Date().toISOString().split("T")[0];
+
+    // Fetch orders
+    const orders = await fetchMagazordOrders(
+      baseUrl,
+      mgzAuth,
+      effectiveDateFrom,
+      effectiveDateTo,
+      supabaseAdmin,
+      accountId
+    );
+
+    // Aggregate by date
+    const aggregations = new Map<string, DailyAggregation>();
+    let upsertedOrders = 0;
+
+    for (const order of orders) {
+      const date = extractDate(order);
+      if (!date) continue;
+
+      const status = extractStatus(order);
+      const values = extractValues(order);
+      const paid = isPaid(status);
+      const invoiced = isInvoiced(status);
+
+      // Upsert individual order
+      const externalId = String(order.codigo || order.id || order.codigoPedido || order.pedidoId || "");
+      if (externalId) {
+        const subtotalVal = values.subtotal || Math.max(0, values.total - values.shipping);
+        
+        const { error: orderErr } = await supabaseAdmin
+          .from("ecommerce_orders")
+          .upsert(
+            {
+              account_id: accountId,
+              external_id: externalId,
+              provider: "magazord",
+              order_number: String(order.numeroPedido || order.numero || order.order_number || externalId),
+              order_date: date,
+              status: normalizeStatus(status),
+              status_raw: status,
+              is_paid: paid,
+              total: values.total,
+              subtotal: subtotalVal,
+              shipping: values.shipping,
+              discount: values.discount,
+              customer_name: String(order.nomeCliente || order.cliente?.nome || order.customer_name || ""),
+              customer_email: String(order.emailCliente || order.cliente?.email || order.customer_email || ""),
+              raw_data: order as unknown as Record<string, unknown>,
+            },
+            { onConflict: "account_id,external_id" }
+          );
+
+        if (!orderErr) upsertedOrders++;
+      }
+
+      // Aggregate
+      if (!aggregations.has(date)) {
+        aggregations.set(date, {
+          revenue_captured: 0, revenue_products_captured: 0, shipping_captured: 0, discount_captured: 0, orders_captured: 0,
+          revenue_billed: 0, revenue_products_billed: 0, shipping_billed: 0, discount_billed: 0, orders_billed: 0, orders_invoiced: 0,
+          products_count: 0, orders_with_coupon: 0,
+        });
+      }
+
+      const agg = aggregations.get(date)!;
+      const subtotalCalc = values.subtotal || Math.max(0, values.total - values.shipping);
+
+      // Captured = all non-cancelled
+      const cancelled = normalizeStatus(status).includes("cancelad");
+      if (!cancelled) {
+        agg.orders_captured++;
+        agg.revenue_captured += values.total;
+        agg.revenue_products_captured += subtotalCalc;
+        agg.shipping_captured += values.shipping;
+        agg.discount_captured += values.discount;
+      }
+
+      // Billed
+      if (paid) {
+        agg.orders_billed++;
+        agg.revenue_billed += values.total;
+        agg.revenue_products_billed += subtotalCalc;
+        agg.shipping_billed += values.shipping;
+        agg.discount_billed += values.discount;
+      }
+      if (invoiced) agg.orders_invoiced++;
+
+      // Products and coupons from order
+      const items = order.itens || order.items || order.produtos;
+      if (Array.isArray(items)) {
+        for (const item of items) {
+          agg.products_count += num((item as Record<string, unknown>).quantidade ?? (item as Record<string, unknown>).qtd ?? 1);
+        }
+      }
+      const coupon = order.cupom || order.cupomDesconto || order.coupon;
+      if (coupon) agg.orders_with_coupon++;
+    }
+
+    // Upsert kpi_daily
+    for (const [date, agg] of aggregations) {
+      const useInvoiced = ordersSource === "invoiced";
+      const revenueFinal = useInvoiced ? agg.revenue_billed : agg.revenue_billed; // Both use billed for revenue
+      const revenueProductsFinal = useInvoiced ? agg.revenue_products_billed : agg.revenue_products_billed;
+
+      const kpi: Record<string, unknown> = {
+        account_id: accountId,
+        date,
+        revenue: revenueSource === "products" ? revenueProductsFinal : revenueFinal,
+        revenue_captured: revenueSource === "products" ? agg.revenue_products_captured : agg.revenue_captured,
+        revenue_products: revenueProductsFinal,
+        revenue_products_captured: agg.revenue_products_captured,
+        orders_paid: agg.orders_billed,
+        orders_captured: agg.orders_captured,
+        orders_invoiced: agg.orders_invoiced,
+        shipping_cost: agg.shipping_billed,
+        discount_amount: agg.discount_billed,
+        products_count: agg.products_count,
+        orders_with_coupon: agg.orders_with_coupon,
+      };
+
+      await supabaseAdmin
+        .from("kpi_daily")
+        .upsert(kpi, { onConflict: "account_id,date" });
+    }
+
+    // Update integration status
+    await supabaseAdmin
+      .from("account_integrations")
+      .update({
+        status: "connected",
+        last_sync_at: new Date().toISOString(),
+        last_error: null,
+        sync_progress: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("account_id", accountId)
+      .eq("provider", "magazord");
+
+    const duration = Date.now() - startTime;
+
+    // Log sync
+    await supabaseAdmin.from("sync_logs").insert({
+      account_id: accountId,
+      provider: "magazord",
+      status: "success",
+      records_synced: upsertedOrders,
+      triggered_by: triggeredBy,
+      date_range: { from: effectiveDateFrom, to: effectiveDateTo },
+      duration_ms: duration,
+    });
+
+    console.log(`=== SYNC-MAGAZORD COMPLETED: ${upsertedOrders} orders in ${duration}ms ===`);
+
+    return new Response(
+      JSON.stringify({
+        success: true,
+        records_synced: upsertedOrders,
+        days_aggregated: aggregations.size,
+        duration_ms: duration,
+      }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error("SYNC-MAGAZORD ERROR:", errorMessage);
+
+    // Try to revert status
+    try {
+      const body = await req.clone().json().catch(() => ({}));
+      const accountId = body.account_id || body.accountId;
+      if (accountId) {
+        const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+        await supabaseAdmin
+          .from("account_integrations")
+          .update({
+            status: "error",
+            last_error: errorMessage,
+            sync_progress: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("account_id", accountId)
+          .eq("provider", "magazord");
+
+        await supabaseAdmin.from("sync_logs").insert({
+          account_id: accountId,
+          provider: "magazord",
+          status: "error",
+          error_message: errorMessage,
+          triggered_by: "manual",
+          duration_ms: Date.now() - startTime,
+        });
+      }
+    } catch (e) {
+      console.error("Failed to update error status:", e);
+    }
+
+    return new Response(
+      JSON.stringify({ success: false, error: errorMessage }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+});

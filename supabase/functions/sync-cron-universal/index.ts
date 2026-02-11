@@ -28,6 +28,7 @@ function getSyncFunctionUrl(provider: string): string {
     ga4: "sync-ga4",
     google_ads: "sync-google_ads",
     meta_ads: "sync-meta-ads",
+    magazord: "sync-magazord",
   };
   
   const functionName = functionNames[provider];
@@ -52,6 +53,8 @@ function getChunkSizeByProvider(provider: string): number {
       return 90;     // 90 days per chunk - API supports large periods
     case "meta_ads":
       return 14;     // Reduced from 90 to prevent timeouts with regional data
+    case "magazord":
+      return 30;     // 30 days per chunk - no known rate limit issues
     default:
       return 14;
   }

@@ -22,6 +22,7 @@ const providerLabels: Record<IntegrationProvider, string> = {
   google_ads: "Google Ads",
   meta_ads: "Meta Ads",
   wbuy: "Wbuy",
+  magazord: "Magazord",
 };
 
 const statusConfig = {
