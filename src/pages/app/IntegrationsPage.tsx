@@ -13,9 +13,10 @@ import { GA4ConfigDialog } from "@/components/integrations/GA4ConfigDialog";
 import { GoogleAdsConfigDialog } from "@/components/integrations/GoogleAdsConfigDialog";
 import { MetaAdsConfigDialog } from "@/components/integrations/MetaAdsConfigDialog";
 import { WbuyConfigDialog } from "@/components/integrations/WbuyConfigDialog";
+import { MagazordConfigDialog } from "@/components/integrations/MagazordConfigDialog";
 import { ConnectOAuthDialog } from "@/components/integrations/ConnectOAuthDialog";
 import { useIntegrations, IntegrationProvider } from "@/hooks/useIntegrations";
-import { BarChart3, Target, Facebook, History, ShoppingCart, ListOrdered, Settings } from "lucide-react";
+import { BarChart3, Target, Facebook, History, ShoppingCart, ListOrdered, Settings, Store } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -101,6 +102,7 @@ export default function IntegrationsPage() {
   const googleAds = getIntegration("google_ads");
   const metaAds = getIntegration("meta_ads");
   const wbuy = getIntegration("wbuy");
+  const magazord = getIntegration("magazord");
 
   // Helper to get queued jobs for a provider
   const getQueuedJobsForProvider = (provider: IntegrationProvider) => {
@@ -112,6 +114,7 @@ export default function IntegrationsPage() {
   const googleAdsSyncTimes = getLastSyncTimes("google_ads");
   const metaAdsSyncTimes = getLastSyncTimes("meta_ads");
   const wbuySyncTimes = getLastSyncTimes("wbuy");
+  const magazordSyncTimes = getLastSyncTimes("magazord");
 
   const handleDisconnect = async () => {
     if (disconnectDialog) {
@@ -120,9 +123,13 @@ export default function IntegrationsPage() {
     }
   };
 
-  // Wbuy uses different connect flow (not OAuth)
+  // Wbuy and Magazord use different connect flow (not OAuth)
   const handleWbuyConnect = () => {
     setConfigDialog("wbuy");
+  };
+
+  const handleMagazordConnect = () => {
+    setConfigDialog("magazord");
   };
 
   return (
@@ -155,7 +162,7 @@ export default function IntegrationsPage() {
 
         <TabsContent value="connections" className="space-y-6">
           {/* Integration Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
             <IntegrationCard
               name="Google Analytics 4"
               description="Sessões, funil e receita por canal"
@@ -264,6 +271,32 @@ export default function IntegrationsPage() {
               isForceBackfillLoading={forceFullBackfill.isPending && forceFullBackfill.variables === "wbuy"}
               isStartFirstSyncLoading={startFirstSync.isPending && startFirstSync.variables === "wbuy"}
             />
+            <IntegrationCard
+              name="Magazord"
+              description="Pedidos e receita da loja"
+              icon={<Store className="h-5 w-5" />}
+              status={magazord?.status || "pending"}
+              lastSyncAt={magazord?.last_sync_at}
+              lastError={magazord?.last_error}
+              syncProgress={magazord?.sync_progress}
+              initialSyncComplete={magazord?.initial_sync_complete}
+              lastBackfillDate={magazord?.last_backfill_date}
+              queuedJobs={getQueuedJobsForProvider("magazord")}
+              lastManualSyncAt={magazordSyncTimes.lastManualSyncAt}
+              lastAutoSyncAt={magazordSyncTimes.lastAutoSyncAt}
+              autoSyncFrequency={magazord?.auto_sync_frequency ?? 15}
+              syncFromDate={magazord?.sync_from_date}
+              onConnect={handleMagazordConnect}
+              onConfigure={() => setConfigDialog("magazord")}
+              onSync={() => triggerSync.mutate({ provider: "magazord" })}
+              onDisconnect={() => setDisconnectDialog("magazord")}
+              onCancelSync={() => cancelSync.mutate("magazord")}
+              onForceBackfill={() => forceFullBackfill.mutate("magazord")}
+              onStartFirstSync={() => startFirstSync.mutate("magazord")}
+              isSyncing={triggerSync.isPending}
+              isForceBackfillLoading={forceFullBackfill.isPending && forceFullBackfill.variables === "magazord"}
+              isStartFirstSyncLoading={startFirstSync.isPending && startFirstSync.variables === "magazord"}
+            />
           </div>
 
           {/* Help Card */}
@@ -326,6 +359,11 @@ export default function IntegrationsPage() {
         open={configDialog === "wbuy"}
         onOpenChange={(open) => !open && setConfigDialog(null)}
         integration={wbuy}
+      />
+      <MagazordConfigDialog
+        open={configDialog === "magazord"}
+        onOpenChange={(open) => !open && setConfigDialog(null)}
+        integration={magazord}
       />
 
       {/* Disconnect Confirmation */}

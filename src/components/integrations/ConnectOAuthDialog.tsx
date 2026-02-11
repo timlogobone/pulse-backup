@@ -78,6 +78,17 @@ const providerConfig: Record<IntegrationProvider, {
     ],
     oauthNote: "Suas credenciais são armazenadas de forma segura e criptografada.",
   },
+  magazord: {
+    name: "Magazord",
+    description: "Importe pedidos, receita e métricas de vendas da sua loja Magazord",
+    icon: "🏪",
+    instructions: [
+      "Informe seu usuário e senha da API Magazord",
+      "Configure a URL da loja e a data inicial de sincronização",
+      "Escolha as métricas a serem importadas",
+    ],
+    oauthNote: "Suas credenciais são armazenadas de forma segura e criptografada.",
+  },
 };
 
 export function ConnectOAuthDialog({ 
