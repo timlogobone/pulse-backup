@@ -155,34 +155,90 @@ async function fetchMagazordOrders(
   });
 
   while (true) {
-    // Build URL with date filters - try common Magazord param names
+    // Build URL with date filters
     const url = new URL(`${baseUrl}/v2/site/pedido`);
     url.searchParams.set("dataInicio", dateFrom);
     url.searchParams.set("dataFim", dateTo);
     url.searchParams.set("page", String(page));
     url.searchParams.set("limit", String(limit));
 
-    const response = await fetchWithRetry(url.toString(), authHeader);
-    const data = await response.json();
+    console.log(`[PAGE ${page}] Fetching: ${url.toString()}`);
 
-    // Magazord may return data in different structures
-    const orders: Record<string, unknown>[] =
-      Array.isArray(data) ? data :
-      data?.data ? (Array.isArray(data.data) ? data.data : []) :
-      data?.pedidos ? data.pedidos :
-      data?.items ? data.items :
-      [];
+    const response = await fetchWithRetry(url.toString(), authHeader);
+    const rawText = await response.text();
+
+    // Log raw response for debugging (first 500 chars)
+    console.log(`[PAGE ${page}] Response status: ${response.status}, content-type: ${response.headers.get("content-type")}`);
+    console.log(`[PAGE ${page}] Raw response (first 500 chars): ${rawText.substring(0, 500)}`);
+
+    let data: unknown;
+    try {
+      data = JSON.parse(rawText);
+    } catch (e) {
+      console.error(`[PAGE ${page}] Failed to parse JSON response`);
+      break;
+    }
+
+    // Log structure keys for debugging
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      console.log(`[PAGE ${page}] Response keys: ${Object.keys(data as Record<string, unknown>).join(", ")}`);
+      // Check for pagination info
+      const d = data as Record<string, unknown>;
+      if (d.total !== undefined) console.log(`[PAGE ${page}] total: ${d.total}`);
+      if (d.totalPages !== undefined) console.log(`[PAGE ${page}] totalPages: ${d.totalPages}`);
+      if (d.count !== undefined) console.log(`[PAGE ${page}] count: ${d.count}`);
+    }
+
+    // Magazord returns: {status: "success", data: {items: [...]}}
+    // Support multiple response structures
+    const extractOrders = (d: unknown): Record<string, unknown>[] => {
+      if (Array.isArray(d)) return d;
+      if (!d || typeof d !== "object") return [];
+      const obj = d as Record<string, unknown>;
+      // {data: {items: [...]}} - actual Magazord structure
+      if (obj.data && typeof obj.data === "object" && !Array.isArray(obj.data)) {
+        const inner = obj.data as Record<string, unknown>;
+        if (Array.isArray(inner.items)) return inner.items as Record<string, unknown>[];
+        if (Array.isArray(inner.pedidos)) return inner.pedidos as Record<string, unknown>[];
+        if (Array.isArray(inner.content)) return inner.content as Record<string, unknown>[];
+        if (Array.isArray(inner.results)) return inner.results as Record<string, unknown>[];
+      }
+      // {data: [...]}
+      if (Array.isArray(obj.data)) return obj.data as Record<string, unknown>[];
+      // {items: [...]}
+      if (Array.isArray(obj.items)) return obj.items as Record<string, unknown>[];
+      if (Array.isArray(obj.pedidos)) return obj.pedidos as Record<string, unknown>[];
+      if (Array.isArray(obj.content)) return obj.content as Record<string, unknown>[];
+      if (Array.isArray(obj.results)) return obj.results as Record<string, unknown>[];
+      return [];
+    };
+
+    const orders = extractOrders(data);
+
+    console.log(`[PAGE ${page}] Parsed ${orders.length} orders from response`);
 
     if (orders.length === 0) break;
 
-    // Filter by date range client-side as safety net
+    // Log first order keys for field mapping debug
+    if (page === 1 && orders.length > 0) {
+      console.log(`[SAMPLE] First order keys: ${Object.keys(orders[0]).join(", ")}`);
+      console.log(`[SAMPLE] First order (500 chars): ${JSON.stringify(orders[0]).substring(0, 500)}`);
+    }
+
+    // Filter by date range client-side (API ignores date filters)
+    let allBeforeDateRange = true;
+    let allAfterDateRange = true;
     const filtered = orders.filter((o) => {
       const dateRaw = String(
-        o.dataPedido || o.data_pedido || o.data || o.dataCriacao || o.created_at || ""
+        o.dataHora || o.dataPedido || o.data_pedido || o.data || o.dataCriacao || o.created_at || ""
       );
       const dateStr = dateRaw.split("T")[0].split(" ")[0];
+      if (dateStr >= dateFrom) allBeforeDateRange = false;
+      if (dateStr <= dateTo) allAfterDateRange = false;
       return dateStr >= dateFrom && dateStr <= dateTo;
     });
+
+    console.log(`[PAGE ${page}] After date filter: ${filtered.length} of ${orders.length}`);
 
     allOrders.push(...filtered);
 
@@ -192,7 +248,12 @@ async function fetchMagazordOrders(
       status_message: `Página ${page}: ${allOrders.length} pedidos encontrados`,
     });
 
+    // Stop if: last page, OR all orders are after our target range (sorted oldest→newest)
     if (orders.length < limit) break;
+    if (allAfterDateRange && allOrders.length > 0) {
+      console.log(`[PAGE ${page}] All orders after ${dateTo}, stopping pagination`);
+      break;
+    }
 
     page++;
     await new Promise((r) => setTimeout(r, 300));
@@ -205,7 +266,7 @@ async function fetchMagazordOrders(
 // Extract order date string (YYYY-MM-DD)
 function extractDate(order: Record<string, unknown>): string | null {
   const raw = String(
-    order.dataPedido || order.data_pedido || order.data || order.dataCriacao || order.created_at || ""
+    order.dataHora || order.dataPedido || order.data_pedido || order.data || order.dataCriacao || order.created_at || ""
   );
   if (!raw) return null;
 
@@ -252,14 +313,15 @@ function extractValues(order: Record<string, unknown>) {
 
   return {
     total: num(order.valorTotal ?? order.valor_total ?? order.total ?? order.valor),
-    subtotal: num(order.valorProdutos ?? order.valor_produtos ?? order.subtotal),
+    subtotal: num(order.valorProduto ?? order.valorProdutos ?? order.valor_produtos ?? order.subtotal),
     shipping: num(order.valorFrete ?? order.valor_frete ?? order.frete ?? order.shipping),
     discount: num(order.valorDesconto ?? order.valor_desconto ?? order.desconto ?? order.discount),
   };
 }
 
 function extractStatus(order: Record<string, unknown>): string {
-  const s = order.situacao || order.status || order.situacaoPedido;
+  // Magazord uses pedidoSituacaoDescricao for status description
+  const s = order.pedidoSituacaoDescricao || order.situacaoNome || order.situacao || order.status || order.situacaoPedido;
   if (!s) return "";
   if (typeof s === "string") return s;
   if (typeof s === "object") {
@@ -365,6 +427,17 @@ Deno.serve(async (req) => {
     // Aggregate by date
     const aggregations = new Map<string, DailyAggregation>();
     let upsertedOrders = 0;
+    let upsertErrors = 0;
+
+    // Log first order for debugging
+    if (orders.length > 0) {
+      const first = orders[0];
+      console.log(`[DEBUG] First order keys: ${Object.keys(first).join(", ")}`);
+      console.log(`[DEBUG] First order sample: ${JSON.stringify(first).substring(0, 800)}`);
+      console.log(`[DEBUG] extractDate: ${extractDate(first)}, extractStatus: ${extractStatus(first)}`);
+      const v = extractValues(first);
+      console.log(`[DEBUG] extractValues: total=${v.total}, subtotal=${v.subtotal}, shipping=${v.shipping}, discount=${v.discount}`);
+    }
 
     for (const order of orders) {
       const date = extractDate(order);
@@ -375,8 +448,8 @@ Deno.serve(async (req) => {
       const paid = isPaid(status);
       const invoiced = isInvoiced(status);
 
-      // Upsert individual order
-      const externalId = String(order.codigo || order.id || order.codigoPedido || order.pedidoId || "");
+      // Upsert individual order - use Magazord field names
+      const externalId = String(order.id || order.codigo || order.codigoPedido || order.pedidoId || "");
       if (externalId) {
         const subtotalVal = values.subtotal || Math.max(0, values.total - values.shipping);
         
@@ -387,7 +460,7 @@ Deno.serve(async (req) => {
               account_id: accountId,
               external_id: externalId,
               provider: "magazord",
-              order_number: String(order.numeroPedido || order.numero || order.order_number || externalId),
+              order_number: String(order.codigo || order.numeroPedido || order.numero || order.order_number || externalId),
               order_date: date,
               status: normalizeStatus(status),
               status_raw: status,
@@ -396,14 +469,21 @@ Deno.serve(async (req) => {
               subtotal: subtotalVal,
               shipping: values.shipping,
               discount: values.discount,
-              customer_name: String(order.nomeCliente || order.cliente?.nome || order.customer_name || ""),
-              customer_email: String(order.emailCliente || order.cliente?.email || order.customer_email || ""),
+              customer_name: String(order.pessoaNome || order.nomeCliente || order.customer_name || ""),
+              customer_email: String(order.pessoaEmail || order.emailCliente || order.customer_email || ""),
               raw_data: order as unknown as Record<string, unknown>,
             },
-            { onConflict: "account_id,external_id" }
+            { onConflict: "account_id,provider,external_id" }
           );
 
-        if (!orderErr) upsertedOrders++;
+        if (orderErr) {
+          upsertErrors++;
+          if (upsertErrors <= 3) {
+            console.error(`[UPSERT ERROR] order ${externalId}: ${orderErr.message} | code: ${orderErr.code}`);
+          }
+        } else {
+          upsertedOrders++;
+        }
       }
 
       // Aggregate
