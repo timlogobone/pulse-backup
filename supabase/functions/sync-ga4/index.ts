@@ -40,8 +40,52 @@ async function refreshAccessToken(credentials: Credentials): Promise<Credentials
   };
 }
 
-// Fetch main GA4 data (traffic + funnel)
-async function fetchGA4Data(
+// ─── REPORT 1: Aggregated Totals (date only, no source/medium) ───
+// Returns EXACT totals that match GA4 UI
+async function fetchGA4Totals(
+  accessToken: string,
+  propertyId: string,
+  startDate: string,
+  endDate: string
+) {
+  const response = await fetch(
+    `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        dateRanges: [{ startDate, endDate }],
+        dimensions: [{ name: "date" }],
+        metrics: [
+          { name: "sessions" },
+          { name: "totalUsers" },
+          { name: "newUsers" },
+          { name: "bounceRate" },
+          { name: "averageSessionDuration" },
+          { name: "screenPageViews" },
+          { name: "addToCarts" },
+          { name: "checkouts" },
+          { name: "ecommercePurchases" },
+          { name: "purchaseRevenue" },
+        ],
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`GA4 Totals API error: ${errorText}`);
+  }
+
+  return response.json();
+}
+
+// ─── REPORT 2: Channel Distribution (sessions only, by source/medium) ───
+// Used to calculate proportional channel breakdown
+async function fetchGA4ChannelDistribution(
   accessToken: string,
   propertyId: string,
   startDate: string,
@@ -64,15 +108,6 @@ async function fetchGA4Data(
         ],
         metrics: [
           { name: "sessions" },
-          { name: "totalUsers" },
-          { name: "newUsers" },
-          { name: "bounceRate" },
-          { name: "averageSessionDuration" },
-          { name: "screenPageViews" },
-          { name: "addToCarts" },
-          { name: "checkouts" },
-          { name: "ecommercePurchases" },
-          { name: "purchaseRevenue" },
         ],
       }),
     }
@@ -80,13 +115,13 @@ async function fetchGA4Data(
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`GA4 API error: ${errorText}`);
+    throw new Error(`GA4 Channel Distribution API error: ${errorText}`);
   }
 
   return response.json();
 }
 
-// Fetch Enhanced Ecommerce product-level data (view_item, add_to_cart, purchase by item)
+// Fetch Enhanced Ecommerce product-level data
 async function fetchGA4ProductData(
   accessToken: string,
   propertyId: string,
@@ -123,7 +158,7 @@ async function fetchGA4ProductData(
   if (!response.ok) {
     const errorText = await response.text();
     console.error(`GA4 Product API error: ${errorText}`);
-    return null; // Don't fail entire sync for product data
+    return null;
   }
 
   return response.json();
@@ -175,7 +210,7 @@ async function fetchGA4RegionalData(
   if (!response.ok) {
     const errorText = await response.text();
     console.error(`GA4 Regional API error: ${errorText}`);
-    return null; // Don't fail the entire sync for regional data
+    return null;
   }
 
   return response.json();
@@ -194,7 +229,6 @@ function classifyChannel(
   const sourceLower = source?.toLowerCase() || "";
   const mediumLower = medium?.toLowerCase() || "";
 
-  // Sort by priority descending
   const sortedMappings = [...utmMappings].sort((a, b) => b.priority - a.priority);
 
   for (const mapping of sortedMappings) {
@@ -223,7 +257,6 @@ function classifyChannel(
   return { channel: "other", category: "other" };
 }
 
-// Track discovered UTM combinations
 interface UtmCombination {
   sessions: number;
   source: string;
@@ -232,52 +265,64 @@ interface UtmCombination {
   lastSeen: string;
 }
 
-// Map Brazilian state names to UF codes
 function mapRegionToUF(region: string): string {
   const regionMap: Record<string, string> = {
-    "acre": "AC",
-    "alagoas": "AL",
-    "amapa": "AP",
-    "amazonas": "AM",
-    "bahia": "BA",
-    "ceara": "CE",
-    "distrito federal": "DF",
-    "espirito santo": "ES",
-    "goias": "GO",
-    "maranhao": "MA",
-    "mato grosso": "MT",
-    "mato grosso do sul": "MS",
-    "minas gerais": "MG",
-    "para": "PA",
-    "paraiba": "PB",
-    "parana": "PR",
-    "pernambuco": "PE",
-    "piaui": "PI",
-    "rio de janeiro": "RJ",
-    "rio grande do norte": "RN",
-    "rio grande do sul": "RS",
-    "rondonia": "RO",
-    "roraima": "RR",
-    "santa catarina": "SC",
-    "sao paulo": "SP",
-    "sergipe": "SE",
-    "tocantins": "TO",
-    // Handle accented versions
-    "ceará": "CE",
-    "espírito santo": "ES",
-    "goiás": "GO",
-    "maranhão": "MA",
-    "paraná": "PR",
-    "piauí": "PI",
-    "rondônia": "RO",
-    "são paulo": "SP",
-    "pará": "PA",
-    "paraíba": "PB",
-    "amapá": "AP",
+    "acre": "AC", "alagoas": "AL", "amapa": "AP", "amazonas": "AM",
+    "bahia": "BA", "ceara": "CE", "distrito federal": "DF", "espirito santo": "ES",
+    "goias": "GO", "maranhao": "MA", "mato grosso": "MT", "mato grosso do sul": "MS",
+    "minas gerais": "MG", "para": "PA", "paraiba": "PB", "parana": "PR",
+    "pernambuco": "PE", "piaui": "PI", "rio de janeiro": "RJ", "rio grande do norte": "RN",
+    "rio grande do sul": "RS", "rondonia": "RO", "roraima": "RR", "santa catarina": "SC",
+    "sao paulo": "SP", "sergipe": "SE", "tocantins": "TO",
+    "ceará": "CE", "espírito santo": "ES", "goiás": "GO", "maranhão": "MA",
+    "paraná": "PR", "piauí": "PI", "rondônia": "RO", "são paulo": "SP",
+    "pará": "PA", "paraíba": "PB", "amapá": "AP",
   };
+  return regionMap[region.toLowerCase().trim()] || region;
+}
 
-  const normalized = region.toLowerCase().trim();
-  return regionMap[normalized] || region;
+// Map a channel classification to the appropriate session column
+function addSessionsToChannel(
+  channelSessions: Record<string, number>,
+  classification: ChannelClassification,
+  sessions: number
+) {
+  const ch = classification.channel;
+  const cat = classification.category;
+
+  // Facebook/Meta ecosystem
+  if (ch === "facebook" || ch === "instagram" || ch === "ig_shopping" || ch === "meta") {
+    channelSessions.sessions_facebook = (channelSessions.sessions_facebook || 0) + sessions;
+  }
+  // Google ecosystem
+  else if (ch === "google" || ch === "youtube") {
+    channelSessions.sessions_google = (channelSessions.sessions_google || 0) + sessions;
+  }
+  // Organic
+  else if (ch === "organic" || ch === "seo" || ch === "referral") {
+    channelSessions.sessions_organic = (channelSessions.sessions_organic || 0) + sessions;
+  }
+  // Direct
+  else if (ch === "direct") {
+    channelSessions.sessions_direct = (channelSessions.sessions_direct || 0) + sessions;
+  }
+  // TikTok
+  else if (ch === "tiktok") {
+    channelSessions.sessions_tiktok = (channelSessions.sessions_tiktok || 0) + sessions;
+  }
+  // Pinterest / Influencer → social
+  else if (ch === "pinterest" || ch === "influencer") {
+    channelSessions.sessions_social = (channelSessions.sessions_social || 0) + sessions;
+  }
+
+  // Category-based (WhatsApp, Email, Social)
+  if (cat === "whatsapp" || ch === "whatsapp" || ch === "vip_group") {
+    channelSessions.sessions_whatsapp = (channelSessions.sessions_whatsapp || 0) + sessions;
+  } else if (cat === "email" || ch === "email") {
+    channelSessions.sessions_email = (channelSessions.sessions_email || 0) + sessions;
+  } else if (cat === "social" || ch === "social") {
+    channelSessions.sessions_social = (channelSessions.sessions_social || 0) + sessions;
+  }
 }
 
 Deno.serve(async (req) => {
@@ -308,7 +353,6 @@ Deno.serve(async (req) => {
         Deno.env.get("SUPABASE_ANON_KEY")!,
         { global: { headers: { Authorization: authHeader } } }
       );
-
       const { data: { user }, error: authError } = await supabaseUser.auth.getUser();
       if (authError || !user) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
@@ -376,33 +420,21 @@ Deno.serve(async (req) => {
     const startDate = date_from || integration.sync_from_date || 
       new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
-    // Fetch main GA4 data, regional data, and product data in parallel
-    const [ga4Data, regionalData, productData] = await Promise.all([
-      fetchGA4Data(credentials.access_token, settings.property_id, startDate, endDate),
+    // ─── Fetch all GA4 reports in parallel ───
+    const [totalsData, channelData, regionalData, productData] = await Promise.all([
+      fetchGA4Totals(credentials.access_token, settings.property_id, startDate, endDate),
+      fetchGA4ChannelDistribution(credentials.access_token, settings.property_id, startDate, endDate),
       fetchGA4RegionalData(credentials.access_token, settings.property_id, startDate, endDate),
       fetchGA4ProductData(credentials.access_token, settings.property_id, startDate, endDate),
     ]);
 
-    // Track UTM combinations for discovery
-    const utmCombinations = new Map<string, UtmCombination>();
-
-    // Process main traffic data
-    const dailyData: Record<string, {
+    // ─── Step 1: Parse Report 1 (Totals) ───
+    const dailyTotals: Record<string, {
       sessions: number;
       users: number;
       new_users: number;
-      bounce_rate_sum: number;
-      bounce_rate_count: number;
-      avg_session_duration_sum: number;
-      avg_session_duration_count: number;
-      sessions_facebook: number;
-      sessions_google: number;
-      sessions_organic: number;
-      sessions_direct: number;
-      sessions_tiktok: number;
-      sessions_whatsapp: number;
-      sessions_email: number;
-      sessions_social: number;
+      bounce_rate: number;
+      avg_session_duration: number;
       view_page: number;
       add_to_cart: number;
       initiate_checkout: number;
@@ -410,53 +442,55 @@ Deno.serve(async (req) => {
       revenue_ga4: number;
     }> = {};
 
-    if (ga4Data.rows) {
-      for (const row of ga4Data.rows) {
+    if (totalsData.rows) {
+      for (const row of totalsData.rows) {
+        const date = row.dimensionValues[0].value;
+        const formattedDate = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
+
+        dailyTotals[formattedDate] = {
+          sessions: parseInt(row.metricValues[0].value) || 0,
+          users: parseInt(row.metricValues[1].value) || 0,
+          new_users: parseInt(row.metricValues[2].value) || 0,
+          bounce_rate: (parseFloat(row.metricValues[3].value) || 0) * 100,
+          avg_session_duration: parseFloat(row.metricValues[4].value) || 0,
+          view_page: parseInt(row.metricValues[5].value) || 0,
+          add_to_cart: parseInt(row.metricValues[6].value) || 0,
+          initiate_checkout: parseInt(row.metricValues[7].value) || 0,
+          purchase: parseInt(row.metricValues[8].value) || 0,
+          revenue_ga4: parseFloat(row.metricValues[9].value) || 0,
+        };
+      }
+    }
+
+    console.log(`Report 1 (Totals): ${Object.keys(dailyTotals).length} days parsed`);
+
+    // ─── Step 2: Parse Report 2 (Channel Distribution) ───
+    // Raw sessions per source/medium per day
+    const channelRawSessions: Record<string, Array<{
+      source: string;
+      medium: string;
+      sessions: number;
+      classification: ChannelClassification;
+    }>> = {};
+
+    const utmCombinations = new Map<string, UtmCombination>();
+
+    if (channelData.rows) {
+      for (const row of channelData.rows) {
         const date = row.dimensionValues[0].value;
         const source = row.dimensionValues[1].value;
         const medium = row.dimensionValues[2].value;
-        
         const sessions = parseInt(row.metricValues[0].value) || 0;
-        const users = parseInt(row.metricValues[1].value) || 0;
-        const newUsers = parseInt(row.metricValues[2].value) || 0;
-        const bounceRate = parseFloat(row.metricValues[3].value) || 0;
-        const avgSessionDuration = parseFloat(row.metricValues[4].value) || 0;
-        const pageViews = parseInt(row.metricValues[5].value) || 0;
-        const addToCarts = parseInt(row.metricValues[6].value) || 0;
-        const checkouts = parseInt(row.metricValues[7].value) || 0;
-        const purchases = parseInt(row.metricValues[8].value) || 0;
-        const revenue = parseFloat(row.metricValues[9].value) || 0;
-
         const formattedDate = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
 
-        if (!dailyData[formattedDate]) {
-          dailyData[formattedDate] = {
-            sessions: 0,
-            users: 0,
-            new_users: 0,
-            bounce_rate_sum: 0,
-            bounce_rate_count: 0,
-            avg_session_duration_sum: 0,
-            avg_session_duration_count: 0,
-            sessions_facebook: 0,
-            sessions_google: 0,
-            sessions_organic: 0,
-            sessions_direct: 0,
-            sessions_tiktok: 0,
-            sessions_whatsapp: 0,
-            sessions_email: 0,
-            sessions_social: 0,
-            view_page: 0,
-            add_to_cart: 0,
-            initiate_checkout: 0,
-            purchase: 0,
-            revenue_ga4: 0,
-          };
+        if (!channelRawSessions[formattedDate]) {
+          channelRawSessions[formattedDate] = [];
         }
 
         const classification = classifyChannel(source, medium, utmMappings || []);
-        
-        // Track UTM combination for discovery
+        channelRawSessions[formattedDate].push({ source, medium, sessions, classification });
+
+        // Track UTM discovery
         const utmKey = `${source || "(not set)"}|${medium || "(not set)"}`;
         if (!utmCombinations.has(utmKey)) {
           utmCombinations.set(utmKey, {
@@ -471,153 +505,52 @@ Deno.serve(async (req) => {
         utmData.sessions += sessions;
         if (formattedDate < utmData.firstSeen) utmData.firstSeen = formattedDate;
         if (formattedDate > utmData.lastSeen) utmData.lastSeen = formattedDate;
-
-        dailyData[formattedDate].sessions += sessions;
-        dailyData[formattedDate].users += users;
-        dailyData[formattedDate].new_users += newUsers;
-        if (sessions > 0) {
-          dailyData[formattedDate].bounce_rate_sum += bounceRate * sessions;
-          dailyData[formattedDate].bounce_rate_count += sessions;
-          dailyData[formattedDate].avg_session_duration_sum += avgSessionDuration * sessions;
-          dailyData[formattedDate].avg_session_duration_count += sessions;
-        }
-        dailyData[formattedDate].view_page += pageViews;
-        dailyData[formattedDate].add_to_cart += addToCarts;
-        dailyData[formattedDate].initiate_checkout += checkouts;
-        dailyData[formattedDate].purchase += purchases;
-        dailyData[formattedDate].revenue_ga4 += revenue;
-
-        // Classify by channel name - map related channels to main session columns
-        const channelName = classification.channel;
-        
-        // Facebook/Meta ecosystem → sessions_facebook
-        if (channelName === "facebook" || channelName === "instagram" || 
-            channelName === "ig_shopping" || channelName === "meta") {
-          dailyData[formattedDate].sessions_facebook += sessions;
-        } 
-        // Google ecosystem → sessions_google
-        else if (channelName === "google" || channelName === "youtube") {
-          dailyData[formattedDate].sessions_google += sessions;
-        } 
-        // Organic search → sessions_organic
-        else if (channelName === "organic" || channelName === "seo") {
-          dailyData[formattedDate].sessions_organic += sessions;
-        } 
-        // Direct traffic → sessions_direct
-        else if (channelName === "direct") {
-          dailyData[formattedDate].sessions_direct += sessions;
-        } 
-        // TikTok → sessions_tiktok
-        else if (channelName === "tiktok") {
-          dailyData[formattedDate].sessions_tiktok += sessions;
-        }
-        // Pinterest → sessions_social (no dedicated column)
-        else if (channelName === "pinterest") {
-          dailyData[formattedDate].sessions_social += sessions;
-        }
-        // Influencer → sessions_social
-        else if (channelName === "influencer") {
-          dailyData[formattedDate].sessions_social += sessions;
-        }
-        // Referral → sessions_organic (similar behavior)
-        else if (channelName === "referral") {
-          dailyData[formattedDate].sessions_organic += sessions;
-        }
-
-        // Classify by category (WhatsApp, Email, Social, VIP Groups)
-        const category = classification.category;
-        if (category === "whatsapp" || channelName === "whatsapp" || channelName === "vip_group") {
-          dailyData[formattedDate].sessions_whatsapp += sessions;
-        } else if (category === "email" || channelName === "email") {
-          dailyData[formattedDate].sessions_email += sessions;
-        } else if (category === "social" || channelName === "social") {
-          dailyData[formattedDate].sessions_social += sessions;
-        }
       }
     }
 
-    // Process regional data
-    const regionalDailyData: Record<string, Record<string, {
-      sessions: number;
-      users: number;
-      new_users: number;
-      page_views: number;
-      add_to_cart: number;
-      initiate_checkout: number;
-    }>> = {};
+    console.log(`Report 2 (Channel Distribution): ${Object.keys(channelRawSessions).length} days parsed`);
 
-    if (regionalData?.rows) {
-      for (const row of regionalData.rows) {
-        const date = row.dimensionValues[0].value;
-        const region = row.dimensionValues[1].value;
-        const country = row.dimensionValues[2].value;
-        
-        const sessions = parseInt(row.metricValues[0].value) || 0;
-        const users = parseInt(row.metricValues[1].value) || 0;
-        const newUsers = parseInt(row.metricValues[2].value) || 0;
-        const pageViews = parseInt(row.metricValues[3].value) || 0;
-        const addToCarts = parseInt(row.metricValues[4].value) || 0;
-        const checkouts = parseInt(row.metricValues[5].value) || 0;
+    // ─── Step 3: Merge — use totals from R1, distribute channels proportionally from R2 ───
+    const kpiDailyRecords = Object.entries(dailyTotals).map(([date, totals]) => {
+      const channelEntries = channelRawSessions[date] || [];
 
-        const formattedDate = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
-        const uf = mapRegionToUF(region);
+      // Sum raw sessions from Report 2 for this day
+      const rawTotal = channelEntries.reduce((sum, e) => sum + e.sessions, 0);
 
-        if (!regionalDailyData[formattedDate]) {
-          regionalDailyData[formattedDate] = {};
-        }
-
-        if (!regionalDailyData[formattedDate][uf]) {
-          regionalDailyData[formattedDate][uf] = {
-            sessions: 0,
-            users: 0,
-            new_users: 0,
-            page_views: 0,
-            add_to_cart: 0,
-            initiate_checkout: 0,
-          };
-        }
-
-        regionalDailyData[formattedDate][uf].sessions += sessions;
-        regionalDailyData[formattedDate][uf].users += users;
-        regionalDailyData[formattedDate][uf].new_users += newUsers;
-        regionalDailyData[formattedDate][uf].page_views += pageViews;
-        regionalDailyData[formattedDate][uf].add_to_cart += addToCarts;
-        regionalDailyData[formattedDate][uf].initiate_checkout += checkouts;
+      // Aggregate raw channel sessions into buckets
+      const rawChannelBuckets: Record<string, number> = {};
+      for (const entry of channelEntries) {
+        addSessionsToChannel(rawChannelBuckets, entry.classification, entry.sessions);
       }
-    }
 
-    // Prepare all kpi_daily records for batch upsert
-    const kpiDailyRecords = Object.entries(dailyData).map(([date, data]) => {
-      const bounceRate = data.bounce_rate_count > 0 
-        ? (data.bounce_rate_sum / data.bounce_rate_count) * 100
-        : 0;
-      const avgSessionDuration = data.avg_session_duration_count > 0
-        ? data.avg_session_duration_sum / data.avg_session_duration_count
-        : 0;
+      // Scale proportionally: (rawBucket / rawTotal) * actualTotal
+      const actualSessions = totals.sessions;
+      const scale = rawTotal > 0 ? actualSessions / rawTotal : 0;
+
       return {
         account_id,
         date,
-        sessions: data.sessions,
-        users: data.users,
-        new_users: data.new_users,
-        bounce_rate: bounceRate,
-        avg_session_duration: avgSessionDuration,
-        sessions_facebook: data.sessions_facebook,
-        sessions_google: data.sessions_google,
-        sessions_organic: data.sessions_organic,
-        sessions_direct: data.sessions_direct,
-        sessions_tiktok: data.sessions_tiktok,
-        sessions_whatsapp: data.sessions_whatsapp,
-        sessions_email: data.sessions_email,
-        sessions_social: data.sessions_social,
-        view_page: data.view_page,
-        add_to_cart: data.add_to_cart,
-        initiate_checkout: data.initiate_checkout,
-        purchase: data.purchase,
+        sessions: actualSessions,
+        users: totals.users,
+        new_users: totals.new_users,
+        bounce_rate: totals.bounce_rate,
+        avg_session_duration: totals.avg_session_duration,
+        view_page: totals.view_page,
+        add_to_cart: totals.add_to_cart,
+        initiate_checkout: totals.initiate_checkout,
+        purchase: totals.purchase,
+        sessions_facebook: Math.round((rawChannelBuckets.sessions_facebook || 0) * scale),
+        sessions_google: Math.round((rawChannelBuckets.sessions_google || 0) * scale),
+        sessions_organic: Math.round((rawChannelBuckets.sessions_organic || 0) * scale),
+        sessions_direct: Math.round((rawChannelBuckets.sessions_direct || 0) * scale),
+        sessions_tiktok: Math.round((rawChannelBuckets.sessions_tiktok || 0) * scale),
+        sessions_whatsapp: Math.round((rawChannelBuckets.sessions_whatsapp || 0) * scale),
+        sessions_email: Math.round((rawChannelBuckets.sessions_email || 0) * scale),
+        sessions_social: Math.round((rawChannelBuckets.sessions_social || 0) * scale),
       };
     });
 
-    // Batch upsert kpi_daily in chunks of 100
+    // Batch upsert kpi_daily
     for (let i = 0; i < kpiDailyRecords.length; i += 100) {
       const chunk = kpiDailyRecords.slice(i, i + 100);
       const { error } = await supabase
@@ -626,26 +559,49 @@ Deno.serve(async (req) => {
       if (!error) recordsSynced += chunk.length;
     }
 
-    // Prepare all regional records for batch upsert
-    const regionalRecords: { account_id: string; date: string; region: string; country: string; sessions: number; users: number; new_users: number; page_views: number; add_to_cart: number; initiate_checkout: number }[] = [];
-    for (const [date, regions] of Object.entries(regionalDailyData)) {
-      for (const [region, data] of Object.entries(regions)) {
-        regionalRecords.push({
-          account_id,
-          date,
-          region,
-          country: "BR",
-          sessions: data.sessions,
-          users: data.users,
-          new_users: data.new_users,
-          page_views: data.page_views,
-          add_to_cart: data.add_to_cart,
-          initiate_checkout: data.initiate_checkout,
-        });
+    // ─── Process regional data (unchanged) ───
+    const regionalRecords: Array<{
+      account_id: string; date: string; region: string; country: string;
+      sessions: number; users: number; new_users: number;
+      page_views: number; add_to_cart: number; initiate_checkout: number;
+    }> = [];
+
+    if (regionalData?.rows) {
+      const regionalDailyData: Record<string, Record<string, {
+        sessions: number; users: number; new_users: number;
+        page_views: number; add_to_cart: number; initiate_checkout: number;
+      }>> = {};
+
+      for (const row of regionalData.rows) {
+        const date = row.dimensionValues[0].value;
+        const region = row.dimensionValues[1].value;
+        const formattedDate = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
+        const uf = mapRegionToUF(region);
+
+        if (!regionalDailyData[formattedDate]) regionalDailyData[formattedDate] = {};
+        if (!regionalDailyData[formattedDate][uf]) {
+          regionalDailyData[formattedDate][uf] = {
+            sessions: 0, users: 0, new_users: 0,
+            page_views: 0, add_to_cart: 0, initiate_checkout: 0,
+          };
+        }
+
+        const d = regionalDailyData[formattedDate][uf];
+        d.sessions += parseInt(row.metricValues[0].value) || 0;
+        d.users += parseInt(row.metricValues[1].value) || 0;
+        d.new_users += parseInt(row.metricValues[2].value) || 0;
+        d.page_views += parseInt(row.metricValues[3].value) || 0;
+        d.add_to_cart += parseInt(row.metricValues[4].value) || 0;
+        d.initiate_checkout += parseInt(row.metricValues[5].value) || 0;
+      }
+
+      for (const [date, regions] of Object.entries(regionalDailyData)) {
+        for (const [region, data] of Object.entries(regions)) {
+          regionalRecords.push({ account_id, date, region, country: "BR", ...data });
+        }
       }
     }
 
-    // Batch upsert regional data in chunks of 100
     for (let i = 0; i < regionalRecords.length; i += 100) {
       const chunk = regionalRecords.slice(i, i + 100);
       const { error } = await supabase
@@ -654,16 +610,12 @@ Deno.serve(async (req) => {
       if (!error) regionalRecordsSynced += chunk.length;
     }
 
-    // Process and upsert product-level data
+    // ─── Process product data (unchanged) ───
     if (productData?.rows) {
       const productDailyData: Record<string, Record<string, {
-        item_name: string;
-        item_category: string;
-        view_item: number;
-        add_to_cart: number;
-        begin_checkout: number;
-        purchase: number;
-        revenue: number;
+        item_name: string; item_category: string;
+        view_item: number; add_to_cart: number; begin_checkout: number;
+        purchase: number; revenue: number;
       }>> = {};
 
       for (const row of productData.rows) {
@@ -671,61 +623,38 @@ Deno.serve(async (req) => {
         const itemId = row.dimensionValues[1].value || "(not set)";
         const itemName = row.dimensionValues[2].value || "";
         const itemCategory = row.dimensionValues[3].value || "";
-        
-        const viewItem = parseInt(row.metricValues[0].value) || 0;
-        const addToCart = parseInt(row.metricValues[1].value) || 0;
-        const beginCheckout = parseInt(row.metricValues[2].value) || 0;
-        const purchase = parseInt(row.metricValues[3].value) || 0;
-        const revenue = parseFloat(row.metricValues[4].value) || 0;
-
         const formattedDate = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
 
-        if (!productDailyData[formattedDate]) {
-          productDailyData[formattedDate] = {};
-        }
-
+        if (!productDailyData[formattedDate]) productDailyData[formattedDate] = {};
         if (!productDailyData[formattedDate][itemId]) {
           productDailyData[formattedDate][itemId] = {
-            item_name: itemName,
-            item_category: itemCategory,
-            view_item: 0,
-            add_to_cart: 0,
-            begin_checkout: 0,
-            purchase: 0,
-            revenue: 0,
+            item_name: itemName, item_category: itemCategory,
+            view_item: 0, add_to_cart: 0, begin_checkout: 0, purchase: 0, revenue: 0,
           };
         }
 
-        productDailyData[formattedDate][itemId].view_item += viewItem;
-        productDailyData[formattedDate][itemId].add_to_cart += addToCart;
-        productDailyData[formattedDate][itemId].begin_checkout += beginCheckout;
-        productDailyData[formattedDate][itemId].purchase += purchase;
-        productDailyData[formattedDate][itemId].revenue += revenue;
-        // Keep the latest non-empty name/category
-        if (itemName) productDailyData[formattedDate][itemId].item_name = itemName;
-        if (itemCategory) productDailyData[formattedDate][itemId].item_category = itemCategory;
+        const d = productDailyData[formattedDate][itemId];
+        d.view_item += parseInt(row.metricValues[0].value) || 0;
+        d.add_to_cart += parseInt(row.metricValues[1].value) || 0;
+        d.begin_checkout += parseInt(row.metricValues[2].value) || 0;
+        d.purchase += parseInt(row.metricValues[3].value) || 0;
+        d.revenue += parseFloat(row.metricValues[4].value) || 0;
+        if (itemName) d.item_name = itemName;
+        if (itemCategory) d.item_category = itemCategory;
       }
 
-      // Prepare all product records for batch upsert
-      const productRecords: { account_id: string; date: string; item_id: string; item_name: string; item_category: string; view_item: number; add_to_cart: number; begin_checkout: number; purchase: number; revenue: number }[] = [];
+      const productRecords: Array<{
+        account_id: string; date: string; item_id: string; item_name: string;
+        item_category: string; view_item: number; add_to_cart: number;
+        begin_checkout: number; purchase: number; revenue: number;
+      }> = [];
+
       for (const [date, products] of Object.entries(productDailyData)) {
         for (const [itemId, data] of Object.entries(products)) {
-          productRecords.push({
-            account_id,
-            date,
-            item_id: itemId,
-            item_name: data.item_name,
-            item_category: data.item_category,
-            view_item: data.view_item,
-            add_to_cart: data.add_to_cart,
-            begin_checkout: data.begin_checkout,
-            purchase: data.purchase,
-            revenue: data.revenue,
-          });
+          productRecords.push({ account_id, date, item_id: itemId, ...data });
         }
       }
 
-      // Batch upsert product data in chunks of 100
       for (let i = 0; i < productRecords.length; i += 100) {
         const chunk = productRecords.slice(i, i + 100);
         const { error } = await supabase
@@ -735,7 +664,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Upsert discovered UTM combinations
+    // ─── UTM Discovery (unchanged) ───
     if (utmCombinations.size > 0) {
       const utmRecords = Array.from(utmCombinations.values()).map(data => {
         const classification = classifyChannel(data.source, data.medium, utmMappings || []);
@@ -750,7 +679,6 @@ Deno.serve(async (req) => {
         };
       });
 
-      // Batch upsert in chunks of 100
       for (let i = 0; i < utmRecords.length; i += 100) {
         const chunk = utmRecords.slice(i, i + 100);
         await supabase
@@ -760,6 +688,7 @@ Deno.serve(async (req) => {
       console.log(`Upserted ${utmRecords.length} discovered UTM combinations`);
     }
 
+    // ─── Finalize ───
     await supabase
       .from("account_integrations")
       .update({
@@ -780,14 +709,14 @@ Deno.serve(async (req) => {
       triggered_by: syncTriggeredBy,
     }]);
 
-    console.log(`GA4 sync completed: ${recordsSynced} daily records, ${regionalRecordsSynced} regional records, ${productRecordsSynced} product records`);
+    console.log(`GA4 sync completed: ${recordsSynced} daily, ${regionalRecordsSynced} regional, ${productRecordsSynced} product records`);
 
     return new Response(JSON.stringify({ 
       success: true, 
       records_synced: recordsSynced,
       regional_records_synced: regionalRecordsSynced,
       product_records_synced: productRecordsSynced,
-      date_range: { from: startDate, to: endDate }
+      date_range: { from: startDate, to: endDate },
     }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
