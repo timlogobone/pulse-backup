@@ -196,21 +196,21 @@ export default function OrgInvitesPage() {
     },
   });
 
-  const deleteInvite = useMutation({
+  const revokeInvite = useMutation({
     mutationFn: async (inviteId: string) => {
       const { error } = await supabase
         .from("invitations")
-        .delete()
+        .update({ invite_status: "revoked" as any })
         .eq("id", inviteId);
 
       if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["org-invites", currentOrg?.id] });
-      toast.success("Convite removido");
+      toast.success("Convite revogado");
     },
     onError: (error: any) => {
-      toast.error("Erro ao remover convite: " + error.message);
+      toast.error("Erro ao revogar convite: " + error.message);
     },
   });
 
@@ -254,6 +254,13 @@ export default function OrgInvitesPage() {
           <Badge variant="secondary">
             <XCircle className="h-3 w-3 mr-1" />
             Expirado
+          </Badge>
+        );
+      case "revoked":
+        return (
+          <Badge variant="destructive">
+            <XCircle className="h-3 w-3 mr-1" />
+            Revogado
           </Badge>
         );
       default:
@@ -539,8 +546,8 @@ export default function OrgInvitesPage() {
                               variant="ghost"
                               size="sm"
                               className="text-destructive hover:text-destructive"
-                              onClick={() => deleteInvite.mutate(invite.id)}
-                              disabled={deleteInvite.isPending}
+                              onClick={() => revokeInvite.mutate(invite.id)}
+                              disabled={revokeInvite.isPending}
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
