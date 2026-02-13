@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { AuthLayout } from "@/components/layouts/AuthLayout";
 import { Button } from "@/components/ui/button";
@@ -9,8 +9,13 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function SignupPage() {
+  const location = useLocation();
+  const searchParams = new URLSearchParams(location.search);
+  const redirectParam = searchParams.get("redirect");
+  const emailParam = searchParams.get("email");
+
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(emailParam || "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -37,8 +42,13 @@ export default function SignupPage() {
       if (error) {
         toast.error(error.message);
       } else {
-        toast.success("Conta criada com sucesso!");
-        navigate("/onboarding/create-org");
+        toast.success("Conta criada com sucesso! Verifique seu e-mail para confirmar.");
+        // If there's a redirect (e.g. from invite), go to login with redirect preserved
+        if (redirectParam) {
+          navigate(`/login?redirect=${encodeURIComponent(redirectParam)}`);
+        } else {
+          navigate("/onboarding/create-org");
+        }
       }
     } catch (err) {
       toast.error("Erro ao criar conta. Tente novamente.");
@@ -46,6 +56,11 @@ export default function SignupPage() {
       setIsLoading(false);
     }
   };
+
+  // Build login link preserving redirect
+  const loginLink = redirectParam 
+    ? `/login?redirect=${encodeURIComponent(redirectParam)}`
+    : "/login";
 
   return (
     <AuthLayout
@@ -118,7 +133,7 @@ export default function SignupPage() {
 
         <p className="text-center text-sm text-muted-foreground">
           Já tem uma conta?{" "}
-          <Link to="/login" className="text-primary hover:underline">
+          <Link to={loginLink} className="text-primary hover:underline">
             Entrar
           </Link>
         </p>
