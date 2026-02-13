@@ -5,9 +5,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAccount } from "@/contexts/AccountContext";
 import { useOrg } from "@/contexts/OrgContext";
 import { AccountLayout } from "@/components/layouts/AccountLayout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Separator } from "@/components/ui/separator";
 import {
   Table,
   TableBody,
@@ -37,8 +39,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Users, Plus, Loader2, MoreHorizontal, Trash2 } from "lucide-react";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Users, Plus, Loader2, MoreHorizontal, Trash2, Shield, Settings2 } from "lucide-react";
 import { ACCOUNT_ROLES } from "@/lib/constants";
+import { FEATURE_PERMISSIONS, PERMISSION_GROUPS, getEffectivePermissions } from "@/lib/permissions";
 import { toast } from "sonner";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -51,6 +61,7 @@ interface AccountMember {
   is_active: boolean;
   user_name: string | null;
   user_email: string | null;
+  permissions: Record<string, boolean> | null;
 }
 
 interface OrgMember {
@@ -69,6 +80,7 @@ export default function AccountMembersPage() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [selectedRole, setSelectedRole] = useState<AccountRole>("account_member");
+  const [permSheetMember, setPermSheetMember] = useState<AccountMember | null>(null);
 
   // Fetch current account members
   const { data: members, isLoading: membersLoading } = useQuery({
@@ -83,6 +95,7 @@ export default function AccountMembersPage() {
           user_id,
           role,
           is_active,
+          permissions,
           app_users!inner (
             name,
             email
@@ -100,6 +113,7 @@ export default function AccountMembersPage() {
         is_active: m.is_active,
         user_name: m.app_users?.name || null,
         user_email: m.app_users?.email || null,
+        permissions: m.permissions || null,
       }));
     },
     enabled: !!accountId,
@@ -111,7 +125,6 @@ export default function AccountMembersPage() {
     queryFn: async (): Promise<OrgMember[]> => {
       if (!currentOrg?.id || !accountId) return [];
 
-      // Get all org members
       const { data: orgMembers, error: orgError } = await supabase
         .from("org_members")
         .select(`
@@ -127,10 +140,8 @@ export default function AccountMembersPage() {
 
       if (orgError) throw orgError;
 
-      // Get current account member user_ids
       const memberUserIds = new Set(members?.map((m) => m.user_id) || []);
 
-      // Filter out users already in account
       return (orgMembers || [])
         .filter((om: any) => !memberUserIds.has(om.user_id))
         .map((om: any) => ({
@@ -155,14 +166,11 @@ export default function AccountMembersPage() {
       });
 
       if (error) throw error;
-
-      // Update org usage
       await supabase.rpc("update_org_usage", { _org_id: currentOrg.id });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["account-members", accountId] });
       queryClient.invalidateQueries({ queryKey: ["available-org-members"] });
-      queryClient.invalidateQueries({ queryKey: ["org-usage", currentOrg?.id] });
       toast.success("Membro adicionado com sucesso!");
       setIsAddDialogOpen(false);
       setSelectedUserId("");
@@ -181,8 +189,6 @@ export default function AccountMembersPage() {
         .eq("id", memberId);
 
       if (error) throw error;
-
-      // Update org usage
       if (currentOrg?.id) {
         await supabase.rpc("update_org_usage", { _org_id: currentOrg.id });
       }
@@ -190,11 +196,46 @@ export default function AccountMembersPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["account-members", accountId] });
       queryClient.invalidateQueries({ queryKey: ["available-org-members"] });
-      queryClient.invalidateQueries({ queryKey: ["org-usage", currentOrg?.id] });
       toast.success("Membro removido");
     },
     onError: (error: any) => {
       toast.error(error.message || "Erro ao remover membro");
+    },
+  });
+
+  const updatePermissions = useMutation({
+    mutationFn: async ({ memberId, permissions }: { memberId: string; permissions: Record<string, boolean> }) => {
+      const { error } = await supabase
+        .from("account_members")
+        .update({ permissions })
+        .eq("id", memberId);
+
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["account-members", accountId] });
+      toast.success("Permissões atualizadas!");
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Erro ao atualizar permissões");
+    },
+  });
+
+  const updateRole = useMutation({
+    mutationFn: async ({ memberId, role }: { memberId: string; role: AccountRole }) => {
+      const { error } = await supabase
+        .from("account_members")
+        .update({ role, permissions: {} })
+        .eq("id", memberId);
+
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["account-members", accountId] });
+      toast.success("Função atualizada!");
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Erro ao atualizar função");
     },
   });
 
@@ -206,16 +247,92 @@ export default function AccountMembersPage() {
     addMember.mutate({ userId: selectedUserId, role: selectedRole });
   };
 
+  const handleTogglePermission = (member: AccountMember, permKey: string, newValue: boolean) => {
+    const currentPerms = member.permissions || {};
+    const updatedPerms = { ...currentPerms, [permKey]: newValue };
+    updatePermissions.mutate({ memberId: member.id, permissions: updatedPerms });
+    
+    // Optimistically update the sheet member
+    if (permSheetMember?.id === member.id) {
+      setPermSheetMember({ ...member, permissions: updatedPerms });
+    }
+  };
+
   const getRoleBadge = (role: AccountRole) => {
     const roleInfo = ACCOUNT_ROLES[role];
     if (!roleInfo) return <Badge variant="outline">{role}</Badge>;
-
     return (
-      <Badge 
-        variant={role === "account_admin" ? "default" : "secondary"}
-      >
+      <Badge variant={role === "account_admin" ? "default" : "secondary"}>
         {roleInfo.label}
       </Badge>
+    );
+  };
+
+  const renderPermissionsSheet = () => {
+    if (!permSheetMember) return null;
+    
+    const isAdmin = permSheetMember.role === "account_admin";
+    const effectivePerms = getEffectivePermissions(
+      permSheetMember.role,
+      permSheetMember.permissions
+    );
+
+    return (
+      <Sheet open={!!permSheetMember} onOpenChange={(open) => !open && setPermSheetMember(null)}>
+        <SheetContent className="overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2">
+              <Shield className="h-5 w-5" />
+              Permissões
+            </SheetTitle>
+            <SheetDescription>
+              {permSheetMember.user_name || permSheetMember.user_email} — {ACCOUNT_ROLES[permSheetMember.role]?.label}
+            </SheetDescription>
+          </SheetHeader>
+
+          {isAdmin && (
+            <div className="mt-4 rounded-lg bg-muted p-3">
+              <p className="text-sm text-muted-foreground">
+                Administradores da conta têm acesso total a todas as funcionalidades.
+              </p>
+            </div>
+          )}
+
+          <div className="mt-6 space-y-6">
+            {PERMISSION_GROUPS.map((group) => {
+              const groupPerms = FEATURE_PERMISSIONS.filter((p) => p.group === group);
+              return (
+                <div key={group}>
+                  <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">
+                    {group}
+                  </h4>
+                  <div className="space-y-3">
+                    {groupPerms.map((perm) => {
+                      const isEnabled = effectivePerms[perm.key] ?? false;
+                      return (
+                        <div key={perm.key} className="flex items-center justify-between gap-3">
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium">{perm.label}</p>
+                            <p className="text-xs text-muted-foreground">{perm.description}</p>
+                          </div>
+                          <Switch
+                            checked={isEnabled}
+                            disabled={isAdmin || updatePermissions.isPending}
+                            onCheckedChange={(checked) =>
+                              handleTogglePermission(permSheetMember, perm.key, checked)
+                            }
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <Separator className="mt-4" />
+                </div>
+              );
+            })}
+          </div>
+        </SheetContent>
+      </Sheet>
     );
   };
 
@@ -226,7 +343,7 @@ export default function AccountMembersPage() {
           <div>
             <h1 className="text-2xl font-bold">Membros da Conta</h1>
             <p className="text-muted-foreground">
-              Gerencie os membros de {currentAccount?.name}
+              Gerencie os membros e permissões de {currentAccount?.name}
             </p>
           </div>
           {isAccountAdmin && (
@@ -243,6 +360,9 @@ export default function AccountMembersPage() {
               <Users className="h-5 w-5" />
               Membros ({members?.length || 0})
             </CardTitle>
+            <CardDescription>
+              Clique em "Permissões" para configurar o acesso de cada membro.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {membersLoading ? (
@@ -266,25 +386,61 @@ export default function AccountMembersPage() {
                         {member.user_name || "-"}
                       </TableCell>
                       <TableCell>{member.user_email || "-"}</TableCell>
-                      <TableCell>{getRoleBadge(member.role)}</TableCell>
+                      <TableCell>
+                        {isAccountAdmin && member.role !== "account_admin" ? (
+                          <Select
+                            value={member.role}
+                            onValueChange={(v) =>
+                              updateRole.mutate({ memberId: member.id, role: v as AccountRole })
+                            }
+                          >
+                            <SelectTrigger className="w-36 h-8">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="account_admin">
+                                {ACCOUNT_ROLES.account_admin.label}
+                              </SelectItem>
+                              <SelectItem value="account_member">
+                                {ACCOUNT_ROLES.account_member.label}
+                              </SelectItem>
+                              <SelectItem value="account_viewer">
+                                {ACCOUNT_ROLES.account_viewer.label}
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          getRoleBadge(member.role)
+                        )}
+                      </TableCell>
                       {isAccountAdmin && (
                         <TableCell className="text-right">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon">
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onClick={() => removeMember.mutate(member.id)}
-                                className="text-destructive"
-                              >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Remover
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setPermSheetMember(member)}
+                            >
+                              <Settings2 className="h-4 w-4 mr-1" />
+                              Permissões
+                            </Button>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon">
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem
+                                  onClick={() => removeMember.mutate(member.id)}
+                                  className="text-destructive"
+                                >
+                                  <Trash2 className="h-4 w-4 mr-2" />
+                                  Remover
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
                         </TableCell>
                       )}
                     </TableRow>
@@ -378,6 +534,9 @@ export default function AccountMembersPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        {/* Permissions Sheet */}
+        {renderPermissionsSheet()}
       </div>
     </AccountLayout>
   );

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccount } from "@/contexts/AccountContext";
 import { useUnreadInsights } from "@/hooks/useUnreadInsights";
+import { isPathAllowed, getEffectivePermissions } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -178,6 +179,7 @@ export function AccountLayout({ children }: AccountLayoutProps) {
   const { 
     currentAccount, 
     currentAccountRole, 
+    currentPermissions,
     accounts, 
     setCurrentAccount,
     period,
@@ -186,6 +188,22 @@ export function AccountLayout({ children }: AccountLayoutProps) {
   } = useAccount();
   const { data: unreadCount = 0 } = useUnreadInsights();
   const location = useLocation();
+
+  // Compute effective permissions for the current user
+  const effectivePermissions = useMemo(() => {
+    return getEffectivePermissions(
+      currentAccountRole || "account_viewer",
+      currentPermissions
+    );
+  }, [currentAccountRole, currentPermissions]);
+
+  // Filter nav groups based on permissions
+  const filteredNavGroups = useMemo(() => {
+    return accountNavGroups.map(group => ({
+      ...group,
+      items: group.items.filter(item => isPathAllowed(item.path, effectivePermissions)),
+    })).filter(group => group.items.length > 0);
+  }, [effectivePermissions]);
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -528,7 +546,7 @@ export function AccountLayout({ children }: AccountLayoutProps) {
             )}>
               {renderNavItem(overviewItem)}
               {!isCollapsed && <Separator className="my-2 bg-sidebar-border" />}
-              {accountNavGroups.map(group => renderNavGroup(group))}
+              {filteredNavGroups.map(group => renderNavGroup(group))}
 
               <Separator className="my-3 bg-sidebar-border" />
               {isCollapsed ? (

@@ -31,7 +31,10 @@ export default function LoginPage() {
   const location = useLocation();
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const from = (location.state as { from?: Location })?.from?.pathname;
+  // Support both state-based and query-param-based redirect
+  const searchParams = new URLSearchParams(location.search);
+  const redirectParam = searchParams.get("redirect");
+  const from = redirectParam || (location.state as { from?: Location })?.from?.pathname;
 
   // Check localStorage availability (iframe issue detection)
   useEffect(() => {

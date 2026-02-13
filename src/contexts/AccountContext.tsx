@@ -21,6 +21,7 @@ interface Account {
 interface AccountMembership {
   accountId: string;
   role: AccountRole;
+  permissions: Record<string, boolean> | null;
 }
 
 interface AccountContextType {
@@ -28,6 +29,7 @@ interface AccountContextType {
   memberships: AccountMembership[];
   currentAccount: Account | null;
   currentAccountRole: AccountRole | null;
+  currentPermissions: Record<string, boolean> | null;
   orgName: string | null;
   isLoading: boolean;
   period: string;
@@ -59,9 +61,11 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     currentAccountRef.current = currentAccount;
   }, [currentAccount]);
 
-  const currentAccountRole = currentAccount 
-    ? memberships.find(m => m.accountId === currentAccount.id)?.role || null
+  const currentMembership = currentAccount 
+    ? memberships.find(m => m.accountId === currentAccount.id) || null
     : null;
+  const currentAccountRole = currentMembership?.role || null;
+  const currentPermissions = currentMembership?.permissions || null;
 
   const isAccountAdmin = currentAccountRole === 'account_admin' || isOrgAdmin || isSuperadmin === true;
 
@@ -108,10 +112,10 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Fetch user's account memberships
+      // Fetch user's account memberships (including permissions)
       const { data: membershipData, error: membershipError } = await supabase
         .from("account_members")
-        .select("account_id, role")
+        .select("account_id, role, permissions")
         .eq("user_id", appUser.id)
         .eq("is_active", true);
 
@@ -133,6 +137,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       const membs: AccountMembership[] = (membershipData || []).map(m => ({
         accountId: m.account_id,
         role: m.role,
+        permissions: (m as any).permissions as Record<string, boolean> | null,
       }));
 
       setAccounts(accts);
@@ -179,6 +184,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         memberships,
         currentAccount,
         currentAccountRole,
+        currentPermissions,
         orgName: currentOrg?.name || null,
         isLoading,
         period,

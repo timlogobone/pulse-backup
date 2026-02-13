@@ -77,6 +77,7 @@ export type Database = {
           created_at: string | null
           id: string
           is_active: boolean | null
+          permissions: Json | null
           role: Database["public"]["Enums"]["account_role"]
           user_id: string
         }
@@ -85,6 +86,7 @@ export type Database = {
           created_at?: string | null
           id?: string
           is_active?: boolean | null
+          permissions?: Json | null
           role?: Database["public"]["Enums"]["account_role"]
           user_id: string
         }
@@ -93,6 +95,7 @@ export type Database = {
           created_at?: string | null
           id?: string
           is_active?: boolean | null
+          permissions?: Json | null
           role?: Database["public"]["Enums"]["account_role"]
           user_id?: string
         }
@@ -2084,6 +2087,7 @@ export type Database = {
             Returns: Json
           }
       generate_unique_slug: { Args: { org_name: string }; Returns: string }
+      get_account_permissions: { Args: { _account_id: string }; Returns: Json }
       get_account_role: {
         Args: { _account_id: string }
         Returns: Database["public"]["Enums"]["account_role"]
