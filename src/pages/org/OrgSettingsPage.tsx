@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { useOrg } from "@/contexts/OrgContext";
+import { supabase } from "@/integrations/supabase/client";
 import { OrgLayout } from "@/components/layouts/OrgLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -7,13 +8,45 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { Building2, Globe, Shield, Calendar, AlertTriangle } from "lucide-react";
+import { Building2, Globe, Shield, AlertTriangle, Loader2 } from "lucide-react";
 import { ORG_ROLES } from "@/lib/constants";
-import { format } from "date-fns";
-import { ptBR } from "date-fns/locale";
+import { toast } from "sonner";
 
 export default function OrgSettingsPage() {
-  const { currentOrg, currentOrgRole, isOrgAdmin } = useOrg();
+  const { currentOrg, currentOrgRole, isOrgAdmin, refreshOrganizations } = useOrg();
+  const [orgName, setOrgName] = useState(currentOrg?.name || "");
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    setOrgName(currentOrg?.name || "");
+  }, [currentOrg?.name]);
+
+  const hasChanges = orgName.trim() !== (currentOrg?.name || "");
+
+  const handleSave = async () => {
+    if (!currentOrg?.id || !orgName.trim()) return;
+
+    setIsSaving(true);
+    try {
+      // Refresh session to avoid RLS failures
+      await supabase.auth.refreshSession();
+
+      const { error } = await supabase
+        .from("organizations")
+        .update({ name: orgName.trim() })
+        .eq("id", currentOrg.id);
+
+      if (error) throw error;
+
+      await refreshOrganizations();
+      toast.success("Configurações salvas!");
+    } catch (error: any) {
+      console.error("Error saving org settings:", error);
+      toast.error(error.message || "Erro ao salvar configurações");
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -55,9 +88,9 @@ export default function OrgSettingsPage() {
                 <Label htmlFor="name">Nome da Organização</Label>
                 <Input
                   id="name"
-                  value={currentOrg?.name || ""}
+                  value={orgName}
+                  onChange={(e) => setOrgName(e.target.value)}
                   disabled={!isOrgAdmin}
-                  readOnly
                 />
               </div>
               <div className="space-y-2">
@@ -97,7 +130,13 @@ export default function OrgSettingsPage() {
               <>
                 <Separator />
                 <div className="flex justify-end">
-                  <Button disabled>Salvar Alterações</Button>
+                  <Button 
+                    onClick={handleSave} 
+                    disabled={!hasChanges || isSaving}
+                  >
+                    {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    Salvar Alterações
+                  </Button>
                 </div>
               </>
             )}

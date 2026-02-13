@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo } from "react";
-import { Navigate, useParams } from "react-router-dom";
+import { Navigate, useParams, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccount } from "@/contexts/AccountContext";
+import { getEffectivePermissions, isPathAllowed } from "@/lib/permissions";
 import { Loader2 } from "lucide-react";
 
 interface AccountProtectedRouteProps {
@@ -9,9 +10,10 @@ interface AccountProtectedRouteProps {
 }
 
 export function AccountProtectedRoute({ children }: AccountProtectedRouteProps) {
-  const { user, isLoading: authLoading } = useAuth();
-  const { accounts, currentAccount, isLoading: accountLoading, setCurrentAccount } = useAccount();
+  const { user, isLoading: authLoading, isSuperadmin } = useAuth();
+  const { accounts, currentAccount, currentAccountRole, currentPermissions, isLoading: accountLoading, setCurrentAccount } = useAccount();
   const { accountId } = useParams();
+  const location = useLocation();
 
   // Find target account from URL param
   const targetAccount = useMemo(() => {
@@ -19,13 +21,35 @@ export function AccountProtectedRoute({ children }: AccountProtectedRouteProps) 
     return accounts.find(a => a.id === accountId) || null;
   }, [accountId, accounts]);
 
-  // Sync current account with URL param - MUST be in useEffect, not during render
+  // Sync current account with URL param
   useEffect(() => {
     if (!accountId || !targetAccount) return;
     if (currentAccount?.id !== accountId) {
       setCurrentAccount(targetAccount);
     }
   }, [accountId, targetAccount, currentAccount?.id, setCurrentAccount]);
+
+  // Check feature permission for current route
+  const isRouteAllowed = useMemo(() => {
+    // Superadmins and org admins bypass permission checks
+    if (isSuperadmin === true) return true;
+    
+    // Extract the page path segment from the URL (e.g., /account/:id/settings → "settings")
+    const pathSegments = location.pathname.split("/");
+    // After /account/:accountId/ we get the page path
+    const accountIdIndex = pathSegments.indexOf(accountId || "");
+    if (accountIdIndex === -1) return true;
+    
+    const pagePath = pathSegments.slice(accountIdIndex + 1).join("/");
+    if (!pagePath || pagePath === "overview") return true; // overview is always allowed
+
+    const effectivePerms = getEffectivePermissions(
+      currentAccountRole || "account_viewer",
+      currentPermissions
+    );
+
+    return isPathAllowed(pagePath, effectivePerms);
+  }, [location.pathname, accountId, currentAccountRole, currentPermissions, isSuperadmin]);
 
   if (authLoading || accountLoading) {
     return (
@@ -49,6 +73,11 @@ export function AccountProtectedRoute({ children }: AccountProtectedRouteProps) 
 
   if (!currentAccount && accounts.length === 0) {
     return <Navigate to="/org" replace />;
+  }
+
+  // Check route-level permissions (redirect to overview if not allowed)
+  if (!isRouteAllowed && currentAccount) {
+    return <Navigate to={`/account/${currentAccount.id}/overview`} replace />;
   }
 
   return <>{children}</>;

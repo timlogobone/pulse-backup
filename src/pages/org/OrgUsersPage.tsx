@@ -1,5 +1,6 @@
 import React from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrg } from "@/contexts/OrgContext";
 import { OrgLayout } from "@/components/layouts/OrgLayout";
@@ -14,15 +15,44 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Users, Mail, Shield, Loader2 } from "lucide-react";
+import { Users, Mail, Loader2, MoreHorizontal, Trash2 } from "lucide-react";
 import { ORG_ROLES } from "@/lib/constants";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { toast } from "sonner";
+import type { Database } from "@/integrations/supabase/types";
+
+type OrgRole = Database["public"]["Enums"]["org_role"];
 
 interface OrgMember {
   id: string;
-  role: string;
+  userId: string;
+  role: OrgRole;
   isActive: boolean;
   createdAt: string;
   user: {
@@ -35,6 +65,8 @@ interface OrgMember {
 
 export default function OrgUsersPage() {
   const { currentOrg, isOrgAdmin } = useOrg();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const { data: members, isLoading } = useQuery({
     queryKey: ["org-members", currentOrg?.id],
@@ -45,10 +77,11 @@ export default function OrgUsersPage() {
         .from("org_members")
         .select(`
           id,
+          user_id,
           role,
           is_active,
           created_at,
-          app_users (
+          app_users!inner (
             id,
             name,
             email,
@@ -56,12 +89,14 @@ export default function OrgUsersPage() {
           )
         `)
         .eq("org_id", currentOrg.id)
+        .eq("is_active", true)
         .order("created_at", { ascending: false });
 
       if (error) throw error;
 
       return (data || []).map((m: any) => ({
         id: m.id,
+        userId: m.user_id,
         role: m.role,
         isActive: m.is_active,
         createdAt: m.created_at,
@@ -74,6 +109,44 @@ export default function OrgUsersPage() {
       }));
     },
     enabled: !!currentOrg?.id,
+  });
+
+  const updateRole = useMutation({
+    mutationFn: async ({ memberId, role }: { memberId: string; role: OrgRole }) => {
+      const { error } = await supabase
+        .from("org_members")
+        .update({ role })
+        .eq("id", memberId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["org-members", currentOrg?.id] });
+      toast.success("Função atualizada!");
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Erro ao atualizar função");
+    },
+  });
+
+  const removeMember = useMutation({
+    mutationFn: async (memberId: string) => {
+      const { error } = await supabase
+        .from("org_members")
+        .update({ is_active: false })
+        .eq("id", memberId);
+      if (error) throw error;
+
+      if (currentOrg?.id) {
+        await supabase.rpc("update_org_usage", { _org_id: currentOrg.id });
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["org-members", currentOrg?.id] });
+      toast.success("Membro removido da organização");
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Erro ao remover membro");
+    },
   });
 
   const getInitials = (name?: string | null, email?: string | null) => {
@@ -108,7 +181,7 @@ export default function OrgUsersPage() {
             </p>
           </div>
           {isOrgAdmin && (
-            <Button>
+            <Button onClick={() => navigate("/org/invites")}>
               <Mail className="h-4 w-4 mr-2" />
               Convidar Usuário
             </Button>
@@ -159,7 +232,30 @@ export default function OrgUsersPage() {
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell>{getRoleBadge(member.role)}</TableCell>
+                      <TableCell>
+                        {isOrgAdmin && member.role !== "org_owner" ? (
+                          <Select
+                            value={member.role}
+                            onValueChange={(v) =>
+                              updateRole.mutate({ memberId: member.id, role: v as OrgRole })
+                            }
+                          >
+                            <SelectTrigger className="w-36 h-8">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="org_admin">
+                                {ORG_ROLES.org_admin.label}
+                              </SelectItem>
+                              <SelectItem value="org_member">
+                                {ORG_ROLES.org_member.label}
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          getRoleBadge(member.role)
+                        )}
+                      </TableCell>
                       <TableCell>
                         <Badge variant={member.isActive ? "default" : "secondary"}>
                           {member.isActive ? "Ativo" : "Inativo"}
@@ -171,9 +267,40 @@ export default function OrgUsersPage() {
                       {isOrgAdmin && (
                         <TableCell className="text-right">
                           {member.role !== "org_owner" && (
-                            <Button variant="ghost" size="sm">
-                              Editar
-                            </Button>
+                            <AlertDialog>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" size="icon">
+                                    <MoreHorizontal className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <AlertDialogTrigger asChild>
+                                    <DropdownMenuItem className="text-destructive">
+                                      <Trash2 className="h-4 w-4 mr-2" />
+                                      Remover
+                                    </DropdownMenuItem>
+                                  </AlertDialogTrigger>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                              <AlertDialogContent>
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle>Remover membro?</AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                    {member.user.name || member.user.email} será removido da organização e perderá acesso a todas as contas.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                                  <AlertDialogAction
+                                    onClick={() => removeMember.mutate(member.id)}
+                                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                  >
+                                    Remover
+                                  </AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
                           )}
                         </TableCell>
                       )}
