@@ -1,99 +1,120 @@
 
-# Correção: Métricas do GA4 Infladas (Sessões, Usuários, etc.)
+# Correção Completa: Sistema Multi-Tenant - Permissões, Acessos e Convites
 
-## Diagnóstico
+## Problemas Identificados
 
-Após investigação detalhada dos dados e do código, identifiquei **dois problemas principais**:
+### 1. Org Owner/Admin nao ve menu Configuracoes ao entrar em uma loja
+**Causa raiz**: Quando o org_owner entra numa conta onde NAO esta na tabela `account_members` (ex: Criare Fitness, Feed Zone, Letty Cosmeticos), o `AccountContext` retorna `currentAccountRole = null`. O `AccountLayout` faz fallback para `"account_viewer"`, que por padrao tem TODAS as permissoes de Configuracoes bloqueadas.
 
-### Problema 1: Métricas do GA4 ~2x infladas (sessões, usuários, novos usuários, etc.)
+**Correcao**: No `AccountLayout` e no `AccountProtectedRoute`, tratar `isOrgAdmin` e `isSuperadmin` como acesso total (equivalente a `account_admin`), independente de existir registro em `account_members`.
 
-**Causa raiz**: A função `sync-ga4` faz uma única chamada à API do GA4 usando as dimensões `sessionSource` + `sessionMedium` junto com TODAS as métricas. Isso causa inflação porque:
+### 2. Nao ha painel na organizacao para gerenciar permissoes por conta
+**Problema**: A pagina `AccountMembersPage` permite gerenciar permissoes individuais de membros, mas o org owner precisa acessar CADA conta separadamente. Nao existe uma visao centralizada na organizacao.
 
-- **Sessões**: Deveria ser aditiva por source/medium, mas em propriedades GA4 com múltiplos data streams ou configurações de cross-domain tracking, cada stream pode gerar contagens duplicadas.
-- **Usuários / Novos Usuários**: Esses NÃO são aditivos por source/medium. Um mesmo usuário com sessões de 2 fontes diferentes é contado 2x.
-- **Bounce Rate / Duração média**: A média ponderada fica comprometida quando os pesos (sessões) estão inflados.
+**Correcao**: Adicionar na pagina `OrgUsersPage` (/org/users) a capacidade de ver e gerenciar em quais contas cada usuario esta e com quais papeis/permissoes. Incluir um botao para atribuir usuarios a contas diretamente da visao da organizacao.
 
-Dados concretos da Criare Fitness (01-09/Fev):
-| Métrica | GA4 UI | App | Razão |
-|---------|--------|-----|-------|
-| Sessões | 16.376 | 31.312 | 1.91x |
-| Usuários | 10.963 | 29.880 | 2.73x |
-| Novos Usuários | 9.301 | 17.661 | 1.90x |
-| Tempo Engajado | 1m34s | 2m57s | 1.88x |
+### 3. Falta opcao de atribuir usuarios existentes da org a contas
+**Problema**: Hoje so e possivel atribuir usuarios a contas via convite (OrgInvitesPage) ou pela tela de Membros dentro de cada conta. Nao ha fluxo direto do org owner para dizer "usuario X agora tem acesso a conta Y com papel Z".
 
-### Problema 2: Investimento Google Ads zerado
+**Correcao**: Na pagina OrgUsersPage, adicionar botao "Gerenciar Acessos" para cada membro, com um sheet/dialog que mostra todas as contas da org e permite atribuir/remover acesso e definir o papel.
 
-**Causa raiz**: Dois pontos de falha encadeados:
-1. A GA4 API retorna `advertiserAdCost = 0` para essa propriedade (Google Ads não está vinculado ao GA4 da Criare).
-2. O fallback para a API direta do Google Ads falha com `DEVELOPER_TOKEN_NOT_APPROVED` -- o developer token atual só funciona com contas de teste.
+## Plano de Implementacao
 
-Esse é um **problema de configuração**, não de código:
-- O developer token precisa de aprovação para nível "Basic Access" no Google Ads API Center.
-- OU o Google Ads precisa ser vinculado à propriedade GA4 para que o custo apareça via GA4 Data API.
+### Etapa 1: Corrigir getEffectivePermissions para org admins e superadmins
 
-## Solução: Abordagem "Dois Relatórios" no sync-ga4
+**Arquivo**: `src/lib/permissions.ts`
+- Adicionar parametro opcional `isOrgAdminOrSuper` a funcao `getEffectivePermissions`
+- Quando `true`, retornar todas as permissoes como `true` (mesmo comportamento de account_admin)
 
-### O que muda
+**Arquivo**: `src/components/layouts/AccountLayout.tsx`
+- No calculo de `effectivePermissions`, passar `isOrgAdmin || isSuperadmin` para a funcao
+- Isso garante que org owners vejam TODOS os menus ao entrar em qualquer conta
 
-A função `sync-ga4` passará a fazer **2 chamadas** à API do GA4 em vez de 1:
+**Arquivo**: `src/components/auth/AccountProtectedRoute.tsx`
+- Adicionar check de `isOrgAdmin` (do OrgContext) alem do `isSuperadmin` existente
+- Org admins terao bypass de permissao em todas as rotas
 
-**Relatório 1 -- Totais Agregados** (sem dimensões de source/medium):
-- Dimensão: apenas `date`
-- Métricas: sessions, totalUsers, newUsers, bounceRate, averageSessionDuration, screenPageViews, addToCarts, checkouts, ecommercePurchases
-- Resultado: valores EXATOS que batem com a interface do GA4
+### Etapa 2: Adicionar gestao de acessos na pagina OrgUsersPage
 
-**Relatório 2 -- Distribuição por Canal** (com dimensões):
-- Dimensões: `date`, `sessionSource`, `sessionMedium`
-- Métrica: apenas `sessions`
-- Resultado: distribuição proporcional de sessões por canal
+**Arquivo**: `src/pages/org/OrgUsersPage.tsx`
+- Adicionar botao "Gerenciar Acessos" em cada linha de membro
+- Ao clicar, abrir um Sheet lateral mostrando:
+  - Lista de todas as contas da org
+  - Para cada conta: checkbox de acesso + seletor de papel (admin/member/viewer)
+  - Botao de salvar que faz upsert em `account_members`
+- Adicionar coluna "Contas" na tabela mostrando quantas contas o usuario tem acesso
 
-A lógica de persistência usará os **totais do Relatório 1** para as colunas agregadas (sessions, users, new_users, bounce_rate, avg_session_duration, view_page, add_to_cart, initiate_checkout, purchase), e calculará os **canais proporcionalmente** usando a distribuição do Relatório 2.
+### Etapa 3: Melhorar a pagina AccountMembersPage
 
-### Exemplo do cálculo proporcional
+**Arquivo**: `src/pages/account/AccountMembersPage.tsx`
+- Verificar que org admins (sem registro em account_members) podem acessar e gerenciar a pagina
+- O `isAccountAdmin` do AccountContext ja contempla `isOrgAdmin`, entao a UI deve funcionar corretamente apos Etapa 1
 
-Se o Relatório 1 diz 1.500 sessões no dia 01/02, e o Relatório 2 distribui:
-- google/cpc: 400 sessões (40%)
-- facebook/paid: 300 sessões (30%)
-- (direct)/(none): 200 sessões (20%)
-- organic: 100 sessões (10%)
+### Etapa 4: Contexto - garantir que AccountContext exponha isOrgAdmin
 
-Resultado final:
-- sessions = 1.500 (do Relatório 1)
-- sessions_google = 600 (40% de 1.500)
-- sessions_facebook = 450 (30% de 1.500)
-- sessions_direct = 300 (20% de 1.500)
-- sessions_organic = 150 (10% de 1.500)
+**Arquivo**: `src/contexts/AccountContext.tsx`
+- Ja esta correto: `isAccountAdmin` inclui `isOrgAdmin` (linha 70)
+- Verificar que `currentPermissions` nao bloqueia org admins mesmo quando null
 
-## Detalhes Técnicos da Implementação
+## Detalhes Tecnicos
 
-### Arquivo: `supabase/functions/sync-ga4/index.ts`
+### Mudanca em getEffectivePermissions
+```typescript
+export function getEffectivePermissions(
+  role: string,
+  customPermissions?: Record<string, boolean> | null,
+  isOrgAdminOrSuper?: boolean // NOVO parametro
+): Record<string, boolean> {
+  const result: Record<string, boolean> = {};
+  for (const perm of FEATURE_PERMISSIONS) {
+    if (role === "account_admin" || isOrgAdminOrSuper) {
+      result[perm.key] = true;
+    } else {
+      // ... logica existente
+    }
+  }
+  return result;
+}
+```
 
-1. **Nova função `fetchGA4Totals`**: Relatório sem dimensões source/medium para obter totais precisos.
+### Mudanca em AccountLayout (effectivePermissions)
+```typescript
+const effectivePermissions = useMemo(() => {
+  return getEffectivePermissions(
+    currentAccountRole || "account_viewer",
+    currentPermissions,
+    isAccountAdmin // Ja inclui isOrgAdmin e isSuperadmin
+  );
+}, [currentAccountRole, currentPermissions, isAccountAdmin]);
+```
 
-2. **Modificar `fetchGA4Data` existente**: Reduzir para retornar apenas `sessions` como métrica (já que as outras serão do relatório de totais).
+### Mudanca em AccountProtectedRoute
+```typescript
+// Adicionar isOrgAdmin ao bypass
+const { isOrgAdmin } = useOrg();
 
-3. **Lógica de agregação revisada**: 
-   - Totais (sessions, users, etc.) vêm do Relatório 1
-   - Distribuição por canal vem do Relatório 2 (proporcionalmente ajustada)
-   - UTM discovery continua funcionando normalmente com o Relatório 2
+const isRouteAllowed = useMemo(() => {
+  if (isSuperadmin === true || isOrgAdmin) return true;
+  // ... resto da logica existente
+}, [/* ... */, isOrgAdmin]);
+```
 
-4. **Manter tudo mais inalterado**: Regional data, product data, upsert logic, UTM discovery -- nada disso muda.
+### Novo componente: Sheet de Gestao de Acessos (OrgUsersPage)
+- Consulta `account_members` para o usuario selecionado
+- Consulta `ecommerce_accounts` para listar todas as contas da org
+- Permite insert/update/delete em `account_members` para cada conta
+- Chama `update_org_usage` apos cada mudanca
 
-### O que NÃO será alterado
-- Nenhum outro sync (wbuy, meta_ads, google_ads, magazord)
-- Nenhum hook ou componente frontend
-- Nenhuma tabela no banco de dados
-- A lógica de classificação de canais (UTM mappings)
+## Arquivos Afetados
 
-### Google Ads Spend
-O problema do developer token requer ação manual:
-- Solicitar aprovação "Basic Access" no Google Ads API Center
-- OU vincular a conta Google Ads à propriedade GA4 no painel do GA4
+1. `src/lib/permissions.ts` - Adicionar parametro isOrgAdminOrSuper
+2. `src/components/layouts/AccountLayout.tsx` - Passar isAccountAdmin para getEffectivePermissions
+3. `src/components/auth/AccountProtectedRoute.tsx` - Adicionar bypass para isOrgAdmin
+4. `src/pages/org/OrgUsersPage.tsx` - Adicionar gestao de acessos por conta (Sheet lateral)
 
-Isso não é corrigível via código -- é uma configuração na conta Google.
-
-## Resumo dos Entregáveis
-
-1. Atualizar `sync-ga4` com abordagem de dois relatórios
-2. Após deploy, re-sincronizar os dados da Criare Fitness para corrigir os valores históricos
-3. Todas as métricas (sessões, usuários, bounce rate, duração, funil) passarão a bater com o GA4 UI
+## O que NAO muda
+- Banco de dados (nenhuma migration necessaria)
+- Paginas de convite (ja funcionais)
+- AccountMembersPage (ja funcional, so precisa que a Etapa 1 desbloqueie o acesso)
+- RLS policies (ja corretas)
+- Outros layouts ou contexts
