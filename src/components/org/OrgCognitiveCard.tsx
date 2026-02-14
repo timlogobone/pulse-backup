@@ -62,35 +62,74 @@ function parseSections(markdown: string) {
   return sections;
 }
 
+/** Highlight status keywords inline */
+function highlightStatuses(text: string): string {
+  return text
+    .replace(/\b(critical|crítico|crítica)\b/gi, '<span class="inline-flex items-center rounded-md bg-destructive/15 px-1.5 py-0.5 text-[11px] font-semibold text-destructive uppercase tracking-wide">$1</span>')
+    .replace(/\b(risk|risco)\b/gi, '<span class="inline-flex items-center rounded-md bg-orange-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-orange-600 dark:text-orange-400 uppercase tracking-wide">$1</span>')
+    .replace(/\b(watch|atenção)\b/gi, '<span class="inline-flex items-center rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wide">$1</span>')
+    .replace(/\b(healthy|saudável)\b/gi, '<span class="inline-flex items-center rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">$1</span>');
+}
+
 function InsightSection({ id, title, content, defaultOpen }: { id: string; title: string; content: string; defaultOpen: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const meta = SECTION_META[id] || { icon: AlertTriangle, color: "text-muted-foreground", label: title };
   const Icon = meta.icon;
 
   return (
-    <div className="border rounded-lg overflow-hidden">
+    <div className={cn(
+      "border rounded-lg overflow-hidden transition-shadow",
+      open && "shadow-sm"
+    )}>
       <button
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center gap-2.5 px-4 py-3 text-left hover:bg-muted/50 transition-colors"
+        className={cn(
+          "w-full flex items-center gap-2.5 px-4 py-3 text-left transition-colors",
+          open ? "bg-muted/40" : "hover:bg-muted/30"
+        )}
       >
-        <Icon className={cn("h-4 w-4 shrink-0", meta.color)} />
+        <div className={cn("flex items-center justify-center h-6 w-6 rounded-md shrink-0", `${meta.color} bg-current/10`)}>
+          <Icon className={cn("h-3.5 w-3.5", meta.color)} />
+        </div>
         <span className="flex-1 text-sm font-semibold truncate">{title}</span>
         {open ? (
-          <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+          <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0 transition-transform" />
         ) : (
-          <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+          <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0 transition-transform" />
         )}
       </button>
       {open && (
-        <div className="px-4 pb-4 pt-1 border-t">
+        <div className="px-4 pb-4 pt-2 border-t bg-card">
           <div className="prose prose-sm dark:prose-invert max-w-none
-            prose-headings:text-sm prose-headings:font-semibold prose-headings:mb-2 prose-headings:mt-3
-            prose-p:text-sm prose-p:leading-relaxed prose-p:text-muted-foreground
-            prose-li:text-sm prose-li:text-muted-foreground prose-li:leading-relaxed
-            prose-strong:text-foreground prose-strong:font-semibold
-            prose-ul:my-1 prose-ol:my-1
+            [&_h1]:text-sm [&_h1]:font-bold [&_h1]:mb-2 [&_h1]:mt-4 [&_h1]:text-foreground
+            [&_h2]:text-sm [&_h2]:font-bold [&_h2]:mb-2 [&_h2]:mt-3 [&_h2]:text-foreground
+            [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:mb-1.5 [&_h3]:mt-3 [&_h3]:uppercase [&_h3]:tracking-wide [&_h3]:text-muted-foreground
+            [&_p]:text-[13px] [&_p]:leading-relaxed [&_p]:text-foreground/80 [&_p]:mb-2
+            [&_ul]:my-1.5 [&_ul]:space-y-1
+            [&_ol]:my-1.5 [&_ol]:space-y-1
+            [&_li]:text-[13px] [&_li]:leading-relaxed [&_li]:text-foreground/80
+            [&_li_strong]:text-foreground [&_li_strong]:font-semibold
+            [&_strong]:text-foreground [&_strong]:font-semibold
+            [&_em]:text-primary/80 [&_em]:not-italic [&_em]:font-medium
+            [&_hr]:my-3 [&_hr]:border-border
+            [&_table]:text-xs [&_table]:w-full
+            [&_th]:text-left [&_th]:font-semibold [&_th]:text-muted-foreground [&_th]:pb-1.5 [&_th]:border-b
+            [&_td]:py-1.5 [&_td]:text-foreground/80 [&_td]:border-b [&_td]:border-border/50
           ">
-            <ReactMarkdown>{content}</ReactMarkdown>
+            <ReactMarkdown
+              components={{
+                li: ({ children, ...props }) => (
+                  <li {...props}>
+                    <span dangerouslySetInnerHTML={{ __html: highlightStatuses(String(children)) }} />
+                  </li>
+                ),
+                p: ({ children, ...props }) => (
+                  <p {...props}>
+                    <span dangerouslySetInnerHTML={{ __html: highlightStatuses(String(children)) }} />
+                  </p>
+                ),
+              }}
+            >{content}</ReactMarkdown>
           </div>
         </div>
       )}
