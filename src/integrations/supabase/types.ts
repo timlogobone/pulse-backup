@@ -2190,6 +2190,7 @@ export type Database = {
             }
             Returns: Json
           }
+      delete_account: { Args: { _account_id: string }; Returns: Json }
       delete_organization: { Args: { _org_id: string }; Returns: Json }
       generate_unique_slug: { Args: { org_name: string }; Returns: string }
       get_account_permissions: { Args: { _account_id: string }; Returns: Json }
@@ -2237,6 +2238,10 @@ export type Database = {
       refresh_customer_rfv_summary: {
         Args: { _account_id: string }
         Returns: Json
+      }
+      shares_org_with_viewer: {
+        Args: { _app_user_id: string }
+        Returns: boolean
       }
       superadmin_create_invite: {
         Args: {

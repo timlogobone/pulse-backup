@@ -19,7 +19,7 @@ import {
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
-  AlertDialogTitle, AlertDialogTrigger,
+  AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription,
@@ -70,6 +70,7 @@ export default function OrgUsersPage() {
   const [accessSheet, setAccessSheet] = useState(false);
   const [pendingAccess, setPendingAccess] = useState<Record<string, AccountRole | null>>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [memberToRemove, setMemberToRemove] = useState<OrgMember | null>(null);
 
   // Fetch org members
   const { data: members, isLoading } = useQuery({
@@ -371,40 +372,22 @@ export default function OrgUsersPage() {
                               </Button>
                             )}
                             {member.role !== "org_owner" && (
-                              <AlertDialog>
-                                <DropdownMenu>
-                                  <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" size="icon">
-                                      <MoreHorizontal className="h-4 w-4" />
-                                    </Button>
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent align="end">
-                                    <AlertDialogTrigger asChild>
-                                      <DropdownMenuItem className="text-destructive">
-                                        <Trash2 className="h-4 w-4 mr-2" />
-                                        Remover
-                                      </DropdownMenuItem>
-                                    </AlertDialogTrigger>
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
-                                <AlertDialogContent>
-                                  <AlertDialogHeader>
-                                    <AlertDialogTitle>Remover membro?</AlertDialogTitle>
-                                    <AlertDialogDescription>
-                                      {member.user.name || member.user.email} será removido da organização e perderá acesso a todas as contas.
-                                    </AlertDialogDescription>
-                                  </AlertDialogHeader>
-                                  <AlertDialogFooter>
-                                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                                    <AlertDialogAction
-                                      onClick={() => removeMember.mutate(member.id)}
-                                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                                    >
-                                      Remover
-                                    </AlertDialogAction>
-                                  </AlertDialogFooter>
-                                </AlertDialogContent>
-                              </AlertDialog>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" size="icon">
+                                    <MoreHorizontal className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem
+                                    className="text-destructive"
+                                    onClick={() => setMemberToRemove(member)}
+                                  >
+                                    <Trash2 className="h-4 w-4 mr-2" />
+                                    Remover
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             )}
                           </div>
                         </TableCell>
@@ -505,6 +488,29 @@ export default function OrgUsersPage() {
           </div>
         </SheetContent>
       </Sheet>
+      {/* Remove Member Dialog */}
+      <AlertDialog open={!!memberToRemove} onOpenChange={(open) => !open && setMemberToRemove(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remover membro?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {memberToRemove?.user.name || memberToRemove?.user.email} será removido da organização e perderá acesso a todas as contas.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (memberToRemove) removeMember.mutate(memberToRemove.id);
+                setMemberToRemove(null);
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Remover
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </OrgLayout>
   );
 }

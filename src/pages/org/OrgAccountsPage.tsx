@@ -6,7 +6,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Store, ArrowRight, Loader2 } from "lucide-react";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Plus, Store, ArrowRight, Loader2, MoreVertical, Power, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { CreateAccountDialog } from "@/components/org/CreateAccountDialog";
 import { AccountLogoUpload } from "@/components/org/AccountLogoUpload";
@@ -26,24 +33,23 @@ export default function OrgAccountsPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
 
   const fetchAccounts = async () => {
     if (!currentOrg) return;
-
-      setIsLoading(true);
-      try {
-        const { data, error } = await supabase
-          .from("ecommerce_accounts")
+    setIsLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from("ecommerce_accounts")
         .select("id, name, platform, segment, is_active, logo_url")
         .eq("org_id", currentOrg.id)
-          .order("name");
-
-        if (error) throw error;
-        setAccounts(data || []);
-      } catch (error) {
-        console.error("Error fetching accounts:", error);
-        toast.error("Erro ao carregar contas");
-      } finally {
+        .order("name");
+      if (error) throw error;
+      setAccounts(data || []);
+    } catch (error) {
+      console.error("Error fetching accounts:", error);
+      toast.error("Erro ao carregar contas");
+    } finally {
       setIsLoading(false);
     }
   };
@@ -54,6 +60,36 @@ export default function OrgAccountsPage() {
 
   const handleAccountClick = (accountId: string) => {
     navigate(`/account/${accountId}/overview`);
+  };
+
+  const handleToggleActive = async (e: React.MouseEvent, account: Account) => {
+    e.stopPropagation();
+    try {
+      const { error } = await supabase
+        .from("ecommerce_accounts")
+        .update({ is_active: !account.is_active })
+        .eq("id", account.id);
+      if (error) throw error;
+      toast.success(account.is_active ? "Conta desativada" : "Conta ativada");
+      fetchAccounts();
+    } catch (error: any) {
+      toast.error(error.message || "Erro ao alterar status");
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!accountToDelete) return;
+    try {
+      const { data, error } = await supabase.rpc("delete_account", {
+        _account_id: accountToDelete.id,
+      });
+      if (error) throw error;
+      toast.success("Conta excluída com sucesso");
+      setAccountToDelete(null);
+      fetchAccounts();
+    } catch (error: any) {
+      toast.error(error.message || "Erro ao excluir conta");
+    }
   };
 
   if (isLoading) {
@@ -134,9 +170,41 @@ export default function OrgAccountsPage() {
                         </CardDescription>
                       </div>
                     </div>
-                    <Badge variant={account.is_active ? "default" : "secondary"}>
-                      {account.is_active ? "Ativa" : "Inativa"}
-                    </Badge>
+                    <div className="flex items-center gap-1">
+                      <Badge variant={account.is_active ? "default" : "secondary"}>
+                        {account.is_active ? "Ativa" : "Inativa"}
+                      </Badge>
+                      {isOrgAdmin && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <MoreVertical className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={(e) => handleToggleActive(e, account)}>
+                              <Power className="h-4 w-4 mr-2" />
+                              {account.is_active ? "Desativar" : "Ativar"}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="text-destructive"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setAccountToDelete(account);
+                              }}
+                            >
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Excluir
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </div>
                   </div>
                 </CardHeader>
                 <CardContent>
@@ -150,6 +218,27 @@ export default function OrgAccountsPage() {
           </div>
         )}
       </div>
+
+      {/* Delete Account Confirmation */}
+      <AlertDialog open={!!accountToDelete} onOpenChange={(open) => !open && setAccountToDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir conta?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A conta <strong>{accountToDelete?.name}</strong> e todos os seus dados (pedidos, KPIs, integrações, membros) serão permanentemente excluídos. Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteAccount}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Excluir permanentemente
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </OrgLayout>
   );
 }
