@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Plus, Store, Loader2 } from "lucide-react";
+import { AccountLogoUpload } from "@/components/org/AccountLogoUpload";
 
 export default function AccountsPage() {
   const { currentOrg, accounts, refreshAccounts, setCurrentAccount } = useApp();
@@ -71,9 +72,14 @@ export default function AccountsPage() {
               className="glass-card-hover p-6 text-left"
             >
                 <div className="flex items-center gap-4">
-                  <div className="h-12 w-12 rounded-lg bg-accent/10 flex items-center justify-center">
-                    <Store className="h-6 w-6 text-accent" />
-                  </div>
+                  <AccountLogoUpload
+                    accountId={account.id}
+                    logoUrl={account.logo_url ?? null}
+                    accountName={account.name}
+                    size="md"
+                    editable
+                    onUploaded={() => refreshAccounts()}
+                  />
                   <div>
                     <p className="font-semibold text-foreground">{account.name}</p>
                     <p className="text-sm text-foreground/70">{account.platform || "Sem plataforma"}</p>
