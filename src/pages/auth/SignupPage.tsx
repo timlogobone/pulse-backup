@@ -42,10 +42,10 @@ export default function SignupPage() {
       if (error) {
         toast.error(error.message);
       } else {
-        toast.success("Conta criada com sucesso! Verifique seu e-mail para confirmar.");
-        // Always go to login, preserving redirect if present
+        toast.success("Conta criada com sucesso!");
+        // If there's a redirect (e.g., invite link), go directly there
         if (redirectParam) {
-          navigate(`/login?redirect=${encodeURIComponent(redirectParam)}`);
+          navigate(redirectParam);
         } else {
           navigate("/login");
         }
