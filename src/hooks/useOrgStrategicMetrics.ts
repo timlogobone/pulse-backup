@@ -41,6 +41,7 @@ export interface EfficiencyEntry {
   avgLtv: number | null;
   ltvCacRatio: number | null;
   margin: number | null; // (revenue - spend) / revenue
+  cps: number | null;
 }
 
 export interface OrgStrategicData {
@@ -80,7 +81,7 @@ export function useOrgStrategicMetrics(period: OrgPeriod = "30d", customRange?: 
       const [currentRes, prevRes, prev2Res, ltvRes] = await Promise.all([
         supabase
           .from("kpi_daily")
-          .select("account_id, date, revenue, spend, spend_facebook, spend_google, spend_tiktok, orders_paid")
+          .select("account_id, date, revenue, spend_facebook, spend_google, spend_tiktok, orders_paid, sessions")
           .in("account_id", accountIds)
           .gte("date", currentStart)
           .lte("date", currentEnd),
@@ -153,10 +154,12 @@ export function useOrgStrategicMetrics(period: OrgPeriod = "30d", customRange?: 
       const efficiency: EfficiencyEntry[] = accounts.map((acc) => {
         const rows = kpi.filter((k) => k.account_id === acc.id);
         const revenue = rows.reduce((s, k) => s + (k.revenue || 0), 0);
-        const spend = rows.reduce((s, k) => s + (k.spend || 0), 0);
+        const spend = rows.reduce((s, k) => s + (k.spend_facebook || 0) + (k.spend_google || 0) + (k.spend_tiktok || 0), 0);
         const orders = rows.reduce((s, k) => s + (k.orders_paid || 0), 0);
+        const sessions = rows.reduce((s, k) => s + (Number(k.sessions || 0)), 0);
 
         const cac = orders > 0 && spend > 0 ? spend / orders : null;
+        const cps = sessions > 0 && spend > 0 ? spend / sessions : null;
 
         // Average LTV from customer data
         const custRows = ltvData.filter((c) => c.account_id === acc.id);
@@ -167,7 +170,7 @@ export function useOrgStrategicMetrics(period: OrgPeriod = "30d", customRange?: 
         const ltvCacRatio = avgLtv !== null && cac !== null && cac > 0 ? avgLtv / cac : null;
         const margin = revenue > 0 ? ((revenue - spend) / revenue) * 100 : null;
 
-        return { accountId: acc.id, accountName: acc.name, cac, avgLtv, ltvCacRatio, margin };
+        return { accountId: acc.id, accountName: acc.name, cac, avgLtv, ltvCacRatio, margin, cps };
       }).filter((e) => e.cac !== null || e.margin !== null);
 
       return { channelShares, weeklyHeatmap, growthRates, efficiency, totals };

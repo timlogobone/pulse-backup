@@ -88,13 +88,13 @@ export function useOrgAccountsRanking(period: OrgPeriod = "30d", customRange?: {
       const [currentKpiRes, prevKpiRes, integrationsRes] = await Promise.all([
         supabase
           .from("kpi_daily")
-          .select("account_id, date, revenue, spend, orders_paid")
+          .select("account_id, date, revenue, spend_facebook, spend_google, spend_tiktok, orders_paid, sessions")
           .in("account_id", accountIds)
           .gte("date", currentStart)
           .lte("date", currentEnd),
         supabase
           .from("kpi_daily")
-          .select("account_id, revenue, spend, orders_paid")
+          .select("account_id, revenue, spend_facebook, spend_google, spend_tiktok, orders_paid")
           .in("account_id", accountIds)
           .gte("date", prevStart)
           .lte("date", prevEnd),
@@ -116,15 +116,16 @@ export function useOrgAccountsRanking(period: OrgPeriod = "30d", customRange?: {
         // Current period
         const accKpi = kpiData.filter((k) => k.account_id === acc.id);
         const revenue = accKpi.reduce((s, k) => s + (k.revenue || 0), 0);
-        const spend = accKpi.reduce((s, k) => s + (k.spend || 0), 0);
+        const spend = accKpi.reduce((s, k) => s + (k.spend_facebook || 0) + (k.spend_google || 0) + (k.spend_tiktok || 0), 0);
         const orders = accKpi.reduce((s, k) => s + (k.orders_paid || 0), 0);
+        const sessions = accKpi.reduce((s, k) => s + (Number(k.sessions || 0)), 0);
         const roas = spend > 0 ? revenue / spend : 0;
         const ticket = orders > 0 ? revenue / orders : 0;
 
         // Previous period
         const prevKpi = prevKpiData.filter((k) => k.account_id === acc.id);
         const prevRevenue = prevKpi.reduce((s, k) => s + (k.revenue || 0), 0);
-        const prevSpend = prevKpi.reduce((s, k) => s + (k.spend || 0), 0);
+        const prevSpend = prevKpi.reduce((s, k) => s + (k.spend_facebook || 0) + (k.spend_google || 0) + (k.spend_tiktok || 0), 0);
         const prevOrders = prevKpi.reduce((s, k) => s + (k.orders_paid || 0), 0);
 
         const revenueChange =
@@ -192,7 +193,7 @@ export function useOrgAccountsRanking(period: OrgPeriod = "30d", customRange?: {
         const entry = trendMap.get(k.date);
         if (entry) {
           entry.revenue += k.revenue || 0;
-          entry.spend += k.spend || 0;
+          entry.spend += (k.spend_facebook || 0) + (k.spend_google || 0) + (k.spend_tiktok || 0);
         }
       }
       const trend: OrgTrendPoint[] = Array.from(trendMap.entries()).map(([date, vals]) => ({

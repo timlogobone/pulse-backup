@@ -1,7 +1,7 @@
 import React from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Info } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Activity } from "lucide-react";
+import { CardHeaderWithTooltip } from "@/components/shared/CardHeaderWithTooltip";
 import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/constants";
 import type { EfficiencyEntry } from "@/hooks/useOrgStrategicMetrics";
@@ -16,21 +16,12 @@ export function OrgEfficiencyCard({ efficiency, isAgency }: OrgEfficiencyCardPro
 
   return (
     <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base flex items-center gap-2">
-          Eficiência Operacional
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger><Info className="h-3.5 w-3.5 text-muted-foreground" /></TooltipTrigger>
-              <TooltipContent className="max-w-xs text-xs">
-                <p><strong>CAC</strong>: Custo de aquisição (Investimento ÷ Pedidos).</p>
-                <p><strong>LTV/CAC</strong>: Retorno do investimento por cliente (LTV médio ÷ CAC). Acima de 3x é ideal.</p>
-                <p><strong>Margem</strong>: (Receita − Investimento) ÷ Receita.</p>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        </CardTitle>
-      </CardHeader>
+      <CardHeaderWithTooltip
+        title="Eficiência Operacional"
+        tooltip="Métricas de unit economics por conta. CAC = Investimento ÷ Pedidos. CPS = Investimento ÷ Sessões. LTV/CAC = Valor médio do cliente ÷ CAC (ideal > 3x). Margem = (Receita − Investimento) ÷ Receita."
+        icon={<Activity className="h-5 w-5 text-primary" />}
+        className="pb-2"
+      />
       <CardContent>
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
@@ -38,6 +29,7 @@ export function OrgEfficiencyCard({ efficiency, isAgency }: OrgEfficiencyCardPro
               <tr className="border-b">
                 <th className="text-left font-medium text-muted-foreground pb-2 pr-2">{isAgency ? "Cliente" : "Loja"}</th>
                 <th className="text-right font-medium text-muted-foreground pb-2 px-2">CAC</th>
+                <th className="text-right font-medium text-muted-foreground pb-2 px-2">CPS</th>
                 <th className="text-right font-medium text-muted-foreground pb-2 px-2">LTV/CAC</th>
                 <th className="text-right font-medium text-muted-foreground pb-2 pl-2">Margem</th>
               </tr>
@@ -52,12 +44,15 @@ export function OrgEfficiencyCard({ efficiency, isAgency }: OrgEfficiencyCardPro
                     {entry.cac !== null ? formatCurrency(entry.cac) : "—"}
                   </td>
                   <td className="py-2 px-2 text-right tabular-nums">
+                    {entry.cps !== null ? formatCurrency(entry.cps) : "—"}
+                  </td>
+                  <td className="py-2 px-2 text-right tabular-nums">
                     {entry.ltvCacRatio !== null ? (
                       <span className={cn(
                         "font-medium",
                         entry.ltvCacRatio >= 3 ? "text-emerald-500" : entry.ltvCacRatio >= 1.5 ? "text-amber-500" : "text-red-500"
                       )}>
-                        {entry.ltvCacRatio.toFixed(1)}x
+                        {entry.ltvCacRatio.toFixed(2)}x
                       </span>
                     ) : "—"}
                   </td>
@@ -67,7 +62,7 @@ export function OrgEfficiencyCard({ efficiency, isAgency }: OrgEfficiencyCardPro
                         "font-medium",
                         entry.margin >= 50 ? "text-emerald-500" : entry.margin >= 20 ? "text-amber-500" : "text-red-500"
                       )}>
-                        {entry.margin.toFixed(1)}%
+                        {entry.margin.toFixed(2)}%
                       </span>
                     ) : "—"}
                   </td>
