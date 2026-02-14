@@ -68,3 +68,6 @@ verify_jwt = false
 
 [functions.suggest-utm-mappings]
 verify_jwt = false
+
+[functions.generate-org-insights]
+verify_jwt = false

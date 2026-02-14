@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { OrgLayout } from "@/components/layouts/OrgLayout";
 import { useOrg } from "@/contexts/OrgContext";
@@ -10,6 +10,11 @@ import { OrgHealthCard } from "@/components/org/OrgHealthCard";
 import { OrgDataQualityCard } from "@/components/org/OrgDataQualityCard";
 import { OrgRankingTable } from "@/components/org/OrgRankingTable";
 import { OrgAdminShortcuts } from "@/components/org/OrgAdminShortcuts";
+import { OrgParetoCard } from "@/components/org/OrgParetoCard";
+import { OrgDistributionCard } from "@/components/org/OrgDistributionCard";
+import { OrgProjectionCard } from "@/components/org/OrgProjectionCard";
+import { OrgCognitiveCard } from "@/components/org/OrgCognitiveCard";
+import { OrgPeriodFilter, type OrgPeriod } from "@/components/org/OrgPeriodFilter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,7 +34,8 @@ export default function OrgDashboardPage() {
   const { currentOrg, isAgency } = useOrg();
   const { accounts } = useAccount();
   const { data: stats, isLoading: statsLoading } = useOrgStats();
-  const { data: rankingData, isLoading: rankingLoading } = useOrgAccountsRanking();
+  const [period, setPeriod] = useState<OrgPeriod>("30d");
+  const { data: rankingData, isLoading: rankingLoading } = useOrgAccountsRanking(period);
 
   const isLoading = statsLoading || rankingLoading;
   const consolidated = rankingData?.consolidated ?? {
@@ -39,11 +45,12 @@ export default function OrgDashboardPage() {
 
   const accountLabel = isAgency ? "Clientes" : "Minhas Lojas";
   const newAccountLabel = isAgency ? "Novo Cliente" : "Nova Loja";
+  const periodLabel = period === "7d" ? "7 dias" : period === "mtd" ? "MTD" : period === "last_month" ? "Mês passado" : "30 dias";
 
   return (
     <OrgLayout>
       <div className="space-y-6">
-        {/* Header + Admin Shortcuts */}
+        {/* Header + Admin Shortcuts + Period Filter */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-3xl font-bold">Dashboard</h1>
@@ -51,7 +58,8 @@ export default function OrgDashboardPage() {
               Visão geral {isAgency ? "da agência" : "da"} {currentOrg?.name}
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
+            <OrgPeriodFilter value={period} onChange={setPeriod} />
             <OrgAdminShortcuts />
             <Button asChild>
               <Link to="/org/accounts">
@@ -83,7 +91,7 @@ export default function OrgDashboardPage() {
         {rankingData?.trend && rankingData.trend.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Receita Consolidada — Últimos 30 dias</CardTitle>
+              <CardTitle className="text-base">Receita Consolidada — {periodLabel}</CardTitle>
             </CardHeader>
             <CardContent>
               {rankingLoading ? (
@@ -135,6 +143,25 @@ export default function OrgDashboardPage() {
               )}
             </CardContent>
           </Card>
+        )}
+
+        {/* Analytics: Pareto + Distribution + Projection */}
+        {!rankingLoading && rankingData && rankingData.accounts.length >= 2 && (
+          <div className="grid gap-4 md:grid-cols-3">
+            <OrgParetoCard accounts={rankingData.accounts} isAgency={isAgency} />
+            <OrgDistributionCard accounts={rankingData.accounts} />
+            <OrgProjectionCard />
+          </div>
+        )}
+
+        {/* Cognitive AI Card */}
+        {!rankingLoading && rankingData && rankingData.accounts.length > 0 && (
+          <OrgCognitiveCard
+            accounts={rankingData.accounts}
+            consolidated={consolidated}
+            orgName={currentOrg?.name || ""}
+            isAgency={isAgency}
+          />
         )}
 
         {/* Accounts Ranking or Welcome */}
