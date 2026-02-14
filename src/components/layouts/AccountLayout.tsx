@@ -520,7 +520,15 @@ export function AccountLayout({ children }: AccountLayoutProps) {
                   <SelectContent>
                     {accounts.map((account) => (
                       <SelectItem key={account.id} value={account.id}>
-                        <span className="truncate max-w-[160px]">{account.name}</span>
+                        <div className="flex items-center gap-2">
+                          <AccountLogoUpload
+                            accountId={account.id}
+                            logoUrl={account.logo_url ?? null}
+                            accountName={account.name}
+                            size="xs"
+                          />
+                          <span className="truncate max-w-[140px]">{account.name}</span>
+                        </div>
                       </SelectItem>
                     ))}
                   </SelectContent>
