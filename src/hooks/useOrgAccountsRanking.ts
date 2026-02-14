@@ -59,11 +59,11 @@ export interface OrgRankingData {
   consolidated: OrgConsolidated;
 }
 
-export function useOrgAccountsRanking(period: OrgPeriod = "30d") {
+export function useOrgAccountsRanking(period: OrgPeriod = "30d", customRange?: { from?: Date; to?: Date }) {
   const { currentOrg } = useOrg();
 
   return useQuery({
-    queryKey: ["org-accounts-ranking", currentOrg?.id, period],
+    queryKey: ["org-accounts-ranking", currentOrg?.id, period, customRange?.from?.toISOString(), customRange?.to?.toISOString()],
     queryFn: async (): Promise<OrgRankingData> => {
       if (!currentOrg) return { accounts: [], trend: [], consolidated: emptyConsolidated() };
 
@@ -82,19 +82,19 @@ export function useOrgAccountsRanking(period: OrgPeriod = "30d") {
       const today = new Date();
 
       // Calculate period dates
-      const { currentStart, currentEnd, prevStart, prevEnd, trendDays } = getPeriodDates(today, period);
+      const { currentStart, currentEnd, prevStart, prevEnd, trendDays } = getPeriodDates(today, period, customRange);
 
       // Fetch both periods in parallel
       const [currentKpiRes, prevKpiRes, integrationsRes] = await Promise.all([
         supabase
           .from("kpi_daily")
-          .select("account_id, date, revenue, spend, orders_approved")
+          .select("account_id, date, revenue, spend, orders_paid")
           .in("account_id", accountIds)
           .gte("date", currentStart)
           .lte("date", currentEnd),
         supabase
           .from("kpi_daily")
-          .select("account_id, revenue, spend, orders_approved")
+          .select("account_id, revenue, spend, orders_paid")
           .in("account_id", accountIds)
           .gte("date", prevStart)
           .lte("date", prevEnd),
@@ -117,7 +117,7 @@ export function useOrgAccountsRanking(period: OrgPeriod = "30d") {
         const accKpi = kpiData.filter((k) => k.account_id === acc.id);
         const revenue = accKpi.reduce((s, k) => s + (k.revenue || 0), 0);
         const spend = accKpi.reduce((s, k) => s + (k.spend || 0), 0);
-        const orders = accKpi.reduce((s, k) => s + (k.orders_approved || 0), 0);
+        const orders = accKpi.reduce((s, k) => s + (k.orders_paid || 0), 0);
         const roas = spend > 0 ? revenue / spend : 0;
         const ticket = orders > 0 ? revenue / orders : 0;
 
@@ -125,7 +125,7 @@ export function useOrgAccountsRanking(period: OrgPeriod = "30d") {
         const prevKpi = prevKpiData.filter((k) => k.account_id === acc.id);
         const prevRevenue = prevKpi.reduce((s, k) => s + (k.revenue || 0), 0);
         const prevSpend = prevKpi.reduce((s, k) => s + (k.spend || 0), 0);
-        const prevOrders = prevKpi.reduce((s, k) => s + (k.orders_approved || 0), 0);
+        const prevOrders = prevKpi.reduce((s, k) => s + (k.orders_paid || 0), 0);
 
         const revenueChange =
           prevRevenue > 0 ? ((revenue - prevRevenue) / prevRevenue) * 100 : null;
@@ -276,7 +276,7 @@ function emptyConsolidated(): OrgConsolidated {
   };
 }
 
-function getPeriodDates(today: Date, period: OrgPeriod) {
+function getPeriodDates(today: Date, period: OrgPeriod, customRange?: { from?: Date; to?: Date }) {
   let currentStart: string;
   let currentEnd: string;
   let prevStart: string;
@@ -284,6 +284,24 @@ function getPeriodDates(today: Date, period: OrgPeriod) {
   let trendDays: number;
 
   switch (period) {
+    case "custom": {
+      if (customRange?.from && customRange?.to) {
+        currentStart = format(customRange.from, "yyyy-MM-dd");
+        currentEnd = format(customRange.to, "yyyy-MM-dd");
+        const span = differenceInDays(customRange.to, customRange.from) + 1;
+        prevStart = format(subDays(customRange.from, span), "yyyy-MM-dd");
+        prevEnd = format(subDays(customRange.from, 1), "yyyy-MM-dd");
+        trendDays = span;
+      } else {
+        // Fallback to 30d
+        currentStart = format(subDays(today, 29), "yyyy-MM-dd");
+        currentEnd = format(today, "yyyy-MM-dd");
+        prevStart = format(subDays(today, 59), "yyyy-MM-dd");
+        prevEnd = format(subDays(today, 30), "yyyy-MM-dd");
+        trendDays = 30;
+      }
+      break;
+    }
     case "7d": {
       currentStart = format(subDays(today, 6), "yyyy-MM-dd");
       currentEnd = format(today, "yyyy-MM-dd");
