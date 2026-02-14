@@ -46,8 +46,10 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Users, Plus, Loader2, MoreHorizontal, Trash2, Shield, Settings2 } from "lucide-react";
+import { Users, Plus, Loader2, MoreHorizontal, Trash2, Shield, Settings2, Mail, Link2, Copy, Check } from "lucide-react";
 import { ACCOUNT_ROLES } from "@/lib/constants";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { FEATURE_PERMISSIONS, PERMISSION_GROUPS, getEffectivePermissions } from "@/lib/permissions";
 import { toast } from "sonner";
 import type { Database } from "@/integrations/supabase/types";
@@ -78,9 +80,14 @@ export default function AccountMembersPage() {
   const queryClient = useQueryClient();
   
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [selectedRole, setSelectedRole] = useState<AccountRole>("account_member");
   const [permSheetMember, setPermSheetMember] = useState<AccountMember | null>(null);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<AccountRole>("account_member");
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   // Fetch current account members
   const { data: members, isLoading: membersLoading } = useQuery({
@@ -247,6 +254,49 @@ export default function AccountMembersPage() {
     addMember.mutate({ userId: selectedUserId, role: selectedRole });
   };
 
+  const createAccountInvite = useMutation({
+    mutationFn: async ({ email, role }: { email: string | null; role: AccountRole }) => {
+      if (!accountId) throw new Error("Conta não selecionada");
+      const { data, error } = await supabase.rpc("create_account_invite", {
+        _account_id: accountId,
+        _email: email,
+        _role: role,
+      });
+      if (error) throw error;
+      return data as { success: boolean; token: string };
+    },
+    onSuccess: (data) => {
+      const slug = currentOrg?.slug || "org";
+      const link = `${window.location.origin}/invite/${slug}/${(data as any).token}`;
+      setInviteLink(link);
+      toast.success("Convite criado com sucesso!");
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Erro ao criar convite");
+    },
+  });
+
+  const handleCreateInvite = () => {
+    createAccountInvite.mutate({
+      email: inviteEmail.trim() || null,
+      role: inviteRole,
+    });
+  };
+
+  const handleCopyLink = async () => {
+    if (!inviteLink) return;
+    await navigator.clipboard.writeText(inviteLink);
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 2000);
+  };
+
+  const resetInviteForm = () => {
+    setInviteEmail("");
+    setInviteRole("account_member");
+    setInviteLink(null);
+    setLinkCopied(false);
+  };
+
   const handleTogglePermission = (member: AccountMember, permKey: string, newValue: boolean) => {
     const currentPerms = member.permissions || {};
     const updatedPerms = { ...currentPerms, [permKey]: newValue };
@@ -347,10 +397,16 @@ export default function AccountMembersPage() {
             </p>
           </div>
           {isAccountAdmin && (
-            <Button onClick={() => setIsAddDialogOpen(true)}>
-              <Plus className="h-4 w-4 mr-2" />
-              Adicionar Membro
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => setIsInviteDialogOpen(true)}>
+                <Mail className="h-4 w-4 mr-2" />
+                Convidar
+              </Button>
+              <Button onClick={() => setIsAddDialogOpen(true)}>
+                <Plus className="h-4 w-4 mr-2" />
+                Adicionar Membro
+              </Button>
+            </div>
           )}
         </div>
 
@@ -532,6 +588,84 @@ export default function AccountMembersPage() {
                 )}
               </Button>
             </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Invite Dialog */}
+        <Dialog open={isInviteDialogOpen} onOpenChange={(v) => { setIsInviteDialogOpen(v); if (!v) resetInviteForm(); }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Convidar para {currentAccount?.name}</DialogTitle>
+              <DialogDescription>
+                Envie um convite por email para adicionar alguém diretamente a esta conta.
+              </DialogDescription>
+            </DialogHeader>
+            {inviteLink ? (
+              <div className="space-y-4 py-4">
+                <div className="rounded-lg border bg-muted/50 p-4 space-y-3">
+                  <p className="text-sm font-medium">Link de convite criado!</p>
+                  <div className="flex items-center gap-2">
+                    <Input value={inviteLink} readOnly className="text-xs" />
+                    <Button size="icon" variant="outline" onClick={handleCopyLink}>
+                      {linkCopied ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    O link expira em 14 dias. Compartilhe com a pessoa convidada.
+                  </p>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => { setIsInviteDialogOpen(false); resetInviteForm(); }}>
+                    Fechar
+                  </Button>
+                  <Button onClick={resetInviteForm}>
+                    <Mail className="h-4 w-4 mr-2" />
+                    Novo Convite
+                  </Button>
+                </DialogFooter>
+              </div>
+            ) : (
+              <div className="space-y-4 py-4">
+                <div className="space-y-2">
+                  <Label>Email (opcional)</Label>
+                  <Input
+                    type="email"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="email@exemplo.com"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Sem email, qualquer pessoa com o link poderá aceitar.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label>Função na conta</Label>
+                  <Select value={inviteRole} onValueChange={(v) => setInviteRole(v as AccountRole)}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="account_admin">{ACCOUNT_ROLES.account_admin.label}</SelectItem>
+                      <SelectItem value="account_member">{ACCOUNT_ROLES.account_member.label}</SelectItem>
+                      <SelectItem value="account_viewer">{ACCOUNT_ROLES.account_viewer.label}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => { setIsInviteDialogOpen(false); resetInviteForm(); }}>
+                    Cancelar
+                  </Button>
+                  <Button onClick={handleCreateInvite} disabled={createAccountInvite.isPending}>
+                    {createAccountInvite.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Link2 className="h-4 w-4 mr-2" />
+                    )}
+                    Gerar Convite
+                  </Button>
+                </DialogFooter>
+              </div>
+            )}
           </DialogContent>
         </Dialog>
 
