@@ -237,13 +237,14 @@ export const PERMISSION_GROUPS = Array.from(
  */
 export function getEffectivePermissions(
   role: string,
-  customPermissions?: Record<string, boolean> | null
+  customPermissions?: Record<string, boolean> | null,
+  isOrgAdminOrSuper?: boolean
 ): Record<string, boolean> {
   const result: Record<string, boolean> = {};
 
   for (const perm of FEATURE_PERMISSIONS) {
-    if (role === "account_admin") {
-      // Admin always has all permissions
+    if (role === "account_admin" || isOrgAdminOrSuper) {
+      // Admin / org admin / superadmin always has all permissions
       result[perm.key] = true;
     } else {
       // Check custom override first, then fall back to default

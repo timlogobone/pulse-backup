@@ -189,13 +189,16 @@ export function AccountLayout({ children }: AccountLayoutProps) {
   const { data: unreadCount = 0 } = useUnreadInsights();
   const location = useLocation();
 
+  const { isAccountAdmin } = useAccount();
+
   // Compute effective permissions for the current user
   const effectivePermissions = useMemo(() => {
     return getEffectivePermissions(
       currentAccountRole || "account_viewer",
-      currentPermissions
+      currentPermissions,
+      isAccountAdmin
     );
-  }, [currentAccountRole, currentPermissions]);
+  }, [currentAccountRole, currentPermissions, isAccountAdmin]);
 
   // Filter nav groups based on permissions
   const filteredNavGroups = useMemo(() => {

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo } from "react";
 import { Navigate, useParams, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccount } from "@/contexts/AccountContext";
+import { useOrg } from "@/contexts/OrgContext";
 import { getEffectivePermissions, isPathAllowed } from "@/lib/permissions";
 import { Loader2 } from "lucide-react";
 
@@ -11,7 +12,8 @@ interface AccountProtectedRouteProps {
 
 export function AccountProtectedRoute({ children }: AccountProtectedRouteProps) {
   const { user, isLoading: authLoading, isSuperadmin } = useAuth();
-  const { accounts, currentAccount, currentAccountRole, currentPermissions, isLoading: accountLoading, setCurrentAccount } = useAccount();
+  const { accounts, currentAccount, currentAccountRole, currentPermissions, isAccountAdmin, isLoading: accountLoading, setCurrentAccount } = useAccount();
+  const { isOrgAdmin } = useOrg();
   const { accountId } = useParams();
   const location = useLocation();
 
@@ -32,7 +34,7 @@ export function AccountProtectedRoute({ children }: AccountProtectedRouteProps) 
   // Check feature permission for current route
   const isRouteAllowed = useMemo(() => {
     // Superadmins and org admins bypass permission checks
-    if (isSuperadmin === true) return true;
+    if (isSuperadmin === true || isOrgAdmin) return true;
     
     // Extract the page path segment from the URL (e.g., /account/:id/settings → "settings")
     const pathSegments = location.pathname.split("/");
@@ -49,7 +51,7 @@ export function AccountProtectedRoute({ children }: AccountProtectedRouteProps) 
     );
 
     return isPathAllowed(pagePath, effectivePerms);
-  }, [location.pathname, accountId, currentAccountRole, currentPermissions, isSuperadmin]);
+  }, [location.pathname, accountId, currentAccountRole, currentPermissions, isSuperadmin, isOrgAdmin]);
 
   if (authLoading || accountLoading) {
     return (
