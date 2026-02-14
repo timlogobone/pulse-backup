@@ -14,7 +14,12 @@ import { OrgParetoCard } from "@/components/org/OrgParetoCard";
 import { OrgDistributionCard } from "@/components/org/OrgDistributionCard";
 import { OrgProjectionCard } from "@/components/org/OrgProjectionCard";
 import { OrgCognitiveCard } from "@/components/org/OrgCognitiveCard";
+import { OrgChannelShareCard } from "@/components/org/OrgChannelShareCard";
+import { OrgWeeklyHeatmapCard } from "@/components/org/OrgWeeklyHeatmapCard";
+import { OrgGrowthRateCard } from "@/components/org/OrgGrowthRateCard";
+import { OrgEfficiencyCard } from "@/components/org/OrgEfficiencyCard";
 import { OrgPeriodFilter, type OrgPeriod } from "@/components/org/OrgPeriodFilter";
+import { useOrgStrategicMetrics } from "@/hooks/useOrgStrategicMetrics";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -36,6 +41,7 @@ export default function OrgDashboardPage() {
   const { data: stats, isLoading: statsLoading } = useOrgStats();
   const [period, setPeriod] = useState<OrgPeriod>("30d");
   const { data: rankingData, isLoading: rankingLoading } = useOrgAccountsRanking(period);
+  const { data: strategicData, isLoading: strategicLoading } = useOrgStrategicMetrics(period);
 
   const isLoading = statsLoading || rankingLoading;
   const consolidated = rankingData?.consolidated ?? {
@@ -152,6 +158,26 @@ export default function OrgDashboardPage() {
             <OrgDistributionCard accounts={rankingData.accounts} />
             <OrgProjectionCard />
           </div>
+        )}
+
+        {/* Strategic Metrics */}
+        {!strategicLoading && strategicData && (
+          <>
+            {(strategicData.channelShares.length > 0 || strategicData.growthRates.length > 0) && (
+              <div className="grid gap-4 md:grid-cols-2">
+                <OrgChannelShareCard channelShares={strategicData.channelShares} totals={strategicData.totals} />
+                <OrgGrowthRateCard growthRates={strategicData.growthRates} isAgency={isAgency} />
+              </div>
+            )}
+
+            {strategicData.weeklyHeatmap.length > 0 && (
+              <OrgWeeklyHeatmapCard heatmap={strategicData.weeklyHeatmap} />
+            )}
+
+            {strategicData.efficiency.length > 0 && (
+              <OrgEfficiencyCard efficiency={strategicData.efficiency} isAgency={isAgency} />
+            )}
+          </>
         )}
 
         {/* Cognitive AI Card */}
