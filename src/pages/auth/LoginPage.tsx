@@ -66,13 +66,19 @@ export default function LoginPage() {
       timeoutRef.current = null;
     }
 
-    // 1. Super Admin → /superadmin
+    // 1. If redirecting to an invite page, always honor it (invite will add user to org)
+    if (from && from.startsWith("/invite/")) {
+      navigate(from, { replace: true });
+      return;
+    }
+
+    // 2. Super Admin → /superadmin
     if (isSuperadmin === true) {
       navigate(from || "/superadmin", { replace: true });
       return;
     }
 
-    // 2. No organization → create org
+    // 3. No organization → create org
     if (hasOrganization === false) {
       navigate("/onboarding/create-org", { replace: true });
       return;
