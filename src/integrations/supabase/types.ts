@@ -2149,6 +2149,16 @@ export type Database = {
         Args: { _error?: string; _job_id: string; _success: boolean }
         Returns: undefined
       }
+      create_account_invite: {
+        Args: {
+          _account_id: string
+          _email?: string
+          _max_uses?: number
+          _permissions?: Json
+          _role?: Database["public"]["Enums"]["account_role"]
+        }
+        Returns: Json
+      }
       create_ecommerce_account: {
         Args: {
           _currency?: string

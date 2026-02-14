@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrg } from "@/contexts/OrgContext";
+import { useAccount } from "@/contexts/AccountContext";
 import { Loader2 } from "lucide-react";
 
 interface OrgProtectedRouteProps {
@@ -10,7 +11,8 @@ interface OrgProtectedRouteProps {
 
 export function OrgProtectedRoute({ children }: OrgProtectedRouteProps) {
   const { user, isLoading: authLoading, isSuperadmin, orgLoading, hasOrganization, primaryOrg, refreshUser, refreshOrg } = useAuth();
-  const { organizations, currentOrg, isLoading: orgContextLoading } = useOrg();
+  const { organizations, currentOrg, isLoading: orgContextLoading, currentOrgRole } = useOrg();
+  const { accounts, isLoading: accountLoading } = useAccount();
   const retryAttempted = useRef(false);
 
   // Retry once when hasOrganization is null (indeterminate due to network failure)
@@ -23,7 +25,7 @@ export function OrgProtectedRoute({ children }: OrgProtectedRouteProps) {
   }, [authLoading, orgLoading, hasOrganization, user, refreshUser, refreshOrg]);
 
   // Wait for all loading states
-  if (authLoading || orgLoading || orgContextLoading) {
+  if (authLoading || orgLoading || orgContextLoading || accountLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background dark">
         <div className="flex flex-col items-center gap-4">
@@ -64,6 +66,12 @@ export function OrgProtectedRoute({ children }: OrgProtectedRouteProps) {
   // Check if current org is pending
   if (currentOrg?.status === "pending" || primaryOrg?.status === "pending") {
     return <Navigate to="/onboarding/pending-approval" replace />;
+  }
+
+  // Smart redirect: non-admin users with exactly 1 account go directly to that account
+  const isOrgLevelAdmin = currentOrgRole === 'org_owner' || currentOrgRole === 'org_admin';
+  if (!isOrgLevelAdmin && accounts.length === 1) {
+    return <Navigate to={`/account/${accounts[0].id}/overview`} replace />;
   }
 
   return <>{children}</>;
