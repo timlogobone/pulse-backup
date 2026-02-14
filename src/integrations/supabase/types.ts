@@ -2218,6 +2218,14 @@ export type Database = {
         Args: { _org_id: string }
         Returns: Database["public"]["Enums"]["org_type"]
       }
+      get_pending_invites_for_email: {
+        Args: { user_email: string }
+        Returns: {
+          invite_scope: Database["public"]["Enums"]["invite_scope"]
+          org_name: string
+          token: string
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
