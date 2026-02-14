@@ -43,11 +43,11 @@ export default function SignupPage() {
         toast.error(error.message);
       } else {
         toast.success("Conta criada com sucesso! Verifique seu e-mail para confirmar.");
-        // If there's a redirect (e.g. from invite), go to login with redirect preserved
+        // Always go to login, preserving redirect if present
         if (redirectParam) {
           navigate(`/login?redirect=${encodeURIComponent(redirectParam)}`);
         } else {
-          navigate("/onboarding/create-org");
+          navigate("/login");
         }
       }
     } catch (err) {
