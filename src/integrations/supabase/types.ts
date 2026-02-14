@@ -2161,6 +2161,7 @@ export type Database = {
             }
             Returns: Json
           }
+      delete_organization: { Args: { _org_id: string }; Returns: Json }
       generate_unique_slug: { Args: { org_name: string }; Returns: string }
       get_account_permissions: { Args: { _account_id: string }; Returns: Json }
       get_account_role: {
@@ -2208,6 +2209,30 @@ export type Database = {
         Args: { _account_id: string }
         Returns: Json
       }
+      superadmin_create_invite: {
+        Args: {
+          _account_roles?: Json
+          _email: string
+          _invite_scope?: Database["public"]["Enums"]["invite_scope"]
+          _org_id: string
+          _role?: Database["public"]["Enums"]["org_role"]
+          _target_account_id?: string
+        }
+        Returns: Json
+      }
+      superadmin_create_organization: {
+        Args: {
+          _name: string
+          _org_type?: Database["public"]["Enums"]["org_type"]
+          _owner_email?: string
+        }
+        Returns: Json
+      }
+      superadmin_delete_account: {
+        Args: { _account_id: string }
+        Returns: Json
+      }
+      superadmin_delete_user: { Args: { _auth_user_id: string }; Returns: Json }
       suspend_organization: { Args: { org_id: string }; Returns: Json }
       update_org_usage: { Args: { _org_id: string }; Returns: undefined }
     }
