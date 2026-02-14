@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 
 export default function SignupPage() {
   const location = useLocation();
@@ -21,6 +22,13 @@ export default function SignupPage() {
   const [isLoading, setIsLoading] = useState(false);
   const { signUp } = useAuth();
   const navigate = useNavigate();
+
+  // Extract invite token from redirect param if it's an invite URL
+  const extractInviteToken = (redirect: string | null): string | null => {
+    if (!redirect) return null;
+    const match = redirect.match(/\/invite\/[^/]+\/([^/?]+)/);
+    return match ? match[1] : null;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,14 +49,37 @@ export default function SignupPage() {
       const { error } = await signUp(email, password, name);
       if (error) {
         toast.error(error.message);
-      } else {
-        toast.success("Conta criada com sucesso!");
-        // If there's a redirect (e.g., invite link), go directly there
-        if (redirectParam) {
-          navigate(redirectParam);
-        } else {
-          navigate("/login");
+        return;
+      }
+      
+      toast.success("Conta criada com sucesso!");
+
+      // If redirect contains an invite link, try to accept it inline
+      const inviteToken = extractInviteToken(redirectParam);
+      if (inviteToken) {
+        try {
+          // Small delay to let auth session settle
+          await new Promise(r => setTimeout(r, 1500));
+          
+          const { data: result, error: acceptError } = await supabase
+            .rpc('accept_invitation', { invite_token: inviteToken });
+
+          const resultObj = result as Record<string, unknown> | null;
+          if (!acceptError && resultObj?.success) {
+            toast.success(`Convite aceito! Bem-vindo à ${resultObj.org_name}`);
+            navigate("/org", { replace: true });
+            return;
+          }
+        } catch {
+          // If inline accept fails, fall through to redirect
         }
+      }
+
+      // Fallback: redirect normally
+      if (redirectParam) {
+        navigate(redirectParam);
+      } else {
+        navigate("/login");
       }
     } catch (err) {
       toast.error("Erro ao criar conta. Tente novamente.");

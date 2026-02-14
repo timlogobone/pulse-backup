@@ -1,11 +1,12 @@
-import React from "react";
+import React, { useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrg } from "@/contexts/OrgContext";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2, LogOut, Mail, RefreshCw, UserPlus } from "lucide-react";
-import { useEffect } from "react";
+import { toast } from "sonner";
 
 export default function CreateOrgPage() {
   const { user, isLoading: authLoading, hasOrganization, orgLoading, primaryOrg, signOut, refreshOrg } = useAuth();
@@ -26,10 +27,57 @@ export default function CreateOrgPage() {
     }
   }, [authLoading, orgLoading, orgContextLoading, hasOrganization, organizations, primaryOrg, navigate]);
 
+  const checkAndAcceptPendingInvites = useCallback(async () => {
+    if (!user?.email) return false;
+
+    try {
+      // Check for pending invites for this email
+      const { data: pendingInvites, error: fetchError } = await supabase
+        .rpc('get_pending_invites_for_email', { user_email: user.email });
+
+      if (fetchError || !pendingInvites || pendingInvites.length === 0) {
+        return false;
+      }
+
+      // Try to accept the first pending invite
+      const invite = pendingInvites[0];
+      const { data: result, error: acceptError } = await supabase
+        .rpc('accept_invitation', { invite_token: invite.token });
+
+      if (acceptError) {
+        console.error("Error accepting invite:", acceptError);
+        return false;
+      }
+
+      const resultObj = result as Record<string, unknown>;
+      if (resultObj?.success) {
+        toast.success(`Convite aceito! Bem-vindo à ${invite.org_name}`);
+        await refreshOrg();
+        return true;
+      }
+      return false;
+    } catch (err) {
+      console.error("Error checking pending invites:", err);
+      return false;
+    }
+  }, [user?.email, refreshOrg]);
+
+  // Auto-check for pending invites on mount
+  useEffect(() => {
+    if (authLoading || orgLoading || orgContextLoading) return;
+    if (hasOrganization === true || organizations.length > 0) return;
+    if (!user?.email) return;
+
+    checkAndAcceptPendingInvites();
+  }, [authLoading, orgLoading, orgContextLoading, hasOrganization, organizations, user?.email, checkAndAcceptPendingInvites]);
+
   const handleCheckStatus = async () => {
     setIsChecking(true);
     try {
-      await refreshOrg();
+      const accepted = await checkAndAcceptPendingInvites();
+      if (!accepted) {
+        await refreshOrg();
+      }
     } finally {
       setIsChecking(false);
     }
