@@ -82,7 +82,14 @@ export default function AcceptInvitePage() {
       }, 2000);
     } catch (error: any) {
       console.error("Error accepting invite:", error);
-      toast.error(error.message || "Erro ao aceitar convite");
+      const msg = error.message || "";
+      if (msg.includes("destinado a outro email") && inviteInfo?.email) {
+        toast.error(
+          `Este convite é exclusivo para ${inviteInfo.email}. Faça logout e entre com esse email para aceitar.`
+        );
+      } else {
+        toast.error(msg || "Erro ao aceitar convite");
+      }
     } finally {
       setIsAccepting(false);
     }
