@@ -62,15 +62,6 @@ function parseSections(markdown: string) {
   return sections;
 }
 
-/** Highlight status keywords inline */
-function highlightStatuses(text: string): string {
-  return text
-    .replace(/\b(critical|crítico|crítica)\b/gi, '<span class="inline-flex items-center rounded-md bg-destructive/15 px-1.5 py-0.5 text-[11px] font-semibold text-destructive uppercase tracking-wide">$1</span>')
-    .replace(/\b(risk|risco)\b/gi, '<span class="inline-flex items-center rounded-md bg-orange-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-orange-600 dark:text-orange-400 uppercase tracking-wide">$1</span>')
-    .replace(/\b(watch|atenção)\b/gi, '<span class="inline-flex items-center rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wide">$1</span>')
-    .replace(/\b(healthy|saudável)\b/gi, '<span class="inline-flex items-center rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">$1</span>');
-}
-
 function InsightSection({ id, title, content, defaultOpen }: { id: string; title: string; content: string; defaultOpen: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const meta = SECTION_META[id] || { icon: AlertTriangle, color: "text-muted-foreground", label: title };
@@ -116,20 +107,7 @@ function InsightSection({ id, title, content, defaultOpen }: { id: string; title
             [&_th]:text-left [&_th]:font-semibold [&_th]:text-muted-foreground [&_th]:pb-1.5 [&_th]:border-b
             [&_td]:py-1.5 [&_td]:text-foreground/80 [&_td]:border-b [&_td]:border-border/50
           ">
-            <ReactMarkdown
-              components={{
-                li: ({ children, ...props }) => (
-                  <li {...props}>
-                    <span dangerouslySetInnerHTML={{ __html: highlightStatuses(String(children)) }} />
-                  </li>
-                ),
-                p: ({ children, ...props }) => (
-                  <p {...props}>
-                    <span dangerouslySetInnerHTML={{ __html: highlightStatuses(String(children)) }} />
-                  </p>
-                ),
-              }}
-            >{content}</ReactMarkdown>
+            <ReactMarkdown>{content}</ReactMarkdown>
           </div>
         </div>
       )}
