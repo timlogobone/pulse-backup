@@ -1,8 +1,8 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Brain, Sparkles, RefreshCw } from "lucide-react";
+import { Brain, Sparkles, RefreshCw, ChevronDown, ChevronRight, Zap, Shield, TrendingUp, BarChart3, Target, CalendarClock, AlertTriangle, Database } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import ReactMarkdown from "react-markdown";
@@ -23,7 +23,80 @@ interface OrgCognitiveCardProps {
 }
 
 const CACHE_KEY = "org-cognitive-insights";
-const CACHE_TTL = 30 * 60 * 1000; // 30 minutes
+const CACHE_TTL = 30 * 60 * 1000;
+
+const SECTION_META: Record<string, { icon: React.ElementType; color: string; label: string }> = {
+  "1": { icon: Zap, color: "text-primary", label: "Leitura Executiva" },
+  "2": { icon: Shield, color: "text-blue-500", label: "Saúde do Portfólio" },
+  "3": { icon: TrendingUp, color: "text-emerald-500", label: "Top Movers" },
+  "4": { icon: BarChart3, color: "text-amber-500", label: "Diagnóstico por Loja" },
+  "5": { icon: Target, color: "text-violet-500", label: "Oportunidades e Riscos" },
+  "6": { icon: CalendarClock, color: "text-rose-500", label: "Plano de Ação (72h)" },
+  "7": { icon: CalendarClock, color: "text-cyan-500", label: "Próxima Semana" },
+  "8": { icon: Database, color: "text-muted-foreground", label: "Dados e Confiança" },
+};
+
+function parseSections(markdown: string) {
+  // Split by [N] headers
+  const sectionRegex = /\[(\d+)\]\s*([^\n]*)/g;
+  const sections: { id: string; title: string; content: string }[] = [];
+  const matches = [...markdown.matchAll(sectionRegex)];
+
+  if (matches.length === 0) {
+    return [{ id: "0", title: "Análise", content: markdown }];
+  }
+
+  for (let i = 0; i < matches.length; i++) {
+    const match = matches[i];
+    const nextMatch = matches[i + 1];
+    const start = (match.index ?? 0) + match[0].length;
+    const end = nextMatch?.index ?? markdown.length;
+    const content = markdown.slice(start, end).trim();
+    sections.push({
+      id: match[1],
+      title: match[2].trim() || SECTION_META[match[1]]?.label || `Seção ${match[1]}`,
+      content,
+    });
+  }
+
+  return sections;
+}
+
+function InsightSection({ id, title, content, defaultOpen }: { id: string; title: string; content: string; defaultOpen: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const meta = SECTION_META[id] || { icon: AlertTriangle, color: "text-muted-foreground", label: title };
+  const Icon = meta.icon;
+
+  return (
+    <div className="border rounded-lg overflow-hidden">
+      <button
+        onClick={() => setOpen(!open)}
+        className="w-full flex items-center gap-2.5 px-4 py-3 text-left hover:bg-muted/50 transition-colors"
+      >
+        <Icon className={cn("h-4 w-4 shrink-0", meta.color)} />
+        <span className="flex-1 text-sm font-semibold truncate">{title}</span>
+        {open ? (
+          <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+        ) : (
+          <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+        )}
+      </button>
+      {open && (
+        <div className="px-4 pb-4 pt-1 border-t">
+          <div className="prose prose-sm dark:prose-invert max-w-none
+            prose-headings:text-sm prose-headings:font-semibold prose-headings:mb-2 prose-headings:mt-3
+            prose-p:text-sm prose-p:leading-relaxed prose-p:text-muted-foreground
+            prose-li:text-sm prose-li:text-muted-foreground prose-li:leading-relaxed
+            prose-strong:text-foreground prose-strong:font-semibold
+            prose-ul:my-1 prose-ol:my-1
+          ">
+            <ReactMarkdown>{content}</ReactMarkdown>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function OrgCognitiveCard({
   accounts,
@@ -43,6 +116,11 @@ export function OrgCognitiveCard({
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const sections = useMemo(() => {
+    if (!insights?.markdown) return [];
+    return parseSections(insights.markdown);
+  }, [insights?.markdown]);
 
   const generate = useCallback(async () => {
     setLoading(true);
@@ -130,9 +208,17 @@ export function OrgCognitiveCard({
           <p className="text-sm text-destructive text-center py-2">{error}</p>
         )}
 
-        {insights && !loading && (
-          <div className="prose prose-sm dark:prose-invert max-w-none">
-            <ReactMarkdown>{insights.markdown}</ReactMarkdown>
+        {insights && !loading && sections.length > 0 && (
+          <div className="space-y-2">
+            {sections.map((section, i) => (
+              <InsightSection
+                key={section.id}
+                id={section.id}
+                title={section.title}
+                content={section.content}
+                defaultOpen={i === 0}
+              />
+            ))}
           </div>
         )}
       </CardContent>
