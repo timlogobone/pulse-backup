@@ -506,13 +506,13 @@ export function AccountLayout({ children }: AccountLayoutProps) {
             {!isCollapsed && accounts.length > 0 && (
               <div className="p-3 border-b border-sidebar-border">
                 <Select value={currentAccount?.id || ""} onValueChange={handleAccountChange}>
-                  <SelectTrigger className="w-full bg-sidebar-accent border-sidebar-border text-sidebar-foreground h-10 text-sm">
+                  <SelectTrigger className="w-full bg-sidebar-accent border-sidebar-border text-sidebar-foreground h-9 text-sm">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
                       <AccountLogoUpload
                         accountId={currentAccount?.id || ""}
                         logoUrl={currentAccount?.logo_url ?? null}
                         accountName={currentAccount?.name || ""}
-                        size="sm"
+                        size="xs"
                       />
                       <span className="truncate text-left">{currentAccount?.name || "Selecionar"}</span>
                     </div>
@@ -540,7 +540,7 @@ export function AccountLayout({ children }: AccountLayoutProps) {
               <div className="p-2 border-b border-sidebar-border flex justify-center">
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg overflow-hidden cursor-default">
+                    <div className="flex items-center justify-center cursor-default">
                       <AccountLogoUpload
                         accountId={currentAccount.id}
                         logoUrl={currentAccount.logo_url ?? null}

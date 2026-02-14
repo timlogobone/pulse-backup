@@ -26,7 +26,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ECOMMERCE_PLATFORMS, ACCOUNT_ROLES, ECOMMERCE_SEGMENTS } from "@/lib/constants";
-import { Loader2, Pencil, Save, X, Users } from "lucide-react";
+import { Camera, Loader2, Pencil, Save, X, Users } from "lucide-react";
 import { AccountLogoUpload } from "@/components/org/AccountLogoUpload";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -184,19 +184,38 @@ export default function SettingsPage() {
         {/* Account Logo */}
         <div className="glass-card p-6">
           <h3 className="text-lg font-semibold mb-4">Logo da Conta</h3>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-5">
             <AccountLogoUpload
               accountId={currentAccount.id}
               logoUrl={(currentAccount as any).logo_url ?? null}
               accountName={currentAccount.name}
-              size="md"
+              size="lg"
               editable={canEdit}
               onUploaded={() => refreshAccounts()}
             />
-            <div>
-              <p className="text-sm text-muted-foreground">
-                {canEdit ? "Passe o mouse sobre o ícone para trocar o logo" : "Logo da conta"}
+            <div className="space-y-1">
+              <p className="text-sm font-medium">
+                {(currentAccount as any).logo_url ? "Logo da conta" : "Sem logo definido"}
               </p>
+              <p className="text-xs text-muted-foreground">
+                {canEdit
+                  ? "Clique no ícone para enviar ou trocar o logo. Você poderá recortar a imagem antes de salvar."
+                  : "Apenas administradores podem alterar o logo."}
+              </p>
+              {canEdit && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => {
+                    const input = document.querySelector<HTMLInputElement>('.glass-card input[type="file"]');
+                    input?.click();
+                  }}
+                >
+                  <Camera className="h-3.5 w-3.5 mr-1.5" />
+                  {(currentAccount as any).logo_url ? "Trocar Logo" : "Adicionar Logo"}
+                </Button>
+              )}
             </div>
           </div>
         </div>
