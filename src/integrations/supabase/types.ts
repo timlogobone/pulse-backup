@@ -479,6 +479,7 @@ export type Database = {
           currency: string | null
           id: string
           is_active: boolean | null
+          logo_url: string | null
           name: string
           org_id: string
           platform: string | null
@@ -490,6 +491,7 @@ export type Database = {
           currency?: string | null
           id?: string
           is_active?: boolean | null
+          logo_url?: string | null
           name: string
           org_id: string
           platform?: string | null
@@ -501,6 +503,7 @@ export type Database = {
           currency?: string | null
           id?: string
           is_active?: boolean | null
+          logo_url?: string | null
           name?: string
           org_id?: string
           platform?: string | null

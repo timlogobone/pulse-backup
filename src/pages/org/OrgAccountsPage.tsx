@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, Store, ArrowRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { CreateAccountDialog } from "@/components/org/CreateAccountDialog";
+import { AccountLogoUpload } from "@/components/org/AccountLogoUpload";
 
 interface Account {
   id: string;
@@ -16,6 +17,7 @@ interface Account {
   platform: string | null;
   segment: string | null;
   is_active: boolean;
+  logo_url: string | null;
 }
 
 export default function OrgAccountsPage() {
@@ -32,8 +34,8 @@ export default function OrgAccountsPage() {
       try {
         const { data, error } = await supabase
           .from("ecommerce_accounts")
-          .select("id, name, platform, segment, is_active")
-          .eq("org_id", currentOrg.id)
+        .select("id, name, platform, segment, is_active, logo_url")
+        .eq("org_id", currentOrg.id)
           .order("name");
 
         if (error) throw error;
@@ -117,9 +119,14 @@ export default function OrgAccountsPage() {
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
-                        <Store className="h-5 w-5 text-primary" />
-                      </div>
+                      <AccountLogoUpload
+                        accountId={account.id}
+                        logoUrl={account.logo_url}
+                        accountName={account.name}
+                        size="sm"
+                        editable={isOrgAdmin}
+                        onUploaded={() => fetchAccounts()}
+                      />
                       <div>
                         <CardTitle className="text-lg">{account.name}</CardTitle>
                         <CardDescription className="text-xs">
