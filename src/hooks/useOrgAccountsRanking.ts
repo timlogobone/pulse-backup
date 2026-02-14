@@ -1,7 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrg } from "@/contexts/OrgContext";
-import { format, subDays } from "date-fns";
+import { format, subDays, differenceInHours } from "date-fns";
+
+export type RiskStatus = "healthy" | "warning" | "critical";
+
+export interface IntegrationInfo {
+  provider: string;
+  status: string | null;
+  lastSyncAt: string | null;
+  lastError: string | null;
+}
 
 export interface AccountRanking {
   id: string;
@@ -12,8 +21,15 @@ export interface AccountRanking {
   roas: number;
   orders: number;
   ticket: number;
+  prevRevenue: number;
+  prevSpend: number;
+  prevOrders: number;
+  revenueChange: number | null;
+  riskStatus: RiskStatus;
   hasIntegration: boolean;
   lastSyncAt: string | null;
+  lastError: string | null;
+  integrations: IntegrationInfo[];
 }
 
 export interface OrgTrendPoint {
@@ -23,13 +39,32 @@ export interface OrgTrendPoint {
   spend: number;
 }
 
+export interface OrgConsolidated {
+  totalRevenue: number;
+  totalSpend: number;
+  totalOrders: number;
+  avgTicket: number;
+  avgRoas: number;
+  prevTotalRevenue: number;
+  prevTotalSpend: number;
+  prevTotalOrders: number;
+  prevAvgTicket: number;
+  prevAvgRoas: number;
+}
+
+export interface OrgRankingData {
+  accounts: AccountRanking[];
+  trend: OrgTrendPoint[];
+  consolidated: OrgConsolidated;
+}
+
 export function useOrgAccountsRanking() {
   const { currentOrg } = useOrg();
 
   return useQuery({
     queryKey: ["org-accounts-ranking", currentOrg?.id],
-    queryFn: async (): Promise<{ accounts: AccountRanking[]; trend: OrgTrendPoint[] }> => {
-      if (!currentOrg) return { accounts: [], trend: [] };
+    queryFn: async (): Promise<OrgRankingData> => {
+      if (!currentOrg) return { accounts: [], trend: [], consolidated: emptyConsolidated() };
 
       // Fetch active accounts
       const { data: accounts, error: accError } = await supabase
@@ -39,48 +74,96 @@ export function useOrgAccountsRanking() {
         .eq("is_active", true);
 
       if (accError) throw accError;
-      if (!accounts || accounts.length === 0) return { accounts: [], trend: [] };
+      if (!accounts || accounts.length === 0)
+        return { accounts: [], trend: [], consolidated: emptyConsolidated() };
 
       const accountIds = accounts.map((a) => a.id);
       const today = new Date();
-      const thirtyDaysAgo = format(subDays(today, 29), "yyyy-MM-dd");
+
+      // Current period: last 30 days
+      const currentStart = format(subDays(today, 29), "yyyy-MM-dd");
       const todayStr = format(today, "yyyy-MM-dd");
 
-      // Fetch KPI data for last 30 days
-      const { data: kpiData, error: kpiError } = await supabase
-        .from("kpi_daily")
-        .select("account_id, date, revenue, spend, orders_approved")
-        .in("account_id", accountIds)
-        .gte("date", thirtyDaysAgo)
-        .lte("date", todayStr);
+      // Previous period: 30-59 days ago
+      const prevStart = format(subDays(today, 59), "yyyy-MM-dd");
+      const prevEnd = format(subDays(today, 30), "yyyy-MM-dd");
 
-      if (kpiError) throw kpiError;
+      // Fetch both periods in parallel
+      const [currentKpiRes, prevKpiRes, integrationsRes] = await Promise.all([
+        supabase
+          .from("kpi_daily")
+          .select("account_id, date, revenue, spend, orders_approved")
+          .in("account_id", accountIds)
+          .gte("date", currentStart)
+          .lte("date", todayStr),
+        supabase
+          .from("kpi_daily")
+          .select("account_id, revenue, spend, orders_approved")
+          .in("account_id", accountIds)
+          .gte("date", prevStart)
+          .lte("date", prevEnd),
+        supabase
+          .from("account_integrations")
+          .select("account_id, last_sync_at, status, last_error, provider")
+          .in("account_id", accountIds),
+      ]);
 
-      // Fetch integrations status
-      const { data: integrations } = await supabase
-        .from("account_integrations")
-        .select("account_id, last_sync_at, status")
-        .in("account_id", accountIds);
+      if (currentKpiRes.error) throw currentKpiRes.error;
+      if (prevKpiRes.error) throw prevKpiRes.error;
+
+      const kpiData = currentKpiRes.data || [];
+      const prevKpiData = prevKpiRes.data || [];
+      const integrations = integrationsRes.data || [];
 
       // Build per-account ranking
-      const rankingMap = new Map<string, AccountRanking>();
-      for (const acc of accounts) {
-        const accKpi = (kpiData || []).filter((k) => k.account_id === acc.id);
+      const accountsRanking: AccountRanking[] = accounts.map((acc) => {
+        // Current period
+        const accKpi = kpiData.filter((k) => k.account_id === acc.id);
         const revenue = accKpi.reduce((s, k) => s + (k.revenue || 0), 0);
         const spend = accKpi.reduce((s, k) => s + (k.spend || 0), 0);
         const orders = accKpi.reduce((s, k) => s + (k.orders_approved || 0), 0);
         const roas = spend > 0 ? revenue / spend : 0;
         const ticket = orders > 0 ? revenue / orders : 0;
 
-        const accIntegrations = (integrations || []).filter((i) => i.account_id === acc.id);
-        const hasIntegration = accIntegrations.length > 0;
-        const lastSyncAt = accIntegrations
-          .map((i) => i.last_sync_at)
-          .filter(Boolean)
-          .sort()
-          .reverse()[0] || null;
+        // Previous period
+        const prevKpi = prevKpiData.filter((k) => k.account_id === acc.id);
+        const prevRevenue = prevKpi.reduce((s, k) => s + (k.revenue || 0), 0);
+        const prevSpend = prevKpi.reduce((s, k) => s + (k.spend || 0), 0);
+        const prevOrders = prevKpi.reduce((s, k) => s + (k.orders_approved || 0), 0);
 
-        rankingMap.set(acc.id, {
+        const revenueChange =
+          prevRevenue > 0 ? ((revenue - prevRevenue) / prevRevenue) * 100 : null;
+
+        // Integrations
+        const accIntegrations = integrations.filter((i) => i.account_id === acc.id);
+        const hasIntegration = accIntegrations.length > 0;
+        const lastSyncAt =
+          accIntegrations
+            .map((i) => i.last_sync_at)
+            .filter(Boolean)
+            .sort()
+            .reverse()[0] || null;
+        const lastError =
+          accIntegrations.find((i) => i.last_error)?.last_error || null;
+
+        const integrationInfos: IntegrationInfo[] = accIntegrations.map((i) => ({
+          provider: i.provider,
+          status: i.status,
+          lastSyncAt: i.last_sync_at,
+          lastError: i.last_error,
+        }));
+
+        // Risk status
+        const riskStatus = calculateRiskStatus(
+          revenue,
+          revenueChange,
+          roas,
+          spend,
+          orders,
+          lastSyncAt
+        );
+
+        return {
           id: acc.id,
           name: acc.name,
           platform: acc.platform,
@@ -89,25 +172,33 @@ export function useOrgAccountsRanking() {
           roas,
           orders,
           ticket,
+          prevRevenue,
+          prevSpend,
+          prevOrders,
+          revenueChange,
+          riskStatus,
           hasIntegration,
           lastSyncAt,
-        });
-      }
+          lastError,
+          integrations: integrationInfos,
+        };
+      });
 
-      // Build daily trend (aggregated across all accounts)
+      accountsRanking.sort((a, b) => b.revenue - a.revenue);
+
+      // Build daily trend
       const trendMap = new Map<string, { revenue: number; spend: number }>();
       for (let i = 0; i < 30; i++) {
         const d = format(subDays(today, 29 - i), "yyyy-MM-dd");
         trendMap.set(d, { revenue: 0, spend: 0 });
       }
-      for (const k of kpiData || []) {
+      for (const k of kpiData) {
         const entry = trendMap.get(k.date);
         if (entry) {
           entry.revenue += k.revenue || 0;
           entry.spend += k.spend || 0;
         }
       }
-
       const trend: OrgTrendPoint[] = Array.from(trendMap.entries()).map(([date, vals]) => ({
         date,
         label: format(new Date(date + "T12:00:00"), "dd/MM"),
@@ -115,11 +206,76 @@ export function useOrgAccountsRanking() {
         spend: vals.spend,
       }));
 
-      const accountsRanking = Array.from(rankingMap.values()).sort((a, b) => b.revenue - a.revenue);
+      // Consolidated
+      const totalRevenue = accountsRanking.reduce((s, a) => s + a.revenue, 0);
+      const totalSpend = accountsRanking.reduce((s, a) => s + a.spend, 0);
+      const totalOrders = accountsRanking.reduce((s, a) => s + a.orders, 0);
+      const prevTotalRevenue = accountsRanking.reduce((s, a) => s + a.prevRevenue, 0);
+      const prevTotalSpend = accountsRanking.reduce((s, a) => s + a.prevSpend, 0);
+      const prevTotalOrders = accountsRanking.reduce((s, a) => s + a.prevOrders, 0);
 
-      return { accounts: accountsRanking, trend };
+      const consolidated: OrgConsolidated = {
+        totalRevenue,
+        totalSpend,
+        totalOrders,
+        avgTicket: totalOrders > 0 ? totalRevenue / totalOrders : 0,
+        avgRoas: totalSpend > 0 ? totalRevenue / totalSpend : 0,
+        prevTotalRevenue,
+        prevTotalSpend,
+        prevTotalOrders,
+        prevAvgTicket: prevTotalOrders > 0 ? prevTotalRevenue / prevTotalOrders : 0,
+        prevAvgRoas: prevTotalSpend > 0 ? prevTotalRevenue / prevTotalSpend : 0,
+      };
+
+      return { accounts: accountsRanking, trend, consolidated };
     },
     enabled: !!currentOrg,
     staleTime: 60000,
   });
+}
+
+function calculateRiskStatus(
+  revenue: number,
+  revenueChange: number | null,
+  roas: number,
+  spend: number,
+  orders: number,
+  lastSyncAt: string | null
+): RiskStatus {
+  let score = 0;
+
+  // Revenue drop > 20%
+  if (revenueChange !== null && revenueChange < -20) score += 2;
+  else if (revenueChange !== null && revenueChange < -10) score += 1;
+
+  // ROAS below 1.0 (losing money on ads)
+  if (spend > 0 && roas < 1.0) score += 2;
+
+  // No orders in period
+  if (orders === 0 && revenue === 0) score += 1;
+
+  // Sync stale > 24h
+  if (lastSyncAt) {
+    const hoursSinceSync = differenceInHours(new Date(), new Date(lastSyncAt));
+    if (hoursSinceSync > 24) score += 1;
+  }
+
+  if (score >= 3) return "critical";
+  if (score >= 1) return "warning";
+  return "healthy";
+}
+
+function emptyConsolidated(): OrgConsolidated {
+  return {
+    totalRevenue: 0,
+    totalSpend: 0,
+    totalOrders: 0,
+    avgTicket: 0,
+    avgRoas: 0,
+    prevTotalRevenue: 0,
+    prevTotalSpend: 0,
+    prevTotalOrders: 0,
+    prevAvgTicket: 0,
+    prevAvgRoas: 0,
+  };
 }
