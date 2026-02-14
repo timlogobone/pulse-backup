@@ -1,120 +1,159 @@
+# Org Dashboard V2 — Plano de Implementacao
 
-# Correção Completa: Sistema Multi-Tenant - Permissões, Acessos e Convites
+Dado o volume de melhorias solicitadas, o plano esta dividido em **3 fases** para que cada entrega ja funcione de forma independente. A Fase 1 cobre as melhorias de maior impacto com menor esforco.
 
-## Problemas Identificados
+---
 
-### 1. Org Owner/Admin nao ve menu Configuracoes ao entrar em uma loja
-**Causa raiz**: Quando o org_owner entra numa conta onde NAO esta na tabela `account_members` (ex: Criare Fitness, Feed Zone, Letty Cosmeticos), o `AccountContext` retorna `currentAccountRole = null`. O `AccountLayout` faz fallback para `"account_viewer"`, que por padrao tem TODAS as permissoes de Configuracoes bloqueadas.
+## Fase 1 — KPI Cards com Variacao + Saude da Org + Ranking Melhorado
 
-**Correcao**: No `AccountLayout` e no `AccountProtectedRoute`, tratar `isOrgAdmin` e `isSuperadmin` como acesso total (equivalente a `account_admin`), independente de existir registro em `account_members`.
+### 1.1 Refatorar `useOrgAccountsRanking` para incluir dados do periodo anterior
 
-### 2. Nao ha painel na organizacao para gerenciar permissoes por conta
-**Problema**: A pagina `AccountMembersPage` permite gerenciar permissoes individuais de membros, mas o org owner precisa acessar CADA conta separadamente. Nao existe uma visao centralizada na organizacao.
+O hook atual ja busca 30 dias de `kpi_daily`. Sera expandido para buscar tambem o periodo anterior (dia 30-59 atras), permitindo calcular deltas (variacao %).
 
-**Correcao**: Adicionar na pagina `OrgUsersPage` (/org/users) a capacidade de ver e gerenciar em quais contas cada usuario esta e com quais papeis/permissoes. Incluir um botao para atribuir usuarios a contas diretamente da visao da organizacao.
+Novos campos retornados por conta:
 
-### 3. Falta opcao de atribuir usuarios existentes da org a contas
-**Problema**: Hoje so e possivel atribuir usuarios a contas via convite (OrgInvitesPage) ou pela tela de Membros dentro de cada conta. Nao ha fluxo direto do org owner para dizer "usuario X agora tem acesso a conta Y com papel Z".
+- `prevRevenue`, `prevSpend`, `prevOrders` (periodo anterior)
+- `revenueChange` (delta %)
+- `riskStatus`: badge semaforo baseado em regras (queda receita > 20%, ROAS < 1, sem sync > 24h)
 
-**Correcao**: Na pagina OrgUsersPage, adicionar botao "Gerenciar Acessos" para cada membro, com um sheet/dialog que mostra todas as contas da org e permite atribuir/remover acesso e definir o papel.
+Novos campos retornados no consolidado:
 
-## Plano de Implementacao
+- `totalSpend`, `totalOrders`, `avgTicket` (periodo atual)
+- `prevTotalRevenue`, `prevTotalSpend`, `prevTotalOrders`, `prevAvgTicket`, `prevAvgRoas` (periodo anterior)
 
-### Etapa 1: Corrigir getEffectivePermissions para org admins e superadmins
+Tambem sera adicionada a busca por `account_integrations.last_error` e `status` para o diagnostico de integracao.
 
-**Arquivo**: `src/lib/permissions.ts`
-- Adicionar parametro opcional `isOrgAdminOrSuper` a funcao `getEffectivePermissions`
-- Quando `true`, retornar todas as permissoes como `true` (mesmo comportamento de account_admin)
+### 1.2 KPI Cards com variacao (VS periodo anterior)
 
-**Arquivo**: `src/components/layouts/AccountLayout.tsx`
-- No calculo de `effectivePermissions`, passar `isOrgAdmin || isSuperadmin` para a funcao
-- Isso garante que org owners vejam TODOS os menus ao entrar em qualquer conta
+Os 4 cards atuais serao expandidos para **6 cards** com delta %:
 
-**Arquivo**: `src/components/auth/AccountProtectedRoute.tsx`
-- Adicionar check de `isOrgAdmin` (do OrgContext) alem do `isSuperadmin` existente
-- Org admins terao bypass de permissao em todas as rotas
+1. Receita (30d) + delta vs 30d anteriores
+2. Investimento (30d) + delta
+3. Pedidos (30d) + delta
+4. Ticket Medio + delta
+5. ROAS Medio + delta
+6. Contas Ativas (sem delta, manter como esta)
 
-### Etapa 2: Adicionar gestao de acessos na pagina OrgUsersPage
+Cada card usara o componente `VariationBadge` que ja existe no projeto para mostrar seta + percentual.
 
-**Arquivo**: `src/pages/org/OrgUsersPage.tsx`
-- Adicionar botao "Gerenciar Acessos" em cada linha de membro
-- Ao clicar, abrir um Sheet lateral mostrando:
-  - Lista de todas as contas da org
-  - Para cada conta: checkbox de acesso + seletor de papel (admin/member/viewer)
-  - Botao de salvar que faz upsert em `account_members`
-- Adicionar coluna "Contas" na tabela mostrando quantas contas o usuario tem acesso
+### 1.3 Card "Saude da Org" (semaforo de contas em risco)
 
-### Etapa 3: Melhorar a pagina AccountMembersPage
+Um novo card abaixo dos KPIs com 4 indicadores:
 
-**Arquivo**: `src/pages/account/AccountMembersPage.tsx`
-- Verificar que org admins (sem registro em account_members) podem acessar e gerenciar a pagina
-- O `isAccountAdmin` do AccountContext ja contempla `isOrgAdmin`, entao a UI deve funcionar corretamente apos Etapa 1
+- **Queda de receita > 20%** — conta vermelha se caiu muito vs periodo anterior
+- **ROAS abaixo de 1.0** — conta com retorno negativo
+- **Sem sync > 24h** — integracao desatualizada
+- **Sem pedidos no periodo** — conta ativa mas sem atividade
 
-### Etapa 4: Contexto - garantir que AccountContext exponha isOrgAdmin
+Cada indicador mostra contagem + lista expansivel (clicavel para navegar direto a conta).
 
-**Arquivo**: `src/contexts/AccountContext.tsx`
-- Ja esta correto: `isAccountAdmin` inclui `isOrgAdmin` (linha 70)
-- Verificar que `currentPermissions` nao bloqueia org admins mesmo quando null
+### 1.4 Card "Qualidade dos Dados"
+
+Card com checklist visual:
+
+- Contas sem pedidos sincronizados (0 orders nos 30d)
+- Contas com Ads desconectado (sem `account_integrations` com provider meta/google)
+- Contas sem integracao nenhuma
+- Ultimo sync por provedor (resumo)
+
+### 1.5 Ranking melhorado
+
+Adicionar colunas a tabela existente:
+
+- **Delta Receita %** — variacao vs periodo anterior com `VariationBadge`
+- **Status de Risco** — badge colorido (verde/amarelo/vermelho)
+- **Status de integracao** — melhorar para mostrar icone de erro quando `last_error` nao for null
+
+### 1.6 Atalhos Admin
+
+Bloco compacto abaixo do header com:
+
+- Convites pendentes (contagem) + link para `/org/invites`
+- Membros ativos (contagem) + link para `/org/users`
+
+---
+
+## Fase 2 — Analitica Avancada + Projecao
+
+### 2.1 Concentracao Pareto
+
+Card com barra horizontal mostrando:
+
+- % da receita no Top 1 conta
+- % da receita no Top 3 contas
+- % da receita no Top 5 contas
+
+Usa os dados ja calculados no ranking (ordenado por receita).
+
+### 2.2 Distribuicao de Performance
+
+Tabela compacta com percentis P25 / P50 / P75 de:
+
+- Receita
+- ROAS
+- Ticket Medio
+
+Calculado client-side a partir do ranking ja carregado.
+
+### 2.3 Projecao MTD
+
+Usando o `calculateProjection` de `src/lib/projections.ts` que ja existe, gerar projecao consolidada da org:
+
+- Receita MTD atual
+- Projecao fim do mes (base / otimista / pessimista)
+- Gap para meta (se existir `plan_month_targets` para alguma conta)
+
+Requer buscar dados MTD (dia 1 do mes ate hoje) separadamente no hook.
+
+---
+
+## Fase 3 — Insights Cognitivos + Filtros Globais
+
+### 3.1 Card IA Cognitiva da Organizacao
+
+Card com botao "Gerar Analise" que chama uma edge function dedicada (`generate-org-insights`) com payload consolidado:
+
+- Top 3 oportunidades + Top 3 riscos
+- 1 recomendacao por conta critica
+- Botao "Abrir Feed de Insights" (link para `/insights` da conta em questao)
+
+Requer nova edge function + secret `LOVABLE_API_KEY` (ja existe).
+
+### 3.2 Filtros Globais no Topo
+
+Seletor de periodo fixo no topo da pagina:
+
+- Hoje / Ontem / 7d / 30d / MTD / Mês passado / Personalizado
+- Toggle "vs periodo anterior" (ja sera implementado na Fase 1 com 30d fixo)
+
+Isso exige parametrizar o hook `useOrgAccountsRanking` para aceitar periodo dinamico.
+
+---
 
 ## Detalhes Tecnicos
 
-### Mudanca em getEffectivePermissions
-```typescript
-export function getEffectivePermissions(
-  role: string,
-  customPermissions?: Record<string, boolean> | null,
-  isOrgAdminOrSuper?: boolean // NOVO parametro
-): Record<string, boolean> {
-  const result: Record<string, boolean> = {};
-  for (const perm of FEATURE_PERMISSIONS) {
-    if (role === "account_admin" || isOrgAdminOrSuper) {
-      result[perm.key] = true;
-    } else {
-      // ... logica existente
-    }
-  }
-  return result;
-}
-```
+### Arquivos a criar
 
-### Mudanca em AccountLayout (effectivePermissions)
-```typescript
-const effectivePermissions = useMemo(() => {
-  return getEffectivePermissions(
-    currentAccountRole || "account_viewer",
-    currentPermissions,
-    isAccountAdmin // Ja inclui isOrgAdmin e isSuperadmin
-  );
-}, [currentAccountRole, currentPermissions, isAccountAdmin]);
-```
+- `src/components/org/OrgHealthCard.tsx` — semaforo de contas em risco
+- `src/components/org/OrgDataQualityCard.tsx` — qualidade dos dados
+- `src/components/org/OrgParetoCard.tsx` — concentracao Pareto (Fase 2)
+- `src/components/org/OrgDistributionCard.tsx` — percentis (Fase 2)
+- `src/components/org/OrgProjectionCard.tsx` — projecao MTD (Fase 2)
+- `supabase/functions/generate-org-insights/index.ts` — edge function IA (Fase 3)
 
-### Mudanca em AccountProtectedRoute
-```typescript
-// Adicionar isOrgAdmin ao bypass
-const { isOrgAdmin } = useOrg();
+### Arquivos a editar
 
-const isRouteAllowed = useMemo(() => {
-  if (isSuperadmin === true || isOrgAdmin) return true;
-  // ... resto da logica existente
-}, [/* ... */, isOrgAdmin]);
-```
+- `src/hooks/useOrgAccountsRanking.ts` — expandir queries e interface de retorno
+- `src/hooks/useOrgStats.ts` — adicionar totais de pedidos, ticket, spend e deltas
+- `src/pages/org/OrgDashboardPage.tsx` — montar nova UI com todos os componentes
 
-### Novo componente: Sheet de Gestao de Acessos (OrgUsersPage)
-- Consulta `account_members` para o usuario selecionado
-- Consulta `ecommerce_accounts` para listar todas as contas da org
-- Permite insert/update/delete em `account_members` para cada conta
-- Chama `update_org_usage` apos cada mudanca
+### Dependencias
 
-## Arquivos Afetados
+- Nenhuma nova dependencia necessaria
+- Reutiliza `recharts`, `VariationBadge`, `calculateProjection`, `formatCurrency`/`formatNumber`
 
-1. `src/lib/permissions.ts` - Adicionar parametro isOrgAdminOrSuper
-2. `src/components/layouts/AccountLayout.tsx` - Passar isAccountAdmin para getEffectivePermissions
-3. `src/components/auth/AccountProtectedRoute.tsx` - Adicionar bypass para isOrgAdmin
-4. `src/pages/org/OrgUsersPage.tsx` - Adicionar gestao de acessos por conta (Sheet lateral)
+---
 
-## O que NAO muda
-- Banco de dados (nenhuma migration necessaria)
-- Paginas de convite (ja funcionais)
-- AccountMembersPage (ja funcional, so precisa que a Etapa 1 desbloqueie o acesso)
-- RLS policies (ja corretas)
-- Outros layouts ou contexts
+## Recomendacao
+
+Implementar a **Fase 1 completa** agora (KPI cards com delta, saude da org, qualidade dos dados, ranking melhorado e atalhos admin). Isso ja resolve os problemas mais criticos: "onde eu foco hoje?" e "meus dados estao saudaveis?". As Fases 2 e 3 podem ser implementadas em sequencia.
