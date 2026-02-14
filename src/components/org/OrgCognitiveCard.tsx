@@ -1,24 +1,18 @@
 import React, { useState, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Brain, Sparkles, AlertTriangle, TrendingUp, RefreshCw } from "lucide-react";
+import { Brain, Sparkles, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import ReactMarkdown from "react-markdown";
 import type { AccountRanking, OrgConsolidated } from "@/hooks/useOrgAccountsRanking";
 
-interface OrgInsight {
-  message: string;
-  impact?: string;
-  urgency?: string;
-  accountName?: string;
-}
-
 interface OrgInsightsData {
-  opportunities: OrgInsight[];
-  risks: OrgInsight[];
-  summary: string;
+  markdown: string;
+  summary?: string;
+  opportunities?: any[];
+  risks?: any[];
 }
 
 interface OrgCognitiveCardProps {
@@ -58,7 +52,7 @@ export function OrgCognitiveCard({
         "generate-org-insights",
         {
           body: {
-            accounts: accounts.slice(0, 10).map((a) => ({
+            accounts: accounts.slice(0, 15).map((a) => ({
               name: a.name,
               revenue: a.revenue,
               spend: a.spend,
@@ -88,17 +82,6 @@ export function OrgCognitiveCard({
       setLoading(false);
     }
   }, [accounts, consolidated, orgName, isAgency]);
-
-  const severityColor = (level?: string) => {
-    switch (level) {
-      case "high":
-        return "text-destructive";
-      case "medium":
-        return "text-yellow-600";
-      default:
-        return "text-muted-foreground";
-    }
-  };
 
   return (
     <Card>
@@ -138,6 +121,8 @@ export function OrgCognitiveCard({
             <Skeleton className="h-4 w-3/4" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-5/6" />
           </div>
         )}
 
@@ -146,49 +131,8 @@ export function OrgCognitiveCard({
         )}
 
         {insights && !loading && (
-          <div className="space-y-4">
-            {/* Summary */}
-            <p className="text-sm text-muted-foreground italic">{insights.summary}</p>
-
-            {/* Opportunities */}
-            <div>
-              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2 flex items-center gap-1">
-                <TrendingUp className="h-3 w-3" /> Oportunidades
-              </h4>
-              <div className="space-y-2">
-                {insights.opportunities.map((o, i) => (
-                  <div key={i} className="flex items-start gap-2 text-sm">
-                    <Badge
-                      variant="outline"
-                      className={cn("text-[9px] shrink-0 mt-0.5", severityColor(o.impact))}
-                    >
-                      {o.impact === "high" ? "Alto" : o.impact === "medium" ? "Médio" : "Baixo"}
-                    </Badge>
-                    <span>{o.message}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Risks */}
-            <div>
-              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2 flex items-center gap-1">
-                <AlertTriangle className="h-3 w-3" /> Riscos
-              </h4>
-              <div className="space-y-2">
-                {insights.risks.map((r, i) => (
-                  <div key={i} className="flex items-start gap-2 text-sm">
-                    <Badge
-                      variant="outline"
-                      className={cn("text-[9px] shrink-0 mt-0.5", severityColor(r.urgency))}
-                    >
-                      {r.urgency === "high" ? "Urgente" : r.urgency === "medium" ? "Atenção" : "Baixo"}
-                    </Badge>
-                    <span>{r.message}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+          <div className="prose prose-sm dark:prose-invert max-w-none">
+            <ReactMarkdown>{insights.markdown}</ReactMarkdown>
           </div>
         )}
       </CardContent>
