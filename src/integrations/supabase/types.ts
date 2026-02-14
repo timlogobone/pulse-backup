@@ -620,21 +620,23 @@ export type Database = {
         Row: {
           account_roles: Json | null
           created_at: string | null
-          email: string
+          email: string | null
           expires_at: string | null
           id: string
           invite_scope: Database["public"]["Enums"]["invite_scope"]
           invite_status: Database["public"]["Enums"]["invitation_status"] | null
           invited_by: string | null
+          max_uses: number | null
           org_id: string
           role: Database["public"]["Enums"]["org_role"]
           target_account_id: string | null
           token: string | null
+          uses_count: number | null
         }
         Insert: {
           account_roles?: Json | null
           created_at?: string | null
-          email: string
+          email?: string | null
           expires_at?: string | null
           id?: string
           invite_scope?: Database["public"]["Enums"]["invite_scope"]
@@ -642,15 +644,17 @@ export type Database = {
             | Database["public"]["Enums"]["invitation_status"]
             | null
           invited_by?: string | null
+          max_uses?: number | null
           org_id: string
           role?: Database["public"]["Enums"]["org_role"]
           target_account_id?: string | null
           token?: string | null
+          uses_count?: number | null
         }
         Update: {
           account_roles?: Json | null
           created_at?: string | null
-          email?: string
+          email?: string | null
           expires_at?: string | null
           id?: string
           invite_scope?: Database["public"]["Enums"]["invite_scope"]
@@ -658,10 +662,12 @@ export type Database = {
             | Database["public"]["Enums"]["invitation_status"]
             | null
           invited_by?: string | null
+          max_uses?: number | null
           org_id?: string
           role?: Database["public"]["Enums"]["org_role"]
           target_account_id?: string | null
           token?: string | null
+          uses_count?: number | null
         }
         Relationships: [
           {
@@ -2148,6 +2154,16 @@ export type Database = {
           _platform?: string
           _segment?: string
           _timezone?: string
+        }
+        Returns: Json
+      }
+      create_org_invite: {
+        Args: {
+          _account_roles?: Json
+          _email?: string
+          _max_uses?: number
+          _org_id: string
+          _role?: Database["public"]["Enums"]["org_role"]
         }
         Returns: Json
       }
