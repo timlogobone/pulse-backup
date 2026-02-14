@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccount } from "@/contexts/AccountContext";
+import { useOrg } from "@/contexts/OrgContext";
 import { useUnreadInsights } from "@/hooks/useUnreadInsights";
 import { isPathAllowed, getEffectivePermissions } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
@@ -187,10 +188,14 @@ export function AccountLayout({ children }: AccountLayoutProps) {
     setPeriod,
     orgName,
   } = useAccount();
+  const { isOrgAdmin } = useOrg();
   const { data: unreadCount = 0 } = useUnreadInsights();
   const location = useLocation();
 
   const { isAccountAdmin } = useAccount();
+
+  // Only show "back to org" link for org admins, superadmins, or users with multiple accounts
+  const showBackToOrg = isSuperadmin === true || isOrgAdmin || accounts.length > 1;
 
   // Compute effective permissions for the current user
   const effectivePermissions = useMemo(() => {
@@ -572,29 +577,33 @@ export function AccountLayout({ children }: AccountLayoutProps) {
               {!isCollapsed && <Separator className="my-2 bg-sidebar-border" />}
               {filteredNavGroups.map(group => renderNavGroup(group))}
 
-              <Separator className="my-3 bg-sidebar-border" />
-              {isCollapsed ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
+              {showBackToOrg && (
+                <>
+                  <Separator className="my-3 bg-sidebar-border" />
+                  {isCollapsed ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Link
+                          to="/org"
+                          className="flex items-center justify-center h-10 w-full rounded-lg text-sidebar-foreground hover:bg-muted/50 transition-colors"
+                          onClick={() => setSidebarOpen(false)}
+                        >
+                          <ChevronLeft className="h-5 w-5" />
+                        </Link>
+                      </TooltipTrigger>
+                      <TooltipContent side="right">Voltar para Organização</TooltipContent>
+                    </Tooltip>
+                  ) : (
                     <Link
                       to="/org"
-                      className="flex items-center justify-center h-10 w-full rounded-lg text-sidebar-foreground hover:bg-muted/50 transition-colors"
+                      className="nav-link text-sidebar-foreground"
                       onClick={() => setSidebarOpen(false)}
                     >
-                      <ChevronLeft className="h-5 w-5" />
+                      <ChevronLeft className="h-5 w-5 flex-shrink-0" />
+                      <span className="truncate">Voltar para Organização</span>
                     </Link>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">Voltar para Organização</TooltipContent>
-                </Tooltip>
-              ) : (
-                <Link
-                  to="/org"
-                  className="nav-link text-sidebar-foreground"
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  <ChevronLeft className="h-5 w-5 flex-shrink-0" />
-                  <span className="truncate">Voltar para Organização</span>
-                </Link>
+                  )}
+                </>
               )}
             </nav>
 
