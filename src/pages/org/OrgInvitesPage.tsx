@@ -55,6 +55,7 @@ interface Invitation {
   targetAccountId: string | null;
   targetAccountName?: string | null;
   accountRoles: Record<string, AccountRole> | null;
+  token: string | null;
 }
 
 interface Account {
@@ -116,6 +117,7 @@ export default function OrgInvitesPage() {
         targetAccountId: inv.target_account_id,
         targetAccountName: inv.ecommerce_accounts?.name || null,
         accountRoles: inv.account_roles || null,
+        token: inv.token || null,
       }));
     },
     enabled: !!currentOrg?.id,
@@ -310,12 +312,15 @@ export default function OrgInvitesPage() {
     });
   };
 
-  const copyInviteLink = (inviteId: string) => {
-    const invite = invites?.find(i => i.id === inviteId);
-    if (!invite) return;
-    
-    // We need to get the token - for now show toast with instruction
-    toast.info("O link foi enviado quando o convite foi criado");
+  const copyInviteLink = (invite: Invitation) => {
+    if (!invite.token) {
+      toast.error("Token não disponível para este convite");
+      return;
+    }
+    const slug = currentOrg?.slug || currentOrg?.id || "";
+    const link = `${window.location.origin}/invite/${slug}/${invite.token}`;
+    navigator.clipboard.writeText(link);
+    toast.success("Link copiado!");
   };
 
   return (
@@ -542,15 +547,25 @@ export default function OrgInvitesPage() {
                       {isOrgAdmin && (
                         <TableCell className="text-right">
                           {invite.status === "pending" && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-destructive hover:text-destructive"
-                              onClick={() => revokeInvite.mutate(invite.id)}
-                              disabled={revokeInvite.isPending}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            <div className="flex items-center justify-end gap-1">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => copyInviteLink(invite)}
+                              >
+                                <Copy className="h-4 w-4 mr-1" />
+                                Copiar Link
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-destructive hover:text-destructive"
+                                onClick={() => revokeInvite.mutate(invite.id)}
+                                disabled={revokeInvite.isPending}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
                           )}
                         </TableCell>
                       )}
