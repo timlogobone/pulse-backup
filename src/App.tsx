@@ -6,10 +6,12 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { OrgProvider } from "@/contexts/OrgContext";
 import { AccountProvider } from "@/contexts/AccountContext";
+import { ImpersonationProvider } from "@/contexts/ImpersonationContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { OrgProtectedRoute } from "@/components/auth/OrgProtectedRoute";
 import { AccountProtectedRoute } from "@/components/auth/AccountProtectedRoute";
 import { PWAInstallPrompt } from "@/components/pwa/PWAInstallPrompt";
+import { ImpersonationBanner } from "@/components/shared/ImpersonationBanner";
 
 // Public pages
 import LandingPage from "./pages/LandingPage";
@@ -33,6 +35,9 @@ import SuperAdminAccountsPage from "./pages/superadmin/SuperAdminAccountsPage";
 import SuperAdminUsersPage from "./pages/superadmin/SuperAdminUsersPage";
 import SuperAdminInvitesPage from "./pages/superadmin/SuperAdminInvitesPage";
 import SuperAdminPlansPage from "./pages/superadmin/SuperAdminPlansPage";
+import SuperAdminFeatureFlagsPage from "./pages/superadmin/SuperAdminFeatureFlagsPage";
+import SuperAdminAuditPage from "./pages/superadmin/SuperAdminAuditPage";
+import SuperAdminCortexPage from "./pages/superadmin/SuperAdminCortexPage";
 
 // Invite page
 import AcceptInvitePage from "./pages/invite/AcceptInvitePage";
@@ -82,11 +87,13 @@ const App = () => (
     <AuthProvider>
       <OrgProvider>
         <AccountProvider>
-          <TooltipProvider>
-            <Toaster />
-            <Sonner />
-            <PWAInstallPrompt />
-            <BrowserRouter>
+          <ImpersonationProvider>
+            <TooltipProvider>
+              <Toaster />
+              <Sonner />
+              <PWAInstallPrompt />
+              <ImpersonationBanner />
+              <BrowserRouter>
               <Routes>
                 {/* Public routes */}
                 <Route path="/" element={<LandingPage />} />
@@ -113,9 +120,9 @@ const App = () => (
                 <Route path="/superadmin/users" element={<ProtectedRoute requireSuperadmin><SuperAdminUsersPage /></ProtectedRoute>} />
                 <Route path="/superadmin/invites" element={<ProtectedRoute requireSuperadmin><SuperAdminInvitesPage /></ProtectedRoute>} />
                 <Route path="/superadmin/plans" element={<ProtectedRoute requireSuperadmin><SuperAdminPlansPage /></ProtectedRoute>} />
-                <Route path="/superadmin/cortex" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
-                <Route path="/superadmin/feature-flags" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
-                <Route path="/superadmin/audit" element={<ProtectedRoute requireSuperadmin><SuperAdminDashboardPage /></ProtectedRoute>} />
+                <Route path="/superadmin/cortex" element={<ProtectedRoute requireSuperadmin><SuperAdminCortexPage /></ProtectedRoute>} />
+                <Route path="/superadmin/feature-flags" element={<ProtectedRoute requireSuperadmin><SuperAdminFeatureFlagsPage /></ProtectedRoute>} />
+                <Route path="/superadmin/audit" element={<ProtectedRoute requireSuperadmin><SuperAdminAuditPage /></ProtectedRoute>} />
 
                 {/* Organization routes */}
                 <Route path="/org" element={<OrgProtectedRoute><OrgDashboardPage /></OrgProtectedRoute>} />
@@ -166,6 +173,7 @@ const App = () => (
               </Routes>
             </BrowserRouter>
           </TooltipProvider>
+          </ImpersonationProvider>
         </AccountProvider>
       </OrgProvider>
     </AuthProvider>

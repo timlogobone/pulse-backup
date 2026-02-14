@@ -5,24 +5,16 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { Check, MoreHorizontal, Pause, Loader2, Eye, Store } from "lucide-react";
+import { Check, MoreHorizontal, Pause, Loader2, Eye, Store, UserCog } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { useImpersonation } from "@/contexts/ImpersonationContext";
 
 interface Organization {
   id: string;
@@ -35,9 +27,27 @@ interface Organization {
 
 export default function SuperAdminOrgsPage() {
   const navigate = useNavigate();
+  const { startImpersonation } = useImpersonation();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
+
+  const handleImpersonate = async (org: Organization) => {
+    // Log impersonation in audit
+    const { data: userData } = await supabase.auth.getUser();
+    await supabase.from("audit_log").insert({
+      actor_auth_user_id: userData?.user?.id || "",
+      actor_email: userData?.user?.email || "",
+      action: "impersonate.org",
+      target_type: "org",
+      target_id: org.id,
+      metadata: { org_name: org.name } as any,
+    });
+    
+    startImpersonation(org.id, org.name);
+    toast.success(`Impersonando organização: ${org.name}`);
+    navigate("/org");
+  };
 
   const fetchOrganizations = async () => {
     setIsLoading(true);
@@ -195,6 +205,12 @@ export default function SuperAdminOrgsPage() {
                               <Store className="mr-2 h-4 w-4" />
                               Ver Contas
                             </DropdownMenuItem>
+                            {org.status === "active" && (
+                              <DropdownMenuItem onClick={() => handleImpersonate(org)}>
+                                <UserCog className="mr-2 h-4 w-4" />
+                                Impersonar
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuSeparator />
                             {org.status === "pending" && (
                               <DropdownMenuItem onClick={() => approveOrg(org.id)}>

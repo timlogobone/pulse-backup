@@ -223,6 +223,39 @@ export type Database = {
         }
         Relationships: []
       }
+      audit_log: {
+        Row: {
+          action: string
+          actor_auth_user_id: string
+          actor_email: string | null
+          created_at: string | null
+          id: string
+          metadata: Json | null
+          target_id: string | null
+          target_type: string | null
+        }
+        Insert: {
+          action: string
+          actor_auth_user_id: string
+          actor_email?: string | null
+          created_at?: string | null
+          id?: string
+          metadata?: Json | null
+          target_id?: string | null
+          target_type?: string | null
+        }
+        Update: {
+          action?: string
+          actor_auth_user_id?: string
+          actor_email?: string | null
+          created_at?: string | null
+          id?: string
+          metadata?: Json | null
+          target_id?: string | null
+          target_type?: string | null
+        }
+        Relationships: []
+      }
       campaign_budgets: {
         Row: {
           account_id: string
@@ -543,6 +576,42 @@ export type Database = {
           status_raw?: string | null
           subtotal?: number | null
           total?: number | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      feature_flags: {
+        Row: {
+          applies_to: string
+          category: string
+          created_at: string | null
+          description: string | null
+          id: string
+          is_enabled: boolean
+          key: string
+          label: string
+          updated_at: string | null
+        }
+        Insert: {
+          applies_to?: string
+          category?: string
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          is_enabled?: boolean
+          key: string
+          label: string
+          updated_at?: string | null
+        }
+        Update: {
+          applies_to?: string
+          category?: string
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          is_enabled?: boolean
+          key?: string
+          label?: string
           updated_at?: string | null
         }
         Relationships: []
@@ -1785,6 +1854,8 @@ export type Database = {
           auth_user_id: string
           created_at: string | null
           id: string
+          impersonated_at: string | null
+          impersonated_by: string | null
           notes: string | null
           signup_source: string | null
           status: Database["public"]["Enums"]["access_status"]
@@ -1795,6 +1866,8 @@ export type Database = {
           auth_user_id: string
           created_at?: string | null
           id?: string
+          impersonated_at?: string | null
+          impersonated_by?: string | null
           notes?: string | null
           signup_source?: string | null
           status?: Database["public"]["Enums"]["access_status"]
@@ -1805,6 +1878,8 @@ export type Database = {
           auth_user_id?: string
           created_at?: string | null
           id?: string
+          impersonated_at?: string | null
+          impersonated_by?: string | null
           notes?: string | null
           signup_source?: string | null
           status?: Database["public"]["Enums"]["access_status"]
