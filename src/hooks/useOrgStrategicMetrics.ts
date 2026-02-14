@@ -98,16 +98,40 @@ export function useOrgStrategicMetrics(period: OrgPeriod = "30d", customRange?: 
           .in("account_id", accountIds)
           .gte("date", format(subDays(new Date(prevStart + "T12:00:00"), getDaySpan(period)), "yyyy-MM-dd"))
           .lte("date", format(subDays(new Date(prevStart + "T12:00:00"), 1), "yyyy-MM-dd")),
-        supabase
-          .from("customer_rfv_summary")
-          .select("account_id, total_revenue, total_orders, first_order_date")
-          .in("account_id", accountIds),
+        // Aggregate LTV per account using a raw query approach
+        // Fetch count and sum per account to avoid 1000-row limit
+        Promise.all(
+          accountIds.map((accId) =>
+            supabase
+              .from("customer_rfv_summary")
+              .select("account_id", { count: "exact", head: true })
+              .eq("account_id", accId)
+              .then(async (countRes) => {
+                const count = countRes.count || 0;
+                if (count === 0) return { account_id: accId, avg_ltv: null, customer_count: 0 };
+                // Get sum of total_revenue - fetch in pages if needed
+                let totalRevenue = 0;
+                let page = 0;
+                const pageSize = 1000;
+                while (page * pageSize < count) {
+                  const { data } = await supabase
+                    .from("customer_rfv_summary")
+                    .select("total_revenue")
+                    .eq("account_id", accId)
+                    .range(page * pageSize, (page + 1) * pageSize - 1);
+                  if (data) totalRevenue += data.reduce((s, c) => s + (c.total_revenue || 0), 0);
+                  page++;
+                }
+                return { account_id: accId, avg_ltv: totalRevenue / count, customer_count: count };
+              })
+          )
+        ),
       ]);
 
       const kpi = currentRes.data || [];
       const prevKpi = prevRes.data || [];
       const prev2Kpi = prev2Res.data || [];
-      const ltvData = ltvRes.data || [];
+      const ltvData = ltvRes; // Already an array of {account_id, avg_ltv, customer_count}
 
       // === Channel Share ===
       const channelShares: ChannelShare[] = accounts.map((acc) => {
@@ -162,11 +186,9 @@ export function useOrgStrategicMetrics(period: OrgPeriod = "30d", customRange?: 
         const cac = orders > 0 && spend > 0 ? spend / orders : null;
         const cps = sessions > 0 && spend > 0 ? spend / sessions : null;
 
-        // LTV médio = receita total lifetime / total de clientes
-        const custRows = ltvData.filter((c) => c.account_id === acc.id);
-        const avgLtv = custRows.length > 0
-          ? custRows.reduce((s, c) => s + (c.total_revenue || 0), 0) / custRows.length
-          : null;
+        // LTV médio (pre-aggregated to avoid 1000-row limit)
+        const ltvEntry = ltvData.find((c) => c.account_id === acc.id);
+        const avgLtv = ltvEntry?.avg_ltv ?? null;
 
         const ltvCacRatio = avgLtv !== null && cac !== null && cac > 0 ? avgLtv / cac : null;
 
