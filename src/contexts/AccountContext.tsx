@@ -16,6 +16,7 @@ interface Account {
   timezone: string | null;
   segment: string | null;
   isActive: boolean;
+  logo_url: string | null;
 }
 
 interface AccountMembership {
@@ -132,6 +133,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         timezone: a.timezone,
         segment: a.segment,
         isActive: a.is_active ?? true,
+        logo_url: a.logo_url ?? null,
       }));
 
       const membs: AccountMembership[] = (membershipData || []).map(m => ({
