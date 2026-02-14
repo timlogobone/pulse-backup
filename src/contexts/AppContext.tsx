@@ -124,7 +124,7 @@ export function useApp(): AppContextType {
     segment: acc.segment,
     is_active: acc.isActive,
     created_at: null,
-    logo_url: null,
+    logo_url: acc.logo_url ?? null,
   }));
 
   const currentAccount: EcommerceAccount | null = accCurrentAccount ? {
@@ -137,7 +137,7 @@ export function useApp(): AppContextType {
     segment: accCurrentAccount.segment,
     is_active: accCurrentAccount.isActive,
     created_at: null,
-    logo_url: null,
+    logo_url: accCurrentAccount.logo_url ?? null,
   } : null;
 
   const accountMemberships: AccountMembership[] = accounts.map(acc => {

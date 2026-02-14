@@ -208,7 +208,7 @@ export default function SettingsPage() {
                   size="sm"
                   className="mt-2"
                   onClick={() => {
-                    const input = document.querySelector<HTMLInputElement>('.glass-card input[type="file"]');
+                    const input = document.querySelector<HTMLInputElement>('input[type="file"][accept*="image"]');
                     input?.click();
                   }}
                 >
