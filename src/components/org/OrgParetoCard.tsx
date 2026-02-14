@@ -1,6 +1,7 @@
 import React from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { PieChart as PieChartIcon } from "lucide-react";
+import { CardHeaderWithTooltip } from "@/components/shared/CardHeaderWithTooltip";
 import { formatCurrency } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import type { AccountRanking } from "@/hooks/useOrgAccountsRanking";
@@ -33,10 +34,12 @@ export function OrgParetoCard({ accounts, isAgency }: OrgParetoCardProps) {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center gap-2 pb-3">
-        <PieChartIcon className="h-5 w-5 text-primary" />
-        <CardTitle className="text-base">Concentração de Receita</CardTitle>
-      </CardHeader>
+      <CardHeaderWithTooltip
+        title="Concentração de Receita"
+        tooltip="Análise Pareto: mostra quanto da receita total está concentrada nos maiores clientes/lojas. Alta concentração (>70% no Top 1) indica risco operacional — se esse cliente sair, o impacto é crítico."
+        icon={<PieChartIcon className="h-5 w-5 text-primary" />}
+        className="pb-3"
+      />
       <CardContent className="space-y-3">
         {data.map((d) => (
           <div key={d.label} className="space-y-1">

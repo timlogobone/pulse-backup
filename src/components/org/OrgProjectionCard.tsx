@@ -2,7 +2,8 @@ import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrg } from "@/contexts/OrgContext";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { CardHeaderWithTooltip } from "@/components/shared/CardHeaderWithTooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { TrendingUp } from "lucide-react";
@@ -10,6 +11,7 @@ import { formatCurrency, getDaysInMonth } from "@/lib/constants";
 import { calculateProjection, getMethodLabel } from "@/lib/projections";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
+import { Progress } from "@/components/ui/progress";
 
 export function OrgProjectionCard() {
   const { currentOrg } = useOrg();
@@ -19,7 +21,6 @@ export function OrgProjectionCard() {
     queryFn: async () => {
       if (!currentOrg) return null;
 
-      // Get accounts
       const { data: accounts } = await supabase
         .from("ecommerce_accounts")
         .select("id")
@@ -37,7 +38,6 @@ export function OrgProjectionCard() {
       const monthStart = format(new Date(year, month - 1, 1), "yyyy-MM-dd");
       const todayStr = format(today, "yyyy-MM-dd");
 
-      // MTD KPI data
       const { data: kpiData } = await supabase
         .from("kpi_daily")
         .select("date, revenue")
@@ -47,7 +47,6 @@ export function OrgProjectionCard() {
 
       if (!kpiData || kpiData.length === 0) return null;
 
-      // Aggregate by day
       const dailyMap = new Map<string, number>();
       for (const k of kpiData) {
         dailyMap.set(k.date, (dailyMap.get(k.date) || 0) + (k.revenue || 0));
@@ -57,7 +56,6 @@ export function OrgProjectionCard() {
         .map(([date, revenue]) => ({ date, revenue }))
         .sort((a, b) => a.date.localeCompare(b.date));
 
-      // Get targets sum
       const { data: targets } = await supabase
         .from("plan_month_targets")
         .select("target_revenue")
@@ -81,9 +79,11 @@ export function OrgProjectionCard() {
   if (isLoading) {
     return (
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Projeção do Mês</CardTitle>
-        </CardHeader>
+        <CardHeaderWithTooltip
+          title="Projeção do Mês"
+          tooltip="Estimativa de receita ao final do mês com base na tendência atual dos dados."
+          icon={<TrendingUp className="h-5 w-5 text-primary" />}
+        />
         <CardContent>
           <Skeleton className="h-24 w-full" />
         </CardContent>
@@ -94,27 +94,52 @@ export function OrgProjectionCard() {
   if (!data) return null;
 
   const { projection, targetRevenue, currentDay, daysInMonth } = data;
-  const pctMonth = ((currentDay / daysInMonth) * 100).toFixed(0);
+  const pctMonth = ((currentDay / daysInMonth) * 100);
   const gap = targetRevenue > 0 ? projection.base - targetRevenue : null;
   const gapPct = targetRevenue > 0 ? ((gap! / targetRevenue) * 100) : null;
+  const mtdPctOfTarget = targetRevenue > 0 ? (projection.mtd / targetRevenue) * 100 : null;
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center gap-2 pb-3">
-        <TrendingUp className="h-5 w-5 text-primary" />
-        <div className="flex-1">
-          <CardTitle className="text-base">Projeção do Mês</CardTitle>
-        </div>
-        <Badge variant="outline" className="text-[10px] tabular-nums">
-          Dia {currentDay}/{daysInMonth} ({pctMonth}%)
-        </Badge>
-      </CardHeader>
+      <CardHeaderWithTooltip
+        title="Projeção do Mês"
+        tooltip="Projeção estatística da receita total do mês, baseada nos dados acumulados até hoje. Usa média ponderada nos primeiros dias e média simples após o dia 16. Cenário pessimista usa P25 e otimista usa P75 dos dias anteriores."
+        icon={<TrendingUp className="h-5 w-5 text-primary" />}
+        className="pb-3"
+      />
       <CardContent className="space-y-3">
+        {/* Progress bar do mês */}
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-muted-foreground">Progresso do mês</span>
+            <Badge variant="outline" className="text-[10px] tabular-nums">
+              Dia {currentDay}/{daysInMonth} ({pctMonth.toFixed(0)}%)
+            </Badge>
+          </div>
+          <Progress value={pctMonth} className="h-1.5" />
+        </div>
+
         {/* MTD */}
         <div className="flex items-center justify-between">
           <span className="text-sm text-muted-foreground">Receita MTD</span>
           <span className="font-bold tabular-nums">{formatCurrency(projection.mtd)}</span>
         </div>
+
+        {/* Target progress */}
+        {targetRevenue > 0 && mtdPctOfTarget !== null && (
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">Atingimento da Meta</span>
+              <span className={cn(
+                "font-semibold tabular-nums",
+                mtdPctOfTarget >= pctMonth ? "text-emerald-500" : "text-amber-500"
+              )}>
+                {mtdPctOfTarget.toFixed(1)}%
+              </span>
+            </div>
+            <Progress value={Math.min(mtdPctOfTarget, 100)} className="h-1.5" />
+          </div>
+        )}
 
         {/* Projections */}
         <div className="grid grid-cols-3 gap-2 text-center">
@@ -158,9 +183,10 @@ export function OrgProjectionCard() {
           </div>
         )}
 
-        <p className="text-[10px] text-muted-foreground text-right">
-          Método: {getMethodLabel(projection.method)} · Confiança: {(projection.confidence * 100).toFixed(0)}%
-        </p>
+        <div className="flex items-center justify-between text-[10px] text-muted-foreground pt-1 border-t">
+          <span>Método: {getMethodLabel(projection.method)}</span>
+          <span>Confiança: {(projection.confidence * 100).toFixed(0)}%</span>
+        </div>
       </CardContent>
     </Card>
   );

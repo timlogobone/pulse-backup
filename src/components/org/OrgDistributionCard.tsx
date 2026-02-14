@@ -1,6 +1,7 @@
 import React from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { BarChart3 } from "lucide-react";
+import { CardHeaderWithTooltip } from "@/components/shared/CardHeaderWithTooltip";
 import { formatCurrency } from "@/lib/constants";
 import type { AccountRanking } from "@/hooks/useOrgAccountsRanking";
 
@@ -32,9 +33,9 @@ export function OrgDistributionCard({ accounts }: OrgDistributionCardProps) {
       ? [
           {
             label: "ROAS",
-            p25: `${getPercentile(roasValues, 0.25).toFixed(1)}x`,
-            p50: `${getPercentile(roasValues, 0.5).toFixed(1)}x`,
-            p75: `${getPercentile(roasValues, 0.75).toFixed(1)}x`,
+            p25: `${getPercentile(roasValues, 0.25).toFixed(2)}x`,
+            p50: `${getPercentile(roasValues, 0.5).toFixed(2)}x`,
+            p75: `${getPercentile(roasValues, 0.75).toFixed(2)}x`,
           },
         ]
       : []),
@@ -52,10 +53,12 @@ export function OrgDistributionCard({ accounts }: OrgDistributionCardProps) {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center gap-2 pb-3">
-        <BarChart3 className="h-5 w-5 text-primary" />
-        <CardTitle className="text-base">Distribuição de Performance</CardTitle>
-      </CardHeader>
+      <CardHeaderWithTooltip
+        title="Distribuição de Performance"
+        tooltip="Percentis estatísticos das suas contas: P25 = 25% piores ficam abaixo desse valor, P50 = mediana, P75 = 25% melhores ficam acima. Use para identificar outliers e definir benchmarks internos."
+        icon={<BarChart3 className="h-5 w-5 text-primary" />}
+        className="pb-3"
+      />
       <CardContent>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

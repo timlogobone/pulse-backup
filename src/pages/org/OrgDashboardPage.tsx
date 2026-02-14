@@ -125,9 +125,7 @@ export default function OrgDashboardPage() {
                     />
                     <YAxis
                       tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-                      tickFormatter={(v) =>
-                        v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v)
-                      }
+                      tickFormatter={(v) => formatCurrency(v)}
                       width={50}
                       tickLine={false}
                       axisLine={false}

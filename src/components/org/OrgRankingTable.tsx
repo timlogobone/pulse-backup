@@ -140,7 +140,7 @@ export function OrgRankingTable({ accounts, isAgency, isLoading, periodLabel }: 
                         <VariationBadge current={acc.revenue} previous={acc.prevRevenue} />
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{formatCurrency(acc.spend)}</TableCell>
-                      <TableCell className="text-right tabular-nums font-medium">{acc.roas.toFixed(1)}x</TableCell>
+                      <TableCell className="text-right tabular-nums font-medium">{acc.roas.toFixed(2)}x</TableCell>
                       <TableCell className="text-right tabular-nums">{formatNumber(acc.orders)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatCurrency(acc.ticket)}</TableCell>
                       <TableCell className="text-center">

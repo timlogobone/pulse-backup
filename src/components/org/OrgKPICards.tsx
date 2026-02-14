@@ -72,7 +72,7 @@ export function OrgKPICards({
     },
     {
       title: "ROAS Médio",
-      value: `${consolidated.avgRoas.toFixed(1)}x`,
+      value: `${consolidated.avgRoas.toFixed(2)}x`,
       icon: <BarChart3 className="h-4 w-4 text-muted-foreground" />,
       current: consolidated.avgRoas,
       previous: consolidated.prevAvgRoas,
