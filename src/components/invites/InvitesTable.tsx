@@ -127,21 +127,14 @@ export function InvitesTable({ invitations, onCopyLink, onRevoke }: InvitesTable
                 <div className="flex gap-1">
                   {isPending && (
                     <>
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8"
-                              onClick={() => onCopyLink(invite)}
-                            >
-                              <Copy className="h-4 w-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Copiar link</TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onCopyLink(invite)}
+                      >
+                        <Copy className="h-4 w-4 mr-1" />
+                        Copiar Link
+                      </Button>
                       <TooltipProvider>
                         <Tooltip>
                           <TooltipTrigger asChild>
