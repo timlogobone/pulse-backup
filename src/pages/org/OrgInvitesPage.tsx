@@ -151,7 +151,7 @@ export default function OrgInvitesPage() {
         invited_by: invitedBy,
         invite_status: "pending",
         invite_scope: inviteScope,
-        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        expires_at: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
       };
 
       if (inviteScope === "account" && targetAccountId) {

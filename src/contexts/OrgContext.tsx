@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
@@ -35,17 +35,20 @@ interface OrgContextType {
 const OrgContext = createContext<OrgContextType | undefined>(undefined);
 
 export function OrgProvider({ children }: { children: React.ReactNode }) {
-  const { user, appUser, isLoading: authLoading } = useAuth();
+  const { user, appUser, isLoading: authLoading, isSuperadmin } = useAuth();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [memberships, setMemberships] = useState<OrgMembership[]>([]);
   const [currentOrg, setCurrentOrg] = useState<Organization | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  // Check if superadmin is impersonating an org
+  const impersonatedOrgId = useMemo(() => sessionStorage.getItem("impersonate_org_id"), [currentOrg]);
+
   const currentOrgRole = currentOrg 
-    ? memberships.find(m => m.orgId === currentOrg.id)?.role || null
+    ? memberships.find(m => m.orgId === currentOrg.id)?.role || (isSuperadmin ? "org_owner" as OrgRole : null)
     : null;
 
-  const isOrgAdmin = currentOrgRole === 'org_owner' || currentOrgRole === 'org_admin';
+  const isOrgAdmin = currentOrgRole === 'org_owner' || currentOrgRole === 'org_admin' || (isSuperadmin === true);
   const isAgency = currentOrg?.orgType === 'agency';
 
   const refreshOrganizations = useCallback(async () => {
@@ -106,9 +109,34 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
       setOrganizations(orgs);
       setMemberships(membs);
 
-      // Auto-select first org if none selected
-      if (!currentOrg && orgs.length > 0) {
-        // Prefer active orgs
+      // Check for impersonation (superadmin viewing another org)
+      const impOrgId = sessionStorage.getItem("impersonate_org_id");
+      if (impOrgId && isSuperadmin) {
+        const impOrg = orgs.find(o => o.id === impOrgId);
+        if (impOrg) {
+          setCurrentOrg(impOrg);
+        } else {
+          // Fetch the impersonated org directly
+          const { data: orgData } = await supabase
+            .from("organizations")
+            .select("id, name, slug, status, is_active, org_type")
+            .eq("id", impOrgId)
+            .maybeSingle();
+          if (orgData) {
+            const impOrgObj: Organization = {
+              id: orgData.id,
+              name: orgData.name,
+              slug: orgData.slug,
+              status: orgData.status || 'active',
+              isActive: orgData.is_active ?? true,
+              orgType: (orgData.org_type as OrgType) || 'brand',
+            };
+            setOrganizations(prev => [...prev, impOrgObj]);
+            setCurrentOrg(impOrgObj);
+          }
+        }
+      } else if (!currentOrg && orgs.length > 0) {
+        // Auto-select first org if none selected
         const activeOrg = orgs.find(o => o.status === 'active');
         setCurrentOrg(activeOrg || orgs[0]);
       } else if (currentOrg && !orgs.find(o => o.id === currentOrg.id)) {
