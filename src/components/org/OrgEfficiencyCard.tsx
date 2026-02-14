@@ -18,7 +18,7 @@ export function OrgEfficiencyCard({ efficiency, isAgency }: OrgEfficiencyCardPro
     <Card>
       <CardHeaderWithTooltip
         title="Eficiência Operacional"
-        tooltip="Métricas de unit economics por conta. CAC = Investimento ÷ Novos Clientes adquiridos no período. CPS = Investimento ÷ Sessões. LTV/CAC = Receita média por cliente (lifetime) ÷ CAC (ideal > 3x). Margem Mídia = (Receita − Investimento Mídia) ÷ Receita."
+        tooltip="Métricas de unit economics por conta. CAC = Investimento ÷ Pedidos pagos. CPS = Investimento ÷ Sessões. LTV/CAC = Receita média lifetime do cliente ÷ CAC (ideal > 3x). Margem Mídia = % do faturamento investido em mídia (quanto menor, mais eficiente)."
         icon={<Activity className="h-5 w-5 text-primary" />}
         className="pb-2"
       />
@@ -60,9 +60,9 @@ export function OrgEfficiencyCard({ efficiency, isAgency }: OrgEfficiencyCardPro
                     {entry.margin !== null ? (
                       <span className={cn(
                         "font-medium",
-                        entry.margin >= 50 ? "text-emerald-500" : entry.margin >= 20 ? "text-amber-500" : "text-red-500"
+                        entry.margin <= 15 ? "text-emerald-500" : entry.margin <= 30 ? "text-amber-500" : "text-red-500"
                       )}>
-                        {entry.margin.toFixed(2)}%
+                        {entry.margin.toFixed(1)}%
                       </span>
                     ) : "—"}
                   </td>
