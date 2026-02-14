@@ -40,8 +40,9 @@ export default function OrgDashboardPage() {
   const { accounts } = useAccount();
   const { data: stats, isLoading: statsLoading } = useOrgStats();
   const [period, setPeriod] = useState<OrgPeriod>("30d");
-  const { data: rankingData, isLoading: rankingLoading } = useOrgAccountsRanking(period);
-  const { data: strategicData, isLoading: strategicLoading } = useOrgStrategicMetrics(period);
+  const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
+  const { data: rankingData, isLoading: rankingLoading } = useOrgAccountsRanking(period, period === "custom" ? customRange : undefined);
+  const { data: strategicData, isLoading: strategicLoading } = useOrgStrategicMetrics(period, period === "custom" ? customRange : undefined);
 
   const isLoading = statsLoading || rankingLoading;
   const consolidated = rankingData?.consolidated ?? {
@@ -51,7 +52,9 @@ export default function OrgDashboardPage() {
 
   const accountLabel = isAgency ? "Clientes" : "Minhas Lojas";
   const newAccountLabel = isAgency ? "Novo Cliente" : "Nova Loja";
-  const periodLabel = period === "7d" ? "7 dias" : period === "mtd" ? "MTD" : period === "last_month" ? "Mês passado" : "30 dias";
+  const periodLabel = period === "7d" ? "7 dias" : period === "mtd" ? "MTD" : period === "last_month" ? "Mês passado" : period === "custom" && customRange.from && customRange.to
+    ? `${customRange.from.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} — ${customRange.to.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`
+    : "30 dias";
 
   return (
     <OrgLayout>
@@ -65,7 +68,7 @@ export default function OrgDashboardPage() {
             </p>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
-            <OrgPeriodFilter value={period} onChange={setPeriod} />
+            <OrgPeriodFilter value={period} onChange={setPeriod} customRange={customRange} onCustomRangeChange={setCustomRange} />
             <OrgAdminShortcuts />
             <Button asChild>
               <Link to="/org/accounts">
@@ -83,6 +86,7 @@ export default function OrgDashboardPage() {
           totalMembers={stats?.totalMembers || 0}
           isAgency={isAgency}
           isLoading={isLoading}
+          periodLabel={periodLabel}
         />
 
         {/* Health + Data Quality side by side */}
@@ -215,6 +219,7 @@ export default function OrgDashboardPage() {
             accounts={rankingData?.accounts || []}
             isAgency={isAgency}
             isLoading={rankingLoading}
+            periodLabel={periodLabel}
           />
         )}
       </div>

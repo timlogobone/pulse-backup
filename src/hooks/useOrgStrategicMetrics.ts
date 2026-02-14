@@ -55,11 +55,11 @@ export interface OrgStrategicData {
   };
 }
 
-export function useOrgStrategicMetrics(period: OrgPeriod = "30d") {
+export function useOrgStrategicMetrics(period: OrgPeriod = "30d", customRange?: { from?: Date; to?: Date }) {
   const { currentOrg } = useOrg();
 
   return useQuery({
-    queryKey: ["org-strategic-metrics", currentOrg?.id, period],
+    queryKey: ["org-strategic-metrics", currentOrg?.id, period, customRange?.from?.toISOString(), customRange?.to?.toISOString()],
     queryFn: async (): Promise<OrgStrategicData> => {
       if (!currentOrg) return emptyData();
 
@@ -74,19 +74,19 @@ export function useOrgStrategicMetrics(period: OrgPeriod = "30d") {
       const accountIds = accounts.map((a) => a.id);
       const accountMap = new Map(accounts.map((a) => [a.id, a.name]));
       const today = new Date();
-      const { currentStart, currentEnd, prevStart, prevEnd } = getPeriodDates(today, period);
+      const { currentStart, currentEnd, prevStart, prevEnd } = getPeriodDates(today, period, customRange);
 
       // Fetch current + previous period data, plus customer LTV data
       const [currentRes, prevRes, prev2Res, ltvRes] = await Promise.all([
         supabase
           .from("kpi_daily")
-          .select("account_id, date, revenue, spend, spend_facebook, spend_google, spend_tiktok, orders_approved")
+          .select("account_id, date, revenue, spend, spend_facebook, spend_google, spend_tiktok, orders_paid")
           .in("account_id", accountIds)
           .gte("date", currentStart)
           .lte("date", currentEnd),
         supabase
           .from("kpi_daily")
-          .select("account_id, revenue, spend, orders_approved")
+          .select("account_id, revenue, spend, orders_paid")
           .in("account_id", accountIds)
           .gte("date", prevStart)
           .lte("date", prevEnd),
@@ -154,7 +154,7 @@ export function useOrgStrategicMetrics(period: OrgPeriod = "30d") {
         const rows = kpi.filter((k) => k.account_id === acc.id);
         const revenue = rows.reduce((s, k) => s + (k.revenue || 0), 0);
         const spend = rows.reduce((s, k) => s + (k.spend || 0), 0);
-        const orders = rows.reduce((s, k) => s + (k.orders_approved || 0), 0);
+        const orders = rows.reduce((s, k) => s + (k.orders_paid || 0), 0);
 
         const cac = orders > 0 && spend > 0 ? spend / orders : null;
 
@@ -236,8 +236,25 @@ function getDaySpan(period: OrgPeriod): number {
   }
 }
 
-function getPeriodDates(today: Date, period: OrgPeriod) {
+function getPeriodDates(today: Date, period: OrgPeriod, customRange?: { from?: Date; to?: Date }) {
   switch (period) {
+    case "custom": {
+      if (customRange?.from && customRange?.to) {
+        const span = differenceInDays(customRange.to, customRange.from) + 1;
+        return {
+          currentStart: format(customRange.from, "yyyy-MM-dd"),
+          currentEnd: format(customRange.to, "yyyy-MM-dd"),
+          prevStart: format(subDays(customRange.from, span), "yyyy-MM-dd"),
+          prevEnd: format(subDays(customRange.from, 1), "yyyy-MM-dd"),
+        };
+      }
+      return {
+        currentStart: format(subDays(today, 29), "yyyy-MM-dd"),
+        currentEnd: format(today, "yyyy-MM-dd"),
+        prevStart: format(subDays(today, 59), "yyyy-MM-dd"),
+        prevEnd: format(subDays(today, 30), "yyyy-MM-dd"),
+      };
+    }
     case "7d":
       return {
         currentStart: format(subDays(today, 6), "yyyy-MM-dd"),

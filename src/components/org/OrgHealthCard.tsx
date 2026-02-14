@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { ShieldAlert, TrendingDown, AlertTriangle, WifiOff, PackageX, ChevronDown } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { ShieldAlert, TrendingDown, AlertTriangle, WifiOff, PackageX, ChevronDown, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AccountRanking } from "@/hooks/useOrgAccountsRanking";
 
@@ -18,6 +19,7 @@ interface RiskCategory {
   icon: React.ReactNode;
   accounts: AccountRanking[];
   color: string;
+  explanation: string;
 }
 
 export function OrgHealthCard({ accounts, isAgency }: OrgHealthCardProps) {
@@ -45,6 +47,7 @@ export function OrgHealthCard({ accounts, isAgency }: OrgHealthCardProps) {
       icon: <TrendingDown className="h-4 w-4" />,
       accounts: revenueDropAccounts,
       color: "text-red-500",
+      explanation: "Contas cuja receita caiu mais de 20% comparado ao período anterior. Investigar mudanças de campanhas ou problemas operacionais.",
     },
     {
       id: "low-roas",
@@ -52,6 +55,7 @@ export function OrgHealthCard({ accounts, isAgency }: OrgHealthCardProps) {
       icon: <AlertTriangle className="h-4 w-4" />,
       accounts: lowRoasAccounts,
       color: "text-orange-500",
+      explanation: "Contas que investem mais em mídia do que geram em receita (prejuízo em mídia). Revisar segmentação e criativos.",
     },
     {
       id: "stale-sync",
@@ -59,6 +63,7 @@ export function OrgHealthCard({ accounts, isAgency }: OrgHealthCardProps) {
       icon: <WifiOff className="h-4 w-4" />,
       accounts: staleSyncAccounts,
       color: "text-yellow-500",
+      explanation: "Contas cujas integrações não sincronizaram nas últimas 24 horas. Dados podem estar desatualizados.",
     },
     {
       id: "no-orders",
@@ -66,6 +71,7 @@ export function OrgHealthCard({ accounts, isAgency }: OrgHealthCardProps) {
       icon: <PackageX className="h-4 w-4" />,
       accounts: noOrdersAccounts,
       color: "text-muted-foreground",
+      explanation: "Contas sem nenhum pedido pago nem receita no período selecionado.",
     },
   ];
 
@@ -83,7 +89,17 @@ export function OrgHealthCard({ accounts, isAgency }: OrgHealthCardProps) {
       <CardHeader className="flex flex-row items-center gap-2 pb-3">
         <ShieldAlert className="h-5 w-5 text-destructive" />
         <div className="flex-1">
-          <CardTitle className="text-base">Saúde da Organização</CardTitle>
+          <CardTitle className="text-base flex items-center gap-1.5">
+            Saúde da Organização
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger><Info className="h-3.5 w-3.5 text-muted-foreground" /></TooltipTrigger>
+                <TooltipContent className="max-w-xs text-xs">
+                  Semáforo de risco que identifica contas com problemas de performance, ROAS ou sincronização. Clique para expandir e ver as contas afetadas.
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          </CardTitle>
         </div>
         {totalAtRisk > 0 ? (
           <Badge variant="destructive" className="tabular-nums">
@@ -96,13 +112,15 @@ export function OrgHealthCard({ accounts, isAgency }: OrgHealthCardProps) {
         )}
       </CardHeader>
       <CardContent className="space-y-2">
-        {categories.map((cat) => (
-          <RiskRow
-            key={cat.id}
-            category={cat}
-            onAccountClick={(id) => navigate(`/account/${id}/overview`)}
-          />
-        ))}
+        <TooltipProvider>
+          {categories.map((cat) => (
+            <RiskRow
+              key={cat.id}
+              category={cat}
+              onAccountClick={(id) => navigate(`/account/${id}/overview`)}
+            />
+          ))}
+        </TooltipProvider>
       </CardContent>
     </Card>
   );
@@ -131,6 +149,14 @@ function RiskRow({
           <div className="flex items-center gap-2">
             <span className={category.color}>{category.icon}</span>
             <span>{category.label}</span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Info className="h-3 w-3 text-muted-foreground" />
+              </TooltipTrigger>
+              <TooltipContent className="max-w-[250px] text-xs">
+                {category.explanation}
+              </TooltipContent>
+            </Tooltip>
           </div>
           <div className="flex items-center gap-2">
             <span
