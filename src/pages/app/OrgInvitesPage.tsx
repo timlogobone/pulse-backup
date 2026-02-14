@@ -36,7 +36,7 @@ export default function OrgInvitesPage() {
 
       if (error) throw error;
 
-      const formatted: Invitation[] = (data || []).map((inv) => ({
+      const formatted: Invitation[] = (data || []).filter((inv) => inv.invite_status !== 'revoked').map((inv) => ({
         id: inv.id,
         email: inv.email,
         role: inv.role,

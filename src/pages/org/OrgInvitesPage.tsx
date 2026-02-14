@@ -105,7 +105,7 @@ export default function OrgInvitesPage() {
 
       if (error) throw error;
 
-      return (data || []).map((inv: any) => ({
+      return (data || []).filter((inv: any) => inv.invite_status !== 'revoked').map((inv: any) => ({
         id: inv.id,
         email: inv.email,
         role: inv.role,
