@@ -29,6 +29,7 @@ export default function AcceptInvitePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isAccepting, setIsAccepting] = useState(false);
   const [accepted, setAccepted] = useState(false);
+  const [autoAcceptAttempted, setAutoAcceptAttempted] = useState(false);
 
   useEffect(() => {
     const fetchInviteInfo = async () => {
@@ -55,6 +56,52 @@ export default function AcceptInvitePage() {
 
     fetchInviteInfo();
   }, [token]);
+
+  // Auto-accept when user is logged in and invite is valid
+  useEffect(() => {
+    if (
+      !authLoading &&
+      !isLoading &&
+      user &&
+      inviteInfo?.valid &&
+      !accepted &&
+      !isAccepting &&
+      !autoAcceptAttempted &&
+      token
+    ) {
+      setAutoAcceptAttempted(true);
+      const doAccept = async () => {
+        setIsAccepting(true);
+        try {
+          const { data, error } = await supabase.rpc("accept_invitation", { invite_token: token });
+          if (error) throw error;
+          const result = data as any;
+          setAccepted(true);
+          const successMessage = result.invite_scope === "account"
+            ? `Você agora tem acesso à conta em ${inviteInfo?.org_name}!`
+            : `Você agora faz parte de ${inviteInfo?.org_name}!`;
+          toast.success(successMessage);
+          setTimeout(() => navigate("/org"), 2000);
+        } catch (error: any) {
+          console.error("Error auto-accepting invite:", error);
+          const msg = error.message || "";
+          if (msg.includes("destinado a outro email") && inviteInfo?.email) {
+            toast.error(
+              `Este convite é exclusivo para ${inviteInfo.email}. Faça logout e entre com esse email para aceitar.`
+            );
+          } else if (msg.includes("já é membro")) {
+            toast.info("Você já é membro desta organização.");
+            setTimeout(() => navigate("/org"), 2000);
+          } else {
+            toast.error(msg || "Erro ao aceitar convite");
+          }
+        } finally {
+          setIsAccepting(false);
+        }
+      };
+      doAccept();
+    }
+  }, [authLoading, isLoading, user, inviteInfo, accepted, isAccepting, autoAcceptAttempted, token]);
 
   const handleAccept = async () => {
     if (!token) return;
@@ -95,10 +142,13 @@ export default function AcceptInvitePage() {
     }
   };
 
-  if (isLoading || authLoading) {
+  if (isLoading || authLoading || (user && isAccepting && autoAcceptAttempted)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          {autoAcceptAttempted && <p className="text-sm text-muted-foreground">Aceitando convite...</p>}
+        </div>
       </div>
     );
   }
