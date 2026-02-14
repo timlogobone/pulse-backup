@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrg } from "@/contexts/OrgContext";
-import { format, subDays, differenceInHours } from "date-fns";
+import { format, subDays, startOfMonth, endOfMonth, subMonths, differenceInHours, differenceInDays } from "date-fns";
+import type { OrgPeriod } from "@/components/org/OrgPeriodFilter";
 
 export type RiskStatus = "healthy" | "warning" | "critical";
 
@@ -58,11 +59,11 @@ export interface OrgRankingData {
   consolidated: OrgConsolidated;
 }
 
-export function useOrgAccountsRanking() {
+export function useOrgAccountsRanking(period: OrgPeriod = "30d") {
   const { currentOrg } = useOrg();
 
   return useQuery({
-    queryKey: ["org-accounts-ranking", currentOrg?.id],
+    queryKey: ["org-accounts-ranking", currentOrg?.id, period],
     queryFn: async (): Promise<OrgRankingData> => {
       if (!currentOrg) return { accounts: [], trend: [], consolidated: emptyConsolidated() };
 
@@ -80,13 +81,8 @@ export function useOrgAccountsRanking() {
       const accountIds = accounts.map((a) => a.id);
       const today = new Date();
 
-      // Current period: last 30 days
-      const currentStart = format(subDays(today, 29), "yyyy-MM-dd");
-      const todayStr = format(today, "yyyy-MM-dd");
-
-      // Previous period: 30-59 days ago
-      const prevStart = format(subDays(today, 59), "yyyy-MM-dd");
-      const prevEnd = format(subDays(today, 30), "yyyy-MM-dd");
+      // Calculate period dates
+      const { currentStart, currentEnd, prevStart, prevEnd, trendDays } = getPeriodDates(today, period);
 
       // Fetch both periods in parallel
       const [currentKpiRes, prevKpiRes, integrationsRes] = await Promise.all([
@@ -95,7 +91,7 @@ export function useOrgAccountsRanking() {
           .select("account_id, date, revenue, spend, orders_approved")
           .in("account_id", accountIds)
           .gte("date", currentStart)
-          .lte("date", todayStr),
+          .lte("date", currentEnd),
         supabase
           .from("kpi_daily")
           .select("account_id, revenue, spend, orders_approved")
@@ -188,8 +184,8 @@ export function useOrgAccountsRanking() {
 
       // Build daily trend
       const trendMap = new Map<string, { revenue: number; spend: number }>();
-      for (let i = 0; i < 30; i++) {
-        const d = format(subDays(today, 29 - i), "yyyy-MM-dd");
+      for (let i = 0; i < trendDays; i++) {
+        const d = format(subDays(new Date(currentEnd + "T12:00:00"), trendDays - 1 - i), "yyyy-MM-dd");
         trendMap.set(d, { revenue: 0, spend: 0 });
       }
       for (const k of kpiData) {
@@ -278,4 +274,59 @@ function emptyConsolidated(): OrgConsolidated {
     prevAvgTicket: 0,
     prevAvgRoas: 0,
   };
+}
+
+function getPeriodDates(today: Date, period: OrgPeriod) {
+  let currentStart: string;
+  let currentEnd: string;
+  let prevStart: string;
+  let prevEnd: string;
+  let trendDays: number;
+
+  switch (period) {
+    case "7d": {
+      currentStart = format(subDays(today, 6), "yyyy-MM-dd");
+      currentEnd = format(today, "yyyy-MM-dd");
+      prevStart = format(subDays(today, 13), "yyyy-MM-dd");
+      prevEnd = format(subDays(today, 7), "yyyy-MM-dd");
+      trendDays = 7;
+      break;
+    }
+    case "mtd": {
+      const monthStart = startOfMonth(today);
+      currentStart = format(monthStart, "yyyy-MM-dd");
+      currentEnd = format(today, "yyyy-MM-dd");
+      const prevMonthStart = startOfMonth(subMonths(today, 1));
+      const dayOfMonth = today.getDate();
+      const prevMonthSameDay = new Date(prevMonthStart);
+      prevMonthSameDay.setDate(Math.min(dayOfMonth, endOfMonth(subMonths(today, 1)).getDate()));
+      prevStart = format(prevMonthStart, "yyyy-MM-dd");
+      prevEnd = format(prevMonthSameDay, "yyyy-MM-dd");
+      trendDays = differenceInDays(today, monthStart) + 1;
+      break;
+    }
+    case "last_month": {
+      const lastMonthStart = startOfMonth(subMonths(today, 1));
+      const lastMonthEnd = endOfMonth(subMonths(today, 1));
+      currentStart = format(lastMonthStart, "yyyy-MM-dd");
+      currentEnd = format(lastMonthEnd, "yyyy-MM-dd");
+      const twoMonthsStart = startOfMonth(subMonths(today, 2));
+      const twoMonthsEnd = endOfMonth(subMonths(today, 2));
+      prevStart = format(twoMonthsStart, "yyyy-MM-dd");
+      prevEnd = format(twoMonthsEnd, "yyyy-MM-dd");
+      trendDays = differenceInDays(lastMonthEnd, lastMonthStart) + 1;
+      break;
+    }
+    case "30d":
+    default: {
+      currentStart = format(subDays(today, 29), "yyyy-MM-dd");
+      currentEnd = format(today, "yyyy-MM-dd");
+      prevStart = format(subDays(today, 59), "yyyy-MM-dd");
+      prevEnd = format(subDays(today, 30), "yyyy-MM-dd");
+      trendDays = 30;
+      break;
+    }
+  }
+
+  return { currentStart, currentEnd, prevStart, prevEnd, trendDays };
 }
