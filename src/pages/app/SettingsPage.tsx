@@ -26,8 +26,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ECOMMERCE_PLATFORMS, ACCOUNT_ROLES, ECOMMERCE_SEGMENTS } from "@/lib/constants";
-import { Camera, Loader2, Pencil, Save, X, Users } from "lucide-react";
+import { Camera, Loader2, Pencil, Save, X, Users, Shield } from "lucide-react";
 import { AccountLogoUpload } from "@/components/org/AccountLogoUpload";
+import { MemberPermissionsSheet } from "@/components/settings/MemberPermissionsSheet";
 import type { Database } from "@/integrations/supabase/types";
 
 type AccountRole = Database["public"]["Enums"]["account_role"];
@@ -38,6 +39,7 @@ interface AccountMember {
   userName: string | null;
   userEmail: string | null;
   role: AccountRole;
+  permissions: Record<string, boolean> | null;
 }
 
 export default function SettingsPage() {
@@ -47,6 +49,7 @@ export default function SettingsPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [members, setMembers] = useState<AccountMember[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(true);
+  const [permSheetMember, setPermSheetMember] = useState<AccountMember | null>(null);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -79,7 +82,7 @@ export default function SettingsPage() {
     try {
       const { data, error } = await supabase
         .from("account_members")
-        .select("id, user_id, role")
+        .select("id, user_id, role, permissions")
         .eq("account_id", currentAccount.id)
         .eq("is_active", true);
 
@@ -102,6 +105,7 @@ export default function SettingsPage() {
           userName: user?.name || null,
           userEmail: user?.email || null,
           role: m.role,
+          permissions: (m.permissions as Record<string, boolean>) || null,
         };
       });
 
@@ -368,6 +372,7 @@ export default function SettingsPage() {
                 <TableRow>
                   <TableHead>Usuário</TableHead>
                   <TableHead>Role</TableHead>
+                  {canEdit && <TableHead className="text-right">Permissões</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -384,12 +389,38 @@ export default function SettingsPage() {
                         {ACCOUNT_ROLES[member.role]?.label || member.role}
                       </Badge>
                     </TableCell>
+                    {canEdit && (
+                      <TableCell className="text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setPermSheetMember(member)}
+                        >
+                          <Shield className="h-4 w-4 mr-1.5" />
+                          Gerenciar
+                        </Button>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           )}
         </div>
+
+        {/* Permissions Sheet */}
+        {permSheetMember && (
+          <MemberPermissionsSheet
+            open={!!permSheetMember}
+            onOpenChange={(open) => !open && setPermSheetMember(null)}
+            memberId={permSheetMember.id}
+            memberName={permSheetMember.userName}
+            memberEmail={permSheetMember.userEmail}
+            memberRole={permSheetMember.role}
+            currentPermissions={permSheetMember.permissions}
+            onSaved={() => fetchMembers()}
+          />
+        )}
       </div>
     </AppLayout>
   );
