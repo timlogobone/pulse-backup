@@ -27,6 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ECOMMERCE_PLATFORMS, ACCOUNT_ROLES, ECOMMERCE_SEGMENTS } from "@/lib/constants";
 import { Loader2, Pencil, Save, X, Users } from "lucide-react";
+import { AccountLogoUpload } from "@/components/org/AccountLogoUpload";
 import type { Database } from "@/integrations/supabase/types";
 
 type AccountRole = Database["public"]["Enums"]["account_role"];
@@ -180,6 +181,26 @@ export default function SettingsPage() {
       />
 
       <div className="space-y-6">
+        {/* Account Logo */}
+        <div className="glass-card p-6">
+          <h3 className="text-lg font-semibold mb-4">Logo da Conta</h3>
+          <div className="flex items-center gap-4">
+            <AccountLogoUpload
+              accountId={currentAccount.id}
+              logoUrl={(currentAccount as any).logo_url ?? null}
+              accountName={currentAccount.name}
+              size="md"
+              editable={canEdit}
+              onUploaded={() => refreshAccounts()}
+            />
+            <div>
+              <p className="text-sm text-muted-foreground">
+                {canEdit ? "Passe o mouse sobre o ícone para trocar o logo" : "Logo da conta"}
+              </p>
+            </div>
+          </div>
+        </div>
+
         {/* Account Settings */}
         <div className="glass-card p-6">
           <h3 className="text-lg font-semibold mb-4">Informações da Conta</h3>

@@ -175,6 +175,7 @@ export function useApp(): AppContextType {
         timezone: acc.timezone,
         segment: acc.segment,
         isActive: acc.is_active ?? true,
+        logo_url: acc.logo_url ?? null,
       });
     } else {
       accSetCurrentAccount(null);
