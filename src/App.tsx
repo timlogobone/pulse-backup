@@ -106,6 +106,7 @@ const App = () => (
                 <Route path="/data-deletion" element={<DataDeletionPage />} />
 
                 {/* Invite route (public for info, auth required to accept) */}
+                <Route path="/invite/:slug/:token" element={<AcceptInvitePage />} />
                 <Route path="/invite/:token" element={<AcceptInvitePage />} />
 
                 {/* Onboarding routes */}
