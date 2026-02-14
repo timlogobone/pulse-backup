@@ -82,7 +82,8 @@ export default function OrgInvitesPage() {
 
     const res = result as any;
     if (res?.token) {
-      const link = `${window.location.origin}/invite/${res.invite_id}`;
+      const slug = currentOrg.slug || currentOrg.id;
+      const link = `${window.location.origin}/invite/${slug}/${res.token}`;
       await navigator.clipboard.writeText(link);
       toast.success("Convite criado! Link copiado para a área de transferência.");
     } else {
@@ -93,7 +94,12 @@ export default function OrgInvitesPage() {
   };
 
   const handleCopyLink = (invite: Invitation) => {
-    const link = `${window.location.origin}/invite/${invite.id}`;
+    if (!invite.token) {
+      toast.error("Token não disponível para este convite");
+      return;
+    }
+    const slug = currentOrg?.slug || currentOrg?.id || "";
+    const link = `${window.location.origin}/invite/${slug}/${invite.token}`;
     navigator.clipboard.writeText(link);
     toast.success("Link copiado!");
   };

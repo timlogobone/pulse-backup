@@ -22,7 +22,7 @@ interface InviteInfo {
 }
 
 export default function AcceptInvitePage() {
-  const { token } = useParams<{ token: string }>();
+  const { token, slug } = useParams<{ token: string; slug?: string }>();
   const navigate = useNavigate();
   const { user, isLoading: authLoading } = useAuth();
   const [inviteInfo, setInviteInfo] = useState<InviteInfo | null>(null);
@@ -237,13 +237,13 @@ export default function AcceptInvitePage() {
             </Button>
           ) : (
             <>
-              <Button asChild className="w-full">
-                <Link to={`/login?redirect=/invite/${token}`}>
+               <Button asChild className="w-full">
+                <Link to={`/login?redirect=/invite/${slug ? `${slug}/` : ""}${token}`}>
                   Entrar para Aceitar
                 </Link>
               </Button>
               <Button variant="outline" asChild className="w-full">
-                <Link to={`/signup?redirect=/invite/${token}&email=${encodeURIComponent(inviteInfo.email || "")}`}>
+                <Link to={`/signup?redirect=/invite/${slug ? `${slug}/` : ""}${token}&email=${encodeURIComponent(inviteInfo.email || "")}`}>
                   Criar Conta
                 </Link>
               </Button>
