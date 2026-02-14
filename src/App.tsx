@@ -92,8 +92,8 @@ const App = () => (
               <Toaster />
               <Sonner />
               <PWAInstallPrompt />
-              <ImpersonationBanner />
               <BrowserRouter>
+              <ImpersonationBanner />
               <Routes>
                 {/* Public routes */}
                 <Route path="/" element={<LandingPage />} />
