@@ -158,28 +158,20 @@ export function useOrgStrategicMetrics(period: OrgPeriod = "30d", customRange?: 
         const orders = rows.reduce((s, k) => s + (k.orders_paid || 0), 0);
         const sessions = rows.reduce((s, k) => s + (Number(k.sessions || 0)), 0);
 
+        // CAC = Investimento / Pedidos pagos
+        const cac = orders > 0 && spend > 0 ? spend / orders : null;
         const cps = sessions > 0 && spend > 0 ? spend / sessions : null;
 
-        // Count NEW customers acquired in the period (first_order_date within range)
+        // LTV médio = receita total lifetime / total de clientes
         const custRows = ltvData.filter((c) => c.account_id === acc.id);
-        const newCustomers = custRows.filter((c) => {
-          if (!c.first_order_date) return false;
-          const firstDate = c.first_order_date.substring(0, 10);
-          return firstDate >= currentStart && firstDate <= currentEnd;
-        }).length;
-
-        // CAC = Spend / New Customers (true Customer Acquisition Cost)
-        const cac = newCustomers > 0 && spend > 0 ? spend / newCustomers : null;
-
-        // Average LTV from ALL customers of this account
         const avgLtv = custRows.length > 0
           ? custRows.reduce((s, c) => s + (c.total_revenue || 0), 0) / custRows.length
           : null;
 
         const ltvCacRatio = avgLtv !== null && cac !== null && cac > 0 ? avgLtv / cac : null;
 
-        // Margin = (Revenue - Total Media Spend) / Revenue
-        const margin = revenue > 0 && spend > 0 ? ((revenue - spend) / revenue) * 100 : null;
+        // Margem Mídia = % do faturamento investido em mídia (spend / revenue)
+        const margin = revenue > 0 && spend > 0 ? (spend / revenue) * 100 : null;
 
         return { accountId: acc.id, accountName: acc.name, cac, avgLtv, ltvCacRatio, margin, cps };
       }).filter((e) => e.cac !== null || e.margin !== null);
