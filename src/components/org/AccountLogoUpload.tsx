@@ -1,4 +1,4 @@
-import React, { useRef, useState, useCallback } from "react";
+import React, { useRef, useState, useCallback, useEffect } from "react";
 import Cropper, { Area } from "react-easy-crop";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -76,6 +76,10 @@ export function AccountLogoUpload({
   const inputRef = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [currentUrl, setCurrentUrl] = useState(logoUrl);
+
+  useEffect(() => {
+    setCurrentUrl(logoUrl);
+  }, [logoUrl]);
 
   // Crop state
   const [cropDialogOpen, setCropDialogOpen] = useState(false);
