@@ -182,16 +182,6 @@ export default function OrgDashboardPage() {
           </>
         )}
 
-        {/* Cognitive AI Card */}
-        {!rankingLoading && rankingData && rankingData.accounts.length > 0 && (
-          <OrgCognitiveCard
-            accounts={rankingData.accounts}
-            consolidated={consolidated}
-            orgName={currentOrg?.name || ""}
-            isAgency={isAgency}
-          />
-        )}
-
         {/* Accounts Ranking or Welcome */}
         {accounts.length === 0 ? (
           <Card>
@@ -218,6 +208,16 @@ export default function OrgDashboardPage() {
             isAgency={isAgency}
             isLoading={rankingLoading}
             periodLabel={periodLabel}
+          />
+        )}
+
+        {/* Cognitive AI Card — below ranking */}
+        {!rankingLoading && rankingData && rankingData.accounts.length > 0 && (
+          <OrgCognitiveCard
+            accounts={rankingData.accounts}
+            consolidated={consolidated}
+            orgName={currentOrg?.name || ""}
+            isAgency={isAgency}
           />
         )}
       </div>
