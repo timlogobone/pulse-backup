@@ -7,7 +7,10 @@ import { TrafficFunnelHistoryTable } from "./TrafficFunnelHistoryTable";
 import { TrafficProductConversionTable } from "./TrafficProductConversionTable";
 import { TrafficStateConversionTable } from "./TrafficStateConversionTable";
 import { TrafficChannelPieChart } from "./TrafficChannelPieChart";
+import { TrafficExecutiveSummary } from "./TrafficExecutiveSummary";
+import { TrafficCPSCards } from "./TrafficCPSCards";
 import { ContextualInsightsCard } from "@/components/overview/ContextualInsightsCard";
+import { SalesSectionHeader } from "@/components/sales/SalesSectionHeader";
 import { getDaysInMonth } from "date-fns";
 import { useApp } from "@/contexts/AppContext";
 
@@ -20,45 +23,48 @@ interface TrafficTabProps {
 }
 
 export function TrafficTab({
-  startDate,
-  endDate,
-  compStartDate,
-  compEndDate,
-  comparisonLabel,
+  startDate, endDate, compStartDate, compEndDate, comparisonLabel,
 }: TrafficTabProps) {
   const { currentAccount } = useApp();
   const { data, isLoading } = useTrafficAnalysis(startDate, endDate, compStartDate, compEndDate);
 
-  // AI Insights data
   const currentDay = endDate.getDate();
   const daysInMonth = getDaysInMonth(endDate);
 
-  // Build contextual data for traffic
   const trafficContextData = useMemo(() => {
     if (!data) return undefined;
-    
     const funnel = data.funnel;
     const totalSessions = data.metrics.sessions.value || 0;
-    
-    // Funnel rates
+    const sa = data.spendAgg;
+
     const funnelRates = {
       viewToCart: funnel.sessions > 0 ? (funnel.addToCart / funnel.sessions) * 100 : 0,
       cartToCheckout: funnel.addToCart > 0 ? (funnel.checkout / funnel.addToCart) * 100 : 0,
       checkoutToPurchase: funnel.checkout > 0 ? (funnel.purchase / funnel.checkout) * 100 : 0,
       overallConversion: totalSessions > 0 ? (funnel.purchase / totalSessions) * 100 : 0,
     };
-    
-    // Channel distribution
+
     const channelDistribution = (data.channelDistribution || []).map(c => ({
       channel: c.name,
       sessions: c.value,
       pct: totalSessions > 0 ? (c.value / totalSessions) * 100 : 0,
     }));
-    
+
+    // CPS data for AI
+    const cpsGeral = totalSessions > 0 ? sa.spend / totalSessions : 0;
+    const cpsMeta = data.metrics.sessionsFacebook.value > 0 ? sa.spendMeta / data.metrics.sessionsFacebook.value : 0;
+    const cpsGoogle = data.metrics.sessionsGoogle.value > 0 ? sa.spendGoogle / data.metrics.sessionsGoogle.value : 0;
+
     return {
       funnelRates,
       channelDistribution,
       bounceRate: data.metrics.bounceRate.value || 0,
+      cpsGeral,
+      cpsMeta,
+      cpsGoogle,
+      organicVsPaidRatio: data.metrics.sessionsPaidMedia.value > 0
+        ? data.metrics.sessionsOrganic.value / data.metrics.sessionsPaidMedia.value
+        : 0,
     };
   }, [data]);
 
@@ -73,7 +79,7 @@ export function TrafficTab({
         daysInMonth={daysInMonth}
         mtdData={{
           revenue: 0,
-          spend: 0,
+          spend: data?.spendAgg.spend || 0,
           sessions: data?.metrics.sessions.value || 0,
           orders: data?.funnel.purchase || 0,
           roas: null,
@@ -85,22 +91,38 @@ export function TrafficTab({
         segment={(currentAccount as any)?.segment}
       />
 
-      {/* Metrics Grid - 3 rows x 6 columns */}
+      {/* Executive Summary */}
+      <TrafficExecutiveSummary data={data || null} isLoading={isLoading} />
+
+      {/* Metrics Grid */}
       <TrafficMetricsGrid
         metrics={data?.metrics || null}
         isLoading={isLoading}
         comparisonLabel={comparisonLabel}
       />
 
-      {/* Charts row - Sessions and Pie Chart side by side */}
+      {/* CPS Cards */}
+      <SalesSectionHeader title="Custo por Sessão" description="Eficiência de investimento por canal de mídia" />
+      <TrafficCPSCards
+        metrics={data?.metrics || null}
+        spend={data?.spendAgg.spend || 0}
+        compSpend={data?.spendAgg.compSpend || 0}
+        spendMeta={data?.spendAgg.spendMeta || 0}
+        compSpendMeta={data?.spendAgg.compSpendMeta || 0}
+        spendGoogle={data?.spendAgg.spendGoogle || 0}
+        compSpendGoogle={data?.spendAgg.compSpendGoogle || 0}
+        spendTiktok={data?.spendAgg.spendTiktok || 0}
+        compSpendTiktok={data?.spendAgg.compSpendTiktok || 0}
+        isLoading={isLoading}
+        comparisonLabel={comparisonLabel}
+      />
+
+      {/* Charts row - Stacked Sessions and Pie Chart side by side */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Sessions Chart */}
         <TrafficSessionsChart
-          data={data?.sessionsChart || []}
+          data={data?.sessionsByChannelChart || []}
           isLoading={isLoading}
         />
-
-        {/* Channel Distribution Pie Chart */}
         <TrafficChannelPieChart
           data={data?.channelDistribution || []}
           isLoading={isLoading}
@@ -115,13 +137,10 @@ export function TrafficTab({
 
       {/* Two column layout for tables */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Product Conversion Table */}
         <TrafficProductConversionTable
           data={data?.productConversion || []}
           isLoading={isLoading}
         />
-
-        {/* State Conversion Table */}
         <TrafficStateConversionTable
           data={data?.stateConversion || []}
           isLoading={isLoading}
