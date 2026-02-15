@@ -40,5 +40,12 @@ export function parseBreakpointsInput(input: string): number[] | null {
     .filter((n) => !isNaN(n) && n >= 0);
 
   const unique = [...new Set(nums)].sort((a, b) => a - b);
+
+  // Single number = treat as step increment (0 to 5x)
+  if (unique.length === 1 && unique[0] > 0) {
+    const step = unique[0];
+    return Array.from({ length: 6 }, (_, i) => i * step);
+  }
+
   return unique.length >= 2 ? unique : null;
 }
