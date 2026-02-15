@@ -177,24 +177,7 @@ export function useTrafficAnalysis(
 
       if (ordersError) throw ordersError;
 
-      // Fetch GA4 product-level data for view_item events (aggregated for funnel)
-      const { data: productKpiCurrent } = await supabase
-        .from("kpi_daily_by_product")
-        .select("view_item, add_to_cart, begin_checkout")
-        .eq("account_id", currentAccount.id)
-        .gte("date", formatDate(startDate))
-        .lte("date", formatDate(endDate));
-
-      const { data: productKpiComp } = await supabase
-        .from("kpi_daily_by_product")
-        .select("view_item, add_to_cart, begin_checkout")
-        .eq("account_id", currentAccount.id)
-        .gte("date", formatDate(compStartDate))
-        .lte("date", formatDate(compEndDate));
-
-      // Aggregate view_item events from product table
-      const currentViewItem = (productKpiCurrent || []).reduce((acc, row) => acc + (Number(row.view_item) || 0), 0);
-      const compViewItem = (productKpiComp || []).reduce((acc, row) => acc + (Number(row.view_item) || 0), 0);
+      // Note: product-level queries for funnel removed — funnel now uses users_view_item/users_add_to_cart/users_begin_checkout from kpi_daily
 
       // Aggregate current period
       const currentAgg = (currentKpi || []).reduce(
@@ -206,6 +189,9 @@ export function useTrafficAnalysis(
           addToCart: acc.addToCart + (Number(row.add_to_cart) || 0),
           checkout: acc.checkout + (Number(row.initiate_checkout) || 0),
           purchase: acc.purchase + (Number(row.purchase) || 0),
+          usersViewItem: acc.usersViewItem + (Number((row as Record<string, unknown>).users_view_item) || 0),
+          usersAddToCart: acc.usersAddToCart + (Number((row as Record<string, unknown>).users_add_to_cart) || 0),
+          usersBeginCheckout: acc.usersBeginCheckout + (Number((row as Record<string, unknown>).users_begin_checkout) || 0),
           sessionsFacebook: acc.sessionsFacebook + (Number(row.sessions_facebook) || 0),
           sessionsGoogle: acc.sessionsGoogle + (Number(row.sessions_google) || 0),
           sessionsOrganic: acc.sessionsOrganic + (Number(row.sessions_organic) || 0),
@@ -221,6 +207,7 @@ export function useTrafficAnalysis(
         }),
         { 
           sessions: 0, users: 0, newUsers: 0, viewPage: 0, addToCart: 0, checkout: 0, purchase: 0, 
+          usersViewItem: 0, usersAddToCart: 0, usersBeginCheckout: 0,
           sessionsFacebook: 0, sessionsGoogle: 0, sessionsOrganic: 0, sessionsTiktok: 0, sessionsDirect: 0, 
           sessionsWhatsapp: 0, sessionsEmail: 0, sessionsSocial: 0,
           ordersPaid: 0, bounceRates: [] as number[], avgDurations: [] as number[], sessionWeights: [] as number[]
@@ -237,6 +224,9 @@ export function useTrafficAnalysis(
           addToCart: acc.addToCart + (Number(row.add_to_cart) || 0),
           checkout: acc.checkout + (Number(row.initiate_checkout) || 0),
           purchase: acc.purchase + (Number(row.purchase) || 0),
+          usersViewItem: acc.usersViewItem + (Number((row as Record<string, unknown>).users_view_item) || 0),
+          usersAddToCart: acc.usersAddToCart + (Number((row as Record<string, unknown>).users_add_to_cart) || 0),
+          usersBeginCheckout: acc.usersBeginCheckout + (Number((row as Record<string, unknown>).users_begin_checkout) || 0),
           sessionsFacebook: acc.sessionsFacebook + (Number(row.sessions_facebook) || 0),
           sessionsGoogle: acc.sessionsGoogle + (Number(row.sessions_google) || 0),
           sessionsOrganic: acc.sessionsOrganic + (Number(row.sessions_organic) || 0),
@@ -252,6 +242,7 @@ export function useTrafficAnalysis(
         }),
         { 
           sessions: 0, users: 0, newUsers: 0, viewPage: 0, addToCart: 0, checkout: 0, purchase: 0, 
+          usersViewItem: 0, usersAddToCart: 0, usersBeginCheckout: 0,
           sessionsFacebook: 0, sessionsGoogle: 0, sessionsOrganic: 0, sessionsTiktok: 0, sessionsDirect: 0, 
           sessionsWhatsapp: 0, sessionsEmail: 0, sessionsSocial: 0,
           ordersPaid: 0, bounceRates: [] as number[], avgDurations: [] as number[], sessionWeights: [] as number[]
@@ -308,8 +299,8 @@ export function useTrafficAnalysis(
         sessionsEmail: { value: sessionsEmail, ...calculateDelta(sessionsEmail, compSessionsEmail), previousValue: compSessionsEmail },
         sessionsSocial: { value: sessionsSocial, ...calculateDelta(sessionsSocial, compSessionsSocial), previousValue: compSessionsSocial },
         
-        // Funnel metrics - use view_item from product table, not pageviews
-        viewItemEvents: { value: currentViewItem, ...calculateDelta(currentViewItem, compViewItem), previousValue: compViewItem },
+        // Funnel metrics - events (kept for cards that show event counts)
+        viewItemEvents: { value: currentAgg.usersViewItem, ...calculateDelta(currentAgg.usersViewItem, compAgg.usersViewItem), previousValue: compAgg.usersViewItem },
         addToCartEvents: { value: currentAgg.addToCart, ...calculateDelta(currentAgg.addToCart, compAgg.addToCart), previousValue: compAgg.addToCart },
         checkoutEvents: { value: currentAgg.checkout, ...calculateDelta(currentAgg.checkout, compAgg.checkout), previousValue: compAgg.checkout },
         conversionRate: { value: convRate, ...calculateDelta(convRate, compConvRate), previousValue: compConvRate },
@@ -353,13 +344,13 @@ export function useTrafficAnalysis(
       // Count paid orders from Wbuy for the current period
       const paidOrdersCount = (orders || []).filter(o => o.is_paid).length;
 
-      // Funnel data - Use users at top, then view_item events from product table
+      // Funnel data - Use unique users per funnel step (not event counts)
       const funnel: FunnelData = {
         users: currentAgg.users || currentAgg.sessions,
         sessions: currentAgg.sessions,
-        viewItem: currentViewItem,
-        addToCart: currentAgg.addToCart,
-        checkout: currentAgg.checkout,
+        viewItem: currentAgg.usersViewItem,
+        addToCart: currentAgg.usersAddToCart,
+        checkout: currentAgg.usersBeginCheckout,
         purchase: paidOrdersCount,
       };
 
@@ -403,26 +394,11 @@ export function useTrafficAnalysis(
         .gte("order_date", format(sixMonthsAgo, "yyyy-MM-dd"))
         .lte("order_date", format(monthEnd, "yyyy-MM-dd"));
 
-      // Fetch product data for monthly view_item
-      const { data: monthlyProductKpi } = await supabase
-        .from("kpi_daily_by_product")
-        .select("date, view_item")
-        .eq("account_id", currentAccount.id)
-        .gte("date", format(sixMonthsAgo, "yyyy-MM-dd"))
-        .lte("date", format(monthEnd, "yyyy-MM-dd"));
-
       // Aggregate purchases by month from Wbuy data
       const purchasesByMonth = new Map<string, number>();
       (monthlyOrders || []).forEach(order => {
         const monthStr = format(new Date(order.order_date), "yyyy-MM");
         purchasesByMonth.set(monthStr, (purchasesByMonth.get(monthStr) || 0) + 1);
-      });
-
-      // Aggregate view_item by month
-      const viewItemByMonth = new Map<string, number>();
-      (monthlyProductKpi || []).forEach(row => {
-        const monthStr = row.date.substring(0, 7); // yyyy-MM
-        viewItemByMonth.set(monthStr, (viewItemByMonth.get(monthStr) || 0) + (Number(row.view_item) || 0));
       });
 
       const monthlyFunnel: MonthlyFunnelData[] = months.map(month => {
@@ -432,27 +408,26 @@ export function useTrafficAnalysis(
         const agg = monthData.reduce(
           (acc, row) => ({
             users: acc.users + (Number(row.users) || 0),
-            addToCart: acc.addToCart + (Number(row.add_to_cart) || 0),
-            checkout: acc.checkout + (Number(row.initiate_checkout) || 0),
+            usersViewItem: acc.usersViewItem + (Number((row as Record<string, unknown>).users_view_item) || 0),
+            usersAddToCart: acc.usersAddToCart + (Number((row as Record<string, unknown>).users_add_to_cart) || 0),
+            usersBeginCheckout: acc.usersBeginCheckout + (Number((row as Record<string, unknown>).users_begin_checkout) || 0),
           }),
-          { users: 0, addToCart: 0, checkout: 0 }
+          { users: 0, usersViewItem: 0, usersAddToCart: 0, usersBeginCheckout: 0 }
         );
 
-        // Use Wbuy purchases instead of GA4
         const purchaseFromWbuy = purchasesByMonth.get(monthStr) || 0;
-        const viewItemFromGA4 = viewItemByMonth.get(monthStr) || 0;
 
         return {
           month: monthStr,
           monthLabel: format(month, "MMM/yy", { locale: ptBR }),
           users: agg.users,
-          viewItem: viewItemFromGA4,
-          addToCart: agg.addToCart,
-          checkout: agg.checkout,
+          viewItem: agg.usersViewItem,
+          addToCart: agg.usersAddToCart,
+          checkout: agg.usersBeginCheckout,
           purchase: purchaseFromWbuy,
-          userToCart: agg.users > 0 ? (agg.addToCart / agg.users) * 100 : 0,
-          cartToCheckout: agg.addToCart > 0 ? (agg.checkout / agg.addToCart) * 100 : 0,
-          checkoutToPurchase: agg.checkout > 0 ? (purchaseFromWbuy / agg.checkout) * 100 : 0,
+          userToCart: agg.users > 0 ? (agg.usersAddToCart / agg.users) * 100 : 0,
+          cartToCheckout: agg.usersAddToCart > 0 ? (agg.usersBeginCheckout / agg.usersAddToCart) * 100 : 0,
+          checkoutToPurchase: agg.usersBeginCheckout > 0 ? (purchaseFromWbuy / agg.usersBeginCheckout) * 100 : 0,
         };
       });
 

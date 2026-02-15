@@ -164,6 +164,46 @@ async function fetchGA4ProductData(
   return response.json();
 }
 
+// ─── REPORT 5: Funnel Users (unique users per funnel event) ───
+async function fetchGA4FunnelUsers(
+  accessToken: string,
+  propertyId: string,
+  startDate: string,
+  endDate: string
+) {
+  const response = await fetch(
+    `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        dateRanges: [{ startDate, endDate }],
+        dimensions: [{ name: "date" }, { name: "eventName" }],
+        metrics: [{ name: "totalUsers" }],
+        dimensionFilter: {
+          filter: {
+            fieldName: "eventName",
+            inListFilter: {
+              values: ["view_item", "add_to_cart", "begin_checkout"],
+            },
+          },
+        },
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error(`GA4 Funnel Users API error: ${errorText}`);
+    return null;
+  }
+
+  return response.json();
+}
+
 // Fetch regional data (sessions by region/state)
 async function fetchGA4RegionalData(
   accessToken: string,
@@ -421,11 +461,12 @@ Deno.serve(async (req) => {
       new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
     // ─── Fetch all GA4 reports in parallel ───
-    const [totalsData, channelData, regionalData, productData] = await Promise.all([
+    const [totalsData, channelData, regionalData, productData, funnelUsersData] = await Promise.all([
       fetchGA4Totals(credentials.access_token, settings.property_id, startDate, endDate),
       fetchGA4ChannelDistribution(credentials.access_token, settings.property_id, startDate, endDate),
       fetchGA4RegionalData(credentials.access_token, settings.property_id, startDate, endDate),
       fetchGA4ProductData(credentials.access_token, settings.property_id, startDate, endDate),
+      fetchGA4FunnelUsers(credentials.access_token, settings.property_id, startDate, endDate),
     ]);
 
     // ─── Step 1: Parse Report 1 (Totals) ───
@@ -463,6 +504,33 @@ Deno.serve(async (req) => {
     }
 
     console.log(`Report 1 (Totals): ${Object.keys(dailyTotals).length} days parsed`);
+
+    // ─── Step 1b: Parse Report 5 (Funnel Users — unique users per event) ───
+    const dailyFunnelUsers: Record<string, {
+      users_view_item: number;
+      users_add_to_cart: number;
+      users_begin_checkout: number;
+    }> = {};
+
+    if (funnelUsersData?.rows) {
+      for (const row of funnelUsersData.rows) {
+        const date = row.dimensionValues[0].value;
+        const eventName = row.dimensionValues[1].value;
+        const users = parseInt(row.metricValues[0].value) || 0;
+        const formattedDate = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
+
+        if (!dailyFunnelUsers[formattedDate]) {
+          dailyFunnelUsers[formattedDate] = { users_view_item: 0, users_add_to_cart: 0, users_begin_checkout: 0 };
+        }
+
+        if (eventName === "view_item") dailyFunnelUsers[formattedDate].users_view_item = users;
+        else if (eventName === "add_to_cart") dailyFunnelUsers[formattedDate].users_add_to_cart = users;
+        else if (eventName === "begin_checkout") dailyFunnelUsers[formattedDate].users_begin_checkout = users;
+      }
+      console.log(`Report 5 (Funnel Users): ${Object.keys(dailyFunnelUsers).length} days parsed`);
+    } else {
+      console.log("Report 5 (Funnel Users): no data or failed, funnel user columns will be 0");
+    }
 
     // ─── Step 2: Parse Report 2 (Channel Distribution) ───
     // Raw sessions per source/medium per day
@@ -547,6 +615,10 @@ Deno.serve(async (req) => {
         sessions_whatsapp: Math.round((rawChannelBuckets.sessions_whatsapp || 0) * scale),
         sessions_email: Math.round((rawChannelBuckets.sessions_email || 0) * scale),
         sessions_social: Math.round((rawChannelBuckets.sessions_social || 0) * scale),
+        // Funnel users (unique users per event)
+        users_view_item: dailyFunnelUsers[date]?.users_view_item || 0,
+        users_add_to_cart: dailyFunnelUsers[date]?.users_add_to_cart || 0,
+        users_begin_checkout: dailyFunnelUsers[date]?.users_begin_checkout || 0,
       };
     });
 

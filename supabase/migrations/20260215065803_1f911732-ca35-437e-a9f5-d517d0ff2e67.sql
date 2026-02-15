@@ -1,0 +1,5 @@
+
+ALTER TABLE public.kpi_daily
+  ADD COLUMN IF NOT EXISTS users_view_item BIGINT DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS users_add_to_cart BIGINT DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS users_begin_checkout BIGINT DEFAULT 0;

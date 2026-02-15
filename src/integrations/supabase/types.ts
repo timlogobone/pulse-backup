@@ -736,6 +736,9 @@ export type Database = {
           spend_tiktok: number | null
           ticket: number | null
           users: number | null
+          users_add_to_cart: number | null
+          users_begin_checkout: number | null
+          users_view_item: number | null
           view_page: number | null
         }
         Insert: {
@@ -784,6 +787,9 @@ export type Database = {
           spend_tiktok?: number | null
           ticket?: number | null
           users?: number | null
+          users_add_to_cart?: number | null
+          users_begin_checkout?: number | null
+          users_view_item?: number | null
           view_page?: number | null
         }
         Update: {
@@ -832,6 +838,9 @@ export type Database = {
           spend_tiktok?: number | null
           ticket?: number | null
           users?: number | null
+          users_add_to_cart?: number | null
+          users_begin_checkout?: number | null
+          users_view_item?: number | null
           view_page?: number | null
         }
         Relationships: [
