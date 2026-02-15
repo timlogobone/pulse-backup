@@ -407,43 +407,43 @@ Deno.serve(async (req) => {
       const agg = aggregations.get(date)!;
       const subtotalCalc = values.subtotal || Math.max(0, values.total - values.shipping);
 
-      // Captured = all non-cancelled orders
-      const cancelled = normalizeStatus(orderStatus) === "canceled";
-      if (!cancelled) {
-        agg.orders_captured++;
-        agg.revenue_captured += values.total;
-        agg.revenue_products_captured += subtotalCalc;
-        agg.shipping_captured += values.shipping;
-        agg.discount_captured += values.discount;
-      }
+      // Captured = ALL orders (including canceled) — Bagy considers all placed orders as captured
+      agg.orders_captured++;
+      agg.revenue_captured += values.total;
+      agg.revenue_products_captured += subtotalCalc;
+      agg.shipping_captured += values.shipping;
+      agg.discount_captured += values.discount;
 
       // Billed = paid orders
       if (paid) {
         agg.orders_billed++;
         agg.revenue_billed += values.total;
-        agg.revenue_products_billed += subtotalCalc;
+        // Lucro Itens = subtotal - discount (net product revenue)
+        agg.revenue_products_billed += Math.max(0, subtotalCalc - values.discount);
         agg.shipping_billed += values.shipping;
         agg.discount_billed += values.discount;
-      }
-      if (invoiced) agg.orders_invoiced++;
 
-      // Products count from items array
-      const items = (order.items || []) as Array<Record<string, unknown>>;
-      if (Array.isArray(items)) {
-        for (const item of items) {
-          agg.products_count += num(item.quantity ?? item.qtd ?? 1);
+        // For Bagy, "faturado" = paid/approved (not fulfillment-based)
+        agg.orders_invoiced++;
+
+        // Products count — only from paid orders
+        const items = (order.items || []) as Array<Record<string, unknown>>;
+        if (Array.isArray(items)) {
+          for (const item of items) {
+            agg.products_count += num(item.quantity ?? item.qtd ?? 1);
+          }
+        } else {
+          agg.products_count += 1;
         }
-      } else {
-        agg.products_count += 1; // At least 1 product
-      }
 
-      // Coupon check - Bagy uses discounts[] array with type=coupon
-      const discountsArr = (order.discounts || []) as Array<Record<string, unknown>>;
-      const hasCoupon = Array.isArray(discountsArr) && discountsArr.some(
-        d => d.type === "coupon" || d.code || d.coupon_code
-      );
-      if (hasCoupon || order.coupon || order.discount_code) {
-        agg.orders_with_coupon++;
+        // Coupon check — only paid orders, using discounts[] with type=coupon
+        const discountsArr = (order.discounts || []) as Array<Record<string, unknown>>;
+        const hasCoupon = Array.isArray(discountsArr) && discountsArr.some(
+          d => d.type === "coupon"
+        );
+        if (hasCoupon) {
+          agg.orders_with_coupon++;
+        }
       }
     }
 
@@ -459,7 +459,7 @@ Deno.serve(async (req) => {
         orders_paid: agg.orders_billed,
         orders_captured: agg.orders_captured,
         orders_invoiced: agg.orders_invoiced,
-        shipping_cost: agg.shipping_billed,
+        shipping_cost: agg.shipping_captured,
         discount_amount: agg.discount_billed,
         products_count: agg.products_count,
         orders_with_coupon: agg.orders_with_coupon,
