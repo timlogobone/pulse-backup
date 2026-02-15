@@ -90,6 +90,7 @@ export function SalesPaymentApprovalTable({
       approvalRateOrders: totalCreatedOrders > 0 ? (totalPaidOrders / totalCreatedOrders) * 100 : 0,
       paidOrders: totalPaidOrders,
       createdOrders: totalCreatedOrders,
+      totalPaidValue,
     };
   }, [data]);
 
@@ -161,34 +162,43 @@ export function SalesPaymentApprovalTable({
                     <SortIcon direction={sortKey === "createdOrders" ? sortDir : null} />
                   </div>
                 </TableHead>
+                <TableHead className="text-xs font-medium text-muted-foreground text-right">
+                  % Faturamento
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {sortedData.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                  <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
                     Sem dados disponíveis
                   </TableCell>
                 </TableRow>
               ) : (
                 <>
-                  {sortedData.map((item, index) => (
-                    <TableRow key={index} className="border-border/50">
-                      <TableCell className="text-sm font-medium">{item.paymentMethod}</TableCell>
-                      <TableCell className="text-sm text-right tabular-nums">
-                        {formatPercent(item.approvalRateValue)}
-                      </TableCell>
-                      <TableCell className="text-sm text-right tabular-nums">
-                        {formatPercent(item.approvalRateOrders)}
-                      </TableCell>
-                      <TableCell className="text-sm text-right tabular-nums">
-                        {formatNumber(item.paidOrders)}
-                      </TableCell>
-                      <TableCell className="text-sm text-right tabular-nums">
-                        {formatNumber(item.createdOrders)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {sortedData.map((item, index) => {
+                    const revSharePct = totals.totalPaidValue > 0 ? (item.paidValue / totals.totalPaidValue) * 100 : 0;
+                    return (
+                      <TableRow key={index} className="border-border/50">
+                        <TableCell className="text-sm font-medium">{item.paymentMethod}</TableCell>
+                        <TableCell className="text-sm text-right tabular-nums">
+                          {formatPercent(item.approvalRateValue)}
+                        </TableCell>
+                        <TableCell className="text-sm text-right tabular-nums">
+                          {formatPercent(item.approvalRateOrders)}
+                        </TableCell>
+                        <TableCell className="text-sm text-right tabular-nums">
+                          {formatNumber(item.paidOrders)}
+                        </TableCell>
+                        <TableCell className="text-sm text-right tabular-nums">
+                          {formatNumber(item.createdOrders)}
+                        </TableCell>
+                        <TableCell className="text-sm text-right tabular-nums">
+                          {formatPercent(revSharePct)}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                   {/* Totals row */}
                   <TableRow className="border-border/50 bg-muted/30 font-medium">
                     <TableCell className="text-sm font-semibold">Totais</TableCell>
@@ -203,6 +213,9 @@ export function SalesPaymentApprovalTable({
                     </TableCell>
                     <TableCell className="text-sm text-right tabular-nums font-semibold">
                       {formatNumber(totals.createdOrders)}
+                    </TableCell>
+                    <TableCell className="text-sm text-right tabular-nums font-semibold">
+                      100,00%
                     </TableCell>
                   </TableRow>
                 </>
