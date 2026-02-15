@@ -102,7 +102,7 @@ export function SalesTopSKUsTable({ data, isLoading }: Props) {
                   <HelpCircle className="h-4 w-4 text-muted-foreground/50 hover:text-muted-foreground cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent side="top" className="max-w-xs">
-                  <p className="text-xs">Análise Pareto: mostra quanto % da receita é concentrada nos Top 10 e Top 20 produtos. Valores acima de 80% indicam alta concentração.</p>
+                  <p className="text-xs"><strong>% Receita:</strong> participação individual do SKU na receita total.<br/><strong>Acum.:</strong> percentual acumulado — soma das participações do 1º até o SKU atual (ordenado por receita). Quando atinge 80% (destacado em cor), indica que os SKUs acima dessa linha concentram a maior parte do faturamento (Análise Pareto).</p>
                 </TooltipContent>
               </Tooltip>
             </div>
