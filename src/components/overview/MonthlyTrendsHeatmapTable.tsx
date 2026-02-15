@@ -1,8 +1,10 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MonthlyTrendData } from "@/hooks/useMonthlyTrends";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { ChevronDown } from "lucide-react";
 
 interface MonthlyTrendsHeatmapTableProps {
   data: MonthlyTrendData[];
@@ -75,6 +77,8 @@ function getTextColor(value: number, min: number, max: number, invertColor: bool
 }
 
 export function MonthlyTrendsHeatmapTable({ data }: MonthlyTrendsHeatmapTableProps) {
+  const [open, setOpen] = useState(false);
+
   // Pre-compute min/max for each metric
   const ranges = useMemo(() => {
     const result: Record<string, { min: number; max: number }> = {};
@@ -91,11 +95,18 @@ export function MonthlyTrendsHeatmapTable({ data }: MonthlyTrendsHeatmapTablePro
   if (!data || data.length === 0) return null;
 
   return (
-    <Card className="bg-card/50">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium">Resumo Consolidado — 12 Meses</CardTitle>
-      </CardHeader>
-      <CardContent className="p-0 pb-2">
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <Card className="bg-card/50">
+        <CollapsibleTrigger asChild>
+          <CardHeader className="pb-2 cursor-pointer hover:bg-muted/30 transition-colors">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-medium">Resumo Consolidado — 12 Meses</CardTitle>
+              <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+            </div>
+          </CardHeader>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <CardContent className="p-0 pb-2">
         <ScrollArea className="w-full">
           <div className="min-w-[900px]">
             <TooltipProvider delayDuration={100}>
@@ -154,8 +165,10 @@ export function MonthlyTrendsHeatmapTable({ data }: MonthlyTrendsHeatmapTablePro
           </div>
           <ScrollBar orientation="horizontal" />
         </ScrollArea>
-      </CardContent>
-    </Card>
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }
 

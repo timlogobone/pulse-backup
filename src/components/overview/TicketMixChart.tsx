@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { Bar, Line, XAxis, YAxis, CartesianGrid, ComposedChart } from "recharts";
@@ -8,6 +8,8 @@ import { useApp } from "@/contexts/AppContext";
 import { subMonths, startOfMonth, endOfMonth, format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { ChevronDown } from "lucide-react";
 
 const RANGES = [
   { key: "r0_100", label: "0-100", min: 0, max: 100 },
@@ -117,6 +119,7 @@ function useTicketMixData() {
 }
 
 export function TicketMixChart() {
+  const [open, setOpen] = useState(false);
   const { data, isLoading } = useTicketMixData();
 
   if (isLoading) {
@@ -141,13 +144,20 @@ export function TicketMixChart() {
   chartConfig.median = { label: "Ticket Mediano", color: "hsl(var(--primary))" };
 
   return (
-    <Card className="bg-card/50">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium text-foreground/80">
-          Mix de Ticket por Mês — Distribuição de Faixas (%) + Ticket Mediano
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="pb-4">
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <Card className="bg-card/50">
+        <CollapsibleTrigger asChild>
+          <CardHeader className="pb-2 cursor-pointer hover:bg-muted/30 transition-colors">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-medium text-foreground/80">
+                Mix de Ticket por Mês — Distribuição de Faixas (%) + Ticket Mediano
+              </CardTitle>
+              <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+            </div>
+          </CardHeader>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <CardContent className="pb-4">
         <ChartContainer config={chartConfig} className="h-[220px] w-full">
           <ComposedChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.5} />
@@ -218,7 +228,9 @@ export function TicketMixChart() {
             <span>Mediano</span>
           </div>
         </div>
-      </CardContent>
-    </Card>
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }
