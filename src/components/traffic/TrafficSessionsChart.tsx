@@ -1,8 +1,9 @@
-import React from "react";
+import React, { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
-import { ComposedChart, Area, XAxis, YAxis, CartesianGrid, Legend } from "recharts";
+import { ComposedChart, Area, XAxis, YAxis, CartesianGrid } from "recharts";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 
 export interface SessionsByChannelChartData {
   date: string;
@@ -28,7 +29,31 @@ const chartConfig = {
   other: { label: "Outros", color: "hsl(var(--muted-foreground))" },
 };
 
+const allKeys = Object.keys(chartConfig);
+
 export function TrafficSessionsChart({ data, isLoading }: TrafficSessionsChartProps) {
+  const [visibleChannels, setVisibleChannels] = useState<Set<string>>(() => new Set(allKeys));
+
+  const allVisible = visibleChannels.size === allKeys.length;
+
+  const toggleChannel = (key: string) => {
+    setVisibleChannels((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      // If none left, reactivate the clicked one
+      if (next.size === 0) {
+        next.add(key);
+      }
+      return next;
+    });
+  };
+
+  const showAll = () => setVisibleChannels(new Set(allKeys));
+
   if (isLoading) {
     return (
       <Card>
@@ -53,8 +78,38 @@ export function TrafficSessionsChart({ data, isLoading }: TrafficSessionsChartPr
 
   return (
     <Card>
-      <CardHeader><CardTitle className="text-base">Sessões por Canal</CardTitle></CardHeader>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-base">Sessões por Canal</CardTitle>
+        {!allVisible && (
+          <Button variant="ghost" size="sm" onClick={showAll} className="text-xs h-7">
+            Todos
+          </Button>
+        )}
+      </CardHeader>
       <CardContent>
+        {/* Custom legend */}
+        <div className="flex flex-wrap gap-2 mb-3">
+          {allKeys.map((key) => {
+            const cfg = chartConfig[key as keyof typeof chartConfig];
+            const active = visibleChannels.has(key);
+            return (
+              <button
+                key={key}
+                onClick={() => toggleChannel(key)}
+                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium transition-opacity cursor-pointer border border-border/50 ${
+                  active ? "opacity-100" : "opacity-40 line-through"
+                }`}
+              >
+                <span
+                  className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: cfg.color }}
+                />
+                {cfg.label}
+              </button>
+            );
+          })}
+        </div>
+
         <ChartContainer config={chartConfig} className="h-[300px] w-full">
           <ComposedChart data={data} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
             <defs>
@@ -72,19 +127,23 @@ export function TrafficSessionsChart({ data, isLoading }: TrafficSessionsChartPr
               className="text-muted-foreground"
             />
             <ChartTooltip content={<ChartTooltipContent />} />
-            <Legend />
-            {Object.entries(chartConfig).map(([key, cfg]) => (
-              <Area
-                key={key}
-                type="monotone"
-                dataKey={key}
-                name={cfg.label}
-                stroke={cfg.color}
-                strokeWidth={1.5}
-                fill={`url(#color-${key})`}
-                stackId="1"
-              />
-            ))}
+            {allKeys
+              .filter((key) => visibleChannels.has(key))
+              .map((key) => {
+                const cfg = chartConfig[key as keyof typeof chartConfig];
+                return (
+                  <Area
+                    key={key}
+                    type="monotone"
+                    dataKey={key}
+                    name={cfg.label}
+                    stroke={cfg.color}
+                    strokeWidth={1.5}
+                    fill={`url(#color-${key})`}
+                    stackId={allVisible ? "1" : undefined}
+                  />
+                );
+              })}
           </ComposedChart>
         </ChartContainer>
       </CardContent>
