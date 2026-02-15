@@ -3,12 +3,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { toast } from "sonner";
 
-export type IntegrationProvider = "ga4" | "google_ads" | "meta_ads" | "wbuy" | "magazord";
+export type IntegrationProvider = "ga4" | "google_ads" | "meta_ads" | "wbuy" | "magazord" | "bagy";
 export type IntegrationStatus = "pending" | "connected" | "error" | "syncing";
 
 export interface IntegrationCredentials {
   api_user?: string;
   api_password?: string;
+  api_token?: string;
   access_token?: string;
   refresh_token?: string;
   expires_at?: number;
@@ -838,7 +839,7 @@ export function useIntegrations() {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s timeout
 
-        const functionNameMap: Record<string, string> = { google_ads: "sync-google_ads", meta_ads: "sync-meta-ads", magazord: "sync-magazord" };
+        const functionNameMap: Record<string, string> = { google_ads: "sync-google_ads", meta_ads: "sync-meta-ads", magazord: "sync-magazord", bagy: "sync-bagy" };
         const functionName = functionNameMap[provider] || `sync-${provider}`;
         const { data, error } = await supabase.functions.invoke(functionName, {
           body: { 

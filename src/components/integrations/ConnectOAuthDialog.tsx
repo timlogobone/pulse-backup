@@ -89,6 +89,17 @@ const providerConfig: Record<IntegrationProvider, {
     ],
     oauthNote: "Suas credenciais são armazenadas de forma segura e criptografada.",
   },
+  bagy: {
+    name: "Bagy",
+    description: "Importe pedidos, receita e métricas de vendas da sua loja Bagy",
+    icon: "🛍️",
+    instructions: [
+      "Informe seu token Bearer da API Bagy",
+      "Configure a data inicial de sincronização",
+      "Escolha as métricas a serem importadas",
+    ],
+    oauthNote: "Seu token é armazenado de forma segura e criptografada.",
+  },
 };
 
 export function ConnectOAuthDialog({ 

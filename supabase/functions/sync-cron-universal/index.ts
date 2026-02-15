@@ -29,6 +29,7 @@ function getSyncFunctionUrl(provider: string): string {
     google_ads: "sync-google_ads",
     meta_ads: "sync-meta-ads",
     magazord: "sync-magazord",
+    bagy: "sync-bagy",
   };
   
   const functionName = functionNames[provider];
@@ -55,6 +56,8 @@ function getChunkSizeByProvider(provider: string): number {
       return 14;     // Reduced from 90 to prevent timeouts with regional data
     case "magazord":
       return 30;     // 30 days per chunk - no known rate limit issues
+    case "bagy":
+      return 30;     // 30 days per chunk
     default:
       return 14;
   }

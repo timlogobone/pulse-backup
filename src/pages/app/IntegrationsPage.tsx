@@ -14,9 +14,10 @@ import { GoogleAdsConfigDialog } from "@/components/integrations/GoogleAdsConfig
 import { MetaAdsConfigDialog } from "@/components/integrations/MetaAdsConfigDialog";
 import { WbuyConfigDialog } from "@/components/integrations/WbuyConfigDialog";
 import { MagazordConfigDialog } from "@/components/integrations/MagazordConfigDialog";
+import { BagyConfigDialog } from "@/components/integrations/BagyConfigDialog";
 import { ConnectOAuthDialog } from "@/components/integrations/ConnectOAuthDialog";
 import { useIntegrations, IntegrationProvider } from "@/hooks/useIntegrations";
-import { BarChart3, Target, Facebook, History, ShoppingCart, ListOrdered, Settings, Store } from "lucide-react";
+import { BarChart3, Target, Facebook, History, ShoppingCart, ListOrdered, Settings, Store, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -103,7 +104,7 @@ export default function IntegrationsPage() {
   const metaAds = getIntegration("meta_ads");
   const wbuy = getIntegration("wbuy");
   const magazord = getIntegration("magazord");
-
+  const bagy = getIntegration("bagy");
   // Helper to get queued jobs for a provider
   const getQueuedJobsForProvider = (provider: IntegrationProvider) => {
     return syncQueue.filter(job => job.provider === provider);
@@ -115,6 +116,7 @@ export default function IntegrationsPage() {
   const metaAdsSyncTimes = getLastSyncTimes("meta_ads");
   const wbuySyncTimes = getLastSyncTimes("wbuy");
   const magazordSyncTimes = getLastSyncTimes("magazord");
+  const bagySyncTimes = getLastSyncTimes("bagy");
 
   const handleDisconnect = async () => {
     if (disconnectDialog) {
@@ -130,6 +132,10 @@ export default function IntegrationsPage() {
 
   const handleMagazordConnect = () => {
     setConfigDialog("magazord");
+  };
+
+  const handleBagyConnect = () => {
+    setConfigDialog("bagy");
   };
 
   return (
@@ -162,7 +168,7 @@ export default function IntegrationsPage() {
 
         <TabsContent value="connections" className="space-y-6">
           {/* Integration Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
             <IntegrationCard
               name="Google Analytics 4"
               description="Sessões, funil e receita por canal"
@@ -297,6 +303,32 @@ export default function IntegrationsPage() {
               isForceBackfillLoading={forceFullBackfill.isPending && forceFullBackfill.variables === "magazord"}
               isStartFirstSyncLoading={startFirstSync.isPending && startFirstSync.variables === "magazord"}
             />
+            <IntegrationCard
+              name="Bagy"
+              description="Pedidos e receita da loja"
+              icon={<ShoppingBag className="h-5 w-5" />}
+              status={bagy?.status || "pending"}
+              lastSyncAt={bagy?.last_sync_at}
+              lastError={bagy?.last_error}
+              syncProgress={bagy?.sync_progress}
+              initialSyncComplete={bagy?.initial_sync_complete}
+              lastBackfillDate={bagy?.last_backfill_date}
+              queuedJobs={getQueuedJobsForProvider("bagy")}
+              lastManualSyncAt={bagySyncTimes.lastManualSyncAt}
+              lastAutoSyncAt={bagySyncTimes.lastAutoSyncAt}
+              autoSyncFrequency={bagy?.auto_sync_frequency ?? 15}
+              syncFromDate={bagy?.sync_from_date}
+              onConnect={handleBagyConnect}
+              onConfigure={() => setConfigDialog("bagy")}
+              onSync={() => triggerSync.mutate({ provider: "bagy" })}
+              onDisconnect={() => setDisconnectDialog("bagy")}
+              onCancelSync={() => cancelSync.mutate("bagy")}
+              onForceBackfill={() => forceFullBackfill.mutate("bagy")}
+              onStartFirstSync={() => startFirstSync.mutate("bagy")}
+              isSyncing={triggerSync.isPending}
+              isForceBackfillLoading={forceFullBackfill.isPending && forceFullBackfill.variables === "bagy"}
+              isStartFirstSyncLoading={startFirstSync.isPending && startFirstSync.variables === "bagy"}
+            />
           </div>
 
           {/* Help Card */}
@@ -364,6 +396,11 @@ export default function IntegrationsPage() {
         open={configDialog === "magazord"}
         onOpenChange={(open) => !open && setConfigDialog(null)}
         integration={magazord}
+      />
+      <BagyConfigDialog
+        open={configDialog === "bagy"}
+        onOpenChange={(open) => !open && setConfigDialog(null)}
+        integration={bagy}
       />
 
       {/* Disconnect Confirmation */}
