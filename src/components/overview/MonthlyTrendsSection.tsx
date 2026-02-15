@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
@@ -9,9 +9,11 @@ import { MonthlyTrendsHeatmapTable } from "./MonthlyTrendsHeatmapTable";
 import { ExecutiveSummaryCards } from "./ExecutiveSummaryCards";
 import { RevenueDecompositionChart } from "./RevenueDecompositionChart";
 import { TicketMixChart } from "./TicketMixChart";
+import { OrdersAboveValueTable } from "./OrdersAboveValueTable";
 import { VariationBadge } from "@/components/shared/VariationBadge";
 import { getDaysInMonth } from "date-fns";
 import { useApp } from "@/contexts/AppContext";
+import { DEFAULT_BREAKPOINTS } from "@/lib/ticketRanges";
 
 interface MonthlyTrendsSectionProps {
   data: MonthlyTrendData[] | undefined;
@@ -171,6 +173,7 @@ function ChartSkeleton() {
 
 export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionProps) {
   const { currentAccount } = useApp();
+  const [breakpoints, setBreakpoints] = useState(DEFAULT_BREAKPOINTS);
 
   const dataWithMovingAverages = useMemo(() => {
     if (!data || data.length === 0) return {};
@@ -294,8 +297,11 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
       {/* Revenue Decomposition */}
       <RevenueDecompositionChart data={data} />
 
+      {/* Orders by Value Range */}
+      <OrdersAboveValueTable breakpoints={breakpoints} onBreakpointsChange={setBreakpoints} />
+
       {/* Ticket Mix */}
-      <TicketMixChart />
+      <TicketMixChart breakpoints={breakpoints} />
 
       {/* Charts in 2-column grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -5,9 +5,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
 import { useOrdersByValueRange } from "@/hooks/useOrdersByValueRange";
 import { useOrdersByMonth } from "@/hooks/useOrdersByMonth";
-import { DollarSign, Layers, CalendarDays } from "lucide-react";
+import { Layers, CalendarDays } from "lucide-react";
+import { PRESETS, parseBreakpointsInput } from "@/lib/ticketRanges";
 
 const formatCurrency = (value: number) =>
   `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -15,59 +17,79 @@ const formatCurrency = (value: number) =>
 const formatPercent = (value: number) =>
   `${value.toFixed(1)}%`;
 
-export function OrdersAboveValueTable() {
-  const [minValue, setMinValue] = useState<number>(500);
-  const [inputValue, setInputValue] = useState<string>("500");
-  
-  const { data: rangeData, isLoading: rangeLoading } = useOrdersByValueRange(minValue);
+interface OrdersAboveValueTableProps {
+  breakpoints: number[];
+  onBreakpointsChange: (bp: number[]) => void;
+}
+
+export function OrdersAboveValueTable({ breakpoints, onBreakpointsChange }: OrdersAboveValueTableProps) {
+  const [inputValue, setInputValue] = useState(breakpoints.join(", "));
+  const minValue = breakpoints[0] || 0;
+
+  const { data: rangeData, isLoading: rangeLoading } = useOrdersByValueRange(breakpoints);
   const { data: monthData, isLoading: monthLoading } = useOrdersByMonth(minValue);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value.replace(/[^\d]/g, "");
-    setInputValue(value);
+    setInputValue(e.target.value);
   };
 
-  const handleInputBlur = () => {
-    const numValue = parseInt(inputValue, 10);
-    if (!isNaN(numValue) && numValue >= 0) {
-      setMinValue(numValue);
+  const applyInput = () => {
+    const parsed = parseBreakpointsInput(inputValue);
+    if (parsed) {
+      onBreakpointsChange(parsed);
+      setInputValue(parsed.join(", "));
     } else {
-      setInputValue(minValue.toString());
+      setInputValue(breakpoints.join(", "));
     }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      handleInputBlur();
-    }
+    if (e.key === "Enter") applyInput();
+  };
+
+  const applyPreset = (bp: number[]) => {
+    onBreakpointsChange(bp);
+    setInputValue(bp.join(", "));
   };
 
   return (
     <Card className="bg-card/50">
       <CardHeader>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col gap-3">
           <div>
-            <CardTitle className="text-lg">Pedidos acima de...</CardTitle>
+            <CardTitle className="text-lg">Pedidos por Faixa de Valor</CardTitle>
             <CardDescription>
               Análise de pedidos por faixa de valor nos últimos 12 meses
             </CardDescription>
           </div>
-          <div className="flex items-center gap-2">
-            <Label htmlFor="minValue" className="text-sm text-muted-foreground whitespace-nowrap">
-              Valor mínimo:
-            </Label>
-            <div className="relative">
-              <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <div className="flex items-center gap-2 flex-1">
+              <Label htmlFor="breakpoints" className="text-xs text-muted-foreground whitespace-nowrap">
+                Faixas:
+              </Label>
               <Input
-                id="minValue"
+                id="breakpoints"
                 type="text"
                 value={inputValue}
                 onChange={handleInputChange}
-                onBlur={handleInputBlur}
+                onBlur={applyInput}
                 onKeyDown={handleKeyDown}
-                className="w-32 pl-9 bg-muted/30"
-                placeholder="500"
+                className="flex-1 bg-muted/30 text-sm"
+                placeholder="0, 100, 250, 500, 1000"
               />
+            </div>
+            <div className="flex items-center gap-1.5">
+              {PRESETS.map((p) => (
+                <Button
+                  key={p.label}
+                  variant="outline"
+                  size="sm"
+                  className="text-xs h-8 px-2.5"
+                  onClick={() => applyPreset(p.breakpoints)}
+                >
+                  {p.label}
+                </Button>
+              ))}
             </div>
           </div>
         </div>
@@ -88,7 +110,7 @@ export function OrdersAboveValueTable() {
           <TabsContent value="range">
             {rangeLoading ? (
               <div className="space-y-2">
-                {Array.from({ length: 6 }).map((_, i) => (
+                {Array.from({ length: 5 }).map((_, i) => (
                   <Skeleton key={i} className="h-12 w-full" />
                 ))}
               </div>
@@ -108,14 +130,9 @@ export function OrdersAboveValueTable() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {rangeData.map((row, index) => (
-                      <TableRow 
-                        key={row.range}
-                        className={index === 0 ? "bg-primary/5 font-medium" : ""}
-                      >
-                        <TableCell className={index === 0 ? "font-semibold" : ""}>
-                          {row.range}
-                        </TableCell>
+                    {rangeData.map((row) => (
+                      <TableRow key={row.range}>
+                        <TableCell>{row.range}</TableCell>
                         <TableCell className="text-right tabular-nums">
                           {row.count.toLocaleString('pt-BR')}
                         </TableCell>
