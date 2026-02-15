@@ -76,7 +76,6 @@ import { CommandPalette } from "@/components/shared/CommandPalette";
 import { AccountLogoUpload } from "@/components/org/AccountLogoUpload";
 
 // Routes that have their own date selector
-const ROUTES_WITH_LOCAL_DATE_SELECTOR = ["/daily", "/month", "/planning", "/year", "/action-planning"];
 
 interface NavItem {
   path: string;
@@ -240,7 +239,6 @@ export function AccountLayout({ children }: AccountLayoutProps) {
   });
 
   const currentPath = location.pathname;
-  const hideGlobalPeriodSelector = ROUTES_WITH_LOCAL_DATE_SELECTOR.some(route => currentPath.includes(route));
 
   useEffect(() => {
     localStorage.setItem('sidebar-collapsed', isCollapsed.toString());
@@ -701,20 +699,6 @@ export function AccountLayout({ children }: AccountLayoutProps) {
               </kbd>
             </Button>
 
-            {!hideGlobalPeriodSelector && (
-              <Select value={period} onValueChange={setPeriod}>
-                <SelectTrigger className="w-[140px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PERIOD_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
 
             <Button variant="outline" size="sm" className="hidden md:flex">
               <Download className="h-4 w-4 mr-2" />
