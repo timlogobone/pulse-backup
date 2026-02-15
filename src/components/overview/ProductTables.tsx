@@ -100,7 +100,7 @@ function ProductTable({
         </CardTitle>
       </CardHeader>
       <CardContent className="p-0">
-        <div className="max-h-72 overflow-y-auto">
+        <div className="max-h-[480px] overflow-y-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -182,7 +182,7 @@ function CouponTable({ coupons }: { coupons: CouponItem[] }) {
   );
 
   return (
-    <div className="max-h-72 overflow-y-auto">
+    <div className="max-h-[480px] overflow-y-auto">
       <Table>
         <TableHeader>
           <TableRow>
