@@ -135,8 +135,8 @@ export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = "VS 
         { key: "metaAdsSpend", title: "Meta Ads", format: "currency" as const },
         { key: "googleAdsSpend", title: "Google Ads", format: "currency" as const },
         { key: "roasInvoiced", title: "ROAS Faturado", format: "decimal" as const, suffix: "x" },
-        { key: "cpa", title: "CPA", format: "currency" as const },
-        { key: "cps", title: "CPS", format: "currency" as const },
+        { key: "cpa", title: "CPA", format: "currency" as const, invertDelta: true },
+        { key: "cps", title: "CPS", format: "currency" as const, invertDelta: true },
       ],
     },
     {
@@ -163,13 +163,17 @@ export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = "VS 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               {row.metrics.map((item) => {
                 const metric = metrics[item.key as keyof OverviewMetrics];
+                // For cost metrics (CPA, CPS), invert delta color: decrease = good, increase = bad
+                const effectiveDeltaType = (item as any).invertDelta && metric?.deltaType !== "neutral"
+                  ? (metric?.deltaType === "positive" ? "negative" : "positive") as "positive" | "negative"
+                  : metric?.deltaType;
                 return (
                   <OverviewMetricCard
                     key={item.key}
                     title={item.title}
                     value={metric?.value || 0}
                     delta={metric?.delta}
-                    deltaType={metric?.deltaType}
+                    deltaType={effectiveDeltaType}
                     previousValue={metric?.previousValue}
                     comparisonLabel={comparisonLabel}
                     format={item.format}
