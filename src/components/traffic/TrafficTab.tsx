@@ -35,7 +35,7 @@ export function TrafficTab({
     if (!data) return undefined;
     const funnel = data.funnel;
     const totalSessions = data.metrics.sessions.value || 0;
-    const sa = data.spendAgg;
+    const sa = data.spendAgg || { spend: 0, compSpend: 0, spendMeta: 0, compSpendMeta: 0, spendGoogle: 0, compSpendGoogle: 0, spendTiktok: 0, compSpendTiktok: 0 };
 
     const funnelRates = {
       viewToCart: funnel.sessions > 0 ? (funnel.addToCart / funnel.sessions) * 100 : 0,
