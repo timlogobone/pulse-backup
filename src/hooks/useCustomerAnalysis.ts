@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { format } from "date-fns";
 import { getStartOfDayInSaoPaulo, getEndOfDayInSaoPaulo } from "@/lib/timezone";
+import { extractCouponInfo } from "@/lib/orderDataExtractor";
 
 export interface CustomerSegment {
   revenue: number;
@@ -48,17 +49,26 @@ export function useCustomerAnalysis(startDate: Date, endDate: Date) {
         };
       }
 
-      // Get all orders in the current period with raw_data
+      // 1. Get all paid orders in the period
       const { data: currentOrders, error: currentError } = await supabase
         .from("ecommerce_orders")
         .select("customer_email, subtotal, total, discount, is_paid, raw_data")
         .eq("account_id", currentAccount.id)
+        .eq("is_paid", true)
         .gte("order_date", startDateStr)
         .lte("order_date", endDateStr);
 
       if (currentError) throw currentError;
 
-      // Get total spend from KPI
+      // 2. Get customer_rfv_summary to identify new customers by first_order_date
+      const { data: rfvData, error: rfvError } = await supabase
+        .from("customer_rfv_summary")
+        .select("customer_email, first_order_date")
+        .eq("account_id", currentAccount.id);
+
+      if (rfvError) throw rfvError;
+
+      // 3. Get total spend from KPI
       const { data: kpiData, error: kpiError } = await supabase
         .from("kpi_daily")
         .select("spend_facebook, spend_google, spend_tiktok")
@@ -71,35 +81,54 @@ export function useCustomerAnalysis(startDate: Date, endDate: Date) {
       const totalSpend = (kpiData || []).reduce((sum, d) => 
         sum + (d.spend_facebook || 0) + (d.spend_google || 0) + (d.spend_tiktok || 0), 0);
 
-      // Segment orders using "primeira_compra" field from Wbuy raw_data
+      // Build a map: email -> first_order_date
+      const firstOrderMap = new Map<string, string>();
+      (rfvData || []).forEach(r => {
+        if (r.customer_email) {
+          firstOrderMap.set(r.customer_email.toLowerCase().trim(), r.first_order_date);
+        }
+      });
+
+      // Determine if each customer is "new" (first_order_date within the period)
+      const periodStart = new Date(startDateStr);
+      const periodEnd = new Date(endDateStr);
+
       const newCustomerOrders: typeof currentOrders = [];
       const returningCustomerOrders: typeof currentOrders = [];
+      const newCustomerEmails = new Set<string>();
 
       (currentOrders || []).forEach(order => {
-        const rawData = order.raw_data as any;
-        // Wbuy sends primeira_compra as 0 (returning) or 1 (new)
-        const primeiraCompra = rawData?.primeira_compra;
-        const isNewCustomer = primeiraCompra === 1 || primeiraCompra === "1" || primeiraCompra === true;
+        const email = (order.customer_email || "").toLowerCase().trim();
+        const firstOrderDateStr = email ? firstOrderMap.get(email) : undefined;
         
-        if (isNewCustomer) {
+        let isNew = false;
+        if (firstOrderDateStr) {
+          const firstOrderDate = new Date(firstOrderDateStr);
+          isNew = firstOrderDate >= periodStart && firstOrderDate <= periodEnd;
+        }
+        // If no RFV entry exists, treat as new (customer not yet in materialized table)
+        if (!firstOrderDateStr && email) {
+          isNew = true;
+        }
+
+        if (isNew) {
           newCustomerOrders.push(order);
+          if (email) newCustomerEmails.add(email);
         } else {
           returningCustomerOrders.push(order);
         }
       });
 
       const calcSegment = (orders: typeof currentOrders): CustomerSegment => {
-        const paidOrders = (orders || []).filter(o => o.is_paid);
-        const revenue = paidOrders.reduce((sum, o) => sum + (o.total || 0), 0);
-        const orderCount = paidOrders.length;
-        const discountTotal = paidOrders.reduce((sum, o) => sum + (o.discount || 0), 0);
+        const revenue = (orders || []).reduce((sum, o) => sum + (o.total || 0), 0);
+        const orderCount = (orders || []).length;
+        const discountTotal = (orders || []).reduce((sum, o) => sum + (o.discount || 0), 0);
         
-        // Count orders with coupon using raw_data.cupom.cupom
+        // Count orders with coupon using extractCouponInfo (provider-agnostic)
         let ordersWithCoupon = 0;
-        paidOrders.forEach(order => {
-          const rawData = order.raw_data as any;
-          const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code;
-          if (couponCode) ordersWithCoupon++;
+        (orders || []).forEach(order => {
+          const couponInfo = extractCouponInfo(order.raw_data);
+          if (couponInfo.hasCoupon) ordersWithCoupon++;
         });
 
         return {
@@ -124,9 +153,9 @@ export function useCustomerAnalysis(startDate: Date, endDate: Date) {
       const newOrdersPct = totalOrders > 0 ? (newCustomers.orders / totalOrders) * 100 : 0;
       const returningOrdersPct = totalOrders > 0 ? (returningCustomers.orders / totalOrders) * 100 : 0;
 
-      // CAC = Total Spend / New Customers (paid orders with primeira_compra = 1)
-      const uniqueNewCustomersPaid = newCustomers.orders;
-      const cac = uniqueNewCustomersPaid > 0 ? totalSpend / uniqueNewCustomersPaid : 0;
+      // CAC = Total Spend / Unique New Customers (by distinct email)
+      const uniqueNewCount = newCustomerEmails.size;
+      const cac = uniqueNewCount > 0 ? totalSpend / uniqueNewCount : 0;
 
       return {
         newCustomers,
