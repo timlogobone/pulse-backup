@@ -164,13 +164,13 @@ export default function OrgDashboardPage() {
           </Card>
         )}
 
-        {/* Account Forecast */}
-        {!rankingLoading && rankingData && rankingData.accounts.length > 0 && (
+        {/* Account Forecast — always visible with empty state */}
+        {!rankingLoading && rankingData && (
           <OrgAccountForecastCard accounts={rankingData.accounts} isAgency={isAgency} />
         )}
 
-        {/* Analytics: Pareto + Distribution + Projection */}
-        {!rankingLoading && rankingData && rankingData.accounts.length >= 2 && (
+        {/* Analytics: Pareto + Distribution + Projection — always visible with empty states */}
+        {!rankingLoading && rankingData && (
           <div className="grid gap-4 md:grid-cols-3">
             <OrgParetoCard accounts={rankingData.accounts} isAgency={isAgency} />
             <OrgDistributionCard accounts={rankingData.accounts} />
