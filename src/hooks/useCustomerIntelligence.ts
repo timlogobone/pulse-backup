@@ -103,14 +103,27 @@ export function useCustomerIntelligence() {
     queryFn: async (): Promise<CustomerRFV[]> => {
       if (!currentAccount?.id) return [];
 
-      const { data, error } = await supabase
-        .from("customer_rfv_summary")
-        .select("*")
-        .eq("account_id", currentAccount.id)
-        .order("total_revenue", { ascending: false });
+      const PAGE_SIZE = 1000;
+      let allData: CustomerRFV[] = [];
+      let from = 0;
+      let hasMore = true;
 
-      if (error) throw error;
-      return (data || []) as CustomerRFV[];
+      while (hasMore) {
+        const { data, error } = await supabase
+          .from("customer_rfv_summary")
+          .select("*")
+          .eq("account_id", currentAccount.id)
+          .order("total_revenue", { ascending: false })
+          .range(from, from + PAGE_SIZE - 1);
+
+        if (error) throw error;
+        const rows = (data || []) as CustomerRFV[];
+        allData = allData.concat(rows);
+        hasMore = rows.length === PAGE_SIZE;
+        from += PAGE_SIZE;
+      }
+
+      return allData;
     },
     enabled: !!currentAccount?.id,
   });
