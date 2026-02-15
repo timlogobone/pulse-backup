@@ -58,65 +58,80 @@ export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = "VS 
 
   const rows = [
     // Linha 1 - Receita e Valores
-    [
-      { key: "revenueCaptured", title: "Receita Captada", format: "currency" as const },
-      { key: "revenueApproved", title: "Vendas Aprovadas", format: "currency" as const },
-      { key: "grossProfit", title: "Lucro Ilíquido Pedido", format: "currency" as const },
-      { key: "totalSpend", title: "Investimento", format: "currency" as const },
-      { key: "metaAdsSpend", title: "Investimento Meta Ads", format: "currency" as const },
-      { key: "freeShippingOrders", title: "Pedidos Frete Grátis", format: "number" as const },
-    ],
+    {
+      label: "💰 Receita",
+      metrics: [
+        { key: "revenueCaptured", title: "Receita Captada", format: "currency" as const },
+        { key: "revenueApproved", title: "Vendas Aprovadas", format: "currency" as const },
+        { key: "grossProfit", title: "Lucro Ilíquido Pedido", format: "currency" as const },
+        { key: "totalSpend", title: "Investimento", format: "currency" as const },
+        { key: "metaAdsSpend", title: "Investimento Meta Ads", format: "currency" as const },
+        { key: "freeShippingOrders", title: "Pedidos Frete Grátis", format: "number" as const },
+      ],
+    },
     // Linha 2 - Pedidos e Performance
-    [
-      { key: "ordersCaptured", title: "Pedidos Captados", format: "number" as const },
-      { key: "ordersInvoiced", title: "Pedidos Faturados", format: "number" as const },
-      { key: "conversionRateCaptured", title: "Taxa Conversão", format: "percent" as const },
-      { key: "roasInvoiced", title: "ROAS Faturado", format: "decimal" as const, suffix: "x" },
-      { key: "googleAdsSpend", title: "Investimento Google Ads", format: "currency" as const },
-      { key: "freeShippingPct", title: "% Pedidos Frete Grátis", format: "percent" as const },
-    ],
-    // Linha 3 - Taxas
-    [
-      { key: "approvalRateOrders", title: "Taxa de Aprovação", format: "percent" as const },
-      { key: "avgTicketCaptured", title: "Ticket Médio Captado", format: "currency" as const },
-      { key: "conversionRate", title: "Taxa de Conversão (pagos)", format: "percent" as const },
-      { key: "sessions", title: "Sessões", format: "number" as const },
-      { key: "cps", title: "CPS", format: "currency" as const },
-      { key: "ltv12m", title: "LTV (12 meses)", format: "currency" as const },
-    ],
-    // Linha 4 - Produtos e Custos
-    [
-      { key: "approvalRateRevenue", title: "Taxa Aprov. Receita", format: "percent" as const },
-      { key: "avgTicketApproved", title: "Ticket Médio Faturado", format: "currency" as const },
-      { key: "cpa", title: "CPA", format: "currency" as const },
-      { key: "productsPerOrder", title: "Produtos por Pedido", format: "decimal" as const },
-      { key: "avgProductPrice", title: "Preço Médio Produto", format: "currency" as const },
-      { key: "ordersWithCoupon", title: "Pedidos com Cupom", format: "number" as const },
-    ],
+    {
+      label: "📦 Pedidos",
+      metrics: [
+        { key: "ordersCaptured", title: "Pedidos Captados", format: "number" as const },
+        { key: "ordersInvoiced", title: "Pedidos Faturados", format: "number" as const },
+        { key: "conversionRateCaptured", title: "Taxa Conversão", format: "percent" as const },
+        { key: "roasInvoiced", title: "ROAS Faturado", format: "decimal" as const, suffix: "x" },
+        { key: "googleAdsSpend", title: "Investimento Google Ads", format: "currency" as const },
+        { key: "freeShippingPct", title: "% Pedidos Frete Grátis", format: "percent" as const },
+      ],
+    },
+    // Linha 3 - Mídia e Tráfego
+    {
+      label: "📡 Mídia & Tráfego",
+      metrics: [
+        { key: "approvalRateOrders", title: "Taxa de Aprovação", format: "percent" as const },
+        { key: "avgTicketCaptured", title: "Ticket Médio Captado", format: "currency" as const },
+        { key: "conversionRate", title: "Taxa de Conversão (pagos)", format: "percent" as const },
+        { key: "sessions", title: "Sessões", format: "number" as const },
+        { key: "cps", title: "CPS", format: "currency" as const },
+        { key: "ltv12m", title: "LTV (12 meses)", format: "currency" as const },
+      ],
+    },
+    // Linha 4 - Eficiência
+    {
+      label: "⚡ Eficiência",
+      metrics: [
+        { key: "approvalRateRevenue", title: "Taxa Aprov. Receita", format: "percent" as const },
+        { key: "avgTicketApproved", title: "Ticket Médio Faturado", format: "currency" as const },
+        { key: "cpa", title: "CPA", format: "currency" as const },
+        { key: "productsPerOrder", title: "Produtos por Pedido", format: "decimal" as const },
+        { key: "avgProductPrice", title: "Preço Médio Produto", format: "currency" as const },
+        { key: "ordersWithCoupon", title: "Pedidos com Cupom", format: "number" as const },
+      ],
+    },
   ];
 
   return (
     <TooltipProvider>
-      <div className="space-y-3">
+      <div className="space-y-4">
         {rows.map((row, rowIndex) => (
-          <div key={rowIndex} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            {row.map((item) => {
-              const metric = metrics[item.key as keyof OverviewMetrics];
-              return (
-                <OverviewMetricCard
-                  key={item.key}
-                  title={item.title}
-                  value={metric?.value || 0}
-                  delta={metric?.delta}
-                  deltaType={metric?.deltaType}
-                  previousValue={metric?.previousValue}
-                  comparisonLabel={comparisonLabel}
-                  format={item.format}
-                  suffix={item.suffix}
-                  tooltip={METRIC_TOOLTIPS[item.key]}
-                />
-              );
-            })}
+          <div key={rowIndex}>
+            <p className="text-xs font-medium text-muted-foreground mb-2">{row.label}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              {row.metrics.map((item) => {
+                const metric = metrics[item.key as keyof OverviewMetrics];
+                return (
+                  <OverviewMetricCard
+                    key={item.key}
+                    title={item.title}
+                    value={metric?.value || 0}
+                    delta={metric?.delta}
+                    deltaType={metric?.deltaType}
+                    previousValue={metric?.previousValue}
+                    comparisonLabel={comparisonLabel}
+                    format={item.format}
+                    suffix={item.suffix}
+                    tooltip={METRIC_TOOLTIPS[item.key]}
+                  />
+                );
+              })}
+            </div>
           </div>
         ))}
       </div>

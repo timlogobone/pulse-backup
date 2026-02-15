@@ -17,6 +17,7 @@ import { useOverviewMetrics } from "@/hooks/useOverviewMetrics";
 import { useMonthlyTrends } from "@/hooks/useMonthlyTrends";
 import { useOverviewCharts } from "@/hooks/useOverviewCharts";
 import { useCustomerAnalysis } from "@/hooks/useCustomerAnalysis";
+import { useCustomerTrend } from "@/hooks/useCustomerTrend";
 import { useBreakdownAnalysis } from "@/hooks/useBreakdownAnalysis";
 import { useProductAnalysis } from "@/hooks/useProductAnalysis";
 import { useApp } from "@/contexts/AppContext";
@@ -188,6 +189,7 @@ export default function OverviewPage() {
   
   // Pass startDate/endDate to hooks (refactored to accept Date objects)
   const { data: customerData, isLoading: customerLoading } = useCustomerAnalysis(startDate, endDate);
+  const { data: customerTrendData, isLoading: customerTrendLoading } = useCustomerTrend();
   const { data: breakdownData, isLoading: breakdownLoading } = useBreakdownAnalysis(startDate, endDate);
   const { data: productData, isLoading: productLoading } = useProductAnalysis(startDate, endDate);
   const { data: monthlyTrendsData, isLoading: monthlyTrendsLoading } = useMonthlyTrends();
@@ -340,7 +342,7 @@ export default function OverviewPage() {
           <OverviewComparisonCharts data={chartData} isLoading={chartsLoading} comparisonLabel={comparisonPeriod.label} />
           
           {/* Customer Analysis */}
-          <CustomerAnalysisSection data={customerData} isLoading={customerLoading} />
+          <CustomerAnalysisSection data={customerData} isLoading={customerLoading} trendData={customerTrendData} trendLoading={customerTrendLoading} />
           
           {/* Breakdown Pie Charts */}
           <BreakdownPieCharts data={breakdownData} isLoading={breakdownLoading} />
