@@ -36,12 +36,16 @@ export function SalesExecutiveSummary({ dailyData, byCategory, byState, byWeekda
     const sorted = [...dailyData].sort((a, b) => b.revenue - a.revenue);
     const best = sorted[0];
     const worst = sorted[sorted.length - 1];
+    const fmtDate = (d: string) => {
+      const parts = d.split("-");
+      return `${parts[2]}/${parts[1]}`;
+    };
     if (best) result.push({
-      icon: TrendingUp, label: "Melhor dia", value: best.date.slice(5).replace("-", "/"),
+      icon: TrendingUp, label: "Melhor dia", value: fmtDate(best.date),
       detail: fmtC(best.revenue), color: "text-chart-3"
     });
     if (worst && worst.date !== best?.date) result.push({
-      icon: TrendingDown, label: "Pior dia", value: worst.date.slice(5).replace("-", "/"),
+      icon: TrendingDown, label: "Pior dia", value: fmtDate(worst.date),
       detail: fmtC(worst.revenue), color: "text-destructive"
     });
 
