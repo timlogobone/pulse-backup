@@ -184,7 +184,13 @@ async function fetchBagyOrders(
 
     const orders = extractOrders(data);
 
-    console.log(`[PAGE ${page}] Parsed ${orders.length} orders`);
+    // Extract pagination metadata from Bagy response
+    const meta = (data as Record<string, unknown>);
+    const lastPage = Number(meta.last_page || meta.totalPages || 0);
+    const currentPage = Number(meta.current_page || meta.page || page);
+    const perPage = Number(meta.per_page || meta.perPage || orders.length);
+
+    console.log(`[PAGE ${page}] Parsed ${orders.length} orders (last_page: ${lastPage}, per_page: ${perPage})`);
 
     if (orders.length === 0) break;
 
@@ -199,12 +205,12 @@ async function fetchBagyOrders(
     await updateProgress(supabase, accountId, {
       current_page: page,
       total_orders: allOrders.length,
-      status_message: `Página ${page}: ${allOrders.length} pedidos encontrados`,
+      status_message: `Página ${page}/${lastPage || '?'}: ${allOrders.length} pedidos encontrados`,
     });
 
-    // Bagy uses simple pagination - if we got fewer results, we're done
-    // Assuming page size ~50 or 100
-    if (orders.length < 50) break;
+    // Stop if we've reached the last page or no more data
+    if (lastPage > 0 && page >= lastPage) break;
+    if (lastPage === 0 && orders.length < perPage) break;
 
     page++;
     await new Promise((r) => setTimeout(r, 300));
