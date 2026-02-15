@@ -219,8 +219,7 @@ async function fetchBagyOrders(
   console.log(`Total orders fetched: ${allOrders.length}`);
   return allOrders;
 }
-
-// Extract order date (YYYY-MM-DD)
+// Extract order date as YYYY-MM-DD (for kpi_daily aggregation key)
 function extractDate(order: Record<string, unknown>): string | null {
   const raw = String(order.created_at || order.date || order.data || "");
   if (!raw) return null;
@@ -234,6 +233,30 @@ function extractDate(order: Record<string, unknown>): string | null {
   }
 
   return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+}
+
+// Extract full order timestamp for ecommerce_orders.order_date (timestamptz)
+// Bagy timestamps are in São Paulo timezone (UTC-3), so we append the offset
+// to prevent PostgreSQL from interpreting bare dates/times as UTC (which shifts the day)
+function extractOrderTimestamp(order: Record<string, unknown>): string {
+  const raw = String(order.created_at || order.date || "");
+  
+  // If it already has timezone info, return as-is
+  if (/[+-]\d{2}:\d{2}$/.test(raw) || raw.endsWith("Z")) return raw;
+  
+  // "2026-02-15 10:14:10" → "2026-02-15T10:14:10-03:00"
+  if (/^\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}/.test(raw)) {
+    return raw.replace(" ", "T") + "-03:00";
+  }
+  
+  // "2026-02-15T10:14:10" without offset
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(raw)) {
+    return raw + "-03:00";
+  }
+  
+  // Bare date "2026-02-15" → noon São Paulo to avoid day-boundary shifts
+  const date = extractDate(order);
+  return date ? `${date}T12:00:00-03:00` : raw;
 }
 
 // Extract values from Bagy order
@@ -370,7 +393,7 @@ Deno.serve(async (req) => {
               external_id: externalId,
               provider: "bagy",
               order_number: String(order.number || order.order_number || externalId),
-              order_date: date,
+              order_date: extractOrderTimestamp(order),
               status: normalizeStatus(orderStatus),
               status_raw: `${orderStatus}|${paymentStatus}|${fulfillmentStatus}`,
               is_paid: paid,
