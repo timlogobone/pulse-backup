@@ -103,16 +103,16 @@ export function TrafficExecutiveSummary({ data, isLoading }: Props) {
       });
     }
 
-    // 6. Organic vs Paid ratio
+    // 6. Paid media dependency (paid sessions / total sessions)
     const paidSessions = data.metrics.sessionsPaidMedia.value;
-    const organicSessions = data.metrics.sessionsOrganic.value;
-    if (paidSessions > 0 && organicSessions > 0) {
-      const ratio = organicSessions / paidSessions;
+    const totalSessionsAll = data.metrics.sessions.value;
+    if (totalSessionsAll > 0 && paidSessions > 0) {
+      const paidPct = (paidSessions / totalSessionsAll) * 100;
       result.push({
         icon: Zap,
-        label: "Orgânico / Pago",
-        value: `${ratio.toFixed(2)}x`,
-        detail: `${new Intl.NumberFormat("pt-BR").format(organicSessions)} org.`,
+        label: "Dependência Mídia",
+        value: `${paidPct.toFixed(1)}%`,
+        detail: `${new Intl.NumberFormat("pt-BR").format(paidSessions)} sessões pagas`,
         color: "text-chart-4",
       });
     }
