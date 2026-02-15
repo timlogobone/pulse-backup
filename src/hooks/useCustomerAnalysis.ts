@@ -80,16 +80,29 @@ export function useCustomerAnalysis(startDate: Date, endDate: Date) {
         };
       }
 
-      // 1. Get all paid orders in the period
-      const { data: currentOrders, error: currentError } = await supabase
-        .from("ecommerce_orders")
-        .select("customer_email, subtotal, total, discount, is_paid, raw_data")
-        .eq("account_id", currentAccount.id)
-        .eq("is_paid", true)
-        .gte("order_date", startDateStr)
-        .lte("order_date", endDateStr);
+      // 1. Get all paid orders in the period (paginated to overcome 1000-row limit)
+      const PAGE_SIZE = 1000;
+      let allOrders: { customer_email: string | null; subtotal: number | null; total: number | null; discount: number | null; is_paid: boolean | null; raw_data: any }[] = [];
+      let from = 0;
+      let hasMore = true;
 
-      if (currentError) throw currentError;
+      while (hasMore) {
+        const { data: batch, error: batchError } = await supabase
+          .from("ecommerce_orders")
+          .select("customer_email, subtotal, total, discount, is_paid, raw_data")
+          .eq("account_id", currentAccount.id)
+          .eq("is_paid", true)
+          .gte("order_date", startDateStr)
+          .lte("order_date", endDateStr)
+          .range(from, from + PAGE_SIZE - 1);
+
+        if (batchError) throw batchError;
+        allOrders = allOrders.concat(batch || []);
+        hasMore = (batch?.length || 0) === PAGE_SIZE;
+        from += PAGE_SIZE;
+      }
+
+      const currentOrders = allOrders;
 
       // 2. Get ALL customer_rfv_summary with pagination (overcomes 1000-row limit)
       const firstOrderMap = await fetchAllRfvEmails(currentAccount.id);
