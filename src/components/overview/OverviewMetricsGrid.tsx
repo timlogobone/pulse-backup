@@ -37,6 +37,55 @@ const METRIC_TOOLTIPS: Record<string, string> = {
   ordersWithCoupon: "Quantidade de pedidos em que um código de cupom promocional foi aplicado.",
 };
 
+function generateDiagnostic(metrics: OverviewMetrics): string[] {
+  const insights: string[] = [];
+  const m = metrics;
+
+  // Revenue driver analysis
+  const revDelta = m.revenueApproved.delta;
+  const ordersDelta = m.ordersInvoiced.delta;
+  const ticketDelta = m.avgTicketApproved.delta;
+
+  if (revDelta > 2) {
+    if (Math.abs(ordersDelta) > Math.abs(ticketDelta)) {
+      insights.push(`Receita ↑ por pedidos ↑ (${ordersDelta > 0 ? "+" : ""}${ordersDelta.toFixed(1)}%), ticket ${Math.abs(ticketDelta) < 2 ? "estável" : ticketDelta > 0 ? "↑" : "↓"}`);
+    } else {
+      insights.push(`Receita ↑ por ticket ↑ (${ticketDelta > 0 ? "+" : ""}${ticketDelta.toFixed(1)}%), pedidos ${Math.abs(ordersDelta) < 2 ? "estáveis" : ordersDelta > 0 ? "↑" : "↓"}`);
+    }
+  } else if (revDelta < -2) {
+    if (Math.abs(ordersDelta) > Math.abs(ticketDelta)) {
+      insights.push(`Receita ↓ por queda em pedidos (${ordersDelta.toFixed(1)}%)`);
+    } else {
+      insights.push(`Receita ↓ por queda no ticket (${ticketDelta.toFixed(1)}%)`);
+    }
+  }
+
+  // Approval rate bottleneck
+  if (m.approvalRateOrders.delta < -3) {
+    insights.push(`Aprovação ↓ (${m.approvalRateOrders.delta.toFixed(1)}%) está freando faturado`);
+  }
+
+  // Conversion signal
+  const convDelta = m.conversionRate.delta;
+  if (convDelta < -5) {
+    insights.push(`Conversão ↓ (${convDelta.toFixed(1)}%) — verificar tráfego`);
+  } else if (convDelta > 5) {
+    insights.push(`Conversão ↑ (+${convDelta.toFixed(1)}%) — tráfego qualificado`);
+  }
+
+  // ROAS
+  if (m.roasInvoiced.delta < -10) {
+    insights.push(`ROAS ↓ (${m.roasInvoiced.delta.toFixed(1)}%) — eficiência caindo`);
+  }
+
+  // CPA
+  if (m.cpa.delta > 10) {
+    insights.push(`CPA ↑ (+${m.cpa.delta.toFixed(1)}%) — aquisição mais cara`);
+  }
+
+  return insights.length > 0 ? insights : ["Performance dentro da normalidade no período."];
+}
+
 export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = "VS MTD" }: OverviewMetricsGridProps) {
   if (isLoading) {
     return (
@@ -57,55 +106,53 @@ export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = "VS 
   }
 
   const rows = [
-    // Linha 1 - Receita e Valores
     {
-      label: "💰 Receita",
+      label: "💰 Receita & Lucro",
       metrics: [
         { key: "revenueCaptured", title: "Receita Captada", format: "currency" as const },
         { key: "revenueApproved", title: "Vendas Aprovadas", format: "currency" as const },
         { key: "grossProfit", title: "Lucro Ilíquido Pedido", format: "currency" as const },
-        { key: "totalSpend", title: "Investimento", format: "currency" as const },
-        { key: "metaAdsSpend", title: "Investimento Meta Ads", format: "currency" as const },
-        { key: "freeShippingOrders", title: "Pedidos Frete Grátis", format: "number" as const },
+        { key: "approvalRateRevenue", title: "Taxa Aprov. Receita", format: "percent" as const },
+        { key: "avgTicketCaptured", title: "Ticket Médio Captado", format: "currency" as const },
+        { key: "avgTicketApproved", title: "Ticket Médio Faturado", format: "currency" as const },
       ],
     },
-    // Linha 2 - Pedidos e Performance
     {
-      label: "📦 Pedidos",
+      label: "📦 Pedidos & Produtos",
       metrics: [
         { key: "ordersCaptured", title: "Pedidos Captados", format: "number" as const },
         { key: "ordersInvoiced", title: "Pedidos Faturados", format: "number" as const },
-        { key: "conversionRateCaptured", title: "Taxa Conversão", format: "percent" as const },
-        { key: "roasInvoiced", title: "ROAS Faturado", format: "decimal" as const, suffix: "x" },
-        { key: "googleAdsSpend", title: "Investimento Google Ads", format: "currency" as const },
-        { key: "freeShippingPct", title: "% Pedidos Frete Grátis", format: "percent" as const },
-      ],
-    },
-    // Linha 3 - Mídia e Tráfego
-    {
-      label: "📡 Mídia & Tráfego",
-      metrics: [
         { key: "approvalRateOrders", title: "Taxa de Aprovação", format: "percent" as const },
-        { key: "avgTicketCaptured", title: "Ticket Médio Captado", format: "currency" as const },
-        { key: "conversionRate", title: "Taxa de Conversão (pagos)", format: "percent" as const },
-        { key: "sessions", title: "Sessões", format: "number" as const },
-        { key: "cps", title: "CPS", format: "currency" as const },
-        { key: "ltv12m", title: "LTV (12 meses)", format: "currency" as const },
+        { key: "productsPerOrder", title: "Produtos por Pedido", format: "decimal" as const },
+        { key: "ordersWithCoupon", title: "Pedidos com Cupom", format: "number" as const },
+        { key: "avgProductPrice", title: "Preço Médio Produto", format: "currency" as const },
       ],
     },
-    // Linha 4 - Eficiência
     {
-      label: "⚡ Eficiência",
+      label: "📡 Mídia & Investimento",
       metrics: [
-        { key: "approvalRateRevenue", title: "Taxa Aprov. Receita", format: "percent" as const },
-        { key: "avgTicketApproved", title: "Ticket Médio Faturado", format: "currency" as const },
+        { key: "totalSpend", title: "Investimento Total", format: "currency" as const },
+        { key: "metaAdsSpend", title: "Meta Ads", format: "currency" as const },
+        { key: "googleAdsSpend", title: "Google Ads", format: "currency" as const },
+        { key: "roasInvoiced", title: "ROAS Faturado", format: "decimal" as const, suffix: "x" },
         { key: "cpa", title: "CPA", format: "currency" as const },
-        { key: "productsPerOrder", title: "Produtos por Pedido", format: "decimal" as const },
-        { key: "avgProductPrice", title: "Preço Médio Produto", format: "currency" as const },
-        { key: "ordersWithCoupon", title: "Pedidos com Cupom", format: "number" as const },
+        { key: "cps", title: "CPS", format: "currency" as const },
+      ],
+    },
+    {
+      label: "🔄 Tráfego & Comportamento",
+      metrics: [
+        { key: "sessions", title: "Sessões", format: "number" as const },
+        { key: "conversionRateCaptured", title: "Taxa Conversão", format: "percent" as const },
+        { key: "conversionRate", title: "Conversão (pagos)", format: "percent" as const },
+        { key: "ltv12m", title: "LTV (12 meses)", format: "currency" as const },
+        { key: "freeShippingOrders", title: "Pedidos Frete Grátis", format: "number" as const },
+        { key: "freeShippingPct", title: "% Frete Grátis", format: "percent" as const },
       ],
     },
   ];
+
+  const diagnostics = generateDiagnostic(metrics);
 
   return (
     <TooltipProvider>
@@ -134,6 +181,18 @@ export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = "VS 
             </div>
           </div>
         ))}
+
+        {/* Mini Diagnóstico Automático */}
+        <div className="flex flex-wrap gap-2 px-1">
+          {diagnostics.map((d, i) => (
+            <span
+              key={i}
+              className="inline-flex items-center text-xs px-3 py-1.5 rounded-full bg-muted/60 text-muted-foreground border border-border/50"
+            >
+              {d}
+            </span>
+          ))}
+        </div>
       </div>
     </TooltipProvider>
   );
