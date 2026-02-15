@@ -112,6 +112,16 @@ export interface PaymentApprovalItem {
   createdValue: number;
 }
 
+export interface InstallmentApprovalItem {
+  installments: string;
+  paidOrders: number;
+  createdOrders: number;
+  approvalRate: number;
+  paidValue: number;
+  createdValue: number;
+  approvalRateValue: number;
+}
+
 export interface ProductScatterItem {
   name: string;
   qty: number;
@@ -177,6 +187,9 @@ export interface SalesAnalysisData {
   
   // Payment approval data
   paymentApproval: PaymentApprovalItem[];
+  
+  // Installment approval data
+  installmentApproval: InstallmentApprovalItem[];
   
   // Coupons (legacy)
   couponsByQty: CouponItem[];
@@ -334,6 +347,7 @@ function getEmptyData(): SalesAnalysisData {
     topProductsByTicket: [],
     productScatterData: [],
     paymentApproval: [],
+    installmentApproval: [],
     couponsByQty: [],
     comparisonData: {
       current: { revenue: 0, orders: 0, ticket: 0 },
@@ -387,6 +401,14 @@ function processOrders(
     paidValue: number;
     createdValue: number;
   }>();
+  
+  // Installment approval map (card orders by installment count)
+  const installmentApprovalMap = new Map<string, {
+    paidOrders: number;
+    createdOrders: number;
+    paidValue: number;
+    createdValue: number;
+  }>();
 
   // Process ALL orders for payment approval
   orders.forEach(order => {
@@ -403,6 +425,21 @@ function processOrders(
     }
     
     paymentApprovalMap.set(payment, existing);
+    
+    // Installment breakdown for card payments
+    const isCard = /cart[aã]o|credit|cr[eé]dito/i.test(payment);
+    if (isCard) {
+      const parcelas = Number(rawData?.pagamento?.parcelas) || Number(rawData?.installments) || 1;
+      const key = `${parcelas}x`;
+      const inst = installmentApprovalMap.get(key) || { paidOrders: 0, createdOrders: 0, paidValue: 0, createdValue: 0 };
+      inst.createdOrders += 1;
+      inst.createdValue += (order.total || order.subtotal || 0);
+      if (order.is_paid) {
+        inst.paidOrders += 1;
+        inst.paidValue += (order.subtotal || 0);
+      }
+      installmentApprovalMap.set(key, inst);
+    }
   });
 
   paidOrders.forEach(order => {
@@ -752,6 +789,23 @@ function processOrders(
     }))
     .sort((a, b) => b.createdOrders - a.createdOrders);
 
+  // Installment approval data
+  const installmentApproval: InstallmentApprovalItem[] = Array.from(installmentApprovalMap.entries())
+    .map(([installments, data]) => ({
+      installments,
+      paidOrders: data.paidOrders,
+      createdOrders: data.createdOrders,
+      approvalRate: data.createdOrders > 0 ? (data.paidOrders / data.createdOrders) * 100 : 0,
+      paidValue: data.paidValue,
+      createdValue: data.createdValue,
+      approvalRateValue: data.createdValue > 0 ? (data.paidValue / data.createdValue) * 100 : 0,
+    }))
+    .sort((a, b) => {
+      const aNum = parseInt(a.installments);
+      const bNum = parseInt(b.installments);
+      return aNum - bNum;
+    });
+
   // Coupons by quantity
   const couponsByQty = Array.from(couponCodeMap.entries())
     .map(([code, data]) => ({ code, count: data.count, value: data.value }))
@@ -786,6 +840,7 @@ function processOrders(
     topProductsByTicket,
     productScatterData,
     paymentApproval,
+    installmentApproval,
     couponsByQty,
     comparisonData: {
       current: { revenue: totalRevenue, orders: totalOrders, ticket: avgTicket },
