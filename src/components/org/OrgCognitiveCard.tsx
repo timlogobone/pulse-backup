@@ -184,6 +184,15 @@ export function OrgCognitiveCard({
         <Brain className="h-5 w-5 text-primary" />
         <div className="flex-1">
           <CardTitle className="text-base">🧠 IA Cognitiva — Organização</CardTitle>
+          {insights && !loading && (() => {
+            try {
+              const cached = sessionStorage.getItem(CACHE_KEY);
+              if (!cached) return null;
+              const { ts } = JSON.parse(cached);
+              const mins = Math.round((Date.now() - ts) / 60000);
+              return <p className="text-[10px] text-muted-foreground mt-0.5">Última análise: {mins < 1 ? "agora" : mins < 60 ? `há ${mins}min` : `há ${Math.round(mins / 60)}h`}</p>;
+            } catch { return null; }
+          })()}
         </div>
         {insights && (
           <Button

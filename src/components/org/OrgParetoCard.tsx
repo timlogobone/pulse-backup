@@ -64,9 +64,20 @@ export function OrgParetoCard({ accounts, isAgency }: OrgParetoCardProps) {
           </div>
         ))}
         {data[0]?.pct >= 70 && (
-          <p className="text-xs text-destructive mt-2">
-            ⚠ Alta concentração — risco operacional elevado
-          </p>
+          <div className="mt-2 space-y-1">
+            <p className="text-xs text-destructive">
+              ⚠ Alta concentração — risco operacional elevado
+            </p>
+            {sorted.length > 1 && (() => {
+              const rest = sorted.slice(1).filter(a => a.spend > 0);
+              const best = rest.length > 0 ? rest.reduce((b, a) => (a.revenue / a.spend) > (b.revenue / b.spend) ? a : b) : null;
+              return best ? (
+                <p className="text-[11px] text-muted-foreground">
+                  💡 Diversifique: <strong>{best.name}</strong> tem ROAS {(best.revenue / best.spend).toFixed(1)}x — considere aumentar investimento.
+                </p>
+              ) : null;
+            })()}
+          </div>
         )}
       </CardContent>
     </Card>

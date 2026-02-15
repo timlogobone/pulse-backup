@@ -18,6 +18,8 @@ import { OrgChannelShareCard } from "@/components/org/OrgChannelShareCard";
 import { OrgWeeklyHeatmapCard } from "@/components/org/OrgWeeklyHeatmapCard";
 import { OrgGrowthRateCard } from "@/components/org/OrgGrowthRateCard";
 import { OrgEfficiencyCard } from "@/components/org/OrgEfficiencyCard";
+import { OrgMoversCard } from "@/components/org/OrgMoversCard";
+import { OrgAccountForecastCard } from "@/components/org/OrgAccountForecastCard";
 import { OrgPeriodFilter, type OrgPeriod } from "@/components/org/OrgPeriodFilter";
 import { useOrgStrategicMetrics } from "@/hooks/useOrgStrategicMetrics";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -52,9 +54,13 @@ export default function OrgDashboardPage() {
 
   const accountLabel = isAgency ? "Clientes" : "Minhas Lojas";
   const newAccountLabel = isAgency ? "Novo Cliente" : "Nova Loja";
-  const periodLabel = period === "7d" ? "7 dias" : period === "mtd" ? "MTD" : period === "last_month" ? "Mês passado" : period === "custom" && customRange.from && customRange.to
+  const periodLabelsMap: Record<string, string> = {
+    today: "Hoje", yesterday: "Ontem", "7d": "7 dias", "30d": "30 dias",
+    mtd: "MTD", last_month: "Mês passado", "3m": "3 meses", ytd: "YTD",
+  };
+  const periodLabel = period === "custom" && customRange.from && customRange.to
     ? `${customRange.from.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} — ${customRange.to.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`
-    : "30 dias";
+    : periodLabelsMap[period] || "30 dias";
 
   return (
     <OrgLayout>
@@ -88,6 +94,11 @@ export default function OrgDashboardPage() {
           isLoading={isLoading}
           periodLabel={periodLabel}
         />
+
+        {/* Movers & Shakers */}
+        {!rankingLoading && rankingData && rankingData.accounts.length >= 2 && (
+          <OrgMoversCard accounts={rankingData.accounts} isAgency={isAgency} />
+        )}
 
         {/* Health + Data Quality side by side */}
         {!rankingLoading && rankingData && rankingData.accounts.length > 0 && (
@@ -151,6 +162,11 @@ export default function OrgDashboardPage() {
               )}
             </CardContent>
           </Card>
+        )}
+
+        {/* Account Forecast */}
+        {!rankingLoading && rankingData && rankingData.accounts.length > 0 && (
+          <OrgAccountForecastCard accounts={rankingData.accounts} isAgency={isAgency} />
         )}
 
         {/* Analytics: Pareto + Distribution + Projection */}

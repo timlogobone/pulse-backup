@@ -2,6 +2,7 @@ import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Info } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/constants";
 import type { ChannelShare } from "@/hooks/useOrgStrategicMetrics";
 import {
@@ -16,7 +17,7 @@ import {
 
 interface OrgChannelShareCardProps {
   channelShares: ChannelShare[];
-  totals: { metaSpend: number; googleSpend: number; tiktokSpend: number };
+  totals: { metaSpend: number; googleSpend: number; tiktokSpend: number; orgRoas: number };
 }
 
 export function OrgChannelShareCard({ channelShares, totals }: OrgChannelShareCardProps) {
@@ -46,7 +47,7 @@ export function OrgChannelShareCard({ channelShares, totals }: OrgChannelShareCa
       </CardHeader>
       <CardContent>
         {/* Consolidated summary */}
-        <div className="flex gap-4 mb-4 text-xs">
+        <div className="flex gap-4 mb-4 text-xs flex-wrap">
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-full bg-blue-500" />
             <span className="text-muted-foreground">Meta</span>
@@ -68,7 +69,18 @@ export function OrgChannelShareCard({ channelShares, totals }: OrgChannelShareCa
               {totalAll > 0 ? ((totals.tiktokSpend / totalAll) * 100).toFixed(0) : 0}%
             </span>
           </div>
+          <div className="flex items-center gap-1.5 ml-auto">
+            <span className="text-muted-foreground">ROAS org</span>
+            <span className={cn("font-semibold tabular-nums", totals.orgRoas >= 3 ? "text-emerald-500" : totals.orgRoas >= 1 ? "text-amber-500" : "text-red-500")}>
+              {totals.orgRoas.toFixed(2)}x
+            </span>
+          </div>
         </div>
+        {channelShares.some(c => c.metaPct > 90 || c.googlePct > 90 || c.tiktokPct > 90) && (
+          <p className="text-[11px] text-amber-600 mb-3">
+            ⚠ {channelShares.filter(c => c.metaPct > 90 || c.googlePct > 90 || c.tiktokPct > 90).length} conta(s) com &gt;90% concentrado em 1 canal — risco de dependência
+          </p>
+        )}
 
         {chartData.length > 0 ? (
           <ResponsiveContainer width="100%" height={200}>

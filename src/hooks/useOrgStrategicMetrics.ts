@@ -22,7 +22,9 @@ export interface WeeklyHeatCell {
   weekLabel: string;
   weekIndex: number;
   revenue: number;
-  revenueChange: number | null; // vs previous week
+  orders: number;
+  ticket: number;
+  revenueChange: number | null;
 }
 
 export interface GrowthRateEntry {
@@ -53,6 +55,7 @@ export interface OrgStrategicData {
     metaSpend: number;
     googleSpend: number;
     tiktokSpend: number;
+    orgRoas: number;
   };
 }
 
@@ -150,10 +153,16 @@ export function useOrgStrategicMetrics(period: OrgPeriod = "30d", customRange?: 
         };
       }).filter((c) => c.totalSpend > 0);
 
+      const totalOrgRevenue = kpi.reduce((s, k) => s + (k.revenue || 0), 0);
+      const metaTotal = channelShares.reduce((s, c) => s + c.metaSpend, 0);
+      const googleTotal = channelShares.reduce((s, c) => s + c.googleSpend, 0);
+      const tiktokTotal = channelShares.reduce((s, c) => s + c.tiktokSpend, 0);
+      const totalOrgSpend = metaTotal + googleTotal + tiktokTotal;
       const totals = {
-        metaSpend: channelShares.reduce((s, c) => s + c.metaSpend, 0),
-        googleSpend: channelShares.reduce((s, c) => s + c.googleSpend, 0),
-        tiktokSpend: channelShares.reduce((s, c) => s + c.tiktokSpend, 0),
+        metaSpend: metaTotal,
+        googleSpend: googleTotal,
+        tiktokSpend: tiktokTotal,
+        orgRoas: totalOrgSpend > 0 ? totalOrgRevenue / totalOrgSpend : 0,
       };
 
       // === Weekly Heatmap ===
@@ -211,8 +220,7 @@ function buildWeeklyHeatmap(
   startDate: string,
   endDate: string
 ): WeeklyHeatCell[] {
-  // Group by account + ISO week
-  const weekMap = new Map<string, Map<number, number>>();
+  const weekMap = new Map<string, Map<number, { revenue: number; orders: number }>>();
   const weekLabels = new Map<number, string>();
 
   for (const k of kpi) {
@@ -222,11 +230,12 @@ function buildWeeklyHeatmap(
 
     if (!weekMap.has(key)) weekMap.set(key, new Map());
     const accWeeks = weekMap.get(key)!;
-    accWeeks.set(week, (accWeeks.get(week) || 0) + (k.revenue || 0));
+    const existing = accWeeks.get(week) || { revenue: 0, orders: 0 };
+    existing.revenue += k.revenue || 0;
+    existing.orders += k.orders_paid || 0;
+    accWeeks.set(week, existing);
 
-    if (!weekLabels.has(week)) {
-      weekLabels.set(week, `S${week}`);
-    }
+    if (!weekLabels.has(week)) weekLabels.set(week, `S${week}`);
   }
 
   const sortedWeeks = Array.from(weekLabels.keys()).sort((a, b) => a - b);
@@ -235,10 +244,10 @@ function buildWeeklyHeatmap(
   for (const [accountId, weeks] of weekMap.entries()) {
     for (let i = 0; i < sortedWeeks.length; i++) {
       const week = sortedWeeks[i];
-      const revenue = weeks.get(week) || 0;
-      const prevWeekRevenue = i > 0 ? (weeks.get(sortedWeeks[i - 1]) || 0) : null;
-      const revenueChange = prevWeekRevenue !== null && prevWeekRevenue > 0
-        ? ((revenue - prevWeekRevenue) / prevWeekRevenue) * 100
+      const data = weeks.get(week) || { revenue: 0, orders: 0 };
+      const prevData = i > 0 ? (weeks.get(sortedWeeks[i - 1]) || { revenue: 0, orders: 0 }) : null;
+      const revenueChange = prevData !== null && prevData.revenue > 0
+        ? ((data.revenue - prevData.revenue) / prevData.revenue) * 100
         : null;
 
       cells.push({
@@ -246,7 +255,9 @@ function buildWeeklyHeatmap(
         accountName: accountMap.get(accountId) || "",
         weekLabel: weekLabels.get(week) || `S${week}`,
         weekIndex: i,
-        revenue,
+        revenue: data.revenue,
+        orders: data.orders,
+        ticket: data.orders > 0 ? data.revenue / data.orders : 0,
         revenueChange,
       });
     }
@@ -313,6 +324,21 @@ function getPeriodDates(today: Date, period: OrgPeriod, customRange?: { from?: D
         prevEnd: format(endOfMonth(subMonths(today, 2)), "yyyy-MM-dd"),
       };
     }
+    case "today": {
+      const todayStr = format(today, "yyyy-MM-dd");
+      return { currentStart: todayStr, currentEnd: todayStr, prevStart: format(subDays(today, 1), "yyyy-MM-dd"), prevEnd: format(subDays(today, 1), "yyyy-MM-dd") };
+    }
+    case "yesterday": {
+      return { currentStart: format(subDays(today, 1), "yyyy-MM-dd"), currentEnd: format(subDays(today, 1), "yyyy-MM-dd"), prevStart: format(subDays(today, 2), "yyyy-MM-dd"), prevEnd: format(subDays(today, 2), "yyyy-MM-dd") };
+    }
+    case "3m":
+      return { currentStart: format(subDays(today, 89), "yyyy-MM-dd"), currentEnd: format(today, "yyyy-MM-dd"), prevStart: format(subDays(today, 179), "yyyy-MM-dd"), prevEnd: format(subDays(today, 90), "yyyy-MM-dd") };
+    case "ytd": {
+      const ys = new Date(today.getFullYear(), 0, 1);
+      const pys = new Date(today.getFullYear() - 1, 0, 1);
+      const pye = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate());
+      return { currentStart: format(ys, "yyyy-MM-dd"), currentEnd: format(today, "yyyy-MM-dd"), prevStart: format(pys, "yyyy-MM-dd"), prevEnd: format(pye, "yyyy-MM-dd") };
+    }
     default:
       return {
         currentStart: format(subDays(today, 29), "yyyy-MM-dd"),
@@ -324,5 +350,5 @@ function getPeriodDates(today: Date, period: OrgPeriod, customRange?: { from?: D
 }
 
 function emptyData(): OrgStrategicData {
-  return { channelShares: [], weeklyHeatmap: [], growthRates: [], efficiency: [], totals: { metaSpend: 0, googleSpend: 0, tiktokSpend: 0 } };
+  return { channelShares: [], weeklyHeatmap: [], growthRates: [], efficiency: [], totals: { metaSpend: 0, googleSpend: 0, tiktokSpend: 0, orgRoas: 0 } };
 }
