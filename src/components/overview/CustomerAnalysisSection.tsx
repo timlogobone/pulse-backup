@@ -5,14 +5,17 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
-import { PieChart, Pie, Cell } from "recharts";
+import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import { CustomerAnalysisData } from "@/hooks/useCustomerAnalysis";
+import { CustomerTrendPoint } from "@/hooks/useCustomerTrend";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Users, UserPlus, Target } from "lucide-react";
+import { Users, UserPlus, Target, TrendingUp } from "lucide-react";
 
 interface CustomerAnalysisSectionProps {
   data: CustomerAnalysisData | undefined;
   isLoading: boolean;
+  trendData?: CustomerTrendPoint[];
+  trendLoading?: boolean;
 }
 
 const COLORS = {
@@ -39,7 +42,7 @@ function formatPercent(value: number | undefined | null): string {
   return `${value.toFixed(1)}%`;
 }
 
-export function CustomerAnalysisSection({ data, isLoading }: CustomerAnalysisSectionProps) {
+export function CustomerAnalysisSection({ data, isLoading, trendData, trendLoading }: CustomerAnalysisSectionProps) {
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
@@ -244,6 +247,49 @@ export function CustomerAnalysisSection({ data, isLoading }: CustomerAnalysisSec
           </CardContent>
         </Card>
       </div>
+
+      {/* Customer Trend Evolution */}
+      {(trendLoading || (trendData && trendData.length > 0)) && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-medium flex items-center gap-2">
+              <TrendingUp className="h-4 w-4" />
+              Evolução Mensal — Novos vs Recorrentes (Pedidos)
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {trendLoading ? (
+              <Skeleton className="h-48 w-full" />
+            ) : (
+              <ChartContainer
+                config={{
+                  newOrders: { label: "Novos", color: COLORS.new },
+                  returningOrders: { label: "Recorrentes", color: COLORS.returning },
+                }}
+                className="h-48 w-full"
+              >
+                <BarChart data={trendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <YAxis tick={{ fontSize: 10 }} tickLine={false} axisLine={false} width={40} />
+                  <ChartTooltip
+                    content={
+                      <ChartTooltipContent
+                        formatter={(value, name) => {
+                          const label = name === "newOrders" ? "Novos" : "Recorrentes";
+                          return `${label}: ${Number(value).toLocaleString("pt-BR")}`;
+                        }}
+                      />
+                    }
+                  />
+                  <Bar dataKey="newOrders" stackId="a" fill={COLORS.new} radius={[0, 0, 0, 0]} />
+                  <Bar dataKey="returningOrders" stackId="a" fill={COLORS.returning} radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ChartContainer>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

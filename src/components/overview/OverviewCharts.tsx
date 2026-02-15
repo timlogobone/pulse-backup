@@ -106,7 +106,7 @@ export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewCha
               className="pb-2"
             />
           <CardContent>
-            <ChartContainer config={chartConfig} className="h-48 w-full">
+            <ChartContainer config={chartConfig} className="h-56 w-full">
               <AreaChart data={data.revenueByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="fillRevenue" x1="0" y1="0" x2="0" y2="1">
@@ -130,7 +130,7 @@ export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewCha
                   width={60}
                 />
                 <ChartTooltip 
-                  content={<ChartTooltipContent formatter={(value) => formatCurrency(Number(value))} />} 
+                  content={<ChartTooltipContent formatter={(value) => formatCurrencyFull(Number(value))} />} 
                 />
                 <Area
                   type="monotone"
@@ -196,7 +196,7 @@ export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewCha
               className="pb-2"
             />
             <CardContent>
-              <ChartContainer config={chartConfig} className="h-32 w-full">
+              <ChartContainer config={chartConfig} className="h-36 w-full">
                 <BarChart data={data.sessionsByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
                   <XAxis 
@@ -214,7 +214,7 @@ export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewCha
                     width={40}
                   />
                   <ChartTooltip 
-                    content={<ChartTooltipContent formatter={(value) => formatNumber(Number(value))} />} 
+                    content={<ChartTooltipContent formatter={(value) => Number(value).toLocaleString("pt-BR")} />} 
                   />
                   <Bar
                     dataKey="value"
@@ -238,7 +238,7 @@ export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewCha
             className="pb-2"
           />
           <CardContent>
-            <ChartContainer config={chartConfig} className="h-48 w-full">
+            <ChartContainer config={chartConfig} className="h-56 w-full">
               <BarChart data={data.productsByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
                 <XAxis 
@@ -256,7 +256,7 @@ export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewCha
                   width={40}
                 />
                 <ChartTooltip 
-                  content={<ChartTooltipContent formatter={(value) => formatNumber(Number(value))} />} 
+                  content={<ChartTooltipContent formatter={(value) => Number(value).toLocaleString("pt-BR")} />} 
                 />
                 <Bar
                   dataKey="value"
@@ -276,7 +276,7 @@ export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewCha
             className="pb-2"
           />
           <CardContent>
-            <ChartContainer config={chartConfig} className="h-48 w-full">
+            <ChartContainer config={chartConfig} className="h-56 w-full">
               <LineChart data={data.ordersByDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
                 <XAxis 
@@ -294,7 +294,7 @@ export function OverviewCharts({ data, isLoading, comparisonLabel }: OverviewCha
                   width={40}
                 />
                 <ChartTooltip 
-                  content={<ChartTooltipContent formatter={(value) => formatNumber(Number(value))} />} 
+                  content={<ChartTooltipContent formatter={(value) => Number(value).toLocaleString("pt-BR")} />} 
                 />
                 <Line
                   type="monotone"
