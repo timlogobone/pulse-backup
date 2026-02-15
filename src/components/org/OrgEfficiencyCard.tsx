@@ -70,6 +70,11 @@ export function OrgEfficiencyCard({ efficiency, isAgency }: OrgEfficiencyCardPro
               ))}
             </tbody>
           </table>
+          {efficiency.some((e) => e.ltvCacRatio === null && e.cac !== null) && (
+            <p className="text-[10px] text-muted-foreground mt-3">
+              💡 LTV/CAC aparece como "—" para contas sem dados de clientes. Sincronize pedidos e atualize o RFV em Clientes para calcular o LTV.
+            </p>
+          )}
         </div>
       </CardContent>
     </Card>
