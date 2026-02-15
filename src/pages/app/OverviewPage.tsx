@@ -9,7 +9,7 @@ import { CustomerAnalysisSection } from "@/components/overview/CustomerAnalysisS
 import { BreakdownPieCharts } from "@/components/overview/BreakdownPieCharts";
 import { ProductTables } from "@/components/overview/ProductTables";
 import { MonthlyTrendsSection } from "@/components/overview/MonthlyTrendsSection";
-import { OrdersAboveValueTable } from "@/components/overview/OrdersAboveValueTable";
+
 import { SalesTab } from "@/components/sales";
 import { TrafficTab } from "@/components/traffic";
 import { ContextualInsightsCard } from "@/components/overview/ContextualInsightsCard";
@@ -377,7 +377,6 @@ export default function OverviewPage() {
         {/* Resumo 12 Meses Tab */}
         <TabsContent value="resumo-12m" className="space-y-6">
           <MonthlyTrendsSection data={monthlyTrendsData} isLoading={monthlyTrendsLoading} />
-          <OrdersAboveValueTable />
         </TabsContent>
 
       </Tabs>
