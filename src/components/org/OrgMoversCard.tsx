@@ -31,7 +31,10 @@ export function OrgMoversCard({ accounts, isAgency }: OrgMoversCardProps) {
   const sorted = [...withChange].sort((a, b) => (b.revenue - b.prevRevenue) - (a.revenue - a.prevRevenue));
 
   const growers = sorted.filter((a) => a.revenue > a.prevRevenue).slice(0, 3);
-  const decliners = sorted.filter((a) => a.revenue < a.prevRevenue).reverse().slice(0, 3);
+  const decliners = [...withChange]
+    .filter((a) => a.revenue < a.prevRevenue)
+    .sort((a, b) => (a.revenue - a.prevRevenue) - (b.revenue - b.prevRevenue))
+    .slice(0, 3);
 
   if (growers.length === 0 && decliners.length === 0) return null;
 

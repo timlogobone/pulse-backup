@@ -22,9 +22,11 @@ export function OrgGrowthRateCard({ growthRates, isAgency }: OrgGrowthRateCardPr
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger><Info className="h-3.5 w-3.5 text-muted-foreground" /></TooltipTrigger>
-              <TooltipContent className="max-w-xs text-xs">
-                Ranking de {isAgency ? "clientes" : "lojas"} por taxa de crescimento de receita vs período anterior.
-                O ⚡ indica aceleração positiva (crescimento está aumentando).
+              <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                <p className="font-medium mb-1">Como é calculado:</p>
+                <p>• <strong>% Crescimento</strong> = (Receita período atual − Receita período anterior) ÷ Receita período anterior</p>
+                <p>• <strong>⚡ Aceleração</strong> aparece quando o crescimento atual supera o crescimento do período anterior em +5pp</p>
+                <p className="mt-1 text-muted-foreground">Drivers: volume de pedidos e ticket médio influenciam a velocidade. Use o card "Movers & Shakers" para ver qual driver moveu cada conta.</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>

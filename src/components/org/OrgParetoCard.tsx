@@ -24,9 +24,11 @@ export function OrgParetoCard({ accounts, isAgency }: OrgParetoCardProps) {
   ].filter((t) => t.count <= sorted.length);
 
   const data = tiers.map((tier) => {
-    const tierRevenue = sorted.slice(0, tier.count).reduce((s, a) => s + a.revenue, 0);
+    const tierAccounts = sorted.slice(0, tier.count);
+    const tierRevenue = tierAccounts.reduce((s, a) => s + a.revenue, 0);
     const pct = (tierRevenue / totalRevenue) * 100;
-    return { ...tier, revenue: tierRevenue, pct };
+    const names = tierAccounts.map((a) => a.name);
+    return { ...tier, revenue: tierRevenue, pct, names };
   });
 
   const label = isAgency ? "clientes" : "contas";
@@ -70,6 +72,9 @@ export function OrgParetoCard({ accounts, isAgency }: OrgParetoCardProps) {
                 </div>
                 <p className="text-[11px] text-muted-foreground tabular-nums">
                   {formatCurrency(d.revenue)} de {formatCurrency(totalRevenue)}
+                </p>
+                <p className="text-[10px] text-muted-foreground truncate" title={d.names.join(", ")}>
+                  {d.names.join(", ")}
                 </p>
               </div>
             ))}
