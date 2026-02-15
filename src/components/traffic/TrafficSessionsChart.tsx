@@ -21,11 +21,11 @@ interface TrafficSessionsChartProps {
 }
 
 const chartConfig = {
-  meta: { label: "Meta Ads", color: "hsl(var(--chart-1))" },
-  google: { label: "Google Ads", color: "hsl(var(--chart-2))" },
-  organic: { label: "Orgânico", color: "hsl(var(--chart-3))" },
-  direct: { label: "Direto", color: "hsl(var(--chart-4))" },
-  tiktok: { label: "TikTok", color: "hsl(var(--chart-5))" },
+  meta: { label: "Meta Ads", color: "hsl(var(--channel-meta))" },
+  google: { label: "Google Ads", color: "hsl(var(--channel-google))" },
+  organic: { label: "Orgânico", color: "hsl(var(--channel-organic))" },
+  direct: { label: "Direto", color: "hsl(var(--channel-direct))" },
+  tiktok: { label: "TikTok", color: "hsl(var(--channel-tiktok))" },
   other: { label: "Outros", color: "hsl(var(--muted-foreground))" },
 };
 

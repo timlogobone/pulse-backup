@@ -357,15 +357,15 @@ export function useTrafficAnalysis(
 
       // Channel distribution for pie chart - include all available channels
       const channelDistribution: ChannelDistribution[] = [
-        { name: "Meta Ads", value: currentAgg.sessionsFacebook, color: "hsl(var(--chart-1))" },
-        { name: "Google Ads", value: currentAgg.sessionsGoogle, color: "hsl(var(--chart-2))" },
-        { name: "Orgânico", value: currentAgg.sessionsOrganic, color: "hsl(var(--chart-3))" },
-        { name: "Direto", value: currentAgg.sessionsDirect, color: "hsl(var(--chart-4))" },
-        { name: "TikTok", value: currentAgg.sessionsTiktok, color: "hsl(var(--chart-5))" },
+        { name: "Meta Ads", value: currentAgg.sessionsFacebook, color: "hsl(var(--channel-meta))" },
+        { name: "Google Ads", value: currentAgg.sessionsGoogle, color: "hsl(var(--channel-google))" },
+        { name: "Orgânico", value: currentAgg.sessionsOrganic, color: "hsl(var(--channel-organic))" },
+        { name: "Direto", value: currentAgg.sessionsDirect, color: "hsl(var(--channel-direct))" },
+        { name: "TikTok", value: currentAgg.sessionsTiktok, color: "hsl(var(--channel-tiktok))" },
         // New channels - show when data is available
-        { name: "Social", value: sessionsSocial, color: "#6366f1" },
-        { name: "WhatsApp", value: sessionsWhatsapp, color: "#22c55e" },
-        { name: "Email", value: sessionsEmail, color: "#ec4899" },
+        { name: "Social", value: sessionsSocial, color: "hsl(var(--channel-social))" },
+        { name: "WhatsApp", value: sessionsWhatsapp, color: "hsl(var(--channel-whatsapp))" },
+        { name: "Email", value: sessionsEmail, color: "hsl(var(--channel-email))" },
       ].filter(c => c.value > 0);
 
       // Add "Outros" for remaining sessions
