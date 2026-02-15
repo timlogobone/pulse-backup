@@ -69,6 +69,13 @@ export function extractPaymentMethod(rawData: RawData): string {
   // Bagy: payment.name or payment.method
   if (rawData?.payment?.name) return rawData.payment.name;
   if (rawData?.payment?.method) return rawData.payment.method;
+  // Magazord: formaPagamentoNome (e.g. "Cartão - Visa" → "Cartão")
+  if (rawData?.formaPagamentoNome) {
+    const name = String(rawData.formaPagamentoNome);
+    // Normalize "Cartão - Visa" → "Cartão de Crédito"
+    if (/cart[aã]o/i.test(name)) return "Cartão de Crédito";
+    return name;
+  }
   // Generic fallbacks
   if (rawData?.payment_method) return rawData.payment_method;
   return "Outros";
@@ -83,6 +90,13 @@ export function extractInstallments(rawData: RawData): number {
   if (rawData?.pagamento?.parcelas) return Number(rawData.pagamento.parcelas) || 1;
   // Bagy: payment.parcels
   if (rawData?.payment?.parcels) return Number(rawData.payment.parcels) || 1;
+  // Magazord: condicaoPagamentoNome (e.g. "6 Vezes" → 6, "À Vista" → 1)
+  if (rawData?.condicaoPagamentoNome) {
+    const cond = String(rawData.condicaoPagamentoNome).toLowerCase();
+    if (cond.includes("vista")) return 1;
+    const match = cond.match(/(\d+)/);
+    if (match) return Number(match[1]) || 1;
+  }
   // Generic
   if (rawData?.installments) return Number(rawData.installments) || 1;
   return 1;

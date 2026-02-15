@@ -133,6 +133,40 @@ async function fetchWithRetry(
   throw lastError || new Error("Max retries exceeded");
 }
 
+// Fetch customer email from Magazord pessoa endpoint (with cache)
+const customerEmailCache = new Map<string, string>();
+
+async function fetchCustomerEmail(
+  baseUrl: string,
+  authHeader: string,
+  pessoaId: string
+): Promise<string> {
+  if (!pessoaId || pessoaId === "undefined" || pessoaId === "null") return "";
+  
+  // Check cache first
+  const cached = customerEmailCache.get(pessoaId);
+  if (cached !== undefined) return cached;
+
+  try {
+    const url = `${baseUrl}/v2/site/pessoa/${pessoaId}`;
+    const response = await fetchWithRetry(url, authHeader, 2);
+    const data = await response.json();
+    
+    // Extract email from response - try common field names
+    const email = String(
+      data?.email || data?.pessoaEmail || data?.emailPrincipal || 
+      data?.contato?.email || data?.emails?.[0]?.email || ""
+    ).trim().toLowerCase();
+    
+    customerEmailCache.set(pessoaId, email);
+    return email;
+  } catch (e) {
+    console.log(`[PESSOA] Failed to fetch email for pessoaId ${pessoaId}: ${(e as Error).message}`);
+    customerEmailCache.set(pessoaId, "");
+    return "";
+  }
+}
+
 // Fetch orders from Magazord API with pagination
 async function fetchMagazordOrders(
   baseUrl: string,
@@ -453,6 +487,15 @@ Deno.serve(async (req) => {
       if (externalId) {
         const subtotalVal = values.subtotal || Math.max(0, values.total - values.shipping);
         
+        // Resolve customer email: try order fields first, then fetch from pessoa endpoint
+        let customerEmail = String(order.pessoaEmail || order.emailCliente || order.customer_email || "").trim();
+        if (!customerEmail) {
+          const pessoaId = String(order.pessoaId || order.pessoa_id || "");
+          if (pessoaId && pessoaId !== "undefined" && pessoaId !== "null") {
+            customerEmail = await fetchCustomerEmail(baseUrl, mgzAuth, pessoaId);
+          }
+        }
+        
         const { error: orderErr } = await supabaseAdmin
           .from("ecommerce_orders")
           .upsert(
@@ -470,7 +513,7 @@ Deno.serve(async (req) => {
               shipping: values.shipping,
               discount: values.discount,
               customer_name: String(order.pessoaNome || order.nomeCliente || order.customer_name || ""),
-              customer_email: String(order.pessoaEmail || order.emailCliente || order.customer_email || ""),
+              customer_email: customerEmail,
               raw_data: order as unknown as Record<string, unknown>,
             },
             { onConflict: "account_id,provider,external_id" }
