@@ -437,9 +437,12 @@ Deno.serve(async (req) => {
         agg.products_count += 1; // At least 1 product
       }
 
-      // Coupon check
-      const payment = (order.payment || {}) as Record<string, unknown>;
-      if (order.coupon || order.discount_code || (values.discount > 0 && payment.coupon)) {
+      // Coupon check - Bagy uses discounts[] array with type=coupon
+      const discountsArr = (order.discounts || []) as Array<Record<string, unknown>>;
+      const hasCoupon = Array.isArray(discountsArr) && discountsArr.some(
+        d => d.type === "coupon" || d.code || d.coupon_code
+      );
+      if (hasCoupon || order.coupon || order.discount_code) {
         agg.orders_with_coupon++;
       }
     }
