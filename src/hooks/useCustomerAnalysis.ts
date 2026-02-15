@@ -17,12 +17,43 @@ export interface CustomerSegment {
 export interface CustomerAnalysisData {
   newCustomers: CustomerSegment;
   returningCustomers: CustomerSegment;
-  newCustomersPct: number;        // % of REVENUE from new customers
-  returningCustomersPct: number;  // % of REVENUE from returning customers
-  newOrdersPct: number;           // % of ORDERS from new customers
-  returningOrdersPct: number;     // % of ORDERS from returning customers
-  cac: number; // Cost of acquisition (spend / new customers)
+  newCustomersPct: number;
+  returningCustomersPct: number;
+  newOrdersPct: number;
+  returningOrdersPct: number;
+  cac: number;
   totalSpend: number;
+}
+
+/**
+ * Paginated fetch for customer_rfv_summary to overcome the 1000-row limit
+ */
+async function fetchAllRfvEmails(accountId: string): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  const PAGE_SIZE = 1000;
+  let from = 0;
+  let hasMore = true;
+
+  while (hasMore) {
+    const { data, error } = await supabase
+      .from("customer_rfv_summary")
+      .select("customer_email, first_order_date")
+      .eq("account_id", accountId)
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) throw error;
+
+    (data || []).forEach(r => {
+      if (r.customer_email) {
+        map.set(r.customer_email.toLowerCase().trim(), r.first_order_date);
+      }
+    });
+
+    hasMore = (data?.length || 0) === PAGE_SIZE;
+    from += PAGE_SIZE;
+  }
+
+  return map;
 }
 
 export function useCustomerAnalysis(startDate: Date, endDate: Date) {
@@ -60,13 +91,8 @@ export function useCustomerAnalysis(startDate: Date, endDate: Date) {
 
       if (currentError) throw currentError;
 
-      // 2. Get customer_rfv_summary to identify new customers by first_order_date
-      const { data: rfvData, error: rfvError } = await supabase
-        .from("customer_rfv_summary")
-        .select("customer_email, first_order_date")
-        .eq("account_id", currentAccount.id);
-
-      if (rfvError) throw rfvError;
+      // 2. Get ALL customer_rfv_summary with pagination (overcomes 1000-row limit)
+      const firstOrderMap = await fetchAllRfvEmails(currentAccount.id);
 
       // 3. Get total spend from KPI
       const { data: kpiData, error: kpiError } = await supabase
@@ -80,14 +106,6 @@ export function useCustomerAnalysis(startDate: Date, endDate: Date) {
 
       const totalSpend = (kpiData || []).reduce((sum, d) => 
         sum + (d.spend_facebook || 0) + (d.spend_google || 0) + (d.spend_tiktok || 0), 0);
-
-      // Build a map: email -> first_order_date
-      const firstOrderMap = new Map<string, string>();
-      (rfvData || []).forEach(r => {
-        if (r.customer_email) {
-          firstOrderMap.set(r.customer_email.toLowerCase().trim(), r.first_order_date);
-        }
-      });
 
       // Determine if each customer is "new" (first_order_date within the period)
       const periodStart = new Date(startDateStr);
@@ -104,12 +122,11 @@ export function useCustomerAnalysis(startDate: Date, endDate: Date) {
         let isNew = false;
         if (firstOrderDateStr) {
           const firstOrderDate = new Date(firstOrderDateStr);
+          // Customer is "new" if their first-ever order falls within the selected period
           isNew = firstOrderDate >= periodStart && firstOrderDate <= periodEnd;
         }
-        // If no RFV entry exists, treat as new (customer not yet in materialized table)
-        if (!firstOrderDateStr && email) {
-          isNew = true;
-        }
+        // If no RFV entry exists, default to RETURNING (safer — RFV may just not be refreshed yet)
+        // Only treat as new if we have explicit proof from the RFV table
 
         if (isNew) {
           newCustomerOrders.push(order);
@@ -124,7 +141,6 @@ export function useCustomerAnalysis(startDate: Date, endDate: Date) {
         const orderCount = (orders || []).length;
         const discountTotal = (orders || []).reduce((sum, o) => sum + (o.discount || 0), 0);
         
-        // Count orders with coupon using extractCouponInfo (provider-agnostic)
         let ordersWithCoupon = 0;
         (orders || []).forEach(order => {
           const couponInfo = extractCouponInfo(order.raw_data);
@@ -148,7 +164,6 @@ export function useCustomerAnalysis(startDate: Date, endDate: Date) {
       const newCustomersPct = totalRevenue > 0 ? (newCustomers.revenue / totalRevenue) * 100 : 0;
       const returningCustomersPct = totalRevenue > 0 ? (returningCustomers.revenue / totalRevenue) * 100 : 0;
 
-      // Order-based percentages
       const totalOrders = newCustomers.orders + returningCustomers.orders;
       const newOrdersPct = totalOrders > 0 ? (newCustomers.orders / totalOrders) * 100 : 0;
       const returningOrdersPct = totalOrders > 0 ? (returningCustomers.orders / totalOrders) * 100 : 0;
