@@ -8,3 +8,4 @@ export { TrafficStateConversionTable } from "./TrafficStateConversionTable";
 export { TrafficChannelPieChart } from "./TrafficChannelPieChart";
 export { TrafficExecutiveSummary } from "./TrafficExecutiveSummary";
 export { TrafficCPSCards } from "./TrafficCPSCards";
+export { TrafficDataQualityCard } from "./TrafficDataQualityCard";

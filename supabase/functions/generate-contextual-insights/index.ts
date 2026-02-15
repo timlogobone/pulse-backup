@@ -25,6 +25,7 @@ const SEGMENT_LABELS: Record<string, string> = {
 
 interface ContextualInsightRequest {
   context: InsightContext;
+  accountName?: string;
   year: number;
   month: number;
   currentDay: number;
@@ -88,7 +89,7 @@ const formatCurrency = (value: number) =>
   `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function buildContextPrompt(payload: ContextualInsightRequest): { system: string; user: string } {
-  const { context, year, month, currentDay, daysInMonth, mtd, planned, contextData, segment } = payload;
+  const { context, accountName, year, month, currentDay, daysInMonth, mtd, planned, contextData, segment } = payload;
   const segmentLabel = SEGMENT_LABELS[segment || "fashion"] || SEGMENT_LABELS.fashion;
   
   const daysRemaining = daysInMonth - currentDay;
@@ -108,8 +109,8 @@ function buildContextPrompt(payload: ContextualInsightRequest): { system: string
     dailyRevenueNeeded = daysRemaining > 0 ? revenueRemaining / daysRemaining : 0;
   }
 
-  const baseContext = `
-CONTEXTO: ${monthNames[month - 1]} ${year}, Dia ${currentDay} de ${daysInMonth} (${pctMonthComplete.toFixed(0)}% do mês)
+  const storeHeader = accountName ? `LOJA: ${accountName}\n` : "";
+  const baseContext = `${storeHeader}CONTEXTO: ${monthNames[month - 1]} ${year}, Dia ${currentDay} de ${daysInMonth} (${pctMonthComplete.toFixed(0)}% do mês)
 
 PERFORMANCE MTD:
 - Receita: ${formatCurrency(mtd.revenue)}
@@ -257,19 +258,25 @@ ${dailyRevenueNeeded > 0 ? `- Receita diária necessária: ${formatCurrency(dail
   }
 
   const systemPrompt = `Você é um analista de performance de e-commerce brasileiro especializado no segmento de ${segmentLabel}.
-Você está analisando dados do contexto "${context}" para um e-commerce do segmento ${segmentLabel}.
+${accountName ? `Você está analisando a loja "${accountName}" no contexto "${context}".` : `Você está analisando dados do contexto "${context}" para um e-commerce do segmento ${segmentLabel}.`}
 Considere os benchmarks típicos do segmento ${segmentLabel} ao fazer suas análises.
-Seja direto, específico e quantitativo. Use linguagem profissional em português brasileiro.
-Limite cada insight a no máximo 180 caracteres.
+Seja direto, específico e quantitativo. SEMPRE cite números, percentuais e evidências dos dados fornecidos.
+Inclua ações concretas e mensuráveis em cada insight. Use linguagem profissional em português brasileiro.
+Limite cada insight a no máximo 200 caracteres.
 
 Para este contexto, foque em:
-- DIAGNÓSTICO: ${diagnosisFocus}
-- RISCO: ${riskFocus}  
-- PRIORIDADE: ${priorityFocus}`;
+- DIAGNÓSTICO: ${diagnosisFocus} — cite os números que sustentam sua conclusão
+- RISCO: ${riskFocus} — quantifique o impacto potencial
+- PRIORIDADE: ${priorityFocus} — indique a ação e a métrica-alvo`;
 
-  const userPrompt = `Analise os dados de ${context.toUpperCase()} e forneça 3 insights táticos:
+  const userPrompt = `Analise os dados de ${context.toUpperCase()}${accountName ? ` da loja ${accountName}` : ""} e forneça 3 insights táticos com evidências numéricas:
 ${baseContext}
 ${contextSpecific}
+
+REGRAS:
+1. Cada insight DEVE citar pelo menos 1 número ou percentual dos dados fornecidos como evidência.
+2. O insight de PRIORIDADE deve conter uma ação concreta (verbo no imperativo) e a métrica-alvo esperada.
+3. Compare com benchmarks do segmento ${segmentLabel} quando relevante.
 
 Retorne exatamente 3 insights usando a função contextual_insights, focando no contexto "${context}".`;
 

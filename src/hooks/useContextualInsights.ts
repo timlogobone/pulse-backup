@@ -85,6 +85,7 @@ interface UseContextualInsightsParams {
   mtdData: MtdData;
   contextData?: ContextData;
   segment?: string;
+  accountName?: string;
   enabled?: boolean;
 }
 
@@ -112,6 +113,7 @@ export function useContextualInsights({
   mtdData,
   contextData,
   segment,
+  accountName,
   enabled = true,
 }: UseContextualInsightsParams): ContextualInsightsResult {
   const { currentAccount } = useApp();
@@ -153,6 +155,7 @@ export function useContextualInsights({
       const { data, error } = await supabase.functions.invoke("generate-contextual-insights", {
         body: {
           context,
+          accountName,
           year,
           month,
           currentDay,
