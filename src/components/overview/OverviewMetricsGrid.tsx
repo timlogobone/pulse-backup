@@ -105,48 +105,58 @@ export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = "VS 
     );
   }
 
-  const rows = [
+  const columns = [
     {
-      label: "💰 Receita & Lucro",
+      label: "💰 Receita",
       metrics: [
         { key: "revenueCaptured", title: "Receita Captada", format: "currency" as const },
         { key: "revenueApproved", title: "Vendas Aprovadas", format: "currency" as const },
         { key: "grossProfit", title: "Lucro Ilíquido Pedido", format: "currency" as const },
-        { key: "approvalRateRevenue", title: "Taxa Aprov. Receita", format: "percent" as const },
-        { key: "avgTicketCaptured", title: "Ticket Médio Captado", format: "currency" as const },
-        { key: "avgTicketApproved", title: "Ticket Médio Faturado", format: "currency" as const },
+        { key: "approvalRateRevenue", title: "Aprov. Receita", format: "percent" as const },
       ],
     },
     {
-      label: "📦 Pedidos & Produtos",
+      label: "🎫 Ticket",
+      metrics: [
+        { key: "avgTicketCaptured", title: "Ticket Captado", format: "currency" as const },
+        { key: "avgTicketApproved", title: "Ticket Faturado", format: "currency" as const },
+        { key: "avgProductPrice", title: "Preço Médio Produto", format: "currency" as const },
+        { key: "productsPerOrder", title: "Produtos por Pedido", format: "decimal" as const },
+      ],
+    },
+    {
+      label: "📦 Pedidos",
       metrics: [
         { key: "ordersCaptured", title: "Pedidos Captados", format: "number" as const },
         { key: "ordersInvoiced", title: "Pedidos Faturados", format: "number" as const },
         { key: "approvalRateOrders", title: "Taxa de Aprovação", format: "percent" as const },
-        { key: "productsPerOrder", title: "Produtos por Pedido", format: "decimal" as const },
         { key: "ordersWithCoupon", title: "Pedidos com Cupom", format: "number" as const },
-        { key: "avgProductPrice", title: "Preço Médio Produto", format: "currency" as const },
       ],
     },
     {
-      label: "📡 Mídia & Investimento",
+      label: "📡 Mídia",
       metrics: [
         { key: "totalSpend", title: "Investimento Total", format: "currency" as const },
         { key: "metaAdsSpend", title: "Meta Ads", format: "currency" as const },
         { key: "googleAdsSpend", title: "Google Ads", format: "currency" as const },
         { key: "roasInvoiced", title: "ROAS Faturado", format: "decimal" as const, suffix: "x" },
-        { key: "cpa", title: "CPA", format: "currency" as const, invertDelta: true },
-        { key: "cps", title: "CPS", format: "currency" as const, invertDelta: true },
       ],
     },
     {
-      label: "🔄 Tráfego & Comportamento",
+      label: "⚡ Eficiência",
+      metrics: [
+        { key: "cpa", title: "CPA", format: "currency" as const, invertDelta: true },
+        { key: "cps", title: "CPS", format: "currency" as const, invertDelta: true },
+        { key: "conversionRate", title: "Conversão (pagos)", format: "percent" as const },
+        { key: "conversionRateCaptured", title: "Conversão Captada", format: "percent" as const },
+      ],
+    },
+    {
+      label: "🔄 Tráfego",
       metrics: [
         { key: "sessions", title: "Sessões", format: "number" as const },
-        { key: "conversionRateCaptured", title: "Taxa Conversão", format: "percent" as const },
-        { key: "conversionRate", title: "Conversão (pagos)", format: "percent" as const },
         { key: "ltv12m", title: "LTV (12 meses)", format: "currency" as const },
-        { key: "freeShippingOrders", title: "Pedidos Frete Grátis", format: "number" as const },
+        { key: "freeShippingOrders", title: "Frete Grátis (qtd)", format: "number" as const },
         { key: "freeShippingPct", title: "% Frete Grátis", format: "percent" as const },
       ],
     },
@@ -156,14 +166,13 @@ export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = "VS 
 
   return (
     <TooltipProvider>
-      <div className="space-y-4">
-        {rows.map((row, rowIndex) => (
-          <div key={rowIndex}>
-            <p className="text-xs font-medium text-muted-foreground mb-2">{row.label}</p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              {row.metrics.map((item) => {
+       <div className="space-y-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {columns.map((col, colIndex) => (
+            <div key={colIndex} className="flex flex-col gap-3">
+              <p className="text-xs font-medium text-muted-foreground">{col.label}</p>
+              {col.metrics.map((item) => {
                 const metric = metrics[item.key as keyof OverviewMetrics];
-                // For cost metrics (CPA, CPS), invert delta color: decrease = good, increase = bad
                 const effectiveDeltaType = (item as any).invertDelta && metric?.deltaType !== "neutral"
                   ? (metric?.deltaType === "positive" ? "negative" : "positive") as "positive" | "negative"
                   : metric?.deltaType;
@@ -183,8 +192,8 @@ export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = "VS 
                 );
               })}
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
 
         {/* Mini Diagnóstico Automático */}
         <div className="flex flex-wrap gap-2 px-1">
