@@ -7,9 +7,10 @@ interface VariationBadgeProps {
   previous: number;
   className?: string;
   showIcon?: boolean;
+  invertColor?: boolean; // true for cost metrics where decrease is positive
 }
 
-export function VariationBadge({ current, previous, className, showIcon = true }: VariationBadgeProps) {
+export function VariationBadge({ current, previous, className, showIcon = true, invertColor = false }: VariationBadgeProps) {
   if (previous === 0 || isNaN(previous)) {
     return <span className={cn("text-muted-foreground text-xs", className)}>—</span>;
   }
@@ -23,10 +24,13 @@ export function VariationBadge({ current, previous, className, showIcon = true }
   const isPositive = variation > 0;
   const isNeutral = variation === 0;
   
+  // For cost metrics, invert the color logic (decrease = good = green)
+  const isGood = invertColor ? !isPositive : isPositive;
+  
   return (
     <span className={cn(
       "inline-flex items-center gap-0.5 text-xs font-medium tabular-nums",
-      isNeutral ? "text-muted-foreground" : isPositive ? "text-emerald-500" : "text-red-500",
+      isNeutral ? "text-muted-foreground" : isGood ? "text-emerald-500" : "text-red-500",
       className
     )}>
       {showIcon && (
