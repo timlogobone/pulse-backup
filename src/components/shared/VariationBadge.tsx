@@ -9,9 +9,10 @@ interface VariationBadgeProps {
   className?: string;
   showIcon?: boolean;
   invertColor?: boolean; // true for cost metrics where decrease is positive
+  tooltipLabel?: string; // custom tooltip override
 }
 
-export function VariationBadge({ current, previous, className, showIcon = true, invertColor = false }: VariationBadgeProps) {
+export function VariationBadge({ current, previous, className, showIcon = true, invertColor = false, tooltipLabel }: VariationBadgeProps) {
   // Treat very small previous values as insufficient data
   if (previous === 0 || isNaN(previous) || Math.abs(previous) < 0.01) {
     return <span className={cn("text-muted-foreground text-xs", className)}>—</span>;
@@ -47,7 +48,7 @@ export function VariationBadge({ current, previous, className, showIcon = true, 
           </span>
         </TooltipTrigger>
         <TooltipContent side="top" className="text-xs">
-          Variação vs. mês anterior (MoM)
+          {tooltipLabel || "Variação vs. mês anterior (MoM)"}
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

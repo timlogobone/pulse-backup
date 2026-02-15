@@ -28,6 +28,7 @@ interface ChartCardProps {
   formatter?: (value: number) => string;
   color?: string;
   invertDelta?: boolean;
+  isAbsoluteMetric?: boolean; // true for metrics that should be normalized by days
 }
 
 const formatCurrency = (value: number) =>
@@ -42,16 +43,16 @@ const formatDecimal = (value: number) =>
   value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const CHART_CONFIGS = [
-  { title: "Sessões", key: "sessions" as const, formatter: formatNumber, color: "hsl(var(--chart-1))", invertDelta: false },
-  { title: "Vendas/Pedidos", key: "orders" as const, formatter: formatNumber, color: "hsl(var(--chart-2))", invertDelta: false },
-  { title: "ROAS", key: "roas" as const, formatter: formatDecimal, color: "hsl(var(--chart-3))", invertDelta: false },
-  { title: "Faturamento", key: "revenue" as const, formatter: formatCurrency, color: "hsl(var(--chart-4))", invertDelta: false },
-  { title: "Ticket Médio", key: "ticket" as const, formatter: formatCurrency, color: "hsl(var(--chart-5))", invertDelta: false },
-  { title: "Taxa de Conversão", key: "convRate" as const, formatter: formatPercent, color: "hsl(var(--chart-1))", invertDelta: false },
-  { title: "CPS", key: "cps" as const, formatter: formatCurrency, color: "hsl(var(--chart-2))", invertDelta: true },
-  { title: "CPA", key: "cpa" as const, formatter: formatCurrency, color: "hsl(var(--chart-3))", invertDelta: true },
-  { title: "CAC", key: "cac" as const, formatter: formatCurrency, color: "hsl(var(--chart-4))", invertDelta: true },
-  { title: "Custo de Mídia", key: "spend" as const, formatter: formatCurrency, color: "hsl(var(--chart-5))", invertDelta: true },
+  { title: "Sessões", key: "sessions" as const, formatter: formatNumber, color: "hsl(var(--chart-1))", invertDelta: false, isAbsolute: true },
+  { title: "Vendas/Pedidos", key: "orders" as const, formatter: formatNumber, color: "hsl(var(--chart-2))", invertDelta: false, isAbsolute: true },
+  { title: "ROAS", key: "roas" as const, formatter: formatDecimal, color: "hsl(var(--chart-3))", invertDelta: false, isAbsolute: false },
+  { title: "Faturamento", key: "revenue" as const, formatter: formatCurrency, color: "hsl(var(--chart-4))", invertDelta: false, isAbsolute: true },
+  { title: "Ticket Médio", key: "ticket" as const, formatter: formatCurrency, color: "hsl(var(--chart-5))", invertDelta: false, isAbsolute: false },
+  { title: "Taxa de Conversão", key: "convRate" as const, formatter: formatPercent, color: "hsl(var(--chart-1))", invertDelta: false, isAbsolute: false },
+  { title: "CPS", key: "cps" as const, formatter: formatCurrency, color: "hsl(var(--chart-2))", invertDelta: true, isAbsolute: false },
+  { title: "CPA", key: "cpa" as const, formatter: formatCurrency, color: "hsl(var(--chart-3))", invertDelta: true, isAbsolute: false },
+  { title: "CAC", key: "cac" as const, formatter: formatCurrency, color: "hsl(var(--chart-4))", invertDelta: true, isAbsolute: false },
+  { title: "Custo de Mídia", key: "spend" as const, formatter: formatCurrency, color: "hsl(var(--chart-5))", invertDelta: true, isAbsolute: true },
 ];
 
 function calculateMovingAverage(data: MonthlyTrendData[], key: keyof MonthlyTrendData, windowSize: number = 3) {
@@ -67,15 +68,25 @@ function calculateMovingAverage(data: MonthlyTrendData[], key: keyof MonthlyTren
   });
 }
 
-function ChartCard({ title, dataKey, data, dataWithMA, formatter = formatNumber, color = "hsl(var(--chart-1))", invertDelta = false }: ChartCardProps) {
+function ChartCard({ title, dataKey, data, dataWithMA, formatter = formatNumber, color = "hsl(var(--chart-1))", invertDelta = false, isAbsoluteMetric = false }: ChartCardProps) {
   const chartConfig = {
     [dataKey]: { label: title, color },
     movingAvg: { label: "Média Móvel (3m)", color: "hsl(var(--primary))" },
   };
 
-  // MoM variation
-  const lastValue = data.length >= 1 ? Number(data[data.length - 1][dataKey]) || 0 : 0;
-  const prevValue = data.length >= 2 ? Number(data[data.length - 2][dataKey]) || 0 : 0;
+  // MoM variation — normalize absolute metrics by days_with_data
+  let lastValue = data.length >= 1 ? Number(data[data.length - 1][dataKey]) || 0 : 0;
+  let prevValue = data.length >= 2 ? Number(data[data.length - 2][dataKey]) || 0 : 0;
+
+  const lastDays = data.length >= 1 ? data[data.length - 1].daysWithData : 0;
+  const prevDays = data.length >= 2 ? data[data.length - 2].daysWithData : 0;
+
+  if (isAbsoluteMetric && lastDays > 0 && prevDays > 0) {
+    lastValue = lastValue / lastDays;
+    prevValue = prevValue / prevDays;
+  }
+
+  const momLabel = isAbsoluteMetric ? "Variação da média diária vs. mês anterior" : undefined;
 
   return (
     <Card className="bg-card/50">
@@ -83,7 +94,7 @@ function ChartCard({ title, dataKey, data, dataWithMA, formatter = formatNumber,
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <CardTitle className="text-sm font-medium text-foreground/80">{title}</CardTitle>
-            <VariationBadge current={lastValue} previous={prevValue} invertColor={invertDelta} />
+            <VariationBadge current={lastValue} previous={prevValue} invertColor={invertDelta} tooltipLabel={momLabel} />
           </div>
           <div className="flex items-center gap-4 text-xs text-muted-foreground">
             <div className="flex items-center gap-1.5">
@@ -299,7 +310,7 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
 
       {/* Charts in 2-column grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {CHART_CONFIGS.map(({ title, key, formatter, color, invertDelta }) => (
+        {CHART_CONFIGS.map(({ title, key, formatter, color, invertDelta, isAbsolute }) => (
           <ChartCard
             key={key}
             title={title}
@@ -309,6 +320,7 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
             formatter={formatter}
             color={color}
             invertDelta={invertDelta}
+            isAbsoluteMetric={isAbsolute}
           />
         ))}
       </div>
