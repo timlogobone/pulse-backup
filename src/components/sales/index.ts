@@ -17,3 +17,4 @@ export { SalesTicketEvolutionChart } from "./SalesTicketEvolutionChart";
 export { SalesStateComparisonSection } from "./SalesStateComparisonSection";
 export { SalesPaymentApprovalTable } from "./SalesPaymentApprovalTable";
 export { SalesProductScatterChart } from "./SalesProductScatterChart";
+export { SalesSectionHeader } from "./SalesSectionHeader";

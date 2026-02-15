@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { HelpCircle } from "lucide-react";
+import { Tooltip as UITooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 import {
   ScatterChart,
   Scatter,
@@ -11,6 +13,7 @@ import {
   ResponsiveContainer,
   Cell,
   ZAxis,
+  ReferenceLine,
 } from "recharts";
 
 export interface ProductScatterItem {
@@ -39,7 +42,13 @@ const formatNumber = (value: number) => {
   }).format(value);
 };
 
-// Custom tooltip
+const QUADRANT_LABELS = [
+  { key: "star", label: "⭐ Estrela", desc: "Alto volume + alto ticket" },
+  { key: "volume", label: "📦 Volume", desc: "Alto volume + baixo ticket" },
+  { key: "premium", label: "💎 Premium", desc: "Baixo volume + alto ticket" },
+  { key: "nicho", label: "🔍 Nicho", desc: "Baixo volume + baixo ticket" },
+];
+
 const CustomTooltip = ({ active, payload }: any) => {
   if (!active || !payload || !payload.length) return null;
   
@@ -66,18 +75,28 @@ const CustomTooltip = ({ active, payload }: any) => {
   );
 };
 
-// Generate colors based on revenue
-const getColor = (revenue: number, maxRevenue: number) => {
-  const ratio = maxRevenue > 0 ? revenue / maxRevenue : 0;
-  // From blue to purple to pink based on revenue
-  const hue = 220 + (ratio * 100); // 220 (blue) to 320 (pink)
-  return `hsl(${hue}, 70%, 60%)`;
+const getQuadrantColor = (qty: number, ticket: number, medianQty: number, medianTicket: number) => {
+  if (qty >= medianQty && ticket >= medianTicket) return "hsl(var(--chart-3))"; // Star - success
+  if (qty >= medianQty && ticket < medianTicket) return "hsl(var(--chart-1))"; // Volume - primary
+  if (qty < medianQty && ticket >= medianTicket) return "hsl(var(--chart-4))"; // Premium - warning
+  return "hsl(var(--muted-foreground))"; // Nicho - muted
 };
 
 export function SalesProductScatterChart({
   data,
   isLoading,
 }: SalesProductScatterChartProps) {
+  const { medianQty, medianTicket } = useMemo(() => {
+    if (data.length === 0) return { medianQty: 0, medianTicket: 0 };
+    const sortedQty = [...data].sort((a, b) => a.qty - b.qty);
+    const sortedTicket = [...data].sort((a, b) => a.ticket - b.ticket);
+    const mid = Math.floor(data.length / 2);
+    return {
+      medianQty: sortedQty[mid]?.qty || 0,
+      medianTicket: sortedTicket[mid]?.ticket || 0,
+    };
+  }, [data]);
+
   if (isLoading) {
     return (
       <Card className="bg-card/50">
@@ -91,79 +110,119 @@ export function SalesProductScatterChart({
     );
   }
 
-  const maxRevenue = Math.max(...data.map(d => d.revenue), 1);
-  const maxQty = Math.max(...data.map(d => d.qty), 1);
-
   return (
-    <Card className="bg-card/50 border-border/50">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base font-medium">Ticket Médio vs Quantidade por Produto</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {data.length === 0 ? (
-          <div className="h-[350px] flex items-center justify-center text-muted-foreground">
-            Sem dados disponíveis
+    <TooltipProvider>
+      <Card className="bg-card/50 border-border/50">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-base font-medium">Ticket Médio vs Quantidade por Produto</CardTitle>
+            <UITooltip>
+              <TooltipTrigger asChild>
+                <HelpCircle className="h-4 w-4 text-muted-foreground/50 hover:text-muted-foreground cursor-help" />
+              </TooltipTrigger>
+              <TooltipContent side="top" className="max-w-sm">
+                <p className="text-sm font-medium mb-1">Como analisar este gráfico</p>
+                <p className="text-xs text-muted-foreground mb-2">
+                  Cada ponto é um produto. As linhas tracejadas dividem em 4 quadrantes pela mediana. O tamanho do ponto indica a receita total.
+                </p>
+                <div className="space-y-1">
+                  {QUADRANT_LABELS.map(q => (
+                    <p key={q.key} className="text-xs">
+                      <span className="font-medium">{q.label}</span>: {q.desc}
+                    </p>
+                  ))}
+                </div>
+              </TooltipContent>
+            </UITooltip>
           </div>
-        ) : (
-          <ResponsiveContainer width="100%" height={350}>
-            <ScatterChart margin={{ top: 20, right: 20, bottom: 40, left: 60 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.5} />
-              <XAxis 
-                type="number" 
-                dataKey="qty" 
-                name="Quantidade"
-                tickFormatter={(v) => formatNumber(v)}
-                tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
-                axisLine={{ stroke: "hsl(var(--border))" }}
-                label={{ 
-                  value: "Quantidade Vendida", 
-                  position: "insideBottom", 
-                  offset: -10,
-                  fill: "hsl(var(--muted-foreground))",
-                  fontSize: 12
-                }}
-              />
-              <YAxis 
-                type="number" 
-                dataKey="ticket" 
-                name="Ticket"
-                tickFormatter={(v) => `R$ ${v.toFixed(0)}`}
-                tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
-                axisLine={{ stroke: "hsl(var(--border))" }}
-                label={{ 
-                  value: "Ticket Médio (R$)", 
-                  angle: -90, 
-                  position: "insideLeft",
-                  offset: -10,
-                  fill: "hsl(var(--muted-foreground))",
-                  fontSize: 12
-                }}
-              />
-              <ZAxis 
-                type="number" 
-                dataKey="revenue" 
-                range={[50, 400]} 
-                name="Receita"
-              />
-              <Tooltip content={<CustomTooltip />} cursor={{ strokeDasharray: '3 3' }} />
-              <Scatter name="Produtos" data={data}>
-                {data.map((entry, index) => (
-                  <Cell 
-                    key={`cell-${index}`} 
-                    fill={getColor(entry.revenue, maxRevenue)}
-                    fillOpacity={0.7}
-                    stroke={getColor(entry.revenue, maxRevenue)}
-                    strokeWidth={1}
+        </CardHeader>
+        <CardContent>
+          {data.length === 0 ? (
+            <div className="h-[350px] flex items-center justify-center text-muted-foreground">
+              Sem dados disponíveis
+            </div>
+          ) : (
+            <>
+              <ResponsiveContainer width="100%" height={350}>
+                <ScatterChart margin={{ top: 20, right: 20, bottom: 40, left: 60 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.5} />
+                  <XAxis 
+                    type="number" 
+                    dataKey="qty" 
+                    name="Quantidade"
+                    tickFormatter={(v) => formatNumber(v)}
+                    tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
+                    axisLine={{ stroke: "hsl(var(--border))" }}
+                    label={{ 
+                      value: "Quantidade Vendida", 
+                      position: "insideBottom", 
+                      offset: -10,
+                      fill: "hsl(var(--muted-foreground))",
+                      fontSize: 12
+                    }}
                   />
+                  <YAxis 
+                    type="number" 
+                    dataKey="ticket" 
+                    name="Ticket"
+                    tickFormatter={(v) => `R$ ${v.toFixed(0)}`}
+                    tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
+                    axisLine={{ stroke: "hsl(var(--border))" }}
+                    label={{ 
+                      value: "Ticket Médio (R$)", 
+                      angle: -90, 
+                      position: "insideLeft",
+                      offset: -10,
+                      fill: "hsl(var(--muted-foreground))",
+                      fontSize: 12
+                    }}
+                  />
+                  <ZAxis 
+                    type="number" 
+                    dataKey="revenue" 
+                    range={[50, 400]} 
+                    name="Receita"
+                  />
+                  {medianQty > 0 && (
+                    <ReferenceLine
+                      x={medianQty}
+                      stroke="hsl(var(--muted-foreground))"
+                      strokeDasharray="6 4"
+                      strokeOpacity={0.5}
+                    />
+                  )}
+                  {medianTicket > 0 && (
+                    <ReferenceLine
+                      y={medianTicket}
+                      stroke="hsl(var(--muted-foreground))"
+                      strokeDasharray="6 4"
+                      strokeOpacity={0.5}
+                    />
+                  )}
+                  <Tooltip content={<CustomTooltip />} cursor={{ strokeDasharray: '3 3' }} />
+                  <Scatter name="Produtos" data={data}>
+                    {data.map((entry, index) => (
+                      <Cell 
+                        key={`cell-${index}`} 
+                        fill={getQuadrantColor(entry.qty, entry.ticket, medianQty, medianTicket)}
+                        fillOpacity={0.7}
+                        stroke={getQuadrantColor(entry.qty, entry.ticket, medianQty, medianTicket)}
+                        strokeWidth={1}
+                      />
+                    ))}
+                  </Scatter>
+                </ScatterChart>
+              </ResponsiveContainer>
+              {/* Quadrant legend */}
+              <div className="flex flex-wrap items-center justify-center gap-4 mt-3 text-xs">
+                {QUADRANT_LABELS.map(q => (
+                  <span key={q.key} className="text-muted-foreground">{q.label}</span>
                 ))}
-              </Scatter>
-            </ScatterChart>
-          </ResponsiveContainer>
-        )}
-        <p className="text-xs text-muted-foreground text-center mt-2">
-          Tamanho do ponto = Receita Total | Cor = Intensidade da receita
-        </p>
-      </CardContent>
-    </Card>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </TooltipProvider>
   );
 }
