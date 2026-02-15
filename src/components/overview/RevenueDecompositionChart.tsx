@@ -1,8 +1,10 @@
-import React from "react";
+import React, { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { Bar, Line, XAxis, YAxis, CartesianGrid, ComposedChart } from "recharts";
 import { MonthlyTrendData } from "@/hooks/useMonthlyTrends";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { ChevronDown } from "lucide-react";
 
 interface RevenueDecompositionChartProps {
   data: MonthlyTrendData[];
@@ -12,6 +14,7 @@ const formatCurrency = (v: number) =>
   `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
 export function RevenueDecompositionChart({ data }: RevenueDecompositionChartProps) {
+  const [open, setOpen] = useState(false);
   if (!data || data.length === 0) return null;
 
   // Normalize sessions, convRate, ticket to overlay with revenue
@@ -32,13 +35,20 @@ export function RevenueDecompositionChart({ data }: RevenueDecompositionChartPro
   };
 
   return (
-    <Card className="bg-card/50">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium text-foreground/80">
-          Decomposição de Receita — Receita = Sessões × Conversão × Ticket
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="pb-4">
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <Card className="bg-card/50">
+        <CollapsibleTrigger asChild>
+          <CardHeader className="pb-2 cursor-pointer hover:bg-muted/30 transition-colors">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-medium text-foreground/80">
+                Decomposição de Receita — Receita = Sessões × Conversão × Ticket
+              </CardTitle>
+              <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+            </div>
+          </CardHeader>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <CardContent className="pb-4">
         <ChartContainer config={chartConfig} className="h-[220px] w-full">
           <ComposedChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.5} />
@@ -128,7 +138,9 @@ export function RevenueDecompositionChart({ data }: RevenueDecompositionChartPro
             <span>Ticket</span>
           </div>
         </div>
-      </CardContent>
-    </Card>
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }
