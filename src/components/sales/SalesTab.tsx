@@ -119,6 +119,7 @@ export function SalesTab({
         }}
         contextData={salesContextData}
         segment={(currentAccount as any)?.segment}
+        accountName={(currentAccount as any)?.name}
       />
 
       {/* Filters */}

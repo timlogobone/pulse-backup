@@ -47,6 +47,7 @@ interface ContextualInsightsCardProps {
   mtdData: MtdData;
   contextData?: Record<string, unknown>;
   segment?: string;
+  accountName?: string;
 }
 
 function InsightsSkeleton() {
@@ -408,6 +409,7 @@ export function ContextualInsightsCard({
   mtdData,
   contextData,
   segment,
+  accountName,
 }: ContextualInsightsCardProps) {
   const { 
     insights, 
@@ -428,6 +430,7 @@ export function ContextualInsightsCard({
     mtdData,
     contextData,
     segment,
+    accountName,
   });
 
   const config = contextConfig[context];

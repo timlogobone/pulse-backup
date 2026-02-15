@@ -270,6 +270,7 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
         }}
         contextData={trendsContextData}
         segment={(currentAccount as any)?.segment}
+        accountName={(currentAccount as any)?.name}
       />
 
       {CHART_CONFIGS.map(({ title, key, formatter, color }) => (

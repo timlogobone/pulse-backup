@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTrafficAnalysis } from "@/hooks/useTrafficAnalysis";
 import { TrafficMetricsGrid } from "./TrafficMetricsGrid";
 import { TrafficSessionsChart } from "./TrafficSessionsChart";
@@ -9,10 +10,12 @@ import { TrafficStateConversionTable } from "./TrafficStateConversionTable";
 import { TrafficChannelPieChart } from "./TrafficChannelPieChart";
 import { TrafficExecutiveSummary } from "./TrafficExecutiveSummary";
 import { TrafficCPSCards } from "./TrafficCPSCards";
+import { TrafficDataQualityCard } from "./TrafficDataQualityCard";
 import { ContextualInsightsCard } from "@/components/overview/ContextualInsightsCard";
 import { SalesSectionHeader } from "@/components/sales/SalesSectionHeader";
 import { getDaysInMonth } from "date-fns";
 import { useApp } from "@/contexts/AppContext";
+import { supabase } from "@/integrations/supabase/client";
 
 interface TrafficTabProps {
   startDate: Date;
@@ -27,6 +30,23 @@ export function TrafficTab({
 }: TrafficTabProps) {
   const { currentAccount } = useApp();
   const { data, isLoading } = useTrafficAnalysis(startDate, endDate, compStartDate, compEndDate);
+
+  // Fetch last GA4 sync timestamp
+  const { data: ga4Integration } = useQuery({
+    queryKey: ["ga4-last-sync", currentAccount?.id],
+    queryFn: async () => {
+      if (!currentAccount?.id) return null;
+      const { data } = await supabase
+        .from("account_integrations")
+        .select("last_sync_at")
+        .eq("account_id", currentAccount.id)
+        .eq("provider", "ga4")
+        .maybeSingle();
+      return data;
+    },
+    enabled: !!currentAccount?.id,
+    staleTime: 5 * 60 * 1000,
+  });
 
   const currentDay = endDate.getDate();
   const daysInMonth = getDaysInMonth(endDate);
@@ -89,6 +109,14 @@ export function TrafficTab({
         }}
         contextData={trafficContextData}
         segment={(currentAccount as any)?.segment}
+        accountName={(currentAccount as any)?.name}
+      />
+
+      {/* Data Quality Card */}
+      <TrafficDataQualityCard
+        data={data || null}
+        isLoading={isLoading}
+        lastSyncAt={ga4Integration?.last_sync_at}
       />
 
       {/* Executive Summary */}
