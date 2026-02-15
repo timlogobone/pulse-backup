@@ -117,7 +117,7 @@ export function OrgHealthCard({ accounts, isAgency }: OrgHealthCardProps) {
             <RiskRow
               key={cat.id}
               category={cat}
-              onAccountClick={(id) => navigate(`/account/${id}/overview`)}
+              onNavigate={(path) => navigate(path)}
             />
           ))}
         </TooltipProvider>
@@ -128,10 +128,10 @@ export function OrgHealthCard({ accounts, isAgency }: OrgHealthCardProps) {
 
 function RiskRow({
   category,
-  onAccountClick,
+  onNavigate,
 }: {
   category: RiskCategory;
-  onAccountClick: (id: string) => void;
+  onNavigate: (path: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const count = category.accounts.length;
@@ -181,16 +181,28 @@ function RiskRow({
       {count > 0 && (
         <CollapsibleContent className="px-3 pb-1">
           <div className="flex flex-wrap gap-1.5 pt-1">
-            {category.accounts.map((acc) => (
-              <Badge
-                key={acc.id}
-                variant="outline"
-                className="cursor-pointer hover:bg-muted/80 text-xs"
-                onClick={() => onAccountClick(acc.id)}
-              >
-                {acc.name}
-              </Badge>
-            ))}
+            {category.accounts.map((acc) => {
+              const reason = category.id === "revenue-drop" && acc.revenueChange !== null
+                ? `${acc.revenueChange.toFixed(0)}%`
+                : category.id === "low-roas" ? `${acc.roas.toFixed(1)}x`
+                : category.id === "stale-sync" && acc.lastSyncAt
+                ? `${Math.round((Date.now() - new Date(acc.lastSyncAt).getTime()) / 3600000)}h`
+                : "";
+              const route = category.id === "stale-sync"
+                ? `/account/${acc.id}/integrations`
+                : `/account/${acc.id}/overview`;
+              return (
+                <Badge
+                  key={acc.id}
+                  variant="outline"
+                  className="cursor-pointer hover:bg-muted/80 text-xs gap-1"
+                  onClick={() => onNavigate(route)}
+                >
+                  {acc.name}
+                  {reason && <span className="text-muted-foreground font-normal">{reason}</span>}
+                </Badge>
+              );
+            })}
           </div>
         </CollapsibleContent>
       )}

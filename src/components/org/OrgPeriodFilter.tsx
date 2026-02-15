@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
-export type OrgPeriod = "7d" | "30d" | "mtd" | "last_month" | "custom";
+export type OrgPeriod = "today" | "yesterday" | "7d" | "30d" | "mtd" | "last_month" | "3m" | "ytd" | "custom";
 
 export interface OrgPeriodFilterValue {
   period: OrgPeriod;
@@ -24,10 +24,14 @@ interface OrgPeriodFilterProps {
 }
 
 const presets: { value: OrgPeriod; label: string }[] = [
+  { value: "today", label: "Hoje" },
+  { value: "yesterday", label: "Ontem" },
   { value: "7d", label: "7 dias" },
   { value: "30d", label: "30 dias" },
   { value: "mtd", label: "MTD" },
   { value: "last_month", label: "Mês passado" },
+  { value: "3m", label: "3 meses" },
+  { value: "ytd", label: "YTD" },
 ];
 
 export function OrgPeriodFilter({ value, onChange, customRange, onCustomRangeChange }: OrgPeriodFilterProps) {

@@ -25,6 +25,7 @@ export interface AccountRanking {
   prevRevenue: number;
   prevSpend: number;
   prevOrders: number;
+  prevTicket: number;
   revenueChange: number | null;
   riskStatus: RiskStatus;
   hasIntegration: boolean;
@@ -127,6 +128,7 @@ export function useOrgAccountsRanking(period: OrgPeriod = "30d", customRange?: {
         const prevRevenue = prevKpi.reduce((s, k) => s + (k.revenue || 0), 0);
         const prevSpend = prevKpi.reduce((s, k) => s + (k.spend_facebook || 0) + (k.spend_google || 0) + (k.spend_tiktok || 0), 0);
         const prevOrders = prevKpi.reduce((s, k) => s + (k.orders_paid || 0), 0);
+        const prevTicket = prevOrders > 0 ? prevRevenue / prevOrders : 0;
 
         const revenueChange =
           prevRevenue > 0 ? ((revenue - prevRevenue) / prevRevenue) * 100 : null;
@@ -172,6 +174,7 @@ export function useOrgAccountsRanking(period: OrgPeriod = "30d", customRange?: {
           prevRevenue,
           prevSpend,
           prevOrders,
+          prevTicket,
           revenueChange,
           riskStatus,
           hasIntegration,
@@ -334,6 +337,43 @@ function getPeriodDates(today: Date, period: OrgPeriod, customRange?: { from?: D
       prevStart = format(twoMonthsStart, "yyyy-MM-dd");
       prevEnd = format(twoMonthsEnd, "yyyy-MM-dd");
       trendDays = differenceInDays(lastMonthEnd, lastMonthStart) + 1;
+      break;
+    }
+    case "today": {
+      const todayStr = format(today, "yyyy-MM-dd");
+      currentStart = todayStr;
+      currentEnd = todayStr;
+      prevStart = format(subDays(today, 1), "yyyy-MM-dd");
+      prevEnd = format(subDays(today, 1), "yyyy-MM-dd");
+      trendDays = 1;
+      break;
+    }
+    case "yesterday": {
+      const y = subDays(today, 1);
+      currentStart = format(y, "yyyy-MM-dd");
+      currentEnd = format(y, "yyyy-MM-dd");
+      prevStart = format(subDays(today, 2), "yyyy-MM-dd");
+      prevEnd = format(subDays(today, 2), "yyyy-MM-dd");
+      trendDays = 1;
+      break;
+    }
+    case "3m": {
+      currentStart = format(subDays(today, 89), "yyyy-MM-dd");
+      currentEnd = format(today, "yyyy-MM-dd");
+      prevStart = format(subDays(today, 179), "yyyy-MM-dd");
+      prevEnd = format(subDays(today, 90), "yyyy-MM-dd");
+      trendDays = 90;
+      break;
+    }
+    case "ytd": {
+      const yearStart = new Date(today.getFullYear(), 0, 1);
+      currentStart = format(yearStart, "yyyy-MM-dd");
+      currentEnd = format(today, "yyyy-MM-dd");
+      const prevYearStart = new Date(today.getFullYear() - 1, 0, 1);
+      const prevYearSameDay = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate());
+      prevStart = format(prevYearStart, "yyyy-MM-dd");
+      prevEnd = format(prevYearSameDay, "yyyy-MM-dd");
+      trendDays = differenceInDays(today, yearStart) + 1;
       break;
     }
     case "30d":

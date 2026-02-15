@@ -138,6 +138,12 @@ export function OrgRankingTable({ accounts, isAgency, isLoading, periodLabel }: 
                       <TableCell className="text-right tabular-nums">{formatCurrency(acc.revenue)}</TableCell>
                       <TableCell className="text-right">
                         <VariationBadge current={acc.revenue} previous={acc.prevRevenue} />
+                        {acc.prevOrders > 0 && acc.revenueChange !== null && Math.abs(acc.revenueChange) > 5 && (() => {
+                          const oChg = ((acc.orders - acc.prevOrders) / acc.prevOrders) * 100;
+                          const tChg = acc.prevTicket > 0 ? ((acc.ticket - acc.prevTicket) / acc.prevTicket) * 100 : 0;
+                          const d = Math.abs(oChg) > Math.abs(tChg) ? { l: "📦", v: oChg } : { l: "🎫", v: tChg };
+                          return <span className={cn("text-[10px] block mt-0.5", d.v >= 0 ? "text-emerald-500" : "text-red-500")}>{d.l} {d.v >= 0 ? "+" : ""}{d.v.toFixed(0)}%</span>;
+                        })()}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{formatCurrency(acc.spend)}</TableCell>
                       <TableCell className="text-right tabular-nums font-medium">{acc.roas.toFixed(2)}x</TableCell>
