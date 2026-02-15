@@ -67,9 +67,9 @@ Deno.serve(async (req) => {
       const syncUrl = getSyncFunctionUrl(job.provider);
       console.log(`Calling sync function: ${syncUrl}`);
 
-      // Add timeout of 50 seconds (less than the 60s edge function limit)
+      // Add timeout of 270 seconds (less than the 300s edge function limit)
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 50000);
+      const timeoutId = setTimeout(() => controller.abort(), 270000);
 
       let response: Response;
       try {
@@ -96,7 +96,7 @@ Deno.serve(async (req) => {
         clearTimeout(timeoutId);
         // Handle AbortError (timeout) specifically
         const errorMessage = fetchError instanceof Error 
-          ? (fetchError.name === 'AbortError' ? 'Timeout na sincronização (50s)' : fetchError.message)
+          ? (fetchError.name === 'AbortError' ? 'Timeout na sincronização (270s)' : fetchError.message)
           : String(fetchError);
         throw new Error(errorMessage);
       }
