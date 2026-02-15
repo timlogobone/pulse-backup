@@ -79,9 +79,9 @@ export function TrafficTab({
         daysInMonth={daysInMonth}
         mtdData={{
           revenue: 0,
-          spend: data?.spendAgg.spend || 0,
-          sessions: data?.metrics.sessions.value || 0,
-          orders: data?.funnel.purchase || 0,
+          spend: data?.spendAgg?.spend || 0,
+          sessions: data?.metrics?.sessions?.value || 0,
+          orders: data?.funnel?.purchase || 0,
           roas: null,
           cps: null,
           convRate: data?.metrics.conversionRate.value || null,
@@ -105,14 +105,14 @@ export function TrafficTab({
       <SalesSectionHeader title="Custo por Sessão" description="Eficiência de investimento por canal de mídia" />
       <TrafficCPSCards
         metrics={data?.metrics || null}
-        spend={data?.spendAgg.spend || 0}
-        compSpend={data?.spendAgg.compSpend || 0}
-        spendMeta={data?.spendAgg.spendMeta || 0}
-        compSpendMeta={data?.spendAgg.compSpendMeta || 0}
-        spendGoogle={data?.spendAgg.spendGoogle || 0}
-        compSpendGoogle={data?.spendAgg.compSpendGoogle || 0}
-        spendTiktok={data?.spendAgg.spendTiktok || 0}
-        compSpendTiktok={data?.spendAgg.compSpendTiktok || 0}
+        spend={data?.spendAgg?.spend || 0}
+        compSpend={data?.spendAgg?.compSpend || 0}
+        spendMeta={data?.spendAgg?.spendMeta || 0}
+        compSpendMeta={data?.spendAgg?.compSpendMeta || 0}
+        spendGoogle={data?.spendAgg?.spendGoogle || 0}
+        compSpendGoogle={data?.spendAgg?.compSpendGoogle || 0}
+        spendTiktok={data?.spendAgg?.spendTiktok || 0}
+        compSpendTiktok={data?.spendAgg?.compSpendTiktok || 0}
         isLoading={isLoading}
         comparisonLabel={comparisonLabel}
       />
