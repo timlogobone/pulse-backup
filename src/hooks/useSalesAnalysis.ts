@@ -414,12 +414,15 @@ function processOrders(
     const payment = extractPaymentMethod(rawData);
     const existing = paymentApprovalMap.get(payment) || { paidOrders: 0, createdOrders: 0, paidValue: 0, createdValue: 0 };
     
+    // Use same value base (total) for both created and paid to ensure approval rate ≤ 100%
+    const orderValue = order.total || order.subtotal || 0;
+    
     existing.createdOrders += 1;
-    existing.createdValue += (order.total || order.subtotal || 0);
+    existing.createdValue += orderValue;
     
     if (order.is_paid) {
       existing.paidOrders += 1;
-      existing.paidValue += (order.subtotal || 0);
+      existing.paidValue += orderValue;
     }
     
     paymentApprovalMap.set(payment, existing);
@@ -430,10 +433,10 @@ function processOrders(
       const key = `${parcelas}x`;
       const inst = installmentApprovalMap.get(key) || { paidOrders: 0, createdOrders: 0, paidValue: 0, createdValue: 0 };
       inst.createdOrders += 1;
-      inst.createdValue += (order.total || order.subtotal || 0);
+      inst.createdValue += orderValue;
       if (order.is_paid) {
         inst.paidOrders += 1;
-        inst.paidValue += (order.subtotal || 0);
+        inst.paidValue += orderValue;
       }
       installmentApprovalMap.set(key, inst);
     }
@@ -502,20 +505,17 @@ function processOrders(
   const compCityMap = new Map<string, number>();
 
   compPaidOrders.forEach(order => {
-    const rawData = order.raw_data as any;
-    const produtos = rawData?.produtos || rawData?.items || [];
+    const rawData = order.raw_data;
+    const products = extractProducts(rawData);
     
     // Category
-    produtos.forEach((p: any) => {
-      const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
-      const unitValue = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
-      const value = unitValue * qty;
-      const category = p.categoria || p.site_category || p.category || "Outros";
-      compCategoryMap.set(category, (compCategoryMap.get(category) || 0) + value);
+    products.forEach(p => {
+      const value = p.price * (p.quantity || 1);
+      compCategoryMap.set(p.category, (compCategoryMap.get(p.category) || 0) + value);
     });
 
-    // State (Wbuy + Bagy + generic)
-    const state = rawData?.cliente?.uf || rawData?.address?.state || rawData?.shipping_address?.state || "Outros";
+    // State
+    const state = extractState(rawData);
     const existingState = compStateMap.get(state) || { revenue: 0, orders: 0 };
     existingState.revenue += (order.subtotal || 0);
     existingState.orders += 1;
@@ -528,8 +528,8 @@ function processOrders(
     existingRegion.orders += 1;
     compRegionMap.set(region, existingRegion);
     
-    // City (Wbuy + Bagy + generic)
-    const city = rawData?.cliente?.cidade || rawData?.address?.city || rawData?.shipping_address?.city || "Outros";
+    // City
+    const city = extractCity(rawData);
     compCityMap.set(city, (compCityMap.get(city) || 0) + 1);
   });
 
@@ -543,9 +543,9 @@ function processOrders(
       all: { orders: 0, revenue: 0, shipping: 0 }
     };
     
-    const rawData = order.raw_data as any;
-    const produtos = rawData?.produtos || rawData?.items || [];
-    const productCount = produtos.reduce((sum: number, p: any) => sum + (Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1), 0);
+    const rawData = order.raw_data;
+    const products = extractProducts(rawData);
+    const productCount = products.reduce((sum, p) => sum + (p.quantity || 1), 0);
     
     // All orders (captured)
     existing.all.orders += 1;
