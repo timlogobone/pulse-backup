@@ -6,6 +6,9 @@ import { Area, XAxis, YAxis, CartesianGrid, Line, ComposedChart } from "recharts
 import { MonthlyTrendData } from "@/hooks/useMonthlyTrends";
 import { ContextualInsightsCard } from "./ContextualInsightsCard";
 import { MonthlyTrendsHeatmapTable } from "./MonthlyTrendsHeatmapTable";
+import { ExecutiveSummaryCards } from "./ExecutiveSummaryCards";
+import { RevenueDecompositionChart } from "./RevenueDecompositionChart";
+import { TicketMixChart } from "./TicketMixChart";
 import { VariationBadge } from "@/components/shared/VariationBadge";
 import { getDaysInMonth } from "date-fns";
 import { useApp } from "@/contexts/AppContext";
@@ -188,7 +191,7 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
     let trend3m = 0;
     if (data.length >= 3) {
       const lastThree = data.slice(-3);
-      const changes = [];
+      const changes: number[] = [];
       for (let i = 1; i < lastThree.length; i++) {
         if (lastThree[i - 1].revenue > 0) {
           changes.push(((lastThree[i].revenue - lastThree[i - 1].revenue) / lastThree[i - 1].revenue) * 100);
@@ -201,11 +204,32 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
     const bestMonth = sortedByRevenue[0];
     const worstMonth = sortedByRevenue[sortedByRevenue.length - 1];
 
+    // Peak metrics for enriched AI context
+    const peakRoas = data.reduce((best, d) => d.roas > best.roas ? d : best, data[0]);
+    const peakConv = data.reduce((best, d) => d.convRate > best.convRate ? d : best, data[0]);
+    const peakSessions = data.reduce((best, d) => d.sessions > best.sessions ? d : best, data[0]);
+
+    // MoM changes summary
+    const momChanges: string[] = [];
+    for (let i = 1; i < data.length; i++) {
+      if (data[i - 1].revenue > 0) {
+        const pct = ((data[i].revenue - data[i - 1].revenue) / data[i - 1].revenue) * 100;
+        momChanges.push(`${data[i].month}: ${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`);
+      }
+    }
+
+    // Volatility (std dev of monthly revenues)
+    const avgRev = data.reduce((s, d) => s + d.revenue, 0) / data.length;
+    const variance = data.reduce((s, d) => s + Math.pow(d.revenue - avgRev, 2), 0) / data.length;
+    const volatility = Math.sqrt(variance);
+    const cvPct = avgRev > 0 ? (volatility / avgRev) * 100 : 0;
+
     return {
       currentMonthVsAvg,
       trend3m,
       bestMonth: bestMonth ? { month: bestMonth.month, revenue: bestMonth.revenue } : undefined,
       worstMonth: worstMonth ? { month: worstMonth.month, revenue: worstMonth.revenue } : undefined,
+      seasonality: `Pico ROAS: ${peakRoas.month} (${peakRoas.roas.toFixed(2)}x). Pico Conv: ${peakConv.month} (${peakConv.convRate.toFixed(2)}%). Pico Sessões: ${peakSessions.month} (${peakSessions.sessions.toLocaleString("pt-BR")}). Variações MoM receita: ${momChanges.join(", ")}. Volatilidade receita (CV): ${cvPct.toFixed(1)}%.`,
     };
   }, [data]);
 
@@ -239,6 +263,9 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
 
   return (
     <div className="space-y-4">
+      {/* Executive Summary Cards */}
+      <ExecutiveSummaryCards data={data} />
+
       {/* Contextual AI Insights Card */}
       <ContextualInsightsCard
         context="monthly-trends"
@@ -263,6 +290,12 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
 
       {/* Heatmap Table */}
       <MonthlyTrendsHeatmapTable data={data} />
+
+      {/* Revenue Decomposition */}
+      <RevenueDecompositionChart data={data} />
+
+      {/* Ticket Mix */}
+      <TicketMixChart />
 
       {/* Charts in 2-column grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -232,9 +232,9 @@ ${dailyRevenueNeeded > 0 ? `- Receita diária necessária: ${formatCurrency(dail
       break;
 
     case "monthly-trends":
-      diagnosisFocus = "comparação do mês atual vs histórico (média 12 meses)";
-      riskFocus = "tendências negativas e sazonalidade";
-      priorityFocus = "oportunidades baseadas em padrões históricos";
+      diagnosisFocus = "padrões do período de 12 meses — cite meses específicos com picos/vales de receita, ROAS, conversão e sessões";
+      riskFocus = "tendências negativas, volatilidade excessiva e riscos pro próximo trimestre — cite meses e métricas";
+      priorityFocus = "oportunidades com alavancas claras (tráfego, conversão, ticket) e recomendação de metas para o próximo mês";
       
       if (contextData?.currentMonthVsAvg !== undefined) {
         const sign = contextData.currentMonthVsAvg >= 0 ? "+" : "";
@@ -252,7 +252,7 @@ ${dailyRevenueNeeded > 0 ? `- Receita diária necessária: ${formatCurrency(dail
         contextSpecific += `\n- Pior mês: ${contextData.worstMonth.month} (${formatCurrency(contextData.worstMonth.revenue)})`;
       }
       if (contextData?.seasonality) {
-        contextSpecific += `\n- Sazonalidade: ${contextData.seasonality}`;
+        contextSpecific += `\n- Sazonalidade e detalhes: ${contextData.seasonality}`;
       }
       break;
   }
