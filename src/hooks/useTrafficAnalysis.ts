@@ -457,11 +457,11 @@ export function useTrafficAnalysis(
       const productMap = new Map<string, { value: number; orders: number; products: number; name: string }>();
       (orders || []).filter(o => o.is_paid).forEach(order => {
         const rawData = order.raw_data as any;
-        // Wbuy uses "produtos", others may use "itens"
-        const items = rawData?.produtos || rawData?.itens || [];
+        // Wbuy uses "produtos", Bagy uses "items", others may use "itens"
+        const items = rawData?.produtos || rawData?.items || rawData?.itens || [];
         items.forEach((item: any) => {
           // Product name - Wbuy uses "produto", fallback to "nome"
-          const name = item.produto || item.nome || "Produto Desconhecido";
+          const name = item.produto || item.nome || item.name || "Produto Desconhecido";
           // Quantity - Wbuy uses "qtd"
           const qty = Number(item.qtd) || Number(item.quantidade) || 1;
           // Unit value

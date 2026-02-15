@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { getStartOfDayInSaoPaulo, getEndOfDayInSaoPaulo } from "@/lib/timezone";
+import { extractState, extractPaymentMethod, extractProducts } from "@/lib/orderDataExtractor";
 
 export interface BreakdownItem {
   name: string;
@@ -48,32 +49,19 @@ export function useBreakdownAnalysis(startDate: Date, endDate: Date) {
         const value = order.subtotal || 0;
         const rawData = order.raw_data as any;
 
-        // Extract state from raw_data.cliente.uf
-        let state = "Outros";
-        if (rawData?.cliente?.uf) {
-          state = rawData.cliente.uf;
-        } else if (rawData?.shipping_address?.state) {
-          state = rawData.shipping_address.state;
-        }
+        // Extract state (supports Wbuy, Bagy, and generic formats)
+        const state = extractState(rawData);
         stateMap.set(state, (stateMap.get(state) || 0) + value);
 
-        // Extract payment method from raw_data.pagamento.tipo
-        let payment = "Outros";
-        if (rawData?.pagamento?.tipo) {
-          payment = rawData.pagamento.tipo;
-        } else if (rawData?.payment_method) {
-          payment = rawData.payment_method;
-        }
+        // Extract payment method (supports Wbuy, Bagy, and generic formats)
+        const payment = extractPaymentMethod(rawData);
         paymentMap.set(payment, (paymentMap.get(payment) || 0) + value);
 
-        // Extract category from produtos[].site_category
-        const produtos = rawData?.produtos || [];
-        produtos.forEach((produto: any) => {
-          const category = produto.site_category || produto.categoria || "Sem categoria";
-          const qty = Number(produto.qtd) || Number(produto.quantidade) || 1;
-          const valor = Number(produto.valor) || Number(produto.preco) || 0;
-          const productValue = valor * qty;
-          sourceMap.set(category, (sourceMap.get(category) || 0) + productValue);
+        // Extract category from products (supports Wbuy produtos[] and Bagy items[])
+        const products = extractProducts(rawData);
+        products.forEach(product => {
+          const productValue = product.price * product.quantity;
+          sourceMap.set(product.category, (sourceMap.get(product.category) || 0) + productValue);
         });
       });
 

@@ -511,6 +511,10 @@ export function useRegionalAdsPerformance(
       if (rawData?.cliente?.uf) {
         state = normalizeState(rawData.cliente.uf);
       }
+      // Bagy structure: address.state
+      else if (rawData?.address?.state) {
+        state = normalizeState(rawData.address.state);
+      }
       // Fallback: other possible structures
       else if (rawData?.customer?.address?.state) {
         state = normalizeState(rawData.customer.address.state);
@@ -688,6 +692,8 @@ export function useRegionalAdsPerformance(
         // Wbuy structure: cliente.uf
         if (rawData?.cliente?.uf) {
           state = normalizeState(rawData.cliente.uf);
+        } else if (rawData?.address?.state) {
+          state = normalizeState(rawData.address.state);
         } else if (rawData?.customer?.address?.state) {
           state = normalizeState(rawData.customer.address.state);
         } else if (rawData?.shipping?.address?.state) {

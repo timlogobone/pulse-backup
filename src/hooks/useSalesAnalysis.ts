@@ -304,15 +304,15 @@ function applyFilters(orders: any[], filters?: SalesFilters): any[] {
     
     // Filter by payment method
     if (filters.paymentMethod) {
-      const payment = rawData?.pagamento?.tipo || rawData?.payment_method || "Outros";
+      const payment = rawData?.pagamento?.tipo || rawData?.payment?.name || rawData?.payment?.method || rawData?.payment_method || "Outros";
       if (payment !== filters.paymentMethod) return false;
     }
     
     // Filter by category (check if any product matches)
     if (filters.category) {
-      const produtos = rawData?.produtos || [];
+      const produtos = rawData?.produtos || rawData?.items || [];
       const hasCategory = produtos.some((p: any) => {
-        const category = p.categoria || p.site_category || "Outros";
+        const category = p.categoria || p.site_category || p.category || "Outros";
         return category === filters.category;
       });
       if (!hasCategory) return false;
@@ -413,7 +413,7 @@ function processOrders(
   // Process ALL orders for payment approval
   orders.forEach(order => {
     const rawData = order.raw_data as any;
-    const payment = rawData?.pagamento?.tipo || rawData?.payment_method || "Outros";
+    const payment = rawData?.pagamento?.tipo || rawData?.payment?.name || rawData?.payment?.method || rawData?.payment_method || "Outros";
     const existing = paymentApprovalMap.get(payment) || { paidOrders: 0, createdOrders: 0, paidValue: 0, createdValue: 0 };
     
     existing.createdOrders += 1;
@@ -427,9 +427,9 @@ function processOrders(
     paymentApprovalMap.set(payment, existing);
     
     // Installment breakdown for card payments
-    const isCard = /cart[aã]o|credit|cr[eé]dito/i.test(payment);
+    const isCard = /cart[aã]o|credit|cr[eé]dito|card/i.test(payment);
     if (isCard) {
-      const parcelas = Number(rawData?.pagamento?.parcelas) || Number(rawData?.installments) || 1;
+      const parcelas = Number(rawData?.pagamento?.parcelas) || Number(rawData?.payment?.parcels) || Number(rawData?.installments) || 1;
       const key = `${parcelas}x`;
       const inst = installmentApprovalMap.get(key) || { paidOrders: 0, createdOrders: 0, paidValue: 0, createdValue: 0 };
       inst.createdOrders += 1;
@@ -444,7 +444,7 @@ function processOrders(
 
   paidOrders.forEach(order => {
     const rawData = order.raw_data as any;
-    const produtos = rawData?.produtos || [];
+    const produtos = rawData?.produtos || rawData?.items || [];
     
     produtos.forEach((p: any) => {
       const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
@@ -452,17 +452,17 @@ function processOrders(
       const value = unitValue * qty;
       totalProducts += qty;
       
-      const name = p.produto || p.nome || "Sem nome";
+      const name = p.produto || p.nome || p.name || "Sem nome";
       const existing = productMap.get(name) || { qty: 0, revenue: 0 };
       productMap.set(name, { qty: existing.qty + qty, revenue: existing.revenue + value });
       
       // Category breakdown
-      const category = p.categoria || p.site_category || "Outros";
+      const category = p.categoria || p.site_category || p.category || "Outros";
       categoryMap.set(category, (categoryMap.get(category) || 0) + value);
     });
 
-    // State breakdown
-    const state = rawData?.cliente?.uf || rawData?.shipping_address?.state || "Outros";
+    // State breakdown (Wbuy + Bagy + generic)
+    const state = rawData?.cliente?.uf || rawData?.address?.state || rawData?.shipping_address?.state || "Outros";
     stateMap.set(state, (stateMap.get(state) || 0) + (order.subtotal || 0));
     
     // State detailed
@@ -481,20 +481,23 @@ function processOrders(
     regionDetail.shipping += (order.shipping || 0);
     regionMap.set(region, regionDetail);
     
-    // City
-    const city = rawData?.cliente?.cidade || rawData?.shipping_address?.city || "Outros";
+    // City (Wbuy + Bagy + generic)
+    const city = rawData?.cliente?.cidade || rawData?.address?.city || rawData?.shipping_address?.city || "Outros";
     cityMap.set(city, (cityMap.get(city) || 0) + 1);
 
-    // Payment method
-    const payment = rawData?.pagamento?.tipo || rawData?.payment_method || "Outros";
+    // Payment method (Wbuy + Bagy + generic)
+    const payment = rawData?.pagamento?.tipo || rawData?.payment?.name || rawData?.payment?.method || rawData?.payment_method || "Outros";
     paymentMap.set(payment, (paymentMap.get(payment) || 0) + (order.subtotal || 0));
 
-    // Coupon type
-    if (rawData?.cupom || order.discount > 0) {
-      const couponType = rawData?.cupom?.tipo || "Desconto";
+    // Coupon type (Wbuy cupom + Bagy discounts[] + generic)
+    const discounts = rawData?.discounts || [];
+    const bagyHasCoupon = Array.isArray(discounts) && discounts.some((d: any) => d.type === "coupon" || d.code);
+    if (rawData?.cupom || bagyHasCoupon || order.discount > 0) {
+      const couponType = rawData?.cupom?.tipo || (bagyHasCoupon ? "Cupom" : "Desconto");
       couponTypeMap.set(couponType, (couponTypeMap.get(couponType) || 0) + (order.discount || 0));
       
-      const couponCode = rawData?.cupom?.codigo || rawData?.cupom?.nome || "SEM_CODIGO";
+      const couponCode = rawData?.cupom?.codigo || rawData?.cupom?.nome || 
+        (bagyHasCoupon ? (discounts.find((d: any) => d.code)?.code || "SEM_CODIGO") : "SEM_CODIGO");
       const existing = couponCodeMap.get(couponCode) || { count: 0, value: 0 };
       couponCodeMap.set(couponCode, { count: existing.count + 1, value: existing.value + (order.discount || 0) });
     }
@@ -508,19 +511,19 @@ function processOrders(
 
   compPaidOrders.forEach(order => {
     const rawData = order.raw_data as any;
-    const produtos = rawData?.produtos || [];
+    const produtos = rawData?.produtos || rawData?.items || [];
     
     // Category
     produtos.forEach((p: any) => {
-      const qty = Number(p.qtd) || Number(p.quantidade) || 1;
-      const unitValue = Number(p.valor) || Number(p.preco) || 0;
+      const qty = Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1;
+      const unitValue = Number(p.valor) || Number(p.preco) || Number(p.price) || 0;
       const value = unitValue * qty;
-      const category = p.categoria || p.site_category || "Outros";
+      const category = p.categoria || p.site_category || p.category || "Outros";
       compCategoryMap.set(category, (compCategoryMap.get(category) || 0) + value);
     });
 
-    // State
-    const state = rawData?.cliente?.uf || rawData?.shipping_address?.state || "Outros";
+    // State (Wbuy + Bagy + generic)
+    const state = rawData?.cliente?.uf || rawData?.address?.state || rawData?.shipping_address?.state || "Outros";
     const existingState = compStateMap.get(state) || { revenue: 0, orders: 0 };
     existingState.revenue += (order.subtotal || 0);
     existingState.orders += 1;
@@ -533,8 +536,8 @@ function processOrders(
     existingRegion.orders += 1;
     compRegionMap.set(region, existingRegion);
     
-    // City
-    const city = rawData?.cliente?.cidade || rawData?.shipping_address?.city || "Outros";
+    // City (Wbuy + Bagy + generic)
+    const city = rawData?.cliente?.cidade || rawData?.address?.city || rawData?.shipping_address?.city || "Outros";
     compCityMap.set(city, (compCityMap.get(city) || 0) + 1);
   });
 
@@ -549,8 +552,8 @@ function processOrders(
     };
     
     const rawData = order.raw_data as any;
-    const produtos = rawData?.produtos || [];
-    const productCount = produtos.reduce((sum: number, p: any) => sum + (Number(p.qtd) || Number(p.quantidade) || 1), 0);
+    const produtos = rawData?.produtos || rawData?.items || [];
+    const productCount = produtos.reduce((sum: number, p: any) => sum + (Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1), 0);
     
     // All orders (captured)
     existing.all.orders += 1;
@@ -661,9 +664,11 @@ function processOrders(
     
     monthOrders.forEach(order => {
       const rawData = order.raw_data as any;
-      const produtos = rawData?.produtos || [];
-      monthProducts += produtos.reduce((sum: number, p: any) => sum + (Number(p.qtd) || Number(p.quantidade) || 1), 0);
-      if (rawData?.cupom || order.discount > 0) monthCouponCount++;
+      const produtos = rawData?.produtos || rawData?.items || [];
+      monthProducts += produtos.reduce((sum: number, p: any) => sum + (Number(p.qtd) || Number(p.quantidade) || Number(p.quantity) || 1), 0);
+      const discounts = rawData?.discounts || [];
+      const bagyHasCoupon = Array.isArray(discounts) && discounts.some((d: any) => d.type === "coupon" || d.code);
+      if (rawData?.cupom || bagyHasCoupon || order.discount > 0) monthCouponCount++;
     });
 
     const monthRevenue = monthOrders.reduce((sum, o) => sum + (o.subtotal || 0), 0);

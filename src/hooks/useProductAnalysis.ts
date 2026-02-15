@@ -109,8 +109,10 @@ export function useProductAnalysis(startDate: Date, endDate: Date) {
           }
         });
 
-        // Extract coupon - Wbuy uses cupom.cupom field
-        const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code || rawData?.coupon_code;
+        // Extract coupon - Wbuy uses cupom.cupom field, Bagy uses discounts[] array
+        const bagyDiscounts = rawData?.discounts || [];
+        const bagyCoupon = Array.isArray(bagyDiscounts) ? bagyDiscounts.find((d: any) => d.type === "coupon" || d.code) : null;
+        const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code || rawData?.coupon_code || bagyCoupon?.code || bagyCoupon?.name;
         if (couponCode) {
           const existing = couponMap.get(couponCode) || { ordersCount: 0, customers: new Set(), totalDiscount: 0, totalRevenue: 0 };
           existing.ordersCount++;

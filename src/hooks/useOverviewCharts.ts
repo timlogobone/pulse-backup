@@ -128,7 +128,7 @@ export function useOverviewCharts(
 
       (ordersData || []).forEach(order => {
         const rawData = order.raw_data as any;
-        const paymentType = (rawData?.pagamento?.tipo || rawData?.payment_method || "").toLowerCase();
+        const paymentType = (rawData?.pagamento?.tipo || rawData?.payment?.name || rawData?.payment?.method || rawData?.payment_method || "").toLowerCase();
         const isCard = paymentType.includes("cart") || 
                       paymentType.includes("credit") ||
                       paymentType.includes("crédito") ||
