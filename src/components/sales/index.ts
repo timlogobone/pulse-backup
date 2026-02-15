@@ -18,3 +18,6 @@ export { SalesStateComparisonSection } from "./SalesStateComparisonSection";
 export { SalesPaymentApprovalTable } from "./SalesPaymentApprovalTable";
 export { SalesProductScatterChart } from "./SalesProductScatterChart";
 export { SalesSectionHeader } from "./SalesSectionHeader";
+export { SalesInstallmentApprovalTable } from "./SalesInstallmentApprovalTable";
+export { SalesTopSKUsTable } from "./SalesTopSKUsTable";
+export { SalesExecutiveSummary } from "./SalesExecutiveSummary";

@@ -53,6 +53,10 @@ interface ContextualInsightRequest {
     topCategories?: Array<{ name: string; revenue: number; pct: number }>;
     avgProductPrice?: number;
     pendingOrders?: number;
+    paymentApproval?: Array<{ method: string; approvalRate: number; orders: number }>;
+    categoryConcentration?: Array<{ name: string; pct: number }>;
+    bestWeekday?: { day: string; revenue: number } | null;
+    worstWeekday?: { day: string; revenue: number } | null;
     // Traffic context
     funnelRates?: {
       viewToCart: number;
@@ -122,9 +126,9 @@ ${dailyRevenueNeeded > 0 ? `- Receita diária necessária: ${formatCurrency(dail
 
   switch (context) {
     case "sales":
-      diagnosisFocus = "performance de vendas (receita, ticket médio, produtos vendidos)";
-      riskFocus = "gap vs meta de vendas e projeção de fechamento";
-      priorityFocus = "otimização de categorias, produtos ou métodos de pagamento";
+      diagnosisFocus = "performance de vendas (receita, ticket médio, produtos vendidos, aprovação de pagamento)";
+      riskFocus = "gap vs meta de vendas, projeção de fechamento e gargalos de aprovação";
+      priorityFocus = "otimização de categorias, produtos, métodos de pagamento e dias da semana";
       
       if (contextData?.topCategories?.length) {
         const topCats = contextData.topCategories.slice(0, 3)
@@ -132,11 +136,28 @@ ${dailyRevenueNeeded > 0 ? `- Receita diária necessária: ${formatCurrency(dail
           .join("\n");
         contextSpecific += `\n\nTOP CATEGORIAS:\n${topCats}`;
       }
+      if (contextData?.categoryConcentration?.length) {
+        const top1 = contextData.categoryConcentration[0];
+        const top3Sum = contextData.categoryConcentration.reduce((s, c) => s + c.pct, 0);
+        contextSpecific += `\n\nCONCENTRAÇÃO: Top 1 = ${top1.pct.toFixed(1)}%, Top 3 = ${top3Sum.toFixed(1)}%`;
+      }
       if (contextData?.topProducts?.length) {
         const topProds = contextData.topProducts.slice(0, 5)
           .map(p => `${p.name}: ${p.qty} un, ${formatCurrency(p.revenue)}`)
           .join("\n");
         contextSpecific += `\n\nTOP PRODUTOS:\n${topProds}`;
+      }
+      if (contextData?.paymentApproval?.length) {
+        const approvals = contextData.paymentApproval
+          .map(p => `${p.method}: ${p.approvalRate.toFixed(1)}% aprovação (${p.orders} pedidos)`)
+          .join("\n");
+        contextSpecific += `\n\nAPROVAÇÃO POR PAGAMENTO:\n${approvals}`;
+      }
+      if (contextData?.bestWeekday) {
+        contextSpecific += `\n\nMELHOR DIA DA SEMANA: ${contextData.bestWeekday.day} (${formatCurrency(contextData.bestWeekday.revenue)})`;
+      }
+      if (contextData?.worstWeekday) {
+        contextSpecific += `\nPIOR DIA DA SEMANA: ${contextData.worstWeekday.day} (${formatCurrency(contextData.worstWeekday.revenue)})`;
       }
       if (contextData?.pendingOrders) {
         contextSpecific += `\n\nPedidos pendentes aprovação: ${contextData.pendingOrders}`;

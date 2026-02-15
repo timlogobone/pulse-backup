@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { useSalesAnalysis } from "@/hooks/useSalesAnalysis";
+import { useProductAnalysis } from "@/hooks/useProductAnalysis";
 import { SalesFilters } from "./SalesFilters";
 import { SalesSummaryCards } from "./SalesSummaryCards";
 import { SalesMainCharts } from "./SalesMainCharts";
@@ -13,7 +14,10 @@ import { SalesCategoryTable } from "./SalesCategoryTable";
 import { SalesCityTable } from "./SalesCityTable";
 import { SalesWeekdayConversionChart } from "./SalesWeekdayConversionChart";
 import { SalesPaymentApprovalTable } from "./SalesPaymentApprovalTable";
+import { SalesInstallmentApprovalTable } from "./SalesInstallmentApprovalTable";
 import { SalesProductScatterChart } from "./SalesProductScatterChart";
+import { SalesTopSKUsTable } from "./SalesTopSKUsTable";
+import { SalesExecutiveSummary } from "./SalesExecutiveSummary";
 import { SalesSectionHeader } from "./SalesSectionHeader";
 import { ContextualInsightsCard } from "@/components/overview/ContextualInsightsCard";
 import { getDaysInMonth } from "date-fns";
@@ -46,6 +50,8 @@ export function SalesTab({
     { category: selectedCategory, paymentMethod: selectedPaymentMethod }
   );
 
+  const { data: productData, isLoading: productLoading } = useProductAnalysis(startDate, endDate);
+
   const availableCategories = useMemo(() => {
     return (unfilteredData?.byCategory || []).map(c => c.name).filter(Boolean);
   }, [unfilteredData?.byCategory]);
@@ -67,7 +73,34 @@ export function SalesTab({
       .sort((a, b) => b.revenue - a.revenue).slice(0, 5)
       .map(p => ({ name: p.name, revenue: p.revenue, qty: p.qty }));
     const avgProductPrice = data.totalProducts > 0 ? data.totalRevenue / data.totalProducts : 0;
-    return { topProducts, topCategories, avgProductPrice, pendingOrders: data.pendingOrders || 0 };
+    
+    // Enriched data for AI prompt
+    const paymentApproval = (data.paymentApproval || []).map(p => ({
+      method: p.paymentMethod,
+      approvalRate: p.approvalRateOrders,
+      orders: p.createdOrders,
+    }));
+    const categoryConcentration = (data.byCategory || []).slice(0, 3).map(c => ({
+      name: c.name,
+      pct: c.percentage,
+    }));
+    const bestWeekday = data.byWeekday?.length
+      ? [...data.byWeekday].sort((a, b) => b.revenue - a.revenue)[0]
+      : null;
+    const worstWeekday = data.byWeekday?.length
+      ? [...data.byWeekday].sort((a, b) => a.revenue - b.revenue)[0]
+      : null;
+    
+    return {
+      topProducts,
+      topCategories,
+      avgProductPrice,
+      pendingOrders: data.pendingOrders || 0,
+      paymentApproval,
+      categoryConcentration,
+      bestWeekday: bestWeekday ? { day: bestWeekday.weekday, revenue: bestWeekday.revenue } : null,
+      worstWeekday: worstWeekday ? { day: worstWeekday.weekday, revenue: worstWeekday.revenue } : null,
+    };
   }, [data]);
 
   return (
@@ -96,6 +129,18 @@ export function SalesTab({
         selectedPaymentMethod={selectedPaymentMethod}
         onCategoryChange={setSelectedCategory}
         onPaymentMethodChange={setSelectedPaymentMethod}
+        isLoading={isLoading}
+      />
+
+      {/* ─── RESUMO EXECUTIVO ─── */}
+      <SalesExecutiveSummary
+        dailyData={data?.dailyData || []}
+        byCategory={data?.byCategory || []}
+        byState={data?.byState || []}
+        byWeekday={data?.byWeekday || []}
+        paymentApproval={data?.paymentApproval || []}
+        totalRevenue={data?.totalRevenue || 0}
+        compRevenue={data?.comparisonData?.previous?.revenue || 0}
         isLoading={isLoading}
       />
 
@@ -132,9 +177,13 @@ export function SalesTab({
       />
 
       <SalesPaymentApprovalTable data={data?.paymentApproval || []} isLoading={isLoading} />
+      
+      <SalesInstallmentApprovalTable data={data?.installmentApproval || []} isLoading={isLoading} />
 
       {/* ─── DETALHAMENTO ─── */}
       <SalesSectionHeader title="Detalhamento" description="Análise de produtos, regiões, cidades e categorias" />
+
+      <SalesTopSKUsTable data={productData?.topProducts || []} isLoading={productLoading} />
 
       <SalesProductScatterChart data={data?.productScatterData || []} isLoading={isLoading} />
 

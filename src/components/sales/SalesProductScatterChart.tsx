@@ -56,7 +56,7 @@ const CustomTooltip = ({ active, payload }: any) => {
   
   return (
     <div className="bg-popover/95 backdrop-blur-sm border border-border rounded-lg p-3 shadow-lg">
-      <p className="font-medium text-sm mb-2 text-foreground max-w-[200px] truncate">{data.name}</p>
+      <p className="font-medium text-sm mb-2 text-foreground max-w-[280px] break-words leading-tight">{data.name}</p>
       <div className="space-y-1 text-xs">
         <div className="flex justify-between gap-4">
           <span className="text-muted-foreground">Quantidade:</span>
