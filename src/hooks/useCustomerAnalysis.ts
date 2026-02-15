@@ -3,7 +3,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { format } from "date-fns";
 import { getStartOfDayInSaoPaulo, getEndOfDayInSaoPaulo } from "@/lib/timezone";
-import { extractCouponInfo } from "@/lib/orderDataExtractor";
 
 export interface CustomerSegment {
   revenue: number;
@@ -80,16 +79,16 @@ export function useCustomerAnalysis(startDate: Date, endDate: Date) {
         };
       }
 
-      // 1. Get all paid orders in the period (paginated to overcome 1000-row limit)
+      // 1. Get paid orders in period — light fields only (NO raw_data to avoid timeouts)
       const PAGE_SIZE = 1000;
-      let allOrders: { customer_email: string | null; subtotal: number | null; total: number | null; discount: number | null; is_paid: boolean | null; raw_data: any }[] = [];
+      let allOrders: { customer_email: string | null; total: number | null; discount: number | null }[] = [];
       let from = 0;
       let hasMore = true;
 
       while (hasMore) {
         const { data: batch, error: batchError } = await supabase
           .from("ecommerce_orders")
-          .select("customer_email, subtotal, total, discount, is_paid, raw_data")
+          .select("customer_email, total, discount")
           .eq("account_id", currentAccount.id)
           .eq("is_paid", true)
           .gte("order_date", startDateStr)
@@ -102,97 +101,87 @@ export function useCustomerAnalysis(startDate: Date, endDate: Date) {
         from += PAGE_SIZE;
       }
 
-      const currentOrders = allOrders;
+      // 2. Fetch RFV emails + KPI data in parallel
+      const [firstOrderMap, kpiResult] = await Promise.all([
+        fetchAllRfvEmails(currentAccount.id),
+        supabase
+          .from("kpi_daily")
+          .select("spend_facebook, spend_google, spend_tiktok, orders_with_coupon, orders_paid")
+          .eq("account_id", currentAccount.id)
+          .gte("date", kpiStartDate)
+          .lte("date", kpiEndDate),
+      ]);
 
-      // 2. Get ALL customer_rfv_summary with pagination (overcomes 1000-row limit)
-      const firstOrderMap = await fetchAllRfvEmails(currentAccount.id);
+      if (kpiResult.error) throw kpiResult.error;
+      const kpiData = kpiResult.data || [];
 
-      // 3. Get total spend from KPI
-      const { data: kpiData, error: kpiError } = await supabase
-        .from("kpi_daily")
-        .select("spend_facebook, spend_google, spend_tiktok")
-        .eq("account_id", currentAccount.id)
-        .gte("date", kpiStartDate)
-        .lte("date", kpiEndDate);
-
-      if (kpiError) throw kpiError;
-
-      const totalSpend = (kpiData || []).reduce((sum, d) => 
+      const totalSpend = kpiData.reduce((sum, d) => 
         sum + (d.spend_facebook || 0) + (d.spend_google || 0) + (d.spend_tiktok || 0), 0);
+      
+      // Coupon stats from kpi_daily (avoids querying raw_data)
+      const totalOrdersWithCoupon = kpiData.reduce((sum, d) => sum + (d.orders_with_coupon || 0), 0);
+      const totalOrdersPaid = kpiData.reduce((sum, d) => sum + (d.orders_paid || 0), 0);
+      const overallCouponRate = totalOrdersPaid > 0 ? totalOrdersWithCoupon / totalOrdersPaid : 0;
 
-      // Determine if each customer is "new" (first_order_date within the period)
+      // Classify orders as new vs returning
       const periodStart = new Date(startDateStr);
       const periodEnd = new Date(endDateStr);
 
-      const newCustomerOrders: typeof currentOrders = [];
-      const returningCustomerOrders: typeof currentOrders = [];
+      let newRevenue = 0, newOrders = 0, newDiscount = 0;
+      let retRevenue = 0, retOrders = 0, retDiscount = 0;
       const newCustomerEmails = new Set<string>();
 
-      (currentOrders || []).forEach(order => {
+      for (const order of allOrders) {
         const email = (order.customer_email || "").toLowerCase().trim();
         const firstOrderDateStr = email ? firstOrderMap.get(email) : undefined;
         
         let isNew = false;
         if (firstOrderDateStr) {
           const firstOrderDate = new Date(firstOrderDateStr);
-          // Customer is "new" if their first-ever order falls within the selected period
           isNew = firstOrderDate >= periodStart && firstOrderDate <= periodEnd;
         }
-        // If no RFV entry exists, default to RETURNING (safer — RFV may just not be refreshed yet)
-        // Only treat as new if we have explicit proof from the RFV table
 
         if (isNew) {
-          newCustomerOrders.push(order);
+          newRevenue += order.total || 0;
+          newOrders++;
+          newDiscount += order.discount || 0;
           if (email) newCustomerEmails.add(email);
         } else {
-          returningCustomerOrders.push(order);
+          retRevenue += order.total || 0;
+          retOrders++;
+          retDiscount += order.discount || 0;
         }
+      }
+
+      // Estimate per-segment coupon usage proportionally from kpi_daily totals
+      const newCouponOrders = Math.round(newOrders * overallCouponRate);
+      const retCouponOrders = Math.round(retOrders * overallCouponRate);
+
+      const buildSegment = (revenue: number, orders: number, discount: number, couponOrders: number): CustomerSegment => ({
+        revenue,
+        orders,
+        avgTicket: orders > 0 ? revenue / orders : 0,
+        discountTotal: discount,
+        ordersWithCoupon: couponOrders,
+        couponPct: orders > 0 ? (couponOrders / orders) * 100 : 0,
       });
 
-      const calcSegment = (orders: typeof currentOrders): CustomerSegment => {
-        const revenue = (orders || []).reduce((sum, o) => sum + (o.total || 0), 0);
-        const orderCount = (orders || []).length;
-        const discountTotal = (orders || []).reduce((sum, o) => sum + (o.discount || 0), 0);
-        
-        let ordersWithCoupon = 0;
-        (orders || []).forEach(order => {
-          const couponInfo = extractCouponInfo(order.raw_data);
-          if (couponInfo.hasCoupon) ordersWithCoupon++;
-        });
+      const newCustomers = buildSegment(newRevenue, newOrders, newDiscount, newCouponOrders);
+      const returningCustomers = buildSegment(retRevenue, retOrders, retDiscount, retCouponOrders);
 
-        return {
-          revenue,
-          orders: orderCount,
-          avgTicket: orderCount > 0 ? revenue / orderCount : 0,
-          discountTotal,
-          ordersWithCoupon,
-          couponPct: orderCount > 0 ? (ordersWithCoupon / orderCount) * 100 : 0,
-        };
-      };
+      const totalRevenue = newRevenue + retRevenue;
+      const totalOrders = newOrders + retOrders;
 
-      const newCustomers = calcSegment(newCustomerOrders);
-      const returningCustomers = calcSegment(returningCustomerOrders);
-
-      const totalRevenue = newCustomers.revenue + returningCustomers.revenue;
-      const newCustomersPct = totalRevenue > 0 ? (newCustomers.revenue / totalRevenue) * 100 : 0;
-      const returningCustomersPct = totalRevenue > 0 ? (returningCustomers.revenue / totalRevenue) * 100 : 0;
-
-      const totalOrders = newCustomers.orders + returningCustomers.orders;
-      const newOrdersPct = totalOrders > 0 ? (newCustomers.orders / totalOrders) * 100 : 0;
-      const returningOrdersPct = totalOrders > 0 ? (returningCustomers.orders / totalOrders) * 100 : 0;
-
-      // CAC = Total Spend / Unique New Customers (by distinct email)
       const uniqueNewCount = newCustomerEmails.size;
-      const cac = uniqueNewCount > 0 ? totalSpend / uniqueNewCount : 0;
 
       return {
         newCustomers,
         returningCustomers,
-        newCustomersPct,
-        returningCustomersPct,
-        newOrdersPct,
-        returningOrdersPct,
-        cac,
+        newCustomersPct: totalRevenue > 0 ? (newRevenue / totalRevenue) * 100 : 0,
+        returningCustomersPct: totalRevenue > 0 ? (retRevenue / totalRevenue) * 100 : 0,
+        newOrdersPct: totalOrders > 0 ? (newOrders / totalOrders) * 100 : 0,
+        returningOrdersPct: totalOrders > 0 ? (retOrders / totalOrders) * 100 : 0,
+        cac: uniqueNewCount > 0 ? totalSpend / uniqueNewCount : 0,
         totalSpend,
       };
     },
