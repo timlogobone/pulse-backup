@@ -19,6 +19,7 @@ export interface MonthlyTrendData {
   cpa: number;
   cac: number;
   newCustomers: number;
+  daysWithData: number;
 }
 
 export function useMonthlyTrends() {
@@ -69,6 +70,7 @@ export function useMonthlyTrends() {
         const orders = Number(row.orders_paid) || 0;
         const revenue = Number(row.revenue) || 0;
         const spend = Number(row.spend) || 0;
+        const daysWithData = Number(row.days_with_data) || 0;
 
         const monthKey = `${row.year}-${String(row.month).padStart(2, "0")}`;
         const newCustomers = newCustomersMap.get(monthKey) || 0;
@@ -88,6 +90,7 @@ export function useMonthlyTrends() {
           cpa: orders > 0 ? spend / orders : 0,
           cac: newCustomers > 0 ? spend / newCustomers : 0,
           newCustomers,
+          daysWithData,
         };
       });
     },
