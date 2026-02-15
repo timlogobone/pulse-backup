@@ -145,7 +145,7 @@ export function TicketMixChart({ breakpoints = DEFAULT_BREAKPOINTS }: TicketMixC
           <CardHeader className="pb-2 cursor-pointer hover:bg-muted/30 transition-colors">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm font-medium text-foreground/80">
-                Mix de Ticket por Mês — Distribuição de Faixas (%) + Ticket Mediano
+                Mix de Ticket por Mês — Distribuição de Faixas (%)
               </CardTitle>
               <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
             </div>
@@ -183,8 +183,8 @@ export function TicketMixChart({ breakpoints = DEFAULT_BREAKPOINTS }: TicketMixC
                 </div>
               ))}
               <div className="flex items-center gap-1.5">
-                <div className="w-3 h-0.5 rounded bg-primary" />
-                <span>Mediano</span>
+                <div className="w-4 h-0.5 rounded bg-primary" />
+                <span>Ticket Mediano (valor central dos pedidos)</span>
               </div>
             </div>
           </CardContent>

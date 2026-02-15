@@ -297,12 +297,6 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
       {/* Revenue Decomposition */}
       <RevenueDecompositionChart data={data} />
 
-      {/* Orders by Value Range */}
-      <OrdersAboveValueTable breakpoints={breakpoints} onBreakpointsChange={setBreakpoints} />
-
-      {/* Ticket Mix */}
-      <TicketMixChart breakpoints={breakpoints} />
-
       {/* Charts in 2-column grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {CHART_CONFIGS.map(({ title, key, formatter, color, invertDelta }) => (
@@ -318,6 +312,12 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
           />
         ))}
       </div>
+
+      {/* Orders by Value Range — at the end, collapsible */}
+      <OrdersAboveValueTable breakpoints={breakpoints} onBreakpointsChange={setBreakpoints} />
+
+      {/* Ticket Mix */}
+      <TicketMixChart breakpoints={breakpoints} />
     </div>
   );
 }

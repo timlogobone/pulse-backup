@@ -1,6 +1,7 @@
 import React from "react";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 
 interface VariationBadgeProps {
   current: number;
@@ -11,13 +12,14 @@ interface VariationBadgeProps {
 }
 
 export function VariationBadge({ current, previous, className, showIcon = true, invertColor = false }: VariationBadgeProps) {
-  if (previous === 0 || isNaN(previous)) {
+  // Treat very small previous values as insufficient data
+  if (previous === 0 || isNaN(previous) || Math.abs(previous) < 0.01) {
     return <span className={cn("text-muted-foreground text-xs", className)}>—</span>;
   }
   
   const variation = ((current - previous) / previous) * 100;
   
-  if (isNaN(variation) || !isFinite(variation)) {
+  if (isNaN(variation) || !isFinite(variation) || Math.abs(variation) > 9999) {
     return <span className={cn("text-muted-foreground text-xs", className)}>—</span>;
   }
   
@@ -28,17 +30,26 @@ export function VariationBadge({ current, previous, className, showIcon = true, 
   const isGood = invertColor ? !isPositive : isPositive;
   
   return (
-    <span className={cn(
-      "inline-flex items-center gap-0.5 text-xs font-medium tabular-nums",
-      isNeutral ? "text-muted-foreground" : isGood ? "text-emerald-500" : "text-red-500",
-      className
-    )}>
-      {showIcon && (
-        isNeutral ? <Minus className="h-3 w-3" /> :
-        isPositive ? <TrendingUp className="h-3 w-3" /> : 
-        <TrendingDown className="h-3 w-3" />
-      )}
-      {isPositive ? "+" : ""}{variation.toFixed(1)}%
-    </span>
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className={cn(
+            "inline-flex items-center gap-0.5 text-xs font-medium tabular-nums cursor-help",
+            isNeutral ? "text-muted-foreground" : isGood ? "text-emerald-500" : "text-red-500",
+            className
+          )}>
+            {showIcon && (
+              isNeutral ? <Minus className="h-3 w-3" /> :
+              isPositive ? <TrendingUp className="h-3 w-3" /> : 
+              <TrendingDown className="h-3 w-3" />
+            )}
+            {isPositive ? "+" : ""}{variation.toFixed(1)}%
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="text-xs">
+          Variação vs. mês anterior (MoM)
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
