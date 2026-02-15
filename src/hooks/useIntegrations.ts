@@ -130,7 +130,15 @@ const DEFAULT_UTM_MAPPINGS: Omit<UtmChannelMapping, "id" | "account_id" | "creat
 ];
 
 const MAX_SYNC_DAYS = 30;
-const CHUNK_SIZE_DAYS = 14;
+const CHUNK_SIZE_DAYS: Record<string, number> = {
+  ga4: 14,
+  google_ads: 14,
+  meta_ads: 14,
+  wbuy: 14,
+  magazord: 14,
+  bagy: 7,
+};
+const DEFAULT_CHUNK_DAYS = 14;
 
 export function useIntegrations() {
   const { currentAccount } = useApp();
@@ -635,15 +643,16 @@ export function useIntegrations() {
     return Math.ceil((to.getTime() - from.getTime()) / (1000 * 60 * 60 * 24));
   };
 
-  // Create chunks for long sync periods
-  const createSyncChunks = (fromDate: string, toDate: string): { date_from: string; date_to: string }[] => {
+  // Create chunks for long sync periods (provider-aware chunk sizes)
+  const createSyncChunks = (fromDate: string, toDate: string, provider?: string): { date_from: string; date_to: string }[] => {
+    const chunkDays = provider ? (CHUNK_SIZE_DAYS[provider] ?? DEFAULT_CHUNK_DAYS) : DEFAULT_CHUNK_DAYS;
     const chunks: { date_from: string; date_to: string }[] = [];
     let currentStart = new Date(fromDate);
     const endDate = new Date(toDate);
 
     while (currentStart <= endDate) {
       const chunkEnd = new Date(currentStart);
-      chunkEnd.setDate(chunkEnd.getDate() + CHUNK_SIZE_DAYS - 1);
+      chunkEnd.setDate(chunkEnd.getDate() + chunkDays - 1);
       
       if (chunkEnd > endDate) {
         chunkEnd.setTime(endDate.getTime());
@@ -674,7 +683,7 @@ export function useIntegrations() {
     }) => {
       if (!accountId) throw new Error("No account selected");
 
-      const chunks = createSyncChunks(dateFrom, dateTo);
+      const chunks = createSyncChunks(dateFrom, dateTo, provider);
       
       // Insert all chunks into the queue
       const { error } = await supabase
@@ -933,6 +942,7 @@ export function useIntegrations() {
     createSyncChunks,
     MAX_SYNC_DAYS,
     CHUNK_SIZE_DAYS,
+    DEFAULT_CHUNK_DAYS,
     refetch: () => {
       integrationsQuery.refetch();
       utmMappingsQuery.refetch();

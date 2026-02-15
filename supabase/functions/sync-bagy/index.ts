@@ -352,10 +352,11 @@ Deno.serve(async (req) => {
       accountId
     );
 
-    // Aggregate by date
+    // Aggregate by date and prepare order rows for batch upsert
     const aggregations = new Map<string, DailyAggregation>();
     let upsertedOrders = 0;
     let upsertErrors = 0;
+    const orderRows: Record<string, unknown>[] = [];
 
     // Log first order for debugging
     if (orders.length > 0) {
@@ -376,46 +377,29 @@ Deno.serve(async (req) => {
       const paid = isPaid(paymentStatus);
       const invoiced = isInvoiced(fulfillmentStatus);
 
-      // Upsert individual order
+      // Prepare order row for batch upsert
       const externalId = String(order.id || "");
       if (externalId) {
         const subtotalVal = values.subtotal || Math.max(0, values.total - values.shipping);
-
-        // Extract customer info
         const customer = (order.customer || {}) as Record<string, unknown>;
-        const address = (order.address || {}) as Record<string, unknown>;
 
-        const { error: orderErr } = await supabaseAdmin
-          .from("ecommerce_orders")
-          .upsert(
-            {
-              account_id: accountId,
-              external_id: externalId,
-              provider: "bagy",
-              order_number: String(order.number || order.order_number || externalId),
-              order_date: extractOrderTimestamp(order),
-              status: normalizeStatus(orderStatus),
-              status_raw: `${orderStatus}|${paymentStatus}|${fulfillmentStatus}`,
-              is_paid: paid,
-              total: values.total,
-              subtotal: subtotalVal,
-              shipping: values.shipping,
-              discount: values.discount,
-              customer_name: String(customer.name || customer.first_name || ""),
-              customer_email: String(customer.email || ""),
-              raw_data: order as unknown as Record<string, unknown>,
-            },
-            { onConflict: "account_id,provider,external_id" }
-          );
-
-        if (orderErr) {
-          upsertErrors++;
-          if (upsertErrors <= 3) {
-            console.error(`[UPSERT ERROR] order ${externalId}: ${orderErr.message}`);
-          }
-        } else {
-          upsertedOrders++;
-        }
+        orderRows.push({
+          account_id: accountId,
+          external_id: externalId,
+          provider: "bagy",
+          order_number: String(order.number || order.order_number || externalId),
+          order_date: extractOrderTimestamp(order),
+          status: normalizeStatus(orderStatus),
+          status_raw: `${orderStatus}|${paymentStatus}|${fulfillmentStatus}`,
+          is_paid: paid,
+          total: values.total,
+          subtotal: subtotalVal,
+          shipping: values.shipping,
+          discount: values.discount,
+          customer_name: String(customer.name || customer.first_name || ""),
+          customer_email: String(customer.email || ""),
+          raw_data: order as unknown as Record<string, unknown>,
+        });
       }
 
       // Aggregate KPIs
@@ -430,7 +414,7 @@ Deno.serve(async (req) => {
       const agg = aggregations.get(date)!;
       const subtotalCalc = values.subtotal || Math.max(0, values.total - values.shipping);
 
-      // Captured = ALL orders (including canceled) — Bagy considers all placed orders as captured
+      // Captured = ALL orders (including canceled)
       agg.orders_captured++;
       agg.revenue_captured += values.total;
       agg.revenue_products_captured += subtotalCalc;
@@ -441,15 +425,11 @@ Deno.serve(async (req) => {
       if (paid) {
         agg.orders_billed++;
         agg.revenue_billed += values.total;
-        // Lucro Itens = subtotal - discount (net product revenue)
         agg.revenue_products_billed += Math.max(0, subtotalCalc - values.discount);
         agg.shipping_billed += values.shipping;
         agg.discount_billed += values.discount;
-
-        // For Bagy, "faturado" = paid/approved (not fulfillment-based)
         agg.orders_invoiced++;
 
-        // Products count — only from paid orders
         const items = (order.items || []) as Array<Record<string, unknown>>;
         if (Array.isArray(items)) {
           for (const item of items) {
@@ -459,7 +439,6 @@ Deno.serve(async (req) => {
           agg.products_count += 1;
         }
 
-        // Coupon check — only paid orders, using discounts[] with type=coupon
         const discountsArr = (order.discounts || []) as Array<Record<string, unknown>>;
         const hasCoupon = Array.isArray(discountsArr) && discountsArr.some(
           d => d.type === "coupon"
@@ -467,6 +446,24 @@ Deno.serve(async (req) => {
         if (hasCoupon) {
           agg.orders_with_coupon++;
         }
+      }
+    }
+
+    // Batch upsert orders in chunks of 50
+    const BATCH_SIZE = 50;
+    for (let i = 0; i < orderRows.length; i += BATCH_SIZE) {
+      const batch = orderRows.slice(i, i + BATCH_SIZE);
+      const { error: batchErr } = await supabaseAdmin
+        .from("ecommerce_orders")
+        .upsert(batch, { onConflict: "account_id,provider,external_id" });
+
+      if (batchErr) {
+        upsertErrors += batch.length;
+        if (upsertErrors <= 3) {
+          console.error(`[BATCH UPSERT ERROR] batch ${i / BATCH_SIZE}: ${batchErr.message}`);
+        }
+      } else {
+        upsertedOrders += batch.length;
       }
     }
 
