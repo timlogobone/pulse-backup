@@ -38,6 +38,27 @@ export interface SessionsChartData {
   engagedSessions: number;
 }
 
+export interface SessionsByChannelChartData {
+  date: string;
+  meta: number;
+  google: number;
+  organic: number;
+  direct: number;
+  tiktok: number;
+  other: number;
+}
+
+export interface SpendAggregation {
+  spend: number;
+  compSpend: number;
+  spendMeta: number;
+  compSpendMeta: number;
+  spendGoogle: number;
+  compSpendGoogle: number;
+  spendTiktok: number;
+  compSpendTiktok: number;
+}
+
 export interface FunnelData {
   users: number;
   sessions: number;
@@ -85,11 +106,13 @@ export interface StateConversionItem {
 export interface TrafficAnalysisData {
   metrics: TrafficMetrics;
   sessionsChart: SessionsChartData[];
+  sessionsByChannelChart: SessionsByChannelChartData[];
   funnel: FunnelData;
   monthlyFunnel: MonthlyFunnelData[];
   channelDistribution: ChannelDistribution[];
   productConversion: ProductConversionItem[];
   stateConversion: StateConversionItem[];
+  spendAgg: SpendAggregation;
 }
 
 function calculateDelta(current: number, previous: number): { delta: number; deltaType: "positive" | "negative" | "neutral" } {
@@ -292,12 +315,40 @@ export function useTrafficAnalysis(
         conversionRate: { value: convRate, ...calculateDelta(convRate, compConvRate), previousValue: compConvRate },
       };
 
-      // Sessions chart data
+      // Sessions chart data (legacy)
       const sessionsChart: SessionsChartData[] = (currentKpi || []).map(row => ({
         date: format(new Date(row.date), "dd/MM"),
         sessions: Number(row.sessions) || 0,
         engagedSessions: (Number(row.add_to_cart) || 0) + (Number(row.initiate_checkout) || 0) + (Number(row.purchase) || 0),
       }));
+
+      // Sessions by channel chart (stacked area)
+      const sessionsByChannelChart: SessionsByChannelChartData[] = (currentKpi || []).map(row => {
+        const meta = Number(row.sessions_facebook) || 0;
+        const google = Number(row.sessions_google) || 0;
+        const organic = Number(row.sessions_organic) || 0;
+        const direct = Number(row.sessions_direct) || 0;
+        const tiktok = Number(row.sessions_tiktok) || 0;
+        const total = Number(row.sessions) || 0;
+        const known = meta + google + organic + direct + tiktok;
+        return {
+          date: format(new Date(row.date), "dd/MM"),
+          meta, google, organic, direct, tiktok,
+          other: Math.max(0, total - known),
+        };
+      });
+
+      // Spend aggregation for CPS cards
+      const spendAgg: SpendAggregation = {
+        spend: (currentKpi || []).reduce((s, r) => s + (Number(r.spend) || 0), 0),
+        compSpend: (compKpi || []).reduce((s, r) => s + (Number(r.spend) || 0), 0),
+        spendMeta: (currentKpi || []).reduce((s, r) => s + (Number(r.spend_facebook) || 0), 0),
+        compSpendMeta: (compKpi || []).reduce((s, r) => s + (Number(r.spend_facebook) || 0), 0),
+        spendGoogle: (currentKpi || []).reduce((s, r) => s + (Number(r.spend_google) || 0), 0),
+        compSpendGoogle: (compKpi || []).reduce((s, r) => s + (Number(r.spend_google) || 0), 0),
+        spendTiktok: (currentKpi || []).reduce((s, r) => s + (Number(r.spend_tiktok) || 0), 0),
+        compSpendTiktok: (compKpi || []).reduce((s, r) => s + (Number(r.spend_tiktok) || 0), 0),
+      };
 
       // Count paid orders from Wbuy for the current period
       const paidOrdersCount = (orders || []).filter(o => o.is_paid).length;
@@ -539,11 +590,13 @@ export function useTrafficAnalysis(
       return {
         metrics,
         sessionsChart,
+        sessionsByChannelChart,
         funnel,
         monthlyFunnel,
         channelDistribution,
         productConversion,
         stateConversion,
+        spendAgg,
       };
     },
     enabled: !!currentAccount?.id,

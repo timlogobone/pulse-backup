@@ -66,6 +66,10 @@ interface ContextualInsightRequest {
     };
     channelDistribution?: Array<{ channel: string; sessions: number; pct: number }>;
     bounceRate?: number;
+    cpsGeral?: number;
+    cpsMeta?: number;
+    cpsGoogle?: number;
+    organicVsPaidRatio?: number;
     // Monthly trends context
     currentMonthVsAvg?: number;
     trend3m?: number;
@@ -168,26 +172,50 @@ ${dailyRevenueNeeded > 0 ? `- Receita diária necessária: ${formatCurrency(dail
       break;
 
     case "traffic":
-      diagnosisFocus = "qualidade do tráfego (sessões, conversão, taxa de rejeição)";
-      riskFocus = "gargalos no funil de conversão";
-      priorityFocus = "melhoria da taxa de conversão e otimização de canais";
+      diagnosisFocus = "qualidade do tráfego (sessões, conversão, taxa de rejeição, CPS por canal)";
+      riskFocus = "gargalos no funil de conversão e ineficiência de investimento";
+      priorityFocus = "melhoria da taxa de conversão, otimização de canais e redução de CPS";
       
       if (contextData?.funnelRates) {
         const f = contextData.funnelRates;
+        // Find the worst step
+        const steps = [
+          { name: "View → Cart", rate: f.viewToCart },
+          { name: "Cart → Checkout", rate: f.cartToCheckout },
+          { name: "Checkout → Compra", rate: f.checkoutToPurchase },
+        ].filter(s => s.rate > 0);
+        const bottleneck = steps.sort((a, b) => a.rate - b.rate)[0];
+        
         contextSpecific += `\n\nFUNIL DE CONVERSÃO:
 - View → Cart: ${f.viewToCart.toFixed(1)}%
 - Cart → Checkout: ${f.cartToCheckout.toFixed(1)}%
 - Checkout → Compra: ${f.checkoutToPurchase.toFixed(1)}%
-- Conversão Geral: ${f.overallConversion.toFixed(2)}%`;
+- Conversão Geral: ${f.overallConversion.toFixed(2)}%
+- GARGALO PRINCIPAL: ${bottleneck ? `${bottleneck.name} (${bottleneck.rate.toFixed(1)}%)` : "N/A"}`;
       }
       if (contextData?.channelDistribution?.length) {
-        const channels = contextData.channelDistribution.slice(0, 4)
+        const channels = contextData.channelDistribution.slice(0, 5)
           .map(c => `${c.channel}: ${c.sessions.toLocaleString("pt-BR")} sessões (${c.pct.toFixed(1)}%)`)
           .join("\n");
         contextSpecific += `\n\nCANAIS DE TRÁFEGO:\n${channels}`;
       }
       if (contextData?.bounceRate !== undefined) {
         contextSpecific += `\n\nTaxa de Rejeição: ${contextData.bounceRate.toFixed(1)}%`;
+      }
+      // CPS data
+      if (contextData?.cpsGeral !== undefined && contextData.cpsGeral > 0) {
+        contextSpecific += `\n\nCUSTO POR SESSÃO (CPS):
+- CPS Geral: R$ ${contextData.cpsGeral.toFixed(2)}`;
+        if (contextData?.cpsMeta && contextData.cpsMeta > 0) {
+          contextSpecific += `\n- CPS Meta: R$ ${contextData.cpsMeta.toFixed(2)}`;
+        }
+        if (contextData?.cpsGoogle && contextData.cpsGoogle > 0) {
+          contextSpecific += `\n- CPS Google: R$ ${contextData.cpsGoogle.toFixed(2)}`;
+        }
+      }
+      // Organic vs Paid
+      if (contextData?.organicVsPaidRatio !== undefined && contextData.organicVsPaidRatio > 0) {
+        contextSpecific += `\n\nRATIO ORGÂNICO/PAGO: ${contextData.organicVsPaidRatio.toFixed(2)}x`;
       }
       break;
 

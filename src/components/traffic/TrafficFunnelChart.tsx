@@ -42,9 +42,9 @@ function getStatusColor(status: BenchmarkStatus): string {
 }
 
 function getStatusBg(status: BenchmarkStatus): string {
-  if (status === "success") return "bg-success/15 border-success/30";
-  if (status === "destructive") return "bg-destructive/15 border-destructive/30";
-  return "bg-warning/15 border-warning/30";
+  if (status === "success") return "bg-success/10 border-success/25";
+  if (status === "destructive") return "bg-destructive/10 border-destructive/25";
+  return "bg-warning/10 border-warning/25";
 }
 
 interface FunnelStage {
@@ -52,7 +52,8 @@ interface FunnelStage {
   value: number;
   icon: React.ReactNode;
   colorClass: string;
-  bgClass: string;
+  gradientFrom: string;
+  gradientTo: string;
 }
 
 interface ConversionBadge {
@@ -61,16 +62,14 @@ interface ConversionBadge {
   dropCount: number;
 }
 
+const FUNNEL_TOOLTIP = "Funil de conversão: cada etapa mostra a taxa com benchmark de mercado. Verde = acima da média, amarelo = dentro, vermelho = abaixo.";
+
 export function TrafficFunnelChart({ data, isLoading }: TrafficFunnelChartProps) {
   if (isLoading) {
     return (
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Funil de Conversão</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-[450px] w-full" />
-        </CardContent>
+        <CardHeader><CardTitle className="text-base">Funil de Conversão</CardTitle></CardHeader>
+        <CardContent><Skeleton className="h-[400px] w-full" /></CardContent>
       </Card>
     );
   }
@@ -78,11 +77,9 @@ export function TrafficFunnelChart({ data, isLoading }: TrafficFunnelChartProps)
   if (!data) {
     return (
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Funil de Conversão</CardTitle>
-        </CardHeader>
+        <CardHeader><CardTitle className="text-base">Funil de Conversão</CardTitle></CardHeader>
         <CardContent>
-          <div className="flex items-center justify-center h-[450px] text-muted-foreground">
+          <div className="flex items-center justify-center h-[400px] text-muted-foreground">
             Sem dados de funil disponíveis.
           </div>
         </CardContent>
@@ -90,82 +87,34 @@ export function TrafficFunnelChart({ data, isLoading }: TrafficFunnelChartProps)
     );
   }
 
-  // Use users as top level
   const topValue = data.users > 0 ? data.users : data.sessions;
-  
-  // Global conversion rate
   const globalConversionRate = topValue > 0 ? (data.purchase / topValue) * 100 : 0;
 
-  // Define funnel stages
   const stages: FunnelStage[] = [
-    { 
-      label: "Usuários", 
-      value: topValue, 
-      icon: <Users className="h-5 w-5" />,
-      colorClass: "text-primary",
-      bgClass: "bg-primary/20 border-primary/40",
-    },
-    { 
-      label: "View Item", 
-      value: data.viewItem, 
-      icon: <Eye className="h-5 w-5" />,
-      colorClass: "text-blue-400",
-      bgClass: "bg-blue-500/15 border-blue-500/30",
-    },
-    { 
-      label: "Add to Cart", 
-      value: data.addToCart, 
-      icon: <ShoppingCart className="h-5 w-5" />,
-      colorClass: "text-amber-400",
-      bgClass: "bg-amber-500/15 border-amber-500/30",
-    },
-    { 
-      label: "Checkout", 
-      value: data.checkout, 
-      icon: <CreditCard className="h-5 w-5" />,
-      colorClass: "text-purple-400",
-      bgClass: "bg-purple-500/15 border-purple-500/30",
-    },
-    { 
-      label: "Compras (Pagos)", 
-      value: data.purchase, 
-      icon: <CheckCircle className="h-5 w-5" />,
-      colorClass: "text-success",
-      bgClass: "bg-success/15 border-success/30",
-    },
+    { label: "Usuários", value: topValue, icon: <Users className="h-4 w-4" />, colorClass: "text-primary", gradientFrom: "from-primary/20", gradientTo: "to-primary/5" },
+    { label: "View Item", value: data.viewItem, icon: <Eye className="h-4 w-4" />, colorClass: "text-blue-400", gradientFrom: "from-blue-500/20", gradientTo: "to-blue-500/5" },
+    { label: "Add to Cart", value: data.addToCart, icon: <ShoppingCart className="h-4 w-4" />, colorClass: "text-amber-400", gradientFrom: "from-amber-500/20", gradientTo: "to-amber-500/5" },
+    { label: "Checkout", value: data.checkout, icon: <CreditCard className="h-4 w-4" />, colorClass: "text-purple-400", gradientFrom: "from-purple-500/20", gradientTo: "to-purple-500/5" },
+    { label: "Compras (Pagos)", value: data.purchase, icon: <CheckCircle className="h-4 w-4" />, colorClass: "text-success", gradientFrom: "from-success/20", gradientTo: "to-success/5" },
   ];
 
-  // Calculate conversions between stages
   const conversions: ConversionBadge[] = [
-    {
-      rate: topValue > 0 ? (data.viewItem / topValue) * 100 : 0,
-      benchmark: BENCHMARKS.userToViewItem,
-      dropCount: topValue - data.viewItem,
-    },
-    {
-      rate: data.viewItem > 0 ? (data.addToCart / data.viewItem) * 100 : 0,
-      benchmark: BENCHMARKS.viewItemToCart,
-      dropCount: data.viewItem - data.addToCart,
-    },
-    {
-      rate: data.addToCart > 0 ? (data.checkout / data.addToCart) * 100 : 0,
-      benchmark: BENCHMARKS.cartToCheckout,
-      dropCount: data.addToCart - data.checkout,
-    },
-    {
-      rate: data.checkout > 0 ? (data.purchase / data.checkout) * 100 : 0,
-      benchmark: BENCHMARKS.checkoutToPurchase,
-      dropCount: data.checkout - data.purchase,
-    },
+    { rate: topValue > 0 ? (data.viewItem / topValue) * 100 : 0, benchmark: BENCHMARKS.userToViewItem, dropCount: topValue - data.viewItem },
+    { rate: data.viewItem > 0 ? (data.addToCart / data.viewItem) * 100 : 0, benchmark: BENCHMARKS.viewItemToCart, dropCount: data.viewItem - data.addToCart },
+    { rate: data.addToCart > 0 ? (data.checkout / data.addToCart) * 100 : 0, benchmark: BENCHMARKS.cartToCheckout, dropCount: data.addToCart - data.checkout },
+    { rate: data.checkout > 0 ? (data.purchase / data.checkout) * 100 : 0, benchmark: BENCHMARKS.checkoutToPurchase, dropCount: data.checkout - data.purchase },
   ];
 
-  // Calculate widths proportionally (min 25% for visibility)
   const calculateWidth = (value: number) => {
-    if (topValue === 0) return 25;
-    return Math.max(25, (value / topValue) * 100);
+    if (topValue === 0) return 30;
+    return Math.max(30, (value / topValue) * 100);
   };
 
-  const FUNNEL_TOOLTIP = "Visualiza a jornada do usuário desde a entrada no site até a compra. Cada etapa mostra a taxa de conversão com benchmark do mercado (verde = acima, amarelo = na média, vermelho = abaixo).";
+  // Identify the worst step
+  const validConversions = conversions.filter(c => c.rate > 0);
+  const worstIdx = validConversions.length > 0
+    ? conversions.indexOf([...validConversions].sort((a, b) => a.rate - b.rate)[0])
+    : -1;
 
   return (
     <TooltipProvider>
@@ -180,116 +129,94 @@ export function TrafficFunnelChart({ data, isLoading }: TrafficFunnelChartProps)
               <TooltipTrigger asChild>
                 <Info className="h-4 w-4 text-muted-foreground/50 hover:text-muted-foreground cursor-help" />
               </TooltipTrigger>
-              <TooltipContent side="left" className="max-w-xs">
-                <p className="text-sm">{FUNNEL_TOOLTIP}</p>
-              </TooltipContent>
+              <TooltipContent side="left" className="max-w-xs"><p className="text-sm">{FUNNEL_TOOLTIP}</p></TooltipContent>
             </Tooltip>
           </div>
         </CardHeader>
-        <CardContent className="space-y-4">
-          {/* Global Conversion Summary */}
-          <div className="flex items-center justify-between p-4 bg-gradient-to-r from-primary/10 to-success/10 rounded-lg border border-primary/20">
+        <CardContent className="space-y-3">
+          {/* Global Conversion Summary - compact */}
+          <div className="flex items-center justify-between p-3 bg-gradient-to-r from-primary/10 to-success/10 rounded-lg border border-primary/20">
             <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-full bg-primary/20 flex items-center justify-center">
-                <CheckCircle className="h-6 w-6 text-primary" />
+              <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center">
+                <CheckCircle className="h-5 w-5 text-primary" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Conversão Total</p>
-                <p className="text-3xl font-bold tabular-nums text-primary">
-                  {globalConversionRate.toFixed(2)}%
-                </p>
+                <p className="text-xs text-muted-foreground">Conversão Total</p>
+                <p className="text-2xl font-bold tabular-nums text-primary">{globalConversionRate.toFixed(2)}%</p>
               </div>
             </div>
             <div className="text-right">
-              <p className="text-sm text-muted-foreground">
-                {formatNumber(topValue)} usuários
-              </p>
-              <p className="text-xl font-semibold tabular-nums text-success">
-                {formatNumber(data.purchase)} compras
-              </p>
+              <p className="text-xs text-muted-foreground">{formatNumber(topValue)} usuários</p>
+              <p className="text-lg font-semibold tabular-nums text-success">{formatNumber(data.purchase)} compras</p>
             </div>
           </div>
 
           {/* Funnel Visualization */}
-          <div className="relative py-4">
+          <div className="relative py-2">
             {stages.map((stage, index) => (
               <React.Fragment key={stage.label}>
-                {/* Stage Bar - Trapezoid-like with centered narrowing */}
-                <div className="flex justify-center mb-1">
-                  <div 
+                <div className="flex justify-center mb-0.5">
+                  <div
                     className={cn(
-                      "relative flex items-center justify-between px-4 py-4 rounded-lg border-2 transition-all hover:scale-[1.02]",
-                      stage.bgClass
+                      "relative flex items-center justify-between px-4 py-3 rounded-md border transition-all",
+                      `bg-gradient-to-r ${stage.gradientFrom} ${stage.gradientTo}`,
+                      "border-border/50 hover:border-border",
+                      index === worstIdx + 1 && "ring-1 ring-destructive/30",
                     )}
-                    style={{ 
-                      width: `${calculateWidth(stage.value)}%`,
-                      minWidth: "200px",
-                    }}
+                    style={{ width: `${calculateWidth(stage.value)}%`, minWidth: "220px" }}
                   >
-                    {/* Icon and Label */}
-                    <div className="flex items-center gap-3">
-                      <div className={cn("shrink-0", stage.colorClass)}>
-                        {stage.icon}
-                      </div>
+                    <div className="flex items-center gap-2">
+                      <div className={cn("shrink-0", stage.colorClass)}>{stage.icon}</div>
                       <span className="text-sm font-medium">{stage.label}</span>
                     </div>
-                    
-                    {/* Value */}
-                    <span className={cn("text-xl font-bold tabular-nums", stage.colorClass)}>
+                    <span className={cn("text-lg font-bold tabular-nums", stage.colorClass)}>
                       {formatNumber(stage.value)}
                     </span>
                   </div>
                 </div>
-                
-                {/* Conversion Arrow + Badge between stages */}
+
                 {index < stages.length - 1 && (
-                  <div className="flex items-center justify-center py-2 gap-4">
-                    {/* Left: Drop count */}
-                    <div className="text-xs text-muted-foreground/70 w-24 text-right">
-                      {conversions[index].dropCount > 0 && (
-                        <span>-{formatNumber(conversions[index].dropCount)}</span>
-                      )}
+                  <div className="flex items-center justify-center py-1.5 gap-3">
+                    <div className="text-[11px] text-muted-foreground/60 w-20 text-right tabular-nums">
+                      {conversions[index].dropCount > 0 && `-${formatNumber(conversions[index].dropCount)}`}
                     </div>
-                    
-                    {/* Center: Arrow + Conversion Badge */}
-                    <div className="flex flex-col items-center gap-1">
-                      <ArrowDown className="h-4 w-4 text-muted-foreground/50" />
+                    <div className="flex flex-col items-center gap-0.5">
+                      <ArrowDown className="h-3.5 w-3.5 text-muted-foreground/40" />
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <div className={cn(
-                            "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold cursor-help border",
-                            getStatusBg(getStatus(conversions[index].rate, conversions[index].benchmark))
+                            "flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold cursor-help border",
+                            getStatusBg(getStatus(conversions[index].rate, conversions[index].benchmark)),
+                            index === worstIdx && "ring-1 ring-destructive/40",
                           )}>
-                            <span className={cn(
-                              "tabular-nums",
-                              getStatusColor(getStatus(conversions[index].rate, conversions[index].benchmark))
-                            )}>
+                            <span className={cn("tabular-nums", getStatusColor(getStatus(conversions[index].rate, conversions[index].benchmark)))}>
                               {conversions[index].rate.toFixed(1)}%
                             </span>
+                            {index === worstIdx && (
+                              <span className="text-[10px] text-destructive ml-0.5">●</span>
+                            )}
                           </div>
                         </TooltipTrigger>
                         <TooltipContent side="right" className="max-w-[220px]">
-                          <div className="space-y-2">
-                            <p className="font-medium">{conversions[index].benchmark.label}</p>
-                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <div className="space-y-1.5">
+                            <p className="font-medium text-sm">{conversions[index].benchmark.label}</p>
+                            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                               <Info className="h-3 w-3 shrink-0" />
-                              <span>Benchmark: {conversions[index].benchmark.min}% - {conversions[index].benchmark.max}%</span>
+                              <span>Benchmark: {conversions[index].benchmark.min}%-{conversions[index].benchmark.max}%</span>
                             </div>
-                            <div className={cn(
-                              "text-xs font-medium",
-                              getStatusColor(getStatus(conversions[index].rate, conversions[index].benchmark))
-                            )}>
+                            <p className={cn("text-xs font-medium", getStatusColor(getStatus(conversions[index].rate, conversions[index].benchmark)))}>
                               {getStatus(conversions[index].rate, conversions[index].benchmark) === "success" && "✓ Acima da média"}
                               {getStatus(conversions[index].rate, conversions[index].benchmark) === "warning" && "○ Na média"}
                               {getStatus(conversions[index].rate, conversions[index].benchmark) === "destructive" && "✗ Abaixo da média"}
-                            </div>
+                            </p>
+                            {index === worstIdx && (
+                              <p className="text-[11px] text-destructive">⚠ Principal gargalo do funil</p>
+                            )}
                           </div>
                         </TooltipContent>
                       </Tooltip>
                     </div>
-                    
-                    {/* Right: Stage label */}
-                    <div className="text-xs text-muted-foreground/70 w-24">
+                    <div className="text-[11px] text-muted-foreground/60 w-20">
                       {conversions[index].benchmark.label.split(" → ")[1]}
                     </div>
                   </div>
@@ -299,19 +226,11 @@ export function TrafficFunnelChart({ data, isLoading }: TrafficFunnelChartProps)
           </div>
 
           {/* Legend */}
-          <div className="flex items-center justify-center gap-6 pt-2 text-xs text-muted-foreground border-t border-border/50">
-            <div className="flex items-center gap-1.5">
-              <div className="h-2.5 w-2.5 rounded-full bg-success" />
-              <span>Acima da média</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <div className="h-2.5 w-2.5 rounded-full bg-warning" />
-              <span>Na média</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <div className="h-2.5 w-2.5 rounded-full bg-destructive" />
-              <span>Abaixo da média</span>
-            </div>
+          <div className="flex items-center justify-center gap-5 pt-2 text-[11px] text-muted-foreground border-t border-border/40">
+            <div className="flex items-center gap-1.5"><div className="h-2 w-2 rounded-full bg-success" /><span>Acima</span></div>
+            <div className="flex items-center gap-1.5"><div className="h-2 w-2 rounded-full bg-warning" /><span>Média</span></div>
+            <div className="flex items-center gap-1.5"><div className="h-2 w-2 rounded-full bg-destructive" /><span>Abaixo</span></div>
+            <div className="flex items-center gap-1.5"><span className="text-destructive">●</span><span>Gargalo</span></div>
           </div>
         </CardContent>
       </Card>
