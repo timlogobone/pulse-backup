@@ -147,8 +147,8 @@ export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = "VS 
       metrics: [
         { key: "cpa", title: "CPA", format: "currency" as const, invertDelta: true },
         { key: "cps", title: "CPS", format: "currency" as const, invertDelta: true },
-        { key: "conversionRate", title: "Conversão (pagos)", format: "percent" as const },
         { key: "conversionRateCaptured", title: "Conversão Captada", format: "percent" as const },
+        { key: "conversionRate", title: "Conversão (pagos)", format: "percent" as const },
       ],
     },
     {
