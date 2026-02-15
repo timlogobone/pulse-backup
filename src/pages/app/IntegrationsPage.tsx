@@ -168,7 +168,7 @@ export default function IntegrationsPage() {
 
         <TabsContent value="connections" className="space-y-6">
           {/* Integration Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <IntegrationCard
               name="Google Analytics 4"
               description="Sessões, funil e receita por canal"
