@@ -1,90 +1,59 @@
 
-## Reformular a aba "Resumo 12 Meses"
 
-### Mudancas solicitadas
+## Faixas de valor configuráveis nos cards "Pedidos acima de..." e "Mix de Ticket por Mes"
 
-1. **Diferenciar CPA de CAC** -- CPA = spend/orders (custo por aquisicao de pedido), CAC = spend/clientes novos (custo por cliente novo no periodo)
-2. **Tabela-heatmap consolidada** no topo com valores numericos mes a mes
-3. **Variacao MoM (mes a mes)** como badges nos graficos
+### Problema
+As faixas de valor estao hardcoded (0-100, 100-250, 250-500, 500-1k, 1k+). Para contas com ticket baixo, R$500 ja e muito. Para contas premium, essas faixas sao irrelevantes. O usuario precisa definir seus proprios limites.
 
----
+### Solucao
+Adicionar um editor de faixas customizaveis que permite ao usuario definir os breakpoints (ex: 0, 50, 150, 300, 500). Os dois componentes compartilharao as mesmas faixas.
 
-### 1. Corrigir CAC no hook `useMonthlyTrends`
+### Como vai funcionar
 
-Atualmente CPA e CAC sao identicos (`spend / orders`). O CAC correto precisa do numero de **clientes novos** no mes (primeira compra).
+1. **Editor de faixas no card "Pedidos acima de..."**: Um campo onde o usuario digita os valores separadores (breakpoints). Exemplo: digitar "50, 150, 300, 500" gera as faixas: 0-50, 50-150, 150-300, 300-500, 500+.
 
-**Abordagem:** Buscar da tabela `ecommerce_orders` os pedidos pagos dos ultimos 12 meses, agrupar por `customer_email` e identificar a primeira compra de cada cliente. Clientes cuja primeira compra cai num determinado mes sao "novos" daquele mes.
+2. **Preset rapido**: Botoes de preset para cenarios comuns:
+   - "Baixo ticket" (0, 50, 100, 200, 500)
+   - "Medio ticket" (0, 100, 250, 500, 1000)
+   - "Alto ticket" (0, 250, 500, 1000, 3000)
 
-Alternativamente, usar `customer_rfv_summary.first_order_date` que ja tem a data da primeira compra de cada cliente -- mais eficiente.
+3. **Compartilhamento de faixas**: O TicketMixChart usara as mesmas faixas definidas, recebendo-as via props ou estado compartilhado.
 
-**Calculo:**
-- `newCustomers[mes]` = count de clientes em `customer_rfv_summary` onde `first_order_date` cai naquele mes
-- `CAC = spend / newCustomers` (se newCustomers > 0)
-
-**Arquivo:** `src/hooks/useMonthlyTrends.ts`
-- Adicionar query a `customer_rfv_summary` buscando `customer_email, first_order_date`
-- Agrupar por mes/ano para contar clientes novos
-- Adicionar campo `newCustomers` ao `MonthlyTrendData`
-- Recalcular `cac = spend / newCustomers`
-
-### 2. Tabela-heatmap consolidada
-
-Novo componente `MonthlyTrendsHeatmapTable` renderizado acima dos graficos, contendo:
-
-- **Linhas**: metricas (Faturamento, Sessoes, Pedidos, ROAS, Ticket, Conv Rate, CPS, CPA, CAC, Investimento)
-- **Colunas**: cada mes dos ultimos 12
-- **Celulas**: valor numerico formatado com cor de fundo em gradiente (heatmap)
-  - Verde para melhores valores, vermelho para piores (invertido para metricas de custo CPA/CPS/CAC)
-- Scroll horizontal em mobile
-
-**Logica de cor:**
-- Para cada metrica, normalizar os valores dos 12 meses entre 0-1
-- Mapear para gradiente verde-amarelo-vermelho
-- Inverter para metricas onde menor e melhor (CPS, CPA, CAC)
-
-**Arquivo novo:** `src/components/overview/MonthlyTrendsHeatmapTable.tsx`
-
-### 3. Variacao MoM nos graficos
-
-Adicionar ao `ChartCard` existente um badge no header mostrando a variacao percentual do ultimo mes em relacao ao anterior.
-
-- Usar o componente `VariationBadge` ja existente em `src/components/shared/VariationBadge.tsx`
-- Inverter cores para metricas de custo (CPS, CPA, CAC) -- quando diminui, e positivo
-
-**Arquivo:** `src/components/overview/MonthlyTrendsSection.tsx`
-- Adicionar propriedade `invertDelta` ao `CHART_CONFIGS`
-- Calcular valor do ultimo e penultimo mes
-- Renderizar `VariationBadge` no header de cada card
-
-### 4. Remover duplicata e reorganizar
-
-- Remover o chart "CAC" dos `CHART_CONFIGS` se for identico ao CPA (ja que agora serao diferentes)
-- Na verdade manter ambos, pois agora tem calculos distintos
-- Organizar graficos em grid 2 colunas (`grid grid-cols-1 md:grid-cols-2`) para reduzir scroll
-
----
-
-### Secao tecnica
+### Implementacao tecnica
 
 **Arquivos editados:**
-- `src/hooks/useMonthlyTrends.ts` -- adicionar query `customer_rfv_summary`, calcular `newCustomers` por mes, corrigir CAC
-- `src/components/overview/MonthlyTrendsSection.tsx` -- adicionar MoM badges, reorganizar grid 2 colunas, importar heatmap
-- **Novo:** `src/components/overview/MonthlyTrendsHeatmapTable.tsx` -- tabela com valores numericos e cores heatmap
 
-**Fluxo de dados:**
+- `src/components/overview/OrdersAboveValueTable.tsx`
+  - Adicionar estado `breakpoints: number[]` com default `[0, 100, 250, 500, 1000]`
+  - Adicionar input de breakpoints (campo de texto com valores separados por virgula)
+  - Adicionar botoes de preset
+  - Passar breakpoints para o hook e para o TicketMixChart
+
+- `src/hooks/useOrdersByValueRange.ts`
+  - Alterar assinatura para receber `breakpoints: number[]` em vez de apenas `minValue`
+  - Gerar faixas dinamicamente a partir dos breakpoints
+
+- `src/components/overview/TicketMixChart.tsx`
+  - Receber `breakpoints` como prop (com default para manter retrocompatibilidade)
+  - Gerar `RANGES` dinamicamente a partir dos breakpoints recebidos
+  - Atualizar keys, labels e cores
+
+- `src/components/overview/MonthlyTrendsSection.tsx`
+  - Criar estado de breakpoints no nivel da secao para compartilhar entre OrdersAboveValueTable e TicketMixChart
+
+**Logica de geracao de faixas a partir de breakpoints:**
 ```text
-useMonthlyTrends
-  |-- monthly_kpi_summary (sessoes, pedidos, receita, spend)
-  |-- customer_rfv_summary (first_order_date -> new customers por mes)
-  |
-  v
-MonthlyTrendData[] (com newCustomers e CAC corrigido)
-  |
-  |-- MonthlyTrendsHeatmapTable (tabela numerica com cores)
-  |-- ChartCard[] em grid 2col (com MoM badge no header)
+breakpoints = [0, 100, 250, 500, 1000]
+resultado:
+  { min: 0, max: 100, label: "0-100" }
+  { min: 100, max: 250, label: "100-250" }
+  { min: 250, max: 500, label: "250-500" }
+  { min: 500, max: 1000, label: "500-1k" }
+  { min: 1000, max: Infinity, label: "1k+" }
 ```
 
-**Propriedades do heatmap:**
-- Metricas "maior melhor": Faturamento, Sessoes, Pedidos, ROAS, Ticket, Conv Rate
-- Metricas "menor melhor" (cores invertidas): CPS, CPA, CAC, Investimento
-- Formato numerico: moeda com 2 decimais, percentuais com 2 decimais, inteiros sem decimais
+**UI do editor de breakpoints:**
+- Campo de texto: "Defina as faixas (ex: 0, 50, 150, 300, 500)"
+- Validacao: minimo 2 valores, ordenados crescente, sem duplicatas
+- 3 botoes de preset ao lado para aplicacao rapida
+
