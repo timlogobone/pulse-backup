@@ -2,9 +2,11 @@ import React, { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
-import { AreaChart, Area, XAxis, YAxis, ResponsiveContainer, CartesianGrid, Line, ComposedChart } from "recharts";
+import { Area, XAxis, YAxis, CartesianGrid, Line, ComposedChart } from "recharts";
 import { MonthlyTrendData } from "@/hooks/useMonthlyTrends";
 import { ContextualInsightsCard } from "./ContextualInsightsCard";
+import { MonthlyTrendsHeatmapTable } from "./MonthlyTrendsHeatmapTable";
+import { VariationBadge } from "@/components/shared/VariationBadge";
 import { getDaysInMonth } from "date-fns";
 import { useApp } from "@/contexts/AppContext";
 
@@ -20,73 +22,71 @@ interface ChartCardProps {
   dataWithMA: (MonthlyTrendData & { movingAvg?: number })[];
   formatter?: (value: number) => string;
   color?: string;
+  invertDelta?: boolean;
 }
 
-const formatCurrency = (value: number) => 
-  `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const formatCurrency = (value: number) =>
+  `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-const formatNumber = (value: number) => 
-  value.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+const formatNumber = (value: number) =>
+  value.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
 
-const formatPercent = (value: number) => 
-  `${value.toFixed(2)}%`;
+const formatPercent = (value: number) => `${value.toFixed(2)}%`;
 
-const formatDecimal = (value: number) => 
-  value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const formatDecimal = (value: number) =>
+  value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const CHART_CONFIGS = [
-  { title: "Sessões", key: "sessions" as const, formatter: formatNumber, color: "hsl(var(--chart-1))" },
-  { title: "Vendas/Pedidos", key: "orders" as const, formatter: formatNumber, color: "hsl(var(--chart-2))" },
-  { title: "ROAS", key: "roas" as const, formatter: formatDecimal, color: "hsl(var(--chart-3))" },
-  { title: "Faturamento", key: "revenue" as const, formatter: formatCurrency, color: "hsl(var(--chart-4))" },
-  { title: "Ticket Médio", key: "ticket" as const, formatter: formatCurrency, color: "hsl(var(--chart-5))" },
-  { title: "Taxa de Conversão", key: "convRate" as const, formatter: formatPercent, color: "hsl(var(--chart-1))" },
-  { title: "CPS", key: "cps" as const, formatter: formatCurrency, color: "hsl(var(--chart-2))" },
-  { title: "CPA", key: "cpa" as const, formatter: formatCurrency, color: "hsl(var(--chart-3))" },
-  { title: "CAC", key: "cac" as const, formatter: formatCurrency, color: "hsl(var(--chart-4))" },
-  { title: "Custo de Mídia", key: "spend" as const, formatter: formatCurrency, color: "hsl(var(--chart-5))" },
+  { title: "Sessões", key: "sessions" as const, formatter: formatNumber, color: "hsl(var(--chart-1))", invertDelta: false },
+  { title: "Vendas/Pedidos", key: "orders" as const, formatter: formatNumber, color: "hsl(var(--chart-2))", invertDelta: false },
+  { title: "ROAS", key: "roas" as const, formatter: formatDecimal, color: "hsl(var(--chart-3))", invertDelta: false },
+  { title: "Faturamento", key: "revenue" as const, formatter: formatCurrency, color: "hsl(var(--chart-4))", invertDelta: false },
+  { title: "Ticket Médio", key: "ticket" as const, formatter: formatCurrency, color: "hsl(var(--chart-5))", invertDelta: false },
+  { title: "Taxa de Conversão", key: "convRate" as const, formatter: formatPercent, color: "hsl(var(--chart-1))", invertDelta: false },
+  { title: "CPS", key: "cps" as const, formatter: formatCurrency, color: "hsl(var(--chart-2))", invertDelta: true },
+  { title: "CPA", key: "cpa" as const, formatter: formatCurrency, color: "hsl(var(--chart-3))", invertDelta: true },
+  { title: "CAC", key: "cac" as const, formatter: formatCurrency, color: "hsl(var(--chart-4))", invertDelta: true },
+  { title: "Custo de Mídia", key: "spend" as const, formatter: formatCurrency, color: "hsl(var(--chart-5))", invertDelta: true },
 ];
 
-// Calculate 3-month moving average
 function calculateMovingAverage(data: MonthlyTrendData[], key: keyof MonthlyTrendData, windowSize: number = 3) {
   return data.map((item, index) => {
     if (index < windowSize - 1) {
       return { ...item, movingAvg: undefined };
     }
-    
     let sum = 0;
     for (let i = 0; i < windowSize; i++) {
       sum += Number(data[index - i][key]) || 0;
     }
-    
     return { ...item, movingAvg: sum / windowSize };
   });
 }
 
-function ChartCard({ title, dataKey, data, dataWithMA, formatter = formatNumber, color = "hsl(var(--chart-1))" }: ChartCardProps) {
+function ChartCard({ title, dataKey, data, dataWithMA, formatter = formatNumber, color = "hsl(var(--chart-1))", invertDelta = false }: ChartCardProps) {
   const chartConfig = {
-    [dataKey]: {
-      label: title,
-      color: color,
-    },
-    movingAvg: {
-      label: "Média Móvel (3m)",
-      color: "hsl(var(--primary))",
-    },
+    [dataKey]: { label: title, color },
+    movingAvg: { label: "Média Móvel (3m)", color: "hsl(var(--primary))" },
   };
+
+  // MoM variation
+  const lastValue = data.length >= 1 ? Number(data[data.length - 1][dataKey]) || 0 : 0;
+  const prevValue = data.length >= 2 ? Number(data[data.length - 2][dataKey]) || 0 : 0;
 
   return (
     <Card className="bg-card/50">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-medium text-foreground/80">{title}</CardTitle>
+          <div className="flex items-center gap-2">
+            <CardTitle className="text-sm font-medium text-foreground/80">{title}</CardTitle>
+            <VariationBadge current={lastValue} previous={prevValue} invertColor={invertDelta} />
+          </div>
           <div className="flex items-center gap-4 text-xs text-muted-foreground">
             <div className="flex items-center gap-1.5">
               <div className="w-3 h-0.5 rounded" style={{ backgroundColor: color }} />
               <span>Valor</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <div className="w-3 h-0.5 rounded bg-primary" style={{ borderStyle: 'dashed' }} />
+              <div className="w-3 h-0.5 rounded bg-primary" style={{ borderStyle: "dashed" }} />
               <span>MM 3m</span>
             </div>
           </div>
@@ -168,54 +168,39 @@ function ChartSkeleton() {
 
 export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionProps) {
   const { currentAccount } = useApp();
-  
-  // Memoize moving averages for all metrics
+
   const dataWithMovingAverages = useMemo(() => {
     if (!data || data.length === 0) return {};
-    
     const result: Record<string, (MonthlyTrendData & { movingAvg?: number })[]> = {};
-    
     CHART_CONFIGS.forEach(({ key }) => {
       result[key] = calculateMovingAverage(data, key, 3);
     });
-    
     return result;
   }, [data]);
 
-  // Build contextual data for monthly trends
   const trendsContextData = useMemo(() => {
     if (!data || data.length === 0) return undefined;
-    
-    // Current month (last in array)
     const currentMonth = data[data.length - 1];
-    
-    // Average of last 12 months (excluding current)
     const previousMonths = data.slice(0, -1);
     const avgRevenue = previousMonths.reduce((sum, m) => sum + m.revenue, 0) / (previousMonths.length || 1);
-    
-    // Current vs average percentage
-    const currentMonthVsAvg = avgRevenue > 0 
-      ? ((currentMonth.revenue - avgRevenue) / avgRevenue) * 100 
-      : 0;
-    
-    // 3-month trend
+    const currentMonthVsAvg = avgRevenue > 0 ? ((currentMonth.revenue - avgRevenue) / avgRevenue) * 100 : 0;
+
     let trend3m = 0;
     if (data.length >= 3) {
       const lastThree = data.slice(-3);
       const changes = [];
       for (let i = 1; i < lastThree.length; i++) {
         if (lastThree[i - 1].revenue > 0) {
-          changes.push((lastThree[i].revenue - lastThree[i - 1].revenue) / lastThree[i - 1].revenue * 100);
+          changes.push(((lastThree[i].revenue - lastThree[i - 1].revenue) / lastThree[i - 1].revenue) * 100);
         }
       }
       trend3m = changes.length > 0 ? changes.reduce((a, b) => a + b, 0) / changes.length : 0;
     }
-    
-    // Best and worst months
+
     const sortedByRevenue = [...previousMonths].sort((a, b) => b.revenue - a.revenue);
     const bestMonth = sortedByRevenue[0];
     const worstMonth = sortedByRevenue[sortedByRevenue.length - 1];
-    
+
     return {
       currentMonthVsAvg,
       trend3m,
@@ -232,9 +217,12 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
   if (isLoading) {
     return (
       <div className="space-y-4">
-        {Array.from({ length: 10 }).map((_, i) => (
-          <ChartSkeleton key={i} />
-        ))}
+        <Skeleton className="h-[300px] w-full" />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {Array.from({ length: 10 }).map((_, i) => (
+            <ChartSkeleton key={i} />
+          ))}
+        </div>
       </div>
     );
   }
@@ -273,17 +261,24 @@ export function MonthlyTrendsSection({ data, isLoading }: MonthlyTrendsSectionPr
         accountName={(currentAccount as any)?.name}
       />
 
-      {CHART_CONFIGS.map(({ title, key, formatter, color }) => (
-        <ChartCard
-          key={key}
-          title={title}
-          dataKey={key}
-          data={data}
-          dataWithMA={dataWithMovingAverages[key] || data}
-          formatter={formatter}
-          color={color}
-        />
-      ))}
+      {/* Heatmap Table */}
+      <MonthlyTrendsHeatmapTable data={data} />
+
+      {/* Charts in 2-column grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {CHART_CONFIGS.map(({ title, key, formatter, color, invertDelta }) => (
+          <ChartCard
+            key={key}
+            title={title}
+            dataKey={key}
+            data={data}
+            dataWithMA={dataWithMovingAverages[key] || data}
+            formatter={formatter}
+            color={color}
+            invertDelta={invertDelta}
+          />
+        ))}
+      </div>
     </div>
   );
 }
