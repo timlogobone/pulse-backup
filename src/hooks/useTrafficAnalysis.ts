@@ -251,8 +251,9 @@ export function useTrafficAnalysis(
 
       const sessionsPaidMedia = currentAgg.sessionsFacebook + currentAgg.sessionsGoogle + currentAgg.sessionsTiktok;
       const compSessionsPaidMedia = compAgg.sessionsFacebook + compAgg.sessionsGoogle + compAgg.sessionsTiktok;
-      const convRate = sessionsPaidMedia > 0 ? (currentAgg.ordersPaid / sessionsPaidMedia) * 100 : 0;
-      const compConvRate = compSessionsPaidMedia > 0 ? (compAgg.ordersPaid / compSessionsPaidMedia) * 100 : 0;
+      // Conversion rate uses total sessions (not just paid media)
+      const convRate = currentAgg.sessions > 0 ? (currentAgg.ordersPaid / currentAgg.sessions) * 100 : 0;
+      const compConvRate = compAgg.sessions > 0 ? (compAgg.ordersPaid / compAgg.sessions) * 100 : 0;
       
       // Weighted averages for bounce rate and session duration
       const currentBounceRate = weightedAverage(currentAgg.bounceRates, currentAgg.sessionWeights);
@@ -329,10 +330,10 @@ export function useTrafficAnalysis(
         };
       });
 
-      // Spend aggregation for CPS cards
+      // Spend aggregation for CPS cards — use platform-specific columns for accuracy
       const spendAgg: SpendAggregation = {
-        spend: (currentKpi || []).reduce((s, r) => s + (Number(r.spend) || 0), 0),
-        compSpend: (compKpi || []).reduce((s, r) => s + (Number(r.spend) || 0), 0),
+        spend: (currentKpi || []).reduce((s, r) => s + (Number(r.spend_facebook) || 0) + (Number(r.spend_google) || 0) + (Number(r.spend_tiktok) || 0), 0),
+        compSpend: (compKpi || []).reduce((s, r) => s + (Number(r.spend_facebook) || 0) + (Number(r.spend_google) || 0) + (Number(r.spend_tiktok) || 0), 0),
         spendMeta: (currentKpi || []).reduce((s, r) => s + (Number(r.spend_facebook) || 0), 0),
         compSpendMeta: (compKpi || []).reduce((s, r) => s + (Number(r.spend_facebook) || 0), 0),
         spendGoogle: (currentKpi || []).reduce((s, r) => s + (Number(r.spend_google) || 0), 0),
