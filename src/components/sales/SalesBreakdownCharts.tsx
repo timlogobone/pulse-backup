@@ -15,18 +15,14 @@ interface SalesBreakdownChartsProps {
 }
 
 const COLORS = [
-  "hsl(var(--primary))",
+  "hsl(var(--chart-1))",
   "hsl(var(--chart-2))",
   "hsl(var(--chart-3))",
   "hsl(var(--chart-4))",
   "hsl(var(--chart-5))",
-  "hsl(220, 70%, 50%)",
-  "hsl(280, 65%, 60%)",
-  "hsl(340, 75%, 55%)",
-  "hsl(160, 60%, 45%)",
-  "hsl(40, 70%, 50%)",
-  "hsl(200, 70%, 55%)",
-  "hsl(300, 60%, 50%)",
+  "hsl(var(--primary))",
+  "hsl(var(--accent))",
+  "hsl(var(--muted-foreground))",
 ];
 
 const CHART_TOOLTIPS: Record<string, string> = {
@@ -95,7 +91,6 @@ function DonutChartCard({ title, data, isLoading, legendLimit = 6 }: DonutChartC
             </div>
           ) : (
             <div className="flex flex-col lg:flex-row gap-4 h-full">
-              {/* Chart */}
               <div className="flex-shrink-0 h-[180px] lg:h-full lg:w-[180px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -132,7 +127,6 @@ function DonutChartCard({ title, data, isLoading, legendLimit = 6 }: DonutChartC
                 </ResponsiveContainer>
               </div>
 
-              {/* Legend */}
               <div className="flex-1 flex flex-col justify-center gap-1.5 overflow-hidden">
                 {chartData.slice(0, legendLimit).map((item, index) => (
                   <div key={`legend-${index}`} className="flex items-center gap-2 min-w-0">
@@ -181,7 +175,6 @@ export function SalesBreakdownCharts({
   byWeekday,
   isLoading,
 }: SalesBreakdownChartsProps) {
-  // Convert byWeekday to BreakdownItem format
   const weekdayBreakdown: BreakdownItem[] = React.useMemo(() => {
     if (!byWeekday || byWeekday.length === 0) return [];
     const total = byWeekday.reduce((sum, w) => sum + w.revenue, 0);
