@@ -37,7 +37,7 @@ interface WbuyConfigDialogProps {
 }
 
 export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfigDialogProps) {
-  const { upsertIntegration, MAX_SYNC_DAYS, CHUNK_SIZE_DAYS, createSyncChunks } = useIntegrations();
+  const { upsertIntegration, MAX_SYNC_DAYS, DEFAULT_CHUNK_DAYS, createSyncChunks } = useIntegrations();
   const { currentAccount } = useApp();
   
   const [apiUser, setApiUser] = useState("");
@@ -303,7 +303,7 @@ export function WbuyConfigDialog({ open, onOpenChange, integration }: WbuyConfig
                       <AlertDescription className="text-xs">
                         <strong>Período longo ({syncEstimate.days} dias)</strong>
                         <br />
-                        A sincronização será dividida em <strong>{syncEstimate.chunks} etapas</strong> de {CHUNK_SIZE_DAYS} dias, 
+                        A sincronização será dividida em <strong>{syncEstimate.chunks} etapas</strong> de {DEFAULT_CHUNK_DAYS} dias, 
                         processadas automaticamente em segundo plano. 
                         Isso evita timeout e garante que todos os dados sejam importados.
                       </AlertDescription>
