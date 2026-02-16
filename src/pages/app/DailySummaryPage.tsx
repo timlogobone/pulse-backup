@@ -7,7 +7,7 @@ export default function DailySummaryPage() {
     <AppLayout>
       <PageHeader
         title="Resumo Diário"
-        description="Cockpit executivo — saúde do dia em 30 segundos"
+        description="Termômetro do mês — bata o olho e saiba se está indo bem"
       />
       <DailySummaryTab />
     </AppLayout>
