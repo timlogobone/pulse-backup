@@ -75,6 +75,7 @@ export type CompareMode = "d1" | "d7" | "avg7";
 
 export interface DailySummaryData {
   today: DaySummary;
+  yesterday: DaySummary;
   compare: DaySummary;
   compareLabel: string;
   avg7d: DaySummary;
@@ -447,6 +448,7 @@ export function useDailySummary(compareMode: CompareMode = "d7") {
 
       return {
         today,
+        yesterday,
         compare,
         compareLabel,
         avg7d,
