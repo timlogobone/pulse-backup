@@ -9,6 +9,7 @@ import { CustomerAnalysisSection } from "@/components/overview/CustomerAnalysisS
 import { BreakdownPieCharts } from "@/components/overview/BreakdownPieCharts";
 import { ProductTables } from "@/components/overview/ProductTables";
 import { MonthlyTrendsSection } from "@/components/overview/MonthlyTrendsSection";
+import { DailySummaryTab } from "@/components/overview/DailySummaryTab";
 
 import { SalesTab } from "@/components/sales";
 import { TrafficTab } from "@/components/traffic";
@@ -33,6 +34,7 @@ import { DateRange } from "react-day-picker";
 
 // Simplified tabs: only core functional views (removed placeholders to reduce confusion)
 const TABS = [
+  { value: "resumo-diario", label: "Resumo Diário", enabled: true },
   { value: "analises-gerais", label: "Análises Gerais", enabled: true },
   { value: "vendas", label: "Vendas", enabled: true },
   { value: "trafego", label: "Tráfego", enabled: true },
@@ -300,7 +302,7 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      <Tabs defaultValue="analises-gerais" className="space-y-6">
+      <Tabs defaultValue="resumo-diario" className="space-y-6">
         <div className="overflow-x-auto -mx-4 px-4 pb-2">
           <TabsList className="inline-flex h-10 w-auto min-w-full lg:min-w-0">
             {TABS.map((tab) => (
@@ -315,6 +317,10 @@ export default function OverviewPage() {
             ))}
           </TabsList>
         </div>
+
+        <TabsContent value="resumo-diario" className="space-y-4">
+          <DailySummaryTab />
+        </TabsContent>
 
         <TabsContent value="analises-gerais" className="space-y-6">
           {/* Contextual AI Insights Card */}
