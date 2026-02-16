@@ -51,6 +51,7 @@ import OrgSettingsPage from "./pages/org/OrgSettingsPage";
 
 // Account pages (these will be migrated from the old structure)
 import OverviewPage from "./pages/app/OverviewPage";
+import DailySummaryPage from "./pages/app/DailySummaryPage";
 import PlanningPage from "./pages/app/PlanningPage";
 import ActionPlanningPage from "./pages/app/ActionPlanningPage";
 import AccountMembersPage from "./pages/account/AccountMembersPage";
@@ -133,6 +134,7 @@ const App = () => (
                 <Route path="/org/settings" element={<OrgProtectedRoute><OrgSettingsPage /></OrgProtectedRoute>} />
 
                 {/* Account routes - new structure */}
+                <Route path="/account/:accountId/daily-summary" element={<AccountProtectedRoute><DailySummaryPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/overview" element={<AccountProtectedRoute><OverviewPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/planning/:year" element={<AccountProtectedRoute><PlanningPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/action-planning" element={<AccountProtectedRoute><ActionPlanningPage /></AccountProtectedRoute>} />

@@ -169,6 +169,7 @@ const accountNavGroups: NavGroup[] = [
   },
 ];
 
+const dailySummaryItem: NavItem = { path: "daily-summary", label: "Resumo Diário", icon: CalendarDays };
 const overviewItem: NavItem = { path: "overview", label: "Visão Geral", icon: LayoutDashboard };
 
 interface AccountLayoutProps {
@@ -571,6 +572,7 @@ export function AccountLayout({ children }: AccountLayoutProps) {
               "flex-1 overflow-y-auto space-y-1",
               isCollapsed ? "p-2" : "p-3"
             )}>
+              {renderNavItem(dailySummaryItem)}
               {renderNavItem(overviewItem)}
               {!isCollapsed && <Separator className="my-2 bg-sidebar-border" />}
               {filteredNavGroups.map(group => renderNavGroup(group))}
