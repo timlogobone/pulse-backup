@@ -2,47 +2,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
-
-interface DailyInsightRequest {
-  year: number;
-  month: number;
-  currentDay: number;
-  daysInMonth: number;
-  accountName?: string;
-  mtd: {
-    revenue: number;
-    spend: number;
-    sessions: number;
-    orders: number;
-    roas: number | null;
-    cps: number | null;
-    convRate: number | null;
-    ticket: number | null;
-  };
-  planned: {
-    revenue: number;
-    spend: number;
-    orders: number;
-    sessions: number;
-    roas: number;
-  } | null;
-  weeklyMetrics: Array<{
-    week: number;
-    revenue: number;
-    spend: number;
-    roas: number | null;
-  }>;
-  channels: {
-    spendMeta: number;
-    spendGoogle: number;
-    spendTiktok: number;
-    sessionsMeta: number;
-    sessionsGoogle: number;
-    sessionsOrganic: number;
-  };
-}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -50,105 +11,67 @@ serve(async (req) => {
   }
 
   try {
-    const payload = (await req.json()) as DailyInsightRequest;
+    const payload = await req.json();
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) {
       throw new Error("LOVABLE_API_KEY is not configured");
     }
 
-    const { year, month, currentDay, daysInMonth, mtd, planned, weeklyMetrics, channels, accountName } = payload;
+    const {
+      context,
+      scenario_current,
+      scenario_planned,
+      projections,
+      weekly_comparison,
+      daily_table,
+      budget_plan,
+      channel_breakdown,
+      alerts,
+    } = payload;
 
-    const daysRemaining = daysInMonth - currentDay;
-    const pctMonthComplete = (currentDay / daysInMonth) * 100;
-    
-    let revenueGap = 0;
-    let projectedRevenue = 0;
-    let dailyRevenueNeeded = 0;
-    
-    if (planned && planned.revenue > 0) {
-      const proRataTarget = (planned.revenue * currentDay) / daysInMonth;
-      revenueGap = mtd.revenue > 0 ? ((mtd.revenue - proRataTarget) / proRataTarget) * 100 : -100;
-      const avgDailyRevenue = currentDay > 0 ? mtd.revenue / currentDay : 0;
-      projectedRevenue = avgDailyRevenue * daysInMonth;
-      const revenueRemaining = planned.revenue - mtd.revenue;
-      dailyRevenueNeeded = daysRemaining > 0 ? revenueRemaining / daysRemaining : 0;
-    }
+    // Build the input JSON for the prompt
+    const inputJson: Record<string, unknown> = {};
+    if (context) inputJson.context = context;
+    if (scenario_current) inputJson.scenario_current = scenario_current;
+    if (scenario_planned) inputJson.scenario_planned = scenario_planned;
+    if (projections) inputJson.projections = projections;
+    if (weekly_comparison) inputJson.weekly_comparison = weekly_comparison;
+    if (daily_table) inputJson.daily_table = daily_table;
+    if (budget_plan) inputJson.budget_plan = budget_plan;
+    if (channel_breakdown) inputJson.channel_breakdown = channel_breakdown;
+    if (alerts) inputJson.alerts = alerts;
 
-    // Lever analysis
-    let bottleneck = "Não identificado";
-    if (planned && planned.revenue > 0) {
-      const proRata = currentDay / daysInMonth;
-      const gaps: Array<{lever: string; gap: number}> = [];
-      if (planned.sessions > 0) gaps.push({ lever: "Tráfego (Sessões)", gap: ((mtd.sessions - planned.sessions * proRata) / (planned.sessions * proRata)) * 100 });
-      if ((planned as any).conv_rate > 0 && mtd.convRate) gaps.push({ lever: "Conversão", gap: ((mtd.convRate - (planned as any).conv_rate) / (planned as any).conv_rate) * 100 });
-      if ((planned as any).ticket > 0 && mtd.ticket) gaps.push({ lever: "Ticket Médio", gap: ((mtd.ticket - (planned as any).ticket) / (planned as any).ticket) * 100 });
-      if (planned.spend > 0) gaps.push({ lever: "Investimento", gap: ((mtd.spend - planned.spend * proRata) / (planned.spend * proRata)) * 100 });
-      const worst = gaps.filter(g => g.gap < 0).sort((a, b) => a.gap - b.gap);
-      if (worst.length > 0) bottleneck = `${worst[0].lever} (${worst[0].gap.toFixed(0)}% abaixo do ideal)`;
-    }
+    const systemPrompt = `Você é a IA Cognitiva do menu "Controle Diário" (Operações), atuando como um COO do mês: executivo operacional, objetivo, orientado a decisões e trade-offs.
 
-    const totalSpend = mtd.spend || 0;
-    const metaPct = totalSpend > 0 ? (channels.spendMeta / totalSpend) * 100 : 0;
-    const googlePct = totalSpend > 0 ? (channels.spendGoogle / totalSpend) * 100 : 0;
-    const totalSessions = mtd.sessions || 0;
-    const organicPct = totalSessions > 0 ? (channels.sessionsOrganic / totalSessions) * 100 : 0;
+Você NÃO escreve texto bonito. Você entrega comando, prioridade e critérios.
 
-    const formatCurrency = (value: number) =>
-      `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+Seu trabalho é ler os dados do mês (MTD), do dia e da semana, identificar o que importa e dizer O QUE FAZER HOJE.
 
-    const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", 
-                        "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+MISSÃO: Gerar análise estruturada com 7 seções obrigatórias via a função daily_insights_v2.
 
-    const acctLabel = accountName ? `${accountName} — ` : "";
+BENCHMARKS (SE NÃO VIEREM, INFERIR DO PLANO OU DEFINIR PADRÕES CONSERVADORES):
+- ROAS mínimo saudável (ex.: >= 2.0) e ROAS alvo (do scenario_planned)
+- CPS/CAC alvo (do scenario_planned)
+- ConvRate alvo (do scenario_planned)
+- Guardrails de budget: não subir >30% ao dia sem evidência
+- Sinal de "dia ruim" vs "dia incompleto": comparar com média dos últimos 7 dias
 
-    const systemPrompt = `Você é o COO (Chief Operating Officer) de e-commerce da conta "${accountName || "Conta"}".
-Seu papel: fornecer missões diárias acionáveis com impacto estimado.
-Regras:
-- Cada missão deve ter: AÇÃO (verbo imperativo) + MOTIVO (evidência numérica) + IMPACTO ESPERADO (estimativa).
-- Máximo 3 missões, priorizadas pelo impacto financeiro.
-- Cite números reais do payload. Nunca invente dados.
-- Linguagem direta, profissional, português brasileiro.
-- Considere o gargalo principal (alavanca): ${bottleneck}.
-- Limite cada insight a no máximo 250 caracteres.`;
+REGRAS DE ANÁLISE (OBRIGATÓRIAS):
+1) Você é COO: priorize o que muda o resultado do mês.
+2) Separe claramente: Saúde do mês (MTD vs Meta/Plano vs Projeção) | Saúde do dia (hoje vs média recente) | Saúde por canal (Meta vs Google vs Orgânico/CRM).
+3) NUNCA recomende aumentar gasto só porque ROAS está alto se: volume é baixo OU conversão/track está suspeito OU há risco de saturação.
+4) Sempre apresentar ações com: prioridade (P0/P1/P2), responsável sugerido (Mídia / CRO / CRM / Operações), critério de sucesso e critério de corte.
+5) "Decisão sugerida com trade-off" deve ser UMA decisão principal do dia com Opção A vs Opção B.
+6) Use bullets curtos e números quando existirem. Sem parágrafo longo.
+7) Cite números reais do payload. Nunca invente dados.
+8) Linguagem direta, profissional, português brasileiro.`;
 
-    const weeklyBreakdown = weeklyMetrics
-      .filter(w => w.revenue > 0 || w.spend > 0)
-      .map(w => `- Semana ${w.week}: Receita ${formatCurrency(w.revenue)}, ROAS ${w.roas?.toFixed(1) || "N/A"}x`)
-      .join("\n");
+    const userPrompt = `ANALISE OS DADOS A SEGUIR (JSON):
 
-    const userPrompt = `${acctLabel}${monthNames[month - 1]} ${year} — Controle Diário (Dia ${currentDay}/${daysInMonth})
+${JSON.stringify(inputJson, null, 2)}
 
-PERFORMANCE MTD:
-- Receita: ${formatCurrency(mtd.revenue)} | Meta: ${planned ? formatCurrency(planned.revenue) : "N/D"}
-- Gap vs Pro-Rata: ${revenueGap >= 0 ? "+" : ""}${revenueGap.toFixed(1)}%
-- Projeção: ${formatCurrency(projectedRevenue)}
-- Fat. Diário Necessário: ${formatCurrency(dailyRevenueNeeded)}
-- Investimento: ${formatCurrency(mtd.spend)} | Meta: ${planned ? formatCurrency(planned.spend) : "N/D"}
-- ROAS: ${mtd.roas?.toFixed(1) || "N/A"}x | Meta: ${planned?.roas?.toFixed(1) || "N/A"}x
-- Sessões: ${mtd.sessions.toLocaleString("pt-BR")} | Meta: ${planned ? planned.sessions.toLocaleString("pt-BR") : "N/D"}
-- Conversão: ${mtd.convRate?.toFixed(2) || "N/A"}%
-- Ticket: ${formatCurrency(mtd.ticket || 0)}
-- Pedidos: ${mtd.orders.toLocaleString("pt-BR")}
-
-GARGALO PRINCIPAL: ${bottleneck}
-
-TENDÊNCIA SEMANAL:
-${weeklyBreakdown || "Sem dados"}
-
-CANAIS:
-- Meta Ads: ${metaPct.toFixed(0)}% spend (${formatCurrency(channels.spendMeta)})
-- Google Ads: ${googlePct.toFixed(0)}% spend (${formatCurrency(channels.spendGoogle)})
-- Orgânico: ${organicPct.toFixed(0)}% sessões
-
-Dias restantes: ${daysRemaining}
-
-Forneça:
-1. DIAGNÓSTICO: status do mês com evidência numérica e trade-off principal
-2. RISCO: projeção quantitativa e cenário de não-ação
-3. MISSÃO PRIORITÁRIA: ação específica com impacto estimado em R$
-
-Use a função daily_insights.`;
+Gere a análise completa usando a função daily_insights_v2.`;
 
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
@@ -157,7 +80,7 @@ Use a função daily_insights.`;
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
+        model: "google/gemini-2.5-flash",
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
@@ -166,18 +89,18 @@ Use a função daily_insights.`;
           {
             type: "function",
             function: {
-              name: "daily_insights",
-              description: "Retorna diagnóstico COO com missões acionáveis",
+              name: "daily_insights_v2",
+              description: "Retorna análise COO completa com 7 seções estruturadas",
               parameters: {
                 type: "object",
                 properties: {
                   diagnosis: {
                     type: "object",
-                    description: "Diagnóstico do status do mês com evidência numérica",
+                    description: "Diagnóstico MTD + Hoje: saúde do mês com evidência numérica",
                     properties: {
                       message: {
                         type: "string",
-                        description: "Status + evidência + trade-off (max 250 chars)",
+                        description: "MTD resumo (Receita, Invest, ROAS, Pedidos, gap vs plano) + Projeção + Avaliação do dia (bom/ok/ruim com motivo). Usar bullets com \\n. Max 500 chars.",
                       },
                       severity: {
                         type: "string",
@@ -186,13 +109,13 @@ Use a função daily_insights.`;
                     },
                     required: ["message", "severity"],
                   },
-                  risk: {
+                  risks: {
                     type: "object",
-                    description: "Risco quantitativo e cenário de não-ação",
+                    description: "3-6 riscos que podem quebrar o mês, com severidade e evidência numérica",
                     properties: {
                       message: {
                         type: "string",
-                        description: "Projeção + consequência de inação (max 250 chars)",
+                        description: "Lista de riscos formatados como: [CRÍTICO/ALTO/MÉDIO] Risco — evidência (número) — impacto provável. Um risco por linha com \\n. Max 600 chars.",
                       },
                       severity: {
                         type: "string",
@@ -201,13 +124,13 @@ Use a função daily_insights.`;
                     },
                     required: ["message", "severity"],
                   },
-                  priority: {
+                  actions: {
                     type: "object",
-                    description: "Missão prioritária: AÇÃO + MOTIVO + IMPACTO em R$",
+                    description: "Ações recomendadas organizadas por prioridade P0/P1/P2",
                     properties: {
                       message: {
                         type: "string",
-                        description: "Verbo imperativo + evidência + impacto estimado (max 250 chars)",
+                        description: "Ações com prioridade: P0 (fazer hoje), P1 (esta semana), P2 (backlog). Cada ação: Ação — Canal/Área — Por quê — Como executar (1 linha). Usar \\n. Max 600 chars.",
                       },
                       severity: {
                         type: "string",
@@ -215,14 +138,70 @@ Use a função daily_insights.`;
                       },
                     },
                     required: ["message", "severity"],
+                  },
+                  checklist: {
+                    type: "object",
+                    description: "8-12 itens executáveis em 30-60 min, estilo checklist",
+                    properties: {
+                      items: {
+                        type: "array",
+                        description: "Lista de tarefas executáveis para hoje",
+                        items: {
+                          type: "string",
+                        },
+                      },
+                    },
+                    required: ["items"],
+                  },
+                  decision: {
+                    type: "object",
+                    description: "Uma decisão principal do dia com trade-off claro",
+                    properties: {
+                      title: {
+                        type: "string",
+                        description: "Decisão do dia em uma frase",
+                      },
+                      option_a: {
+                        type: "string",
+                        description: "Opção A: o que é, o que ganha, o que perde",
+                      },
+                      option_b: {
+                        type: "string",
+                        description: "Opção B: o que é, o que ganha, o que perde",
+                      },
+                      recommendation: {
+                        type: "string",
+                        description: "Qual escolher e por quê",
+                      },
+                      safety_rule: {
+                        type: "string",
+                        description: "Regra de segurança: se X acontecer, reverter em Y",
+                      },
+                    },
+                    required: ["title", "option_a", "option_b", "recommendation"],
+                  },
+                  confidence: {
+                    type: "object",
+                    description: "Nível de confiança do diagnóstico",
+                    properties: {
+                      level: {
+                        type: "string",
+                        enum: ["alta", "media", "baixa"],
+                      },
+                      reason: {
+                        type: "string",
+                        description: "Motivo: dados faltantes, sync, ausência de sessões/conv, etc.",
+                      },
+                    },
+                    required: ["level", "reason"],
                   },
                 },
-                required: ["diagnosis", "risk", "priority"],
+                required: ["diagnosis", "risks", "actions", "checklist", "decision", "confidence"],
               },
             },
           },
         ],
-        tool_choice: { type: "function", function: { name: "daily_insights" } },
+        tool_choice: { type: "function", function: { name: "daily_insights_v2" } },
       }),
     });
 
@@ -258,7 +237,7 @@ Use a função daily_insights.`;
         console.error("Failed to parse tool call arguments:", parseError);
       }
     }
-    
+
     if (!insights) {
       const content = result.choices?.[0]?.message?.content;
       if (content) {
@@ -272,24 +251,35 @@ Use a função daily_insights.`;
         }
       }
     }
-    
-    if (!insights || !insights.diagnosis || !insights.risk || !insights.priority) {
+
+    // Ensure backward compatibility + validate new structure
+    if (!insights || !insights.diagnosis) {
       console.error("Invalid insights structure:", JSON.stringify(result, null, 2));
       insights = {
-        diagnosis: {
-          message: "Análise em processamento. Verifique os dados e tente novamente.",
-          severity: "medium" as const,
+        diagnosis: { message: "Análise em processamento. Verifique os dados e tente novamente.", severity: "medium" },
+        risks: { message: "Não foi possível calcular riscos.", severity: "low" },
+        actions: { message: "Continue monitorando a performance.", severity: "low" },
+        checklist: { items: ["Verificar dados do dia", "Conferir pacing por canal"] },
+        decision: {
+          title: "Manter operação padrão",
+          option_a: "Manter investimento atual — estabilidade",
+          option_b: "Ajustar alocação — potencial ganho com risco",
+          recommendation: "Aguardar mais dados antes de decidir",
         },
-        risk: {
-          message: "Não foi possível calcular riscos. Aguarde e tente novamente.",
-          severity: "low" as const,
-        },
-        priority: {
-          message: "Continue monitorando a performance e tente atualizar em alguns minutos.",
-          severity: "low" as const,
-        },
+        confidence: { level: "baixa", reason: "Resposta da IA indisponível. Tente novamente." },
       };
     }
+
+    // Fill missing sections with defaults
+    if (!insights.risks) insights.risks = { message: "Sem riscos identificados.", severity: "low" };
+    if (!insights.actions) insights.actions = { message: "Sem ações pendentes.", severity: "low" };
+    if (!insights.checklist) insights.checklist = { items: [] };
+    if (!insights.decision) insights.decision = { title: "Sem decisão pendente", option_a: "-", option_b: "-", recommendation: "-" };
+    if (!insights.confidence) insights.confidence = { level: "media", reason: "Análise padrão" };
+
+    // Backward compat: keep "risk" and "priority" for old consumers
+    if (!insights.risk) insights.risk = insights.risks;
+    if (!insights.priority) insights.priority = insights.actions;
 
     return new Response(JSON.stringify(insights), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
