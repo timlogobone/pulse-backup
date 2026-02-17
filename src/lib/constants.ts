@@ -300,7 +300,7 @@ export const getDaysInMonth = (year: number, month: number): number => {
 // Get current week number (fixed weeks)
 export const getCurrentWeek = (day: number): 1 | 2 | 3 | 4 => {
   if (day >= 1 && day <= 7) return 1;
-  if (day >= 8 && day <= 15) return 2;
-  if (day >= 16 && day <= 23) return 3;
+  if (day >= 8 && day <= 14) return 2;
+  if (day >= 15 && day <= 21) return 3;
   return 4;
 };
