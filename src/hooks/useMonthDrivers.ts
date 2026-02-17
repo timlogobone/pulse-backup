@@ -26,6 +26,7 @@ export interface CalculatedMetrics {
   sessions_media: number;
   sessions_total: number;
   cps_total: number;
+  pct_sessions_media: number;
   // Orders
   orders_captured: number;
   orders_acquisition: number;
@@ -36,6 +37,7 @@ export interface CalculatedMetrics {
   revenue_acquisition: number;
   revenue_retention: number;
   revenue_billed: number;
+  revenue_cancelled: number;
   // Efficiency
   roas_captured: number;
   roas_billed: number;
@@ -77,6 +79,7 @@ export function calculateMetricsFromDrivers(driver: Partial<MonthDriver>): Calcu
   const revenue_retention = revenue_captured * retentionRate;
   const revenue_acquisition = revenue_captured * (1 - retentionRate);
   const revenue_billed = revenue_captured * approvalRate;
+  const revenue_cancelled = revenue_captured - revenue_billed;
 
   // Efficiency calculations - use spend_total for all efficiency metrics
   const roas_captured = spend_total > 0 ? revenue_captured / spend_total : 0;
@@ -92,11 +95,15 @@ export function calculateMetricsFromDrivers(driver: Partial<MonthDriver>): Calcu
   // CPS total (cost per session considering all investment)
   const cps_total = sessions_total > 0 ? spend_total / sessions_total : 0;
 
+  // Pct sessions from media
+  const pct_sessions_media = sessions_total > 0 ? (sessions_media / sessions_total) * 100 : 0;
+
   return {
     spend_total,
     sessions_media,
     sessions_total,
     cps_total,
+    pct_sessions_media,
     orders_captured,
     orders_acquisition,
     orders_retention,
@@ -105,6 +112,7 @@ export function calculateMetricsFromDrivers(driver: Partial<MonthDriver>): Calcu
     revenue_acquisition,
     revenue_retention,
     revenue_billed,
+    revenue_cancelled,
     roas_captured,
     roas_billed,
     cpa,

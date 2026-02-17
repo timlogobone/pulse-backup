@@ -49,6 +49,9 @@ export default function PlanningPage() {
     isLoading: isDriversLoading,
   } = useMonthDrivers(selectedYear);
 
+  // Fetch historical drivers from previous year for YoY comparison
+  const { data: previousYearDrivers } = useMonthDrivers(selectedYear - 1);
+
   // Fetch executed data for the selected year
   const { data: executedData, isLoading: isExecutedLoading } = useMonthlyExecuted(selectedYear);
 
@@ -278,6 +281,7 @@ export default function PlanningPage() {
         <PlanningDataTable
           monthDrivers={monthDrivers || []}
           onUpdateDriver={updateDriver}
+          historicalDrivers={previousYearDrivers || undefined}
           viewMode={viewMode}
           title={`Planejamento ${selectedYear}`}
           isEditable={true}
