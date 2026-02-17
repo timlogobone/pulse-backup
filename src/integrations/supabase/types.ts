@@ -2235,6 +2235,10 @@ export type Database = {
           token: string
         }[]
       }
+      get_shipping_analysis: {
+        Args: { _account_id: string; _end_date: string; _start_date: string }
+        Returns: Json
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
