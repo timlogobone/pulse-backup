@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 
-interface ShippingByState {
+export interface ShippingByState {
   state: string;
   orders: number;
   revenue: number;
@@ -14,9 +14,10 @@ interface ShippingByState {
   avgTicket: number;
   netRevenue: number;
   profitMarginPct: number;
+  totalDiscount: number;
 }
 
-interface ShippingMetrics {
+export interface ShippingMetrics {
   totalOrders: number;
   totalRevenue: number;
   totalShipping: number;
@@ -29,13 +30,13 @@ interface ShippingMetrics {
   avgTicketWithPaidShipping: number;
 }
 
-interface ShippingDistribution {
+export interface ShippingDistribution {
   range: string;
   count: number;
   pct: number;
 }
 
-interface TicketRange {
+export interface TicketRange {
   min: number;
   label: string;
   orders: number;
@@ -53,6 +54,16 @@ export interface FreeShippingSimulation {
   potentialUpsell: number;
   netImpact: number;
   newFreePct: number;
+}
+
+export interface ShippingDailyPoint {
+  day: string;
+  orders: number;
+  revenue: number;
+  totalShipping: number;
+  avgShippingPaid: number;
+  freeCount: number;
+  shippingRatio: number;
 }
 
 export interface ShippingOpportunity {
@@ -132,6 +143,36 @@ function detectOpportunities(
   return opportunities;
 }
 
+/** Compute a 0-100 logistics health score */
+export function computeHealthScore(metrics: ShippingMetrics, byState: ShippingByState[]): number {
+  let score = 100;
+
+  // Frete/receita ratio – ideal < 5%, bad > 15%
+  const ratio = metrics.shippingRevenueRatio;
+  if (ratio > 15) score -= 30;
+  else if (ratio > 10) score -= 15;
+  else if (ratio > 5) score -= 5;
+
+  // Free shipping penetration – ideal 30-60%
+  const freePct = metrics.freeShippingPct;
+  if (freePct < 10) score -= 15;
+  else if (freePct < 20) score -= 8;
+  else if (freePct > 80) score -= 10;
+
+  // Ticket uplift from free shipping
+  if (metrics.avgTicketWithFreeShipping > 0 && metrics.avgTicketWithPaidShipping > 0) {
+    const uplift = (metrics.avgTicketWithFreeShipping - metrics.avgTicketWithPaidShipping) / metrics.avgTicketWithPaidShipping;
+    if (uplift > 0.3) score += 5; // good sign
+    else if (uplift < 0) score -= 10; // free shipping not working
+  }
+
+  // States with compressed margins
+  const badStates = byState.filter((s) => s.profitMarginPct < 70 && s.orders >= 5);
+  score -= Math.min(badStates.length * 5, 20);
+
+  return Math.max(0, Math.min(100, score));
+}
+
 export function useShippingAnalysis(startDate: Date, endDate: Date) {
   const { currentAccount } = useApp();
 
@@ -139,7 +180,7 @@ export function useShippingAnalysis(startDate: Date, endDate: Date) {
     queryKey: ["shipping-analysis", currentAccount?.id, startDate.toISOString(), endDate.toISOString()],
     queryFn: async () => {
       if (!currentAccount?.id) {
-        return { byState: [], metrics: null, distribution: [], ticketRanges: [], simulation: [], opportunities: [] };
+        return { byState: [], metrics: null, prevMetrics: null, distribution: [], ticketRanges: [], simulation: [], opportunities: [], dailySeries: [], healthScore: 0 };
       }
 
       const { data: rawData, error } = await supabase.rpc("get_shipping_analysis", {
@@ -153,17 +194,20 @@ export function useShippingAnalysis(startDate: Date, endDate: Date) {
       const data = rawData as any;
 
       if (!data || !data.metrics || data.metrics.totalOrders === 0) {
-        return { byState: [], metrics: null, distribution: [], ticketRanges: [], simulation: [], opportunities: [] };
+        return { byState: [], metrics: null, prevMetrics: null, distribution: [], ticketRanges: [], simulation: [], opportunities: [], dailySeries: [], healthScore: 0 };
       }
 
       const metrics = data.metrics as ShippingMetrics;
+      const prevMetrics = (data.prevMetrics || null) as ShippingMetrics | null;
       const byState = (data.byState || []) as ShippingByState[];
       const distribution = (data.distribution || []) as ShippingDistribution[];
       const ticketRanges = (data.ticketRanges || []) as TicketRange[];
       const simulation = (data.simulation || []) as FreeShippingSimulation[];
+      const dailySeries = (data.dailySeries || []) as ShippingDailyPoint[];
       const opportunities = detectOpportunities(metrics, byState, simulation);
+      const healthScore = computeHealthScore(metrics, byState);
 
-      return { byState, metrics, distribution, ticketRanges, simulation, opportunities };
+      return { byState, metrics, prevMetrics, distribution, ticketRanges, simulation, opportunities, dailySeries, healthScore };
     },
     enabled: !!currentAccount?.id,
   });
