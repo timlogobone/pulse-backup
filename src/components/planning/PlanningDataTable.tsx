@@ -321,51 +321,67 @@ export function PlanningDataTable({
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
+              {/* Row 1: Quarter bars */}
               <TableRow className="bg-[hsl(215_50%_18%)] hover:bg-[hsl(215_50%_18%)] border-b-0">
-                <TableHead className="sticky left-0 bg-[hsl(215_50%_18%)] z-10 min-w-[200px] text-xs font-semibold text-white/90 py-3">
+                <TableHead
+                  rowSpan={2}
+                  className="sticky left-0 bg-[hsl(215_50%_18%)] z-10 min-w-[200px] text-xs font-semibold text-white/90 py-3"
+                >
                   Métrica
                 </TableHead>
-                {QUARTERS.map((q) => (
-                  <React.Fragment key={q.quarter}>
-                    {!expandedQuarters.includes(q.quarter) ? (
-                      <TableHead className="text-center min-w-[100px] text-white/90">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => toggleQuarter(q.quarter)}
-                          className="font-semibold hover:bg-white/10 text-xs h-8 text-white/90"
-                        >
+                {QUARTERS.map((q) => {
+                  const isExpanded = expandedQuarters.includes(q.quarter);
+                  return (
+                    <TableHead
+                      key={q.quarter}
+                      colSpan={isExpanded ? 3 : 1}
+                      rowSpan={isExpanded ? 1 : 2}
+                      className={cn(
+                        "text-center p-0 border-l border-white/10",
+                        isExpanded
+                          ? "bg-emerald-600/80"
+                          : "bg-[hsl(210_60%_30%)]"
+                      )}
+                    >
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => toggleQuarter(q.quarter)}
+                        className="font-semibold hover:bg-white/10 text-xs h-7 text-white w-full rounded-none"
+                      >
+                        {isExpanded ? (
+                          <ChevronDown className="h-3.5 w-3.5 mr-1" />
+                        ) : (
                           <ChevronRight className="h-3.5 w-3.5 mr-1" />
-                          {q.label}
-                        </Button>
-                      </TableHead>
-                    ) : (
-                      q.months.map((m, idx) => (
-                        <TableHead key={m} className="text-center min-w-[110px] text-xs font-medium text-white/80 py-2">
-                          {idx === 0 ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => toggleQuarter(q.quarter)}
-                              className="font-semibold hover:bg-white/10 text-xs h-8 text-white/90"
-                            >
-                              <ChevronDown className="h-3.5 w-3.5 mr-1" />
-                              {MONTH_NAMES_SHORT[m - 1]}
-                            </Button>
-                          ) : (
-                            MONTH_NAMES_SHORT[m - 1]
-                          )}
-                        </TableHead>
-                      ))
-                    )}
-                  </React.Fragment>
-                ))}
-                <TableHead className="text-center min-w-[120px] bg-primary/30 font-semibold text-xs text-white py-2">
+                        )}
+                        {q.label}
+                        {isExpanded && (
+                          <span className="ml-1 text-[10px] opacity-70">(ativo)</span>
+                        )}
+                      </Button>
+                    </TableHead>
+                  );
+                })}
+                <TableHead rowSpan={2} className="text-center min-w-[120px] bg-primary/30 font-semibold text-xs text-white py-2">
                   Total
                 </TableHead>
-                <TableHead className="text-center min-w-[110px] bg-primary/20 font-medium text-xs text-white/90 py-2">
+                <TableHead rowSpan={2} className="text-center min-w-[110px] bg-primary/20 font-medium text-xs text-white/90 py-2">
                   Média
                 </TableHead>
+              </TableRow>
+              {/* Row 2: Month names (only for expanded quarters) */}
+              <TableRow className="bg-[hsl(215_50%_22%)] hover:bg-[hsl(215_50%_22%)] border-b-0">
+                {QUARTERS.map((q) => {
+                  if (!expandedQuarters.includes(q.quarter)) return null;
+                  return q.months.map((m) => (
+                    <TableHead
+                      key={m}
+                      className="text-center min-w-[110px] text-xs font-medium text-white/80 py-1.5 border-l border-white/5"
+                    >
+                      {MONTH_NAMES_SHORT[m - 1]}
+                    </TableHead>
+                  ));
+                })}
               </TableRow>
             </TableHeader>
             <TableBody>
