@@ -74,3 +74,6 @@ verify_jwt = false
 
 [functions.sync-bagy]
 verify_jwt = false
+
+[functions.generate-shipping-insights]
+verify_jwt = false
