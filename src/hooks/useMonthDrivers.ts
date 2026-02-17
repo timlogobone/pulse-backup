@@ -86,7 +86,7 @@ export function calculateMetricsFromDrivers(driver: Partial<MonthDriver>): Calcu
   const roas_billed = spend_total > 0 ? revenue_billed / spend_total : 0;
   const cpa = orders_captured > 0 ? spend_total / orders_captured : 0;
   const cac = orders_acquisition > 0 ? spend_total / orders_acquisition : 0;
-  const pct_media = revenue_captured > 0 ? (spend_total / revenue_captured) * 100 : 0;
+  const pct_media = revenue_billed > 0 ? (spend_total / revenue_billed) * 100 : 0;
 
   // Percentage breakdown
   const pct_acquisition = (1 - retentionRate) * 100;
