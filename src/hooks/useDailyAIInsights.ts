@@ -52,6 +52,7 @@ interface UseDailyAIInsightsInput {
   mtdTotals: MtdTotals;
   plannedData: PlannedData | null;
   weeklyMetrics: WeeklyMetric[];
+  accountName?: string;
 }
 
 export interface UseDailyAIInsightsResult {
@@ -78,7 +79,7 @@ function generateStableDataHash(input: UseDailyAIInsightsInput): string {
 }
 
 export function useDailyAIInsights(input: UseDailyAIInsightsInput): UseDailyAIInsightsResult {
-  const { year, month, currentDay, daysInMonth, mtdTotals, plannedData, weeklyMetrics } = input;
+  const { year, month, currentDay, daysInMonth, mtdTotals, plannedData, weeklyMetrics, accountName } = input;
 
   const dataHash = useMemo(() => generateStableDataHash(input), [
     input.year, input.month, input.currentDay,
@@ -97,6 +98,7 @@ export function useDailyAIInsights(input: UseDailyAIInsightsInput): UseDailyAIIn
         month,
         currentDay,
         daysInMonth,
+        accountName,
         mtd: {
           revenue: mtdTotals.revenue || 0,
           spend: mtdTotals.spend || 0,
