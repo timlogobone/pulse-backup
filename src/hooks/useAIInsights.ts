@@ -30,6 +30,8 @@ interface UseAIInsightsInput {
   monthDrivers: MonthDriver[] | null;
   executedData: Record<number, ExecutedDataMonth>;
   year: number;
+  segment?: string | null;
+  historicalDrivers?: MonthDriver[] | null;
 }
 
 export interface UseAIInsightsResult {
@@ -59,13 +61,37 @@ function generateStableDataHash(
   return `${Math.round(driverSum)}-${Math.round(executedSum)}`;
 }
 
+// Build monthly breakdown for AI
+function buildMonthlyBreakdown(monthDrivers: MonthDriver[] | null) {
+  if (!monthDrivers || monthDrivers.length === 0) return [];
+  return monthDrivers.map((d) => {
+    const m = calculateMetricsFromDrivers(d);
+    return {
+      month: d.month,
+      revenue_captured: Math.round(m.revenue_captured),
+      revenue_billed: Math.round(m.revenue_billed),
+      spend_total: Math.round(m.spend_total),
+      sessions_total: Math.round(m.sessions_total),
+      orders_captured: Math.round(m.orders_captured),
+      ticket: Math.round(d.ticket || 0),
+      conv_rate: +(d.conv_rate || 0).toFixed(2),
+      retention_rate: +(d.retention_rate || 0).toFixed(1),
+      approval_rate: +(d.approval_rate || 0).toFixed(1),
+      cps_media: +(d.cps_media || 0).toFixed(2),
+      roas: m.spend_total > 0 ? +(m.revenue_captured / m.spend_total).toFixed(2) : 0,
+    };
+  }).sort((a, b) => a.month - b.month);
+}
+
 // Aggregate data for the AI prompt
 function aggregateDataForAI(
   monthDrivers: MonthDriver[] | null,
   executedData: Record<number, ExecutedDataMonth>,
-  year: number
+  year: number,
+  segment?: string | null,
+  historicalDrivers?: MonthDriver[] | null
 ) {
-  // Aggregate planned data from drivers
+  // Aggregate planned totals
   let totalPlannedRevenue = 0;
   let totalPlannedSpend = 0;
   let totalPlannedOrders = 0;
@@ -118,8 +144,39 @@ function aggregateDataForAI(
     }
   }
 
+  // Historical year totals
+  let historicalTotals = null;
+  const historicalMonthly = buildMonthlyBreakdown(historicalDrivers);
+  if (historicalDrivers && historicalDrivers.length > 0) {
+    let hRevenue = 0, hSpend = 0, hOrders = 0, hSessions = 0;
+    let hRetSum = 0, hConvSum = 0, hTicketSum = 0, hCount = 0;
+    for (const d of historicalDrivers) {
+      const m = calculateMetricsFromDrivers(d);
+      hRevenue += m.revenue_captured;
+      hSpend += m.spend_total;
+      hOrders += m.orders_captured;
+      hSessions += m.sessions_total;
+      hRetSum += d.retention_rate || 0;
+      hConvSum += d.conv_rate || 0;
+      hTicketSum += d.ticket || 0;
+      hCount++;
+    }
+    historicalTotals = {
+      year: year - 1,
+      totalRevenue: hRevenue,
+      totalSpend: hSpend,
+      totalOrders: hOrders,
+      totalSessions: hSessions,
+      avgRetentionRate: hCount > 0 ? hRetSum / hCount : 0,
+      avgConvRate: hCount > 0 ? hConvSum / hCount : 0,
+      avgTicket: hCount > 0 ? hTicketSum / hCount : 0,
+      roas: hSpend > 0 ? hRevenue / hSpend : 0,
+    };
+  }
+
   return {
     year,
+    segment: segment || "fashion",
     planned: {
       totalRevenue: totalPlannedRevenue,
       totalSpend: totalPlannedSpend,
@@ -132,6 +189,9 @@ function aggregateDataForAI(
       avgCpsMedia: driverCount > 0 ? cpsSum / driverCount : 0,
       plannedRoas,
     },
+    plannedMonthly: buildMonthlyBreakdown(monthDrivers),
+    historical: historicalTotals,
+    historicalMonthly: historicalMonthly.length > 0 ? historicalMonthly : null,
     executed: {
       totalRevenue: totalExecutedRevenue,
       totalSpend: totalExecutedSpend,
@@ -145,7 +205,7 @@ function aggregateDataForAI(
   };
 }
 
-export function useAIInsights({ monthDrivers, executedData, year }: UseAIInsightsInput): UseAIInsightsResult {
+export function useAIInsights({ monthDrivers, executedData, year, segment, historicalDrivers }: UseAIInsightsInput): UseAIInsightsResult {
   const [hasRequested, setHasRequested] = useState(false);
 
   // Generate stable hash to detect data changes
@@ -164,7 +224,7 @@ export function useAIInsights({ monthDrivers, executedData, year }: UseAIInsight
   const query = useQuery({
     queryKey: ["ai-insights", year, dataHash],
     queryFn: async (): Promise<AIInsightsResponse> => {
-      const aggregated = aggregateDataForAI(monthDrivers, executedData, year);
+      const aggregated = aggregateDataForAI(monthDrivers, executedData, year, segment, historicalDrivers);
 
       const { data, error } = await supabase.functions.invoke("generate-planning-insights", {
         body: aggregated,
@@ -199,7 +259,7 @@ export function useAIInsights({ monthDrivers, executedData, year }: UseAIInsight
     isError: query.isError,
     refetch: query.refetch,
     generate,
-    hasGenerated: hasRequested && !!query.data,
-    dataUpdatedAt: query.dataUpdatedAt,
+    hasGenerated: hasRequested,
+    dataUpdatedAt: query.dataUpdatedAt || undefined,
   };
 }

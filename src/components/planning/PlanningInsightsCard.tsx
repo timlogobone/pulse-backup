@@ -25,6 +25,8 @@ interface PlanningInsightsCardProps {
   monthDrivers: MonthDriver[] | null;
   executedData: Record<number, ExecutedDataMonth>;
   year: number;
+  segment?: string | null;
+  historicalDrivers?: MonthDriver[] | null;
 }
 
 interface InsightDisplay {
@@ -138,6 +140,8 @@ export function PlanningInsightsCard({
   monthDrivers,
   executedData,
   year,
+  segment,
+  historicalDrivers,
 }: PlanningInsightsCardProps) {
   const { 
     data: aiInsights, 
@@ -152,6 +156,8 @@ export function PlanningInsightsCard({
     monthDrivers,
     executedData,
     year,
+    segment,
+    historicalDrivers,
   });
 
   // Use AI insights if available, otherwise fallback to static when generated

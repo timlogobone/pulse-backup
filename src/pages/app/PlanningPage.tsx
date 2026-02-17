@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { usePlanningData, useMonthlyExecuted } from "@/hooks/usePlanningData";
 import { useMonthDrivers, MonthDriver, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
 import { useManualKpi } from "@/hooks/useManualKpi";
+import { useAccount } from "@/contexts/AccountContext";
 import { PlanningInsightsCard } from "@/components/planning/PlanningInsightsCard";
 import { PlanningFilters } from "@/components/planning/PlanningFilters";
 import { MetricDriversRow } from "@/components/planning/MetricDriversRow";
@@ -19,6 +20,7 @@ import { Separator } from "@/components/ui/separator";
 import { MONTH_NAMES } from "@/lib/constants";
 
 export default function PlanningPage() {
+  const { currentAccount } = useAccount();
   const currentYear = new Date().getFullYear();
   const currentMonth = new Date().getMonth() + 1;
   
@@ -244,7 +246,9 @@ export default function PlanningPage() {
         <PlanningInsightsCard 
           monthDrivers={monthDrivers || null}
           executedData={executedDataByMonth}
-          year={selectedYear} 
+          year={selectedYear}
+          segment={currentAccount?.segment}
+          historicalDrivers={previousYearDrivers || null}
         />
 
         {/* Filters with Month Selector */}
