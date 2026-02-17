@@ -44,6 +44,7 @@ export interface DailyKPI {
   cps_media: number | null;
   pct_sessions_media: number | null;
   // Integration metadata
+  revenue_captured: number;
   revenue_products?: number;
   orders_captured?: number;
   orders_invoiced?: number;
@@ -187,6 +188,7 @@ function getEmptyDailyKPI(accountId: string, dateStr: string): DailyKPI {
     cps_tiktok: null,
     cps_media: null,
     pct_sessions_media: null,
+    revenue_captured: 0,
   };
 }
 
@@ -305,6 +307,7 @@ export function useDailyData(year: number, month: number) {
         conversoes_meta: Number(existing.conversoes_meta) || 0,
         conversoes_google: Number(existing.conversoes_google) || 0,
         // Keep integration metadata for sync indicator
+        revenue_captured: Number(existing.revenue_captured) || Number(existing.revenue) || 0,
         revenue_products: Number((existing as any).revenue_products) || 0,
         orders_captured: Number((existing as any).orders_captured) || 0,
         orders_invoiced: Number((existing as any).orders_invoiced) || 0,
@@ -318,6 +321,7 @@ export function useDailyData(year: number, month: number) {
   // Calculate MTD totals
   const mtdTotals = {
     revenue: allDays.reduce((sum, d) => sum + (d.revenue || 0), 0),
+    revenue_captured: allDays.reduce((sum, d) => sum + (d.revenue_captured || 0), 0),
     spend: allDays.reduce((sum, d) => sum + (d.spend || 0), 0),
     sessions: allDays.reduce((sum, d) => sum + (d.sessions || 0), 0),
     orders_paid: allDays.reduce((sum, d) => sum + (d.orders_paid || 0), 0),
