@@ -327,27 +327,37 @@ export function PlanningDataTable({
                 </TableHead>
                 {QUARTERS.map((q) => (
                   <React.Fragment key={q.quarter}>
-                    <TableHead className="text-center min-w-[100px] text-white/90">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => toggleQuarter(q.quarter)}
-                        className="font-semibold hover:bg-white/10 text-xs h-8 text-white/90"
-                      >
-                        {expandedQuarters.includes(q.quarter) ? (
-                          <ChevronDown className="h-3.5 w-3.5 mr-1" />
-                        ) : (
+                    {!expandedQuarters.includes(q.quarter) ? (
+                      <TableHead className="text-center min-w-[100px] text-white/90">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => toggleQuarter(q.quarter)}
+                          className="font-semibold hover:bg-white/10 text-xs h-8 text-white/90"
+                        >
                           <ChevronRight className="h-3.5 w-3.5 mr-1" />
-                        )}
-                        {q.label}
-                      </Button>
-                    </TableHead>
-                    {expandedQuarters.includes(q.quarter) &&
-                      q.months.map((m) => (
+                          {q.label}
+                        </Button>
+                      </TableHead>
+                    ) : (
+                      q.months.map((m, idx) => (
                         <TableHead key={m} className="text-center min-w-[110px] text-xs font-medium text-white/80 py-2">
-                          {MONTH_NAMES_SHORT[m - 1]}
+                          {idx === 0 ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => toggleQuarter(q.quarter)}
+                              className="font-semibold hover:bg-white/10 text-xs h-8 text-white/90"
+                            >
+                              <ChevronDown className="h-3.5 w-3.5 mr-1" />
+                              {MONTH_NAMES_SHORT[m - 1]}
+                            </Button>
+                          ) : (
+                            MONTH_NAMES_SHORT[m - 1]
+                          )}
                         </TableHead>
-                      ))}
+                      ))
+                    )}
                   </React.Fragment>
                 ))}
                 <TableHead className="text-center min-w-[120px] bg-primary/30 font-semibold text-xs text-white py-2">
@@ -417,16 +427,14 @@ export function PlanningDataTable({
                       {/* Quarter columns with expandable months */}
                       {QUARTERS.map((q) => (
                         <React.Fragment key={q.quarter}>
-                          {/* Quarter summary cell - only show when collapsed */}
-                          <TableCell className="text-center p-2 bg-muted/10">
-                            {!expandedQuarters.includes(q.quarter) ? (
+                          {/* Quarter summary cell - only when collapsed */}
+                          {!expandedQuarters.includes(q.quarter) && (
+                            <TableCell className="text-center p-2 bg-muted/10">
                               <span className="text-sm tabular-nums font-medium">
                                 {formatValue(getQuarterValue(q.quarter, metric), metric.type)}
                               </span>
-                            ) : (
-                              <span className="text-xs text-muted-foreground/50">—</span>
-                            )}
-                          </TableCell>
+                            </TableCell>
+                          )}
 
                           {/* Expanded month cells */}
                           {expandedQuarters.includes(q.quarter) &&
