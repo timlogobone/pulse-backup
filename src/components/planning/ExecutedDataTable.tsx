@@ -277,7 +277,7 @@ export function ExecutedDataTable({
   previousYearExecutedData,
 }: ExecutedDataTableProps) {
   const [expandedQuarters, setExpandedQuarters] = useState<number[]>([1]);
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
   const [viewFilter, setViewFilter] = useState<ViewFilter>("all");
 
