@@ -59,6 +59,11 @@ interface DailyScenarioDashboardProps {
   onRevenueModeChange: (mode: RevenueMode) => void;
 }
 
+const MODE_LABELS = {
+  captured: { daily: "Captação Diária p/ Meta", remaining: "Falta Captar", target: "Meta Captação" },
+  billed: { daily: "Fat. Diário p/ Meta", remaining: "Falta Faturar", target: "Meta Faturamento" },
+} as const;
+
 function formatCurrency(value: number, decimals = 0): string {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
@@ -201,9 +206,7 @@ function ProjectionRange({ projection }: { projection: ProjectionResult }) {
 
 export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange }: DailyScenarioDashboardProps) {
   const { mtd, planned, daysInMonth, currentDay, weeklyMetrics = [], allDays = [] } = data;
-  
-  const isCaptured = revenueMode === "captured";
-  const revenueLabel = isCaptured ? "Meta Captação" : "Meta Faturamento";
+  const labels = MODE_LABELS[revenueMode];
   
   // Calculate pro-rata values
   const proRataFactor = currentDay / daysInMonth;
@@ -293,7 +296,7 @@ export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange 
             <>
               {/* Meta with Progress Ring */}
               <div className="flex items-center justify-between py-1 border-b border-border/30">
-                <span className="text-xs text-muted-foreground">{revenueLabel}</span>
+                <span className="text-xs text-muted-foreground">{labels.target}</span>
                 <div className="flex items-center gap-2">
                   <span className="tabular-nums text-xs font-medium">
                     {formatCurrency(planned.revenue, 0)}
@@ -367,7 +370,7 @@ export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange 
                   const t = 1 / (1 + 0.2316419 * Math.abs(zScore));
                   const d = 0.3989423 * Math.exp(-zScore * zScore / 2);
                   const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
-                  probability = zScore > 0 ? (1 - p) : p;
+                  probability = zScore > 0 ? p : (1 - p);
                 } else if (avgDaily > 0 && neededDaily <= avgDaily) {
                   probability = 0.7;
                 }
@@ -398,7 +401,7 @@ export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange 
               })()}
 
               <MetricRow 
-                label="Fat. Diário p/ Meta" 
+                label={labels.daily} 
                 value={dailyProjections.revenue > 0 ? dailyProjections.revenue : 0} 
                 unit="currency" 
               />
@@ -419,7 +422,7 @@ export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange 
                 </span>
               </div>
               <div className="flex items-center justify-between py-1 border-b border-border/30">
-                <span className="text-xs text-muted-foreground">Falta Faturar</span>
+                <span className="text-xs text-muted-foreground">{labels.remaining}</span>
                 <span className="tabular-nums text-xs font-bold">
                   {formatCurrency(Math.max(0, (planned?.revenue || 0) - mtd.revenue), 0)}
                 </span>
