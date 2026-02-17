@@ -221,7 +221,7 @@ export function useDailyAIInsights(input: UseDailyAIInsightsInput): UseDailyAIIn
         }));
 
       // Build daily_table (last 14 days max to keep payload reasonable)
-      const recentDays = allDays.slice(-14);
+      const recentDays = (allDays || []).slice(-14);
       const daily_table = recentDays.map((d, idx) => {
         const dayNum = parseInt(d.date.split("-")[2], 10);
         return {
