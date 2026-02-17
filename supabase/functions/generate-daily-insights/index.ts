@@ -57,8 +57,16 @@ REGRAS DE CONTEÚDO:
 5) DECISÃO: UMA decisão principal com Opção A vs B, trade-off claro.
 6) Use bullets curtos. Sem parágrafo longo. Máximo 1 linha por bullet.
 
+REGRA CRÍTICA DE COMPARAÇÃO SEMANAL:
+- A semana atual (is_current=true) é INCOMPLETA. NUNCA compare totais brutos de uma semana incompleta vs uma semana completa.
+- Use SEMPRE as médias diárias (revenue_daily_avg, spend_daily_avg, orders_daily_avg) para comparar semanas.
+- Exemplo CORRETO: "Média diária de receita em W3 (R$ 5.200/dia em 3 dias) está 12% acima da média de W2 (R$ 4.640/dia em 7 dias)"
+- Exemplo ERRADO: "W3 faturou R$ 15.600 vs R$ 32.480 de W2" — isso é enganoso porque W3 tem menos dias.
+- Quando a semana atual tiver poucos dias (1-2), sinalize que a amostra é pequena e foque mais na tendência dos últimos dias da daily_table.
+
 ANÁLISE OBRIGATÓRIA:
-- Compare semana atual vs semana anterior (W atual vs W-1)
+- Compare médias diárias entre semanas (W atual vs W-1), nunca totais brutos
+- Analise tendência dos últimos 3-5 dias na daily_table para detectar aceleração ou desaceleração
 - Identifique qual ALAVANCA (tráfego/conversão/ticket/investimento) está mais defasada
 - Separe saúde por canal (Meta vs Google vs Orgânico)
 - NUNCA recomende aumentar gasto se: volume baixo OU tracking suspeito OU risco saturação

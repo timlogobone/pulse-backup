@@ -209,16 +209,35 @@ export function useDailyAIInsights(input: UseDailyAIInsightsInput): UseDailyAIIn
         required_daily_orders: requiredDailyOrders,
       } : null;
 
-      // Build weekly_comparison
+      // Build weekly_comparison — normalize by days to avoid incomplete-week bias
+      const currentWeekNum = Math.ceil(currentDay / 7);
       const weekly_comparison = weeklyMetrics
         .filter(w => w.revenue > 0 || w.spend > 0)
-        .map(w => ({
-          week: `W${w.week}`,
-          revenue: w.revenue,
-          spend: w.spend,
-          roas: w.roas,
-          orders: w.orders,
-        }));
+        .map(w => {
+          const isCurrentWeek = w.week === currentWeekNum;
+          // Calculate days in this week
+          const weekStart = (w.week - 1) * 7 + 1;
+          const weekEnd = Math.min(w.week * 7, daysInMonth);
+          const totalDaysInWeek = weekEnd - weekStart + 1;
+          const daysElapsed = isCurrentWeek
+            ? currentDay - weekStart + 1
+            : totalDaysInWeek;
+
+          return {
+            week: `W${w.week}`,
+            is_current: isCurrentWeek,
+            days_elapsed: daysElapsed,
+            days_total: totalDaysInWeek,
+            revenue_total: w.revenue,
+            spend_total: w.spend,
+            orders_total: w.orders || 0,
+            roas: w.roas,
+            // Daily averages for fair comparison
+            revenue_daily_avg: daysElapsed > 0 ? Math.round(w.revenue / daysElapsed) : 0,
+            spend_daily_avg: daysElapsed > 0 ? Math.round(w.spend / daysElapsed) : 0,
+            orders_daily_avg: daysElapsed > 0 ? Math.round((w.orders || 0) / daysElapsed) : 0,
+          };
+        });
 
       // Build daily_table (last 14 days max to keep payload reasonable)
       const recentDays = (allDays || []).slice(-14);
