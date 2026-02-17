@@ -48,6 +48,7 @@ interface MorningBriefingProps {
   mtdTotals: MtdTotals;
   plannedData: PlannedData | null;
   weeklyMetrics: WeeklyMetric[];
+  accountName?: string;
 }
 
 function getGreeting(): string {
@@ -107,6 +108,7 @@ export function MorningBriefing({
   mtdTotals,
   plannedData,
   weeklyMetrics,
+  accountName,
 }: MorningBriefingProps) {
   const {
     data: aiInsights,
@@ -124,6 +126,7 @@ export function MorningBriefing({
     mtdTotals,
     plannedData,
     weeklyMetrics,
+    accountName,
   });
 
   const insights = aiInsights || (isError ? generateStaticBriefing(mtdTotals, plannedData, currentDay, daysInMonth) : null);
@@ -148,10 +151,10 @@ export function MorningBriefing({
             </div>
             <div>
               <h3 className="text-sm font-semibold text-foreground">
-                {greeting} — {MONTHS_PT[month - 1]} {year}, dia {currentDay}
+                {greeting}{accountName ? ` — ${accountName}` : ""} — {MONTHS_PT[month - 1]} {year}, dia {currentDay}
               </h3>
               <p className="text-xs text-muted-foreground">
-                Análise gerada automaticamente
+                COO Cognitivo · Análise automática
                 {timestampLabel && <> · <Clock className="h-3 w-3 inline" /> {timestampLabel}</>}
               </p>
             </div>
@@ -182,9 +185,9 @@ export function MorningBriefing({
         ) : insights ? (
           <div className="grid gap-3 md:grid-cols-3">
             {[
-              { icon: Brain, label: "O que aconteceu", data: insights.diagnosis },
-              { icon: AlertTriangle, label: "Onde estamos", data: insights.risk },
-              { icon: Target, label: "O que fazer AGORA", data: insights.priority },
+              { icon: Brain, label: "Diagnóstico", data: insights.diagnosis },
+              { icon: AlertTriangle, label: "Risco", data: insights.risk },
+              { icon: Target, label: "Missão do Dia", data: insights.priority },
             ].map(({ icon: Icon, label, data }) => (
               <div
                 key={label}

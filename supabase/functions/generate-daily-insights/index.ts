@@ -10,6 +10,7 @@ interface DailyInsightRequest {
   month: number;
   currentDay: number;
   daysInMonth: number;
+  accountName?: string;
   mtd: {
     revenue: number;
     spend: number;
@@ -56,9 +57,8 @@ serve(async (req) => {
       throw new Error("LOVABLE_API_KEY is not configured");
     }
 
-    const { year, month, currentDay, daysInMonth, mtd, planned, weeklyMetrics, channels } = payload;
+    const { year, month, currentDay, daysInMonth, mtd, planned, weeklyMetrics, channels, accountName } = payload;
 
-    // Calculate gaps and projections
     const daysRemaining = daysInMonth - currentDay;
     const pctMonthComplete = (currentDay / daysInMonth) * 100;
     
@@ -75,11 +75,22 @@ serve(async (req) => {
       dailyRevenueNeeded = daysRemaining > 0 ? revenueRemaining / daysRemaining : 0;
     }
 
-    // Channel analysis
+    // Lever analysis
+    let bottleneck = "Não identificado";
+    if (planned && planned.revenue > 0) {
+      const proRata = currentDay / daysInMonth;
+      const gaps: Array<{lever: string; gap: number}> = [];
+      if (planned.sessions > 0) gaps.push({ lever: "Tráfego (Sessões)", gap: ((mtd.sessions - planned.sessions * proRata) / (planned.sessions * proRata)) * 100 });
+      if ((planned as any).conv_rate > 0 && mtd.convRate) gaps.push({ lever: "Conversão", gap: ((mtd.convRate - (planned as any).conv_rate) / (planned as any).conv_rate) * 100 });
+      if ((planned as any).ticket > 0 && mtd.ticket) gaps.push({ lever: "Ticket Médio", gap: ((mtd.ticket - (planned as any).ticket) / (planned as any).ticket) * 100 });
+      if (planned.spend > 0) gaps.push({ lever: "Investimento", gap: ((mtd.spend - planned.spend * proRata) / (planned.spend * proRata)) * 100 });
+      const worst = gaps.filter(g => g.gap < 0).sort((a, b) => a.gap - b.gap);
+      if (worst.length > 0) bottleneck = `${worst[0].lever} (${worst[0].gap.toFixed(0)}% abaixo do ideal)`;
+    }
+
     const totalSpend = mtd.spend || 0;
     const metaPct = totalSpend > 0 ? (channels.spendMeta / totalSpend) * 100 : 0;
     const googlePct = totalSpend > 0 ? (channels.spendGoogle / totalSpend) * 100 : 0;
-    
     const totalSessions = mtd.sessions || 0;
     const organicPct = totalSessions > 0 ? (channels.sessionsOrganic / totalSessions) * 100 : 0;
 
@@ -89,44 +100,55 @@ serve(async (req) => {
     const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", 
                         "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
-    const systemPrompt = `Você é um analista de performance de e-commerce brasileiro especializado em análise diária.
-Analise os dados do mês atual e forneça insights táticos acionáveis.
-Seja direto, específico e quantitativo. Use linguagem profissional em português brasileiro.
-Limite cada insight a no máximo 180 caracteres.`;
+    const acctLabel = accountName ? `${accountName} — ` : "";
+
+    const systemPrompt = `Você é o COO (Chief Operating Officer) de e-commerce da conta "${accountName || "Conta"}".
+Seu papel: fornecer missões diárias acionáveis com impacto estimado.
+Regras:
+- Cada missão deve ter: AÇÃO (verbo imperativo) + MOTIVO (evidência numérica) + IMPACTO ESPERADO (estimativa).
+- Máximo 3 missões, priorizadas pelo impacto financeiro.
+- Cite números reais do payload. Nunca invente dados.
+- Linguagem direta, profissional, português brasileiro.
+- Considere o gargalo principal (alavanca): ${bottleneck}.
+- Limite cada insight a no máximo 250 caracteres.`;
 
     const weeklyBreakdown = weeklyMetrics
       .filter(w => w.revenue > 0 || w.spend > 0)
       .map(w => `- Semana ${w.week}: Receita ${formatCurrency(w.revenue)}, ROAS ${w.roas?.toFixed(1) || "N/A"}x`)
       .join("\n");
 
-    const userPrompt = `Analise os dados de ${monthNames[month - 1]} ${year} e forneça 3 insights táticos:
-
-CONTEXTO: Dia ${currentDay} de ${daysInMonth} (${pctMonthComplete.toFixed(0)}% do mês)
+    const userPrompt = `${acctLabel}${monthNames[month - 1]} ${year} — Controle Diário (Dia ${currentDay}/${daysInMonth})
 
 PERFORMANCE MTD:
-- Receita Realizada: ${formatCurrency(mtd.revenue)}
-- Meta do Mês: ${planned ? formatCurrency(planned.revenue) : "Não definida"}
+- Receita: ${formatCurrency(mtd.revenue)} | Meta: ${planned ? formatCurrency(planned.revenue) : "N/D"}
 - Gap vs Pro-Rata: ${revenueGap >= 0 ? "+" : ""}${revenueGap.toFixed(1)}%
-- Projeção de Fechamento: ${formatCurrency(projectedRevenue)}
-- Receita Diária Necessária: ${formatCurrency(dailyRevenueNeeded)}
-- Investimento MTD: ${formatCurrency(mtd.spend)}
+- Projeção: ${formatCurrency(projectedRevenue)}
+- Fat. Diário Necessário: ${formatCurrency(dailyRevenueNeeded)}
+- Investimento: ${formatCurrency(mtd.spend)} | Meta: ${planned ? formatCurrency(planned.spend) : "N/D"}
 - ROAS: ${mtd.roas?.toFixed(1) || "N/A"}x | Meta: ${planned?.roas?.toFixed(1) || "N/A"}x
-- Sessões: ${mtd.sessions.toLocaleString("pt-BR")}
-- Taxa de Conversão: ${mtd.convRate?.toFixed(2) || "N/A"}%
-- Ticket Médio: ${formatCurrency(mtd.ticket || 0)}
+- Sessões: ${mtd.sessions.toLocaleString("pt-BR")} | Meta: ${planned ? planned.sessions.toLocaleString("pt-BR") : "N/D"}
+- Conversão: ${mtd.convRate?.toFixed(2) || "N/A"}%
+- Ticket: ${formatCurrency(mtd.ticket || 0)}
 - Pedidos: ${mtd.orders.toLocaleString("pt-BR")}
 
+GARGALO PRINCIPAL: ${bottleneck}
+
 TENDÊNCIA SEMANAL:
-${weeklyBreakdown || "Sem dados semanais disponíveis"}
+${weeklyBreakdown || "Sem dados"}
 
-CANAIS DE INVESTIMENTO:
-- Meta Ads: ${metaPct.toFixed(0)}% do spend (${formatCurrency(channels.spendMeta)})
-- Google Ads: ${googlePct.toFixed(0)}% do spend (${formatCurrency(channels.spendGoogle)})
-- Sessões Orgânicas: ${organicPct.toFixed(0)}% do tráfego
+CANAIS:
+- Meta Ads: ${metaPct.toFixed(0)}% spend (${formatCurrency(channels.spendMeta)})
+- Google Ads: ${googlePct.toFixed(0)}% spend (${formatCurrency(channels.spendGoogle)})
+- Orgânico: ${organicPct.toFixed(0)}% sessões
 
-Dias restantes no mês: ${daysRemaining}
+Dias restantes: ${daysRemaining}
 
-Retorne exatamente 3 insights usando a função daily_insights.`;
+Forneça:
+1. DIAGNÓSTICO: status do mês com evidência numérica e trade-off principal
+2. RISCO: projeção quantitativa e cenário de não-ação
+3. MISSÃO PRIORITÁRIA: ação específica com impacto estimado em R$
+
+Use a função daily_insights.`;
 
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
@@ -145,54 +167,51 @@ Retorne exatamente 3 insights usando a função daily_insights.`;
             type: "function",
             function: {
               name: "daily_insights",
-              description: "Retorna 3 insights táticos sobre a performance diária do mês",
+              description: "Retorna diagnóstico COO com missões acionáveis",
               parameters: {
                 type: "object",
                 properties: {
                   diagnosis: {
                     type: "object",
-                    description: "Diagnóstico da performance MTD",
+                    description: "Diagnóstico do status do mês com evidência numérica",
                     properties: {
                       message: {
                         type: "string",
-                        description: "Análise do status atual do mês (max 180 chars)",
+                        description: "Status + evidência + trade-off (max 250 chars)",
                       },
                       severity: {
                         type: "string",
                         enum: ["low", "medium", "high"],
-                        description: "low=on track, medium=atenção, high=crítico",
                       },
                     },
                     required: ["message", "severity"],
                   },
                   risk: {
                     type: "object",
-                    description: "Risco de não bater a meta mensal",
+                    description: "Risco quantitativo e cenário de não-ação",
                     properties: {
                       message: {
                         type: "string",
-                        description: "Projeção e risco de gap (max 180 chars)",
+                        description: "Projeção + consequência de inação (max 250 chars)",
                       },
                       severity: {
                         type: "string",
                         enum: ["low", "medium", "high"],
-                        description: "low=tranquilo, medium=atenção, high=crítico",
                       },
                     },
                     required: ["message", "severity"],
                   },
                   priority: {
                     type: "object",
-                    description: "Ação prioritária para os próximos dias",
+                    description: "Missão prioritária: AÇÃO + MOTIVO + IMPACTO em R$",
                     properties: {
                       message: {
                         type: "string",
-                        description: "Recomendação tática (max 180 chars)",
+                        description: "Verbo imperativo + evidência + impacto estimado (max 250 chars)",
                       },
                       severity: {
                         type: "string",
                         enum: ["low", "medium", "high"],
-                        description: "low=oportunidade, medium=importante, high=urgente",
                       },
                     },
                     required: ["message", "severity"],
@@ -230,10 +249,7 @@ Retorne exatamente 3 insights usando a função daily_insights.`;
 
     const result = await response.json();
 
-    // Extract tool call result - handle multiple response formats
     let insights;
-    
-    // Try tool_calls first (expected format)
     const toolCall = result.choices?.[0]?.message?.tool_calls?.[0];
     if (toolCall?.function?.arguments) {
       try {
@@ -243,12 +259,10 @@ Retorne exatamente 3 insights usando a função daily_insights.`;
       }
     }
     
-    // Fallback: try parsing from content if tool_calls not present
     if (!insights) {
       const content = result.choices?.[0]?.message?.content;
       if (content) {
         try {
-          // Try to extract JSON from content
           const jsonMatch = content.match(/\{[\s\S]*\}/);
           if (jsonMatch) {
             insights = JSON.parse(jsonMatch[0]);
@@ -259,11 +273,8 @@ Retorne exatamente 3 insights usando a função daily_insights.`;
       }
     }
     
-    // Validate insights structure
     if (!insights || !insights.diagnosis || !insights.risk || !insights.priority) {
       console.error("Invalid insights structure:", JSON.stringify(result, null, 2));
-      
-      // Return fallback insights
       insights = {
         diagnosis: {
           message: "Análise em processamento. Verifique os dados e tente novamente.",

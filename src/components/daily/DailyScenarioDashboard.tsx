@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { TrendingUp, TrendingDown, Target, Activity, Calendar, CheckCircle2, BarChart3, Sparkles } from "lucide-react";
+import { TrendingUp, TrendingDown, Target, Activity, Calendar, CheckCircle2, BarChart3, Sparkles, Gauge } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { WeeklyMetricsTooltip } from "./WeeklyMetricsTooltip";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -332,12 +332,12 @@ export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange 
         </CardContent>
       </Card>
 
-      {/* Card 3: Projeções Diárias */}
+      {/* Card 3: Projeções + Pacing Score */}
       <Card className="glass-card border-amber-500/20">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium flex items-center gap-2">
             <Calendar className="h-4 w-4 text-amber-500" />
-            <span>Projeções Diárias</span>
+            <span>Projeções & Pacing</span>
             <span className="text-[10px] text-muted-foreground ml-auto">
               {currentDay}/{daysInMonth} dias
             </span>
@@ -346,6 +346,57 @@ export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange 
         <CardContent className="space-y-0">
           {dailyProjections ? (
             <>
+              {/* Pacing Score */}
+              {planned && planned.revenue > 0 && (() => {
+                const proRataTarget = (planned.revenue * currentDay) / daysInMonth;
+                const pacingRatio = proRataTarget > 0 ? (mtd.revenue / proRataTarget) : 0;
+                const pacingScore = Math.min(100, Math.round(pacingRatio * 100));
+                const scoreColor = pacingScore >= 90 ? "text-emerald-400" : pacingScore >= 70 ? "text-amber-400" : "text-red-400";
+                const scoreBg = pacingScore >= 90 ? "bg-emerald-500/10" : pacingScore >= 70 ? "bg-amber-500/10" : "bg-red-500/10";
+                const scoreLabel = pacingScore >= 90 ? "Saudável" : pacingScore >= 70 ? "Atenção" : "Risco";
+                
+                // Probability calculation using normal distribution approximation
+                const avgDaily = projection.daysWithData > 0 ? projection.mtd / projection.daysWithData : 0;
+                const needed = planned.revenue - mtd.revenue;
+                const daysLeft = daysInMonth - currentDay;
+                const neededDaily = daysLeft > 0 ? needed / daysLeft : 0;
+                let probability = 0;
+                if (avgDaily > 0 && projection.stdDev > 0 && daysLeft > 0) {
+                  const zScore = (neededDaily - avgDaily) / (projection.stdDev / Math.sqrt(daysLeft));
+                  // Simplified CDF approximation
+                  const t = 1 / (1 + 0.2316419 * Math.abs(zScore));
+                  const d = 0.3989423 * Math.exp(-zScore * zScore / 2);
+                  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+                  probability = zScore > 0 ? (1 - p) : p;
+                } else if (avgDaily > 0 && neededDaily <= avgDaily) {
+                  probability = 0.7;
+                }
+                const probPct = Math.min(99, Math.max(1, Math.round(probability * 100)));
+
+                return (
+                  <div className={cn("rounded-lg p-3 mb-2 -mx-1", scoreBg)}>
+                    <div className="flex items-center justify-between mb-1">
+                      <div className="flex items-center gap-1.5">
+                        <Gauge className={cn("h-4 w-4", scoreColor)} />
+                        <span className="text-xs font-semibold">Pacing Score</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className={cn("text-lg font-black tabular-nums", scoreColor)}>
+                          {pacingScore}
+                        </span>
+                        <span className={cn("text-[10px] font-bold px-1.5 py-0.5 rounded", scoreColor, scoreBg)}>
+                          {scoreLabel}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                      <span>Probabilidade de bater meta</span>
+                      <span className={cn("font-bold", scoreColor)}>{probPct}%</span>
+                    </div>
+                  </div>
+                );
+              })()}
+
               <MetricRow 
                 label="Fat. Diário p/ Meta" 
                 value={dailyProjections.revenue > 0 ? dailyProjections.revenue : 0} 
@@ -359,11 +410,6 @@ export function DailyScenarioDashboard({ data, revenueMode, onRevenueModeChange 
               <MetricRow 
                 label="Pedidos/Dia" 
                 value={dailyProjections.orders} 
-                unit="quantity"
-              />
-              <MetricRow 
-                label="Sessões/Dia" 
-                value={dailyProjections.sessions} 
                 unit="quantity"
               />
               <div className="flex items-center justify-between py-1 border-b border-border/30">

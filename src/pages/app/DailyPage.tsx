@@ -9,10 +9,12 @@ import { PlanningSection } from "@/components/daily/PlanningSection";
 import { BudgetEvolutionChart } from "@/components/daily/BudgetEvolutionChart";
 import { MorningBriefing } from "@/components/daily/MorningBriefing";
 import { AnomalyAlerts } from "@/components/daily/AnomalyAlerts";
+import { DailyLeverCard } from "@/components/daily/DailyLeverCard";
 import { useDailyData } from "@/hooks/useDailyData";
 import { useMonthDrivers, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
 import { useChannelAllocation } from "@/hooks/useChannelAllocation";
 import { useCampaignBudgets } from "@/hooks/useCampaignBudgets";
+import { useAccount } from "@/contexts/AccountContext";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -20,6 +22,7 @@ import { MONTHS_PT } from "@/lib/constants";
 import { getDaysInMonth } from "date-fns";
 
 export default function DailyPage() {
+  const { currentAccount } = useAccount();
   const today = new Date();
   const [selectedYear, setSelectedYear] = useState(today.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1);
@@ -183,6 +186,7 @@ export default function DailyPage() {
           month={selectedMonth}
           currentDay={currentDay}
           daysInMonth={daysInMonth}
+          accountName={currentAccount?.name}
           mtdTotals={{
             revenue: mtdTotals.revenue,
             spend: mtdTotals.spend,
@@ -207,14 +211,40 @@ export default function DailyPage() {
           }))}
         />
 
-        {/* Anomaly Alerts */}
-        <AnomalyAlerts
-          allDays={allDays}
-          currentDay={currentDay}
-          daysInMonth={daysInMonth}
-          plannedSpend={plannedData?.spend}
-          mtdSpend={mtdTotals.spend}
-        />
+        {/* Anomaly Alerts + Lever of the Day */}
+        <div className="space-y-3">
+          <AnomalyAlerts
+            allDays={allDays}
+            currentDay={currentDay}
+            daysInMonth={daysInMonth}
+            plannedSpend={plannedData?.spend}
+            mtdSpend={mtdTotals.spend}
+          />
+          <DailyLeverCard
+            mtd={{
+              revenue: mtdTotals.revenue,
+              spend: mtdTotals.spend,
+              orders_approved: mtdTotals.orders_approved,
+              sessions: mtdTotals.sessions,
+              conv_rate: mtdTotals.conv_rate ?? null,
+              ticket: mtdTotals.ticket ?? null,
+              roas: mtdTotals.roas ?? null,
+              cps: mtdTotals.cps ?? null,
+            }}
+            planned={plannedData ? {
+              revenue: plannedData.revenue,
+              spend: plannedData.spend,
+              orders: plannedData.orders,
+              sessions: plannedData.sessions,
+              conv_rate: plannedData.conv_rate,
+              ticket: plannedData.ticket,
+              roas: plannedData.roas,
+              cps: plannedData.cps,
+            } : null}
+            currentDay={currentDay}
+            daysInMonth={daysInMonth}
+          />
+        </div>
 
         {/* Grouped Daily Table */}
         <DailyTableGrouped 
