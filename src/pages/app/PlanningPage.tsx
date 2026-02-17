@@ -52,8 +52,9 @@ export default function PlanningPage() {
   // Fetch historical drivers from previous year for YoY comparison
   const { data: previousYearDrivers } = useMonthDrivers(selectedYear - 1);
 
-  // Fetch executed data for the selected year
+  // Fetch executed data for the selected year and previous year (for YoY)
   const { data: executedData, isLoading: isExecutedLoading } = useMonthlyExecuted(selectedYear);
+  const { data: previousYearExecutedData } = useMonthlyExecuted(selectedYear - 1);
 
   // Fetch manual KPI data
   const { dataByMonth: manualData, updateManualKpi, isLoading: isManualLoading } = useManualKpi(selectedYear);
@@ -116,6 +117,20 @@ export default function PlanningPage() {
 
     return result;
   }, [executedData]);
+
+  // Transform previous year executed data for YoY comparison in Atingimento
+  const previousYearExecutedByMonth = useMemo(() => {
+    if (!previousYearExecutedData) return {};
+    const result: Record<number, { revenue_captured?: number }> = {};
+    previousYearExecutedData.forEach((item) => {
+      if (item.month) {
+        result[item.month] = {
+          revenue_captured: (item as any).revenue_captured || item.revenue || undefined,
+        };
+      }
+    });
+    return result;
+  }, [previousYearExecutedData]);
 
   // Transform planned data for variance comparison
   const plannedDataByMonth = useMemo(() => {
@@ -275,6 +290,7 @@ export default function PlanningPage() {
           title="Atingimento"
           year={selectedYear}
           showVariance={true}
+          previousYearExecutedData={previousYearExecutedByMonth}
         />
 
         {/* Section 2: PLANEJAMENTO (Planning Data) */}
