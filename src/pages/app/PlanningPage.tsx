@@ -12,7 +12,9 @@ import { RevenueProjectionChart, ChartDataPoint, ChartMetricKey } from "@/compon
 import { PlanningDataTable } from "@/components/planning/PlanningDataTable";
 import { ExecutedDataTable } from "@/components/planning/ExecutedDataTable";
 import { HistoricalPlanningSection } from "@/components/planning/HistoricalPlanningSection";
-import { Loader2 } from "lucide-react";
+import { PlanningImageImport } from "@/components/planning/PlanningImageImport";
+import { Button } from "@/components/ui/button";
+import { Loader2, ImageUp } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import { MONTH_NAMES } from "@/lib/constants";
 
@@ -23,6 +25,7 @@ export default function PlanningPage() {
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [viewMode, setViewMode] = useState<"planned" | "executed" | "compare">("planned");
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const [showImageImport, setShowImageImport] = useState(false);
   
   // Chart state
   const [chartMetric, setChartMetric] = useState<ChartMetricKey>("revenue_captured");
@@ -42,6 +45,7 @@ export default function PlanningPage() {
   const {
     data: monthDrivers,
     updateDriver,
+    bulkSave,
     isLoading: isDriversLoading,
   } = useMonthDrivers(selectedYear);
 
@@ -199,16 +203,22 @@ export default function PlanningPage() {
         title="Planejamento Anual" 
         description="Configure drivers e metas para o ano"
       >
-        <Select value={selectedYear.toString()} onValueChange={(v) => setSelectedYear(parseInt(v))}>
-          <SelectTrigger className="w-32">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {years.map((year) => (
-              <SelectItem key={year} value={year.toString()}>{year}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setShowImageImport(true)}>
+            <ImageUp className="h-4 w-4 mr-1" />
+            Importar Imagem
+          </Button>
+          <Select value={selectedYear.toString()} onValueChange={(v) => setSelectedYear(parseInt(v))}>
+            <SelectTrigger className="w-32">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {years.map((year) => (
+                <SelectItem key={year} value={year.toString()}>{year}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </PageHeader>
 
       <div className="space-y-6">
@@ -279,6 +289,13 @@ export default function PlanningPage() {
           currentYear={selectedYear} 
         />
       </div>
+
+      <PlanningImageImport
+        open={showImageImport}
+        onOpenChange={setShowImageImport}
+        onConfirm={(drivers) => bulkSave(drivers)}
+        existingDrivers={monthDrivers || undefined}
+      />
     </AppLayout>
   );
 }
