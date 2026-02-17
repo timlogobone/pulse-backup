@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState, useCallback } from "react";
+import { useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 export interface DailyAIInsight {
@@ -79,19 +79,12 @@ function generateStableDataHash(input: UseDailyAIInsightsInput): string {
 
 export function useDailyAIInsights(input: UseDailyAIInsightsInput): UseDailyAIInsightsResult {
   const { year, month, currentDay, daysInMonth, mtdTotals, plannedData, weeklyMetrics } = input;
-  const [hasRequested, setHasRequested] = useState(false);
 
-  // Generate stable hash to detect data changes
   const dataHash = useMemo(() => generateStableDataHash(input), [
-    input.year, 
-    input.month, 
-    input.currentDay,
-    input.mtdTotals.revenue,
-    input.mtdTotals.spend,
-    input.mtdTotals.sessions,
+    input.year, input.month, input.currentDay,
+    input.mtdTotals.revenue, input.mtdTotals.spend, input.mtdTotals.sessions,
   ]);
 
-  // Check if we have enough data to generate insights
   const hasData = useMemo(() => {
     return mtdTotals.revenue > 0 || mtdTotals.spend > 0 || mtdTotals.sessions > 0;
   }, [mtdTotals.revenue, mtdTotals.spend, mtdTotals.sessions]);
@@ -148,29 +141,22 @@ export function useDailyAIInsights(input: UseDailyAIInsightsInput): UseDailyAIIn
 
       return data as DailyAIInsightsResponse;
     },
-    staleTime: 30 * 60 * 1000, // 30 minutes cache
-    gcTime: 60 * 60 * 1000, // Keep in cache for 1 hour
+    staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
     refetchOnWindowFocus: false,
     retry: 1,
-    // Only fetch when user explicitly requests
-    enabled: hasData && hasRequested,
+    // Auto-trigger when data is available
+    enabled: hasData,
   });
-
-  const generate = useCallback(() => {
-    setHasRequested(true);
-    if (query.data) {
-      query.refetch();
-    }
-  }, [query]);
 
   return {
     data: query.data,
-    isLoading: query.isLoading && hasRequested,
+    isLoading: query.isLoading,
     isFetching: query.isFetching,
     isError: query.isError,
     refetch: query.refetch,
-    generate,
-    hasGenerated: hasRequested && !!query.data,
+    generate: query.refetch,
+    hasGenerated: !!query.data,
     dataUpdatedAt: query.dataUpdatedAt,
   };
 }
