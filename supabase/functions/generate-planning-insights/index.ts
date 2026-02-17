@@ -101,6 +101,7 @@ serve(async (req) => {
 
     // Build YoY comparison section
     let yoySection = "";
+    let waterfallSection = "";
     if (historical) {
       const revGrowth = pct(planned.totalRevenue, historical.totalRevenue);
       const spendGrowth = pct(planned.totalSpend, historical.totalSpend);
@@ -117,6 +118,31 @@ COMPARATIVO ANO A ANO (Planejado ${year} vs Planejado ${year - 1}):
 - Ticket: ${formatCurrency(planned.avgTicket)} vs ${formatCurrency(historical.avgTicket)}
 - Conversão: ${planned.avgConvRate.toFixed(2)}% vs ${historical.avgConvRate.toFixed(2)}%
 - Retenção: ${planned.avgRetentionRate.toFixed(1)}% vs ${historical.avgRetentionRate.toFixed(1)}%`;
+
+      // Waterfall decomposition: isolate the impact of each driver on revenue delta
+      const S0 = historical.totalSessions;
+      const C0 = historical.avgConvRate / 100;
+      const T0 = historical.avgTicket;
+      const S1 = planned.totalSessions;
+      const C1 = planned.avgConvRate / 100;
+      const T1 = planned.avgTicket;
+
+      const deltaTotal = planned.totalRevenue - historical.totalRevenue;
+      const impactSessions = (S1 - S0) * C0 * T0;
+      const impactConversion = S0 * (C1 - C0) * T0;
+      const impactTicket = S0 * C0 * (T1 - T0);
+      const residual = deltaTotal - impactSessions - impactConversion - impactTicket;
+
+      const pctOf = (v: number) => deltaTotal !== 0 ? ((v / deltaTotal) * 100).toFixed(1) : "0";
+
+      waterfallSection = `
+DECOMPOSIÇÃO WATERFALL DO CRESCIMENTO (de onde vem o delta de receita):
+- Delta Total de Receita: ${formatCurrency(deltaTotal)}
+- Impacto Sessões (Volume): ${formatCurrency(impactSessions)} (${pctOf(impactSessions)}% do delta)
+- Impacto Conversão (Eficiência): ${formatCurrency(impactConversion)} (${pctOf(impactConversion)}% do delta)
+- Impacto Ticket (Valor): ${formatCurrency(impactTicket)} (${pctOf(impactTicket)}% do delta)
+- Residual (interações cruzadas): ${formatCurrency(residual)} (${pctOf(residual)}% do delta)
+- Driver Dominante: ${Math.abs(impactSessions) >= Math.abs(impactConversion) && Math.abs(impactSessions) >= Math.abs(impactTicket) ? "VOLUME (Sessões)" : Math.abs(impactConversion) >= Math.abs(impactTicket) ? "EFICIÊNCIA (Conversão)" : "VALOR (Ticket)"}`;
     }
 
     // Build monthly seasonality section
@@ -159,12 +185,14 @@ EXECUÇÃO PARCIAL (${executed.monthsWithData} meses com dados):
 
     const systemPrompt = `Você é um Head de Growth e Planejamento Estratégico de e-commerce brasileiro.
 Sua função é analisar a QUALIDADE e VIABILIDADE do planejamento anual, priorizando:
-1. Comparação com o histórico do ano anterior (é o referencial mais importante)
-2. Benchmarks do segmento (referencial secundário de mercado)
-3. Coerência interna dos drivers (sazonalidade, relação entre métricas)
+1. Decomposição Waterfall do crescimento: identificar se o delta de receita vem de Volume (sessões), Eficiência (conversão) ou Valor (ticket)
+2. Comparação com o histórico do ano anterior (é o referencial mais importante)
+3. Benchmarks do segmento (referencial secundário de mercado)
+4. Coerência interna dos drivers (sazonalidade, relação entre métricas)
 
 REGRAS:
 - Seja direto e quantitativo. Cite números específicos.
+- Na análise de diagnóstico, SEMPRE mencione a decomposição waterfall: qual driver puxa o crescimento e se é saudável.
 - Foque em gaps de viabilidade: onde o plano é otimista/conservador demais.
 - Identifique alavancas reais vs crescimento forçado.
 - Se houver dados executados, mencione brevemente se o pace confirma ou contradiz o plano.
@@ -186,14 +214,16 @@ TOTAIS DO PLANEJAMENTO ${year}:
 - Aprovação Média: ${planned.avgApprovalRate.toFixed(1)}%
 - CPS Mídia: ${formatCurrency(planned.avgCpsMedia)}
 ${yoySection}
+${waterfallSection}
 ${monthlySection}
 ${benchSection}
 ${executedSection}
 
 CRITÉRIOS DE ANÁLISE (prioridade):
-1. O crescimento planejado em relação ao ano anterior é sustentável? De onde vem: volume (sessões) ou valor (ticket/conversão)?
-2. Os drivers estão coerentes com o benchmark do segmento? Há algum muito acima ou abaixo do esperado?
-3. A sazonalidade mensal faz sentido? Há concentração excessiva de receita em poucos meses?
+1. DECOMPOSIÇÃO DO CRESCIMENTO: O delta de receita é puxado por Volume (sessões), Eficiência (conversão) ou Valor (ticket)? O driver dominante é sustentável? Crescimento saudável combina volume + eficiência.
+2. O crescimento planejado em relação ao ano anterior é sustentável? Se depende majoritariamente de um único driver, qual é o risco?
+3. Os drivers estão coerentes com o benchmark do segmento? Há algum muito acima ou abaixo do esperado?
+4. A sazonalidade mensal faz sentido? Há concentração excessiva de receita em poucos meses?
 
 Retorne exatamente 3 insights usando a função planning_insights.`;
 
