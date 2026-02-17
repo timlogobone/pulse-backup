@@ -97,11 +97,11 @@ const getFixedWeek = (dayOfMonth: number): 1 | 2 | 3 | 4 => {
   return 4;
 };
 
-// Verifica se um dia é o último de sua semana fixa
+// Verifica se um dia é o último de sua semana fixa: W1(1-7), W2(8-14), W3(15-21), W4(22+)
 const isLastDayOfWeek = (dayOfMonth: number, daysInMonth: number): boolean => {
   if (dayOfMonth === 7) return true;   // Fim W1
-  if (dayOfMonth === 15) return true;  // Fim W2
-  if (dayOfMonth === 23) return true;  // Fim W3
+  if (dayOfMonth === 14) return true;  // Fim W2
+  if (dayOfMonth === 21) return true;  // Fim W3
   if (dayOfMonth === daysInMonth) return true; // Fim W4
   return false;
 };
