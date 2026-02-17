@@ -364,7 +364,8 @@ export function useDailyData(year: number, month: number) {
   const weeklyMetrics: WeeklyMetrics[] = [1, 2, 3, 4]
     .map((week) => {
       const weekDays = allDays.filter((d) => {
-        const dayOfMonth = new Date(d.date).getDate();
+        // Parse day directly from date string to avoid timezone issues
+        const dayOfMonth = parseInt(d.date.split("-")[2], 10);
         return getFixedWeek(dayOfMonth) === week;
       });
 
