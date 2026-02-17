@@ -612,13 +612,13 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
 
   const visibleGroups = getVisibleGroups();
 
-  // Calculate totals
+  // Calculate totals - sum ALL numeric volume columns (not just editable ones)
   const totals = days.reduce(
     (acc, day) => {
       COLUMN_GROUPS.forEach((group) => {
         group.columns.forEach((col) => {
           const val = day[col.key as keyof DailyKPI];
-          if (typeof val === "number" && col.editable) {
+          if (typeof val === "number") {
             acc[col.key] = (acc[col.key] || 0) + val;
           }
         });
@@ -628,7 +628,7 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
     {} as Record<string, number>
   );
 
-  // Derive calculated totals
+  // Derive calculated totals (ratios computed from aggregated volumes)
   const totalsDerived = calculateDerivedMetrics({
     revenue: totals.revenue || 0,
     spend: totals.spend || 0,
@@ -1045,7 +1045,9 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                   <TableCell className="sticky left-0 bg-muted/30 z-10">TOTAL</TableCell>
                   {visibleGroups.map((group, gi) =>
                     group.visibleColumns.map((col, ci) => {
-                      const value = col.editable
+                      // Volume columns use direct sum, ratio columns use derived calculation
+                      const isVolumeCol = VOLUME_COLUMNS.has(col.key);
+                      const value = isVolumeCol
                         ? totals[col.key]
                         : totalsDerived[col.key as keyof typeof totalsDerived];
                       return (
