@@ -1,54 +1,25 @@
-import React from "react";
+import React, { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Sparkles, RefreshCw, Brain, AlertTriangle, Target, Clock, Sun } from "lucide-react";
-import { useDailyAIInsights, DailyAIInsight } from "@/hooks/useDailyAIInsights";
+import {
+  RefreshCw, Brain, AlertTriangle, Target, Clock, Sun,
+  CheckSquare, GitBranch, Shield, ChevronDown, ChevronUp,
+  ListChecks, Crosshair,
+} from "lucide-react";
+import {
+  useDailyAIInsights,
+  DailyAIInsight,
+  DailyAIInsightsResponse,
+  UseDailyAIInsightsInput,
+} from "@/hooks/useDailyAIInsights";
 import { MONTHS_PT } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
-interface MtdTotals {
-  revenue: number;
-  spend: number;
-  sessions: number;
-  orders_approved: number;
-  roas: number | null;
-  cps: number | null;
-  conv_rate: number | null;
-  ticket: number | null;
-  spend_facebook?: number;
-  spend_google?: number;
-  sessions_facebook?: number;
-  sessions_google?: number;
-  sessions_organic?: number;
-}
-
-interface PlannedData {
-  revenue: number;
-  spend: number;
-  orders: number;
-  sessions: number;
-  roas: number;
-}
-
-interface WeeklyMetric {
-  week: number;
-  revenue: number;
-  spend: number;
-  roas: number | null;
-}
-
-interface MorningBriefingProps {
-  year: number;
-  month: number;
-  currentDay: number;
-  daysInMonth: number;
-  mtdTotals: MtdTotals;
-  plannedData: PlannedData | null;
-  weeklyMetrics: WeeklyMetric[];
-  accountName?: string;
+interface MorningBriefingProps extends Omit<UseDailyAIInsightsInput, ""> {
+  // All fields come from UseDailyAIInsightsInput
 }
 
 function getGreeting(): string {
@@ -58,78 +29,53 @@ function getGreeting(): string {
   return "Boa noite";
 }
 
-function generateStaticBriefing(
-  mtdTotals: MtdTotals,
-  plannedData: PlannedData | null,
-  currentDay: number,
-  daysInMonth: number
-): { diagnosis: DailyAIInsight; risk: DailyAIInsight; priority: DailyAIInsight } {
-  const pctComplete = (currentDay / daysInMonth) * 100;
-  let revenueGap = 0;
-  if (plannedData && plannedData.revenue > 0) {
-    const proRataTarget = (plannedData.revenue * currentDay) / daysInMonth;
-    revenueGap = mtdTotals.revenue > 0 ? ((mtdTotals.revenue - proRataTarget) / proRataTarget) * 100 : -100;
-  }
-
-  const diagnosisSeverity = revenueGap >= 0 ? "low" : revenueGap > -15 ? "medium" : "high";
-  const diagnosisMessage = revenueGap >= 0
-    ? `Performance sólida: receita MTD ${revenueGap.toFixed(0)}% acima do esperado para o dia ${currentDay}.`
-    : `Atenção: receita MTD ${Math.abs(revenueGap).toFixed(0)}% abaixo do ritmo necessário para a meta.`;
-
-  const daysRemaining = daysInMonth - currentDay;
-  const riskSeverity = revenueGap >= -5 ? "low" : revenueGap > -20 ? "medium" : "high";
-  const riskMessage = plannedData
-    ? `${daysRemaining} dias restantes. ${revenueGap >= 0 ? "Projeção acima da meta." : "Necessário acelerar para recuperar gap."}`
-    : "Meta mensal não definida. Configure o planejamento para análise de risco.";
-
-  const prioritySeverity = mtdTotals.roas && mtdTotals.roas < 5 ? "high" : "medium";
-  const priorityMessage = mtdTotals.roas && mtdTotals.roas < 5
-    ? `ROAS de ${mtdTotals.roas.toFixed(1)}x abaixo do ideal. Revisar mix de canais e otimização de campanhas.`
-    : "Manter ritmo de investimento e monitorar eficiência dos canais.";
-
-  return {
-    diagnosis: { message: diagnosisMessage, severity: diagnosisSeverity },
-    risk: { message: riskMessage, severity: riskSeverity },
-    priority: { message: priorityMessage, severity: prioritySeverity },
-  };
-}
-
 const severityStyles = {
   low: "border-emerald-500/30 bg-emerald-500/5 text-emerald-400",
   medium: "border-amber-500/30 bg-amber-500/5 text-amber-400",
   high: "border-red-500/30 bg-red-500/5 text-red-400",
 };
 
-export function MorningBriefing({
-  year,
-  month,
-  currentDay,
-  daysInMonth,
-  mtdTotals,
-  plannedData,
-  weeklyMetrics,
-  accountName,
-}: MorningBriefingProps) {
+const confidenceStyles = {
+  alta: "text-emerald-400",
+  media: "text-amber-400",
+  baixa: "text-red-400",
+};
+
+function InsightSection({ icon: Icon, label, data, defaultOpen = false }: {
+  icon: React.ElementType;
+  label: string;
+  data: DailyAIInsight;
+  defaultOpen?: boolean;
+}) {
+  return (
+    <div className={cn("p-3 rounded-lg border transition-colors", severityStyles[data.severity])}>
+      <div className="flex items-center gap-1.5 mb-1.5">
+        <Icon className="h-3.5 w-3.5" />
+        <span className="text-xs font-semibold uppercase tracking-wide">{label}</span>
+      </div>
+      <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-line">{data.message}</p>
+    </div>
+  );
+}
+
+export function MorningBriefing(props: MorningBriefingProps) {
+  const {
+    year, month, currentDay, daysInMonth,
+    mtdTotals, plannedData, weeklyMetrics,
+    accountName,
+  } = props;
+
+  const [expanded, setExpanded] = useState(false);
+
   const {
     data: aiInsights,
     isLoading,
     isFetching,
     refetch,
     isError,
-    hasGenerated,
     dataUpdatedAt,
-  } = useDailyAIInsights({
-    year,
-    month,
-    currentDay,
-    daysInMonth,
-    mtdTotals,
-    plannedData,
-    weeklyMetrics,
-    accountName,
-  });
+  } = useDailyAIInsights(props);
 
-  const insights = aiInsights || (isError ? generateStaticBriefing(mtdTotals, plannedData, currentDay, daysInMonth) : null);
   const hasData = mtdTotals.revenue > 0 || mtdTotals.spend > 0 || mtdTotals.sessions > 0;
 
   const timestampLabel = dataUpdatedAt
@@ -139,6 +85,12 @@ export function MorningBriefing({
   if (!hasData) return null;
 
   const greeting = getGreeting();
+  const insights = aiInsights;
+
+  // Backward compat: use risks/actions or fallback to risk/priority
+  const risksData = insights?.risks || insights?.risk;
+  const actionsData = insights?.actions || insights?.priority;
+  const hasExpandedContent = insights?.checklist?.items?.length || insights?.decision?.title;
 
   return (
     <Card className="border-primary/20 bg-gradient-to-r from-primary/5 to-transparent">
@@ -156,6 +108,9 @@ export function MorningBriefing({
               <p className="text-xs text-muted-foreground">
                 COO Cognitivo · Análise automática
                 {timestampLabel && <> · <Clock className="h-3 w-3 inline" /> {timestampLabel}</>}
+                {insights?.confidence && (
+                  <> · Confiança: <span className={confidenceStyles[insights.confidence.level]}>{insights.confidence.level}</span></>
+                )}
               </p>
             </div>
           </div>
@@ -171,8 +126,8 @@ export function MorningBriefing({
           </Button>
         </div>
 
-        {/* Insights Grid */}
-        {isLoading || isFetching ? (
+        {/* Loading State */}
+        {(isLoading || isFetching) && !insights ? (
           <div className="grid gap-3 md:grid-cols-3">
             {[1, 2, 3].map((i) => (
               <div key={i} className="space-y-2 p-3 rounded-lg bg-muted/20">
@@ -183,26 +138,98 @@ export function MorningBriefing({
             ))}
           </div>
         ) : insights ? (
-          <div className="grid gap-3 md:grid-cols-3">
-            {[
-              { icon: Brain, label: "Diagnóstico", data: insights.diagnosis },
-              { icon: AlertTriangle, label: "Risco", data: insights.risk },
-              { icon: Target, label: "Missão do Dia", data: insights.priority },
-            ].map(({ icon: Icon, label, data }) => (
-              <div
-                key={label}
-                className={cn(
-                  "p-3 rounded-lg border transition-colors",
-                  severityStyles[data.severity]
-                )}
+          <div className="space-y-3">
+            {/* Row 1: Diagnosis + Risks + Actions (always visible) */}
+            <div className="grid gap-3 md:grid-cols-3">
+              {insights.diagnosis && (
+                <InsightSection icon={Brain} label="Diagnóstico" data={insights.diagnosis} />
+              )}
+              {risksData && (
+                <InsightSection icon={AlertTriangle} label="Riscos" data={risksData} />
+              )}
+              {actionsData && (
+                <InsightSection icon={Target} label="Ações" data={actionsData} />
+              )}
+            </div>
+
+            {/* Expand button */}
+            {hasExpandedContent && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setExpanded(!expanded)}
+                className="h-6 gap-1 text-xs text-muted-foreground w-full"
               >
-                <div className="flex items-center gap-1.5 mb-1.5">
-                  <Icon className="h-3.5 w-3.5" />
-                  <span className="text-xs font-semibold uppercase tracking-wide">{label}</span>
-                </div>
-                <p className="text-sm text-foreground/80 leading-relaxed">{data.message}</p>
+                {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                {expanded ? "Recolher detalhes" : "Ver checklist, decisão e mais"}
+              </Button>
+            )}
+
+            {/* Expanded content */}
+            {expanded && (
+              <div className="space-y-3 animate-in slide-in-from-top-2 duration-200">
+                {/* Checklist */}
+                {insights.checklist?.items?.length > 0 && (
+                  <div className="p-3 rounded-lg border border-border/50 bg-muted/10">
+                    <div className="flex items-center gap-1.5 mb-2">
+                      <ListChecks className="h-3.5 w-3.5 text-primary" />
+                      <span className="text-xs font-semibold uppercase tracking-wide text-primary">
+                        Checklist do Dia
+                      </span>
+                    </div>
+                    <div className="grid gap-1 md:grid-cols-2">
+                      {insights.checklist.items.map((item, i) => (
+                        <label key={i} className="flex items-start gap-2 text-sm text-foreground/80 cursor-pointer hover:text-foreground transition-colors">
+                          <input type="checkbox" className="mt-1 rounded border-border" />
+                          <span>{item}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Decision with Trade-off */}
+                {insights.decision?.title && (
+                  <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5">
+                    <div className="flex items-center gap-1.5 mb-2">
+                      <Crosshair className="h-3.5 w-3.5 text-amber-400" />
+                      <span className="text-xs font-semibold uppercase tracking-wide text-amber-400">
+                        Decisão Sugerida
+                      </span>
+                    </div>
+                    <p className="text-sm font-medium text-foreground mb-2">{insights.decision.title}</p>
+                    <div className="grid gap-2 md:grid-cols-2 mb-2">
+                      <div className="p-2 rounded bg-muted/20 border border-border/30">
+                        <span className="text-[10px] font-bold text-muted-foreground uppercase">Opção A</span>
+                        <p className="text-xs text-foreground/80 mt-0.5">{insights.decision.option_a}</p>
+                      </div>
+                      <div className="p-2 rounded bg-muted/20 border border-border/30">
+                        <span className="text-[10px] font-bold text-muted-foreground uppercase">Opção B</span>
+                        <p className="text-xs text-foreground/80 mt-0.5">{insights.decision.option_b}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-1.5">
+                      <Shield className="h-3 w-3 text-amber-400 mt-0.5 shrink-0" />
+                      <p className="text-xs text-foreground/80">
+                        <strong>Recomendação:</strong> {insights.decision.recommendation}
+                      </p>
+                    </div>
+                    {insights.decision.safety_rule && (
+                      <p className="text-[10px] text-muted-foreground mt-1 ml-4.5">
+                        ⚠️ {insights.decision.safety_rule}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Confidence detail */}
+                {insights.confidence?.reason && (
+                  <p className="text-[10px] text-muted-foreground text-center">
+                    Confiança {insights.confidence.level}: {insights.confidence.reason}
+                  </p>
+                )}
               </div>
-            ))}
+            )}
           </div>
         ) : null}
       </CardContent>

@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sparkles, RefreshCw, Brain, AlertTriangle, Target, Zap, Clock } from "lucide-react";
-import { useDailyAIInsights, DailyAIInsight } from "@/hooks/useDailyAIInsights";
+import { useDailyAIInsights, DailyAIInsight, DailyAIInsightsResponse } from "@/hooks/useDailyAIInsights";
 import { MONTHS_PT } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { formatDistanceToNow } from "date-fns";
@@ -121,7 +121,7 @@ function generateStaticInsights(
   plannedData: PlannedData | null,
   currentDay: number,
   daysInMonth: number
-): { diagnosis: DailyAIInsight; risk: DailyAIInsight; priority: DailyAIInsight } {
+): DailyAIInsightsResponse {
   const pctComplete = (currentDay / daysInMonth) * 100;
   
   // Revenue gap calculation
@@ -152,8 +152,13 @@ function generateStaticInsights(
 
   return {
     diagnosis: { message: diagnosisMessage, severity: diagnosisSeverity },
+    risks: { message: riskMessage, severity: riskSeverity },
+    actions: { message: priorityMessage, severity: prioritySeverity },
     risk: { message: riskMessage, severity: riskSeverity },
     priority: { message: priorityMessage, severity: prioritySeverity },
+    checklist: { items: [] },
+    decision: { title: "", option_a: "", option_b: "", recommendation: "" },
+    confidence: { level: "media", reason: "Fallback estático" },
   };
 }
 
@@ -271,12 +276,12 @@ export function DailyInsightsCard({
             <InsightItem
               icon={AlertTriangle}
               title="Risco da Meta"
-              insight={insights.risk}
+              insight={insights.risks || insights.risk || { message: "-", severity: "low" }}
             />
             <InsightItem
               icon={Target}
               title="Ação Prioritária"
-              insight={insights.priority}
+              insight={insights.actions || insights.priority || { message: "-", severity: "low" }}
             />
           </div>
         ) : (

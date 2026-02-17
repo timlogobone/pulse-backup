@@ -15,6 +15,7 @@ import { useMonthDrivers, calculateMetricsFromDrivers } from "@/hooks/useMonthDr
 import { useChannelAllocation } from "@/hooks/useChannelAllocation";
 import { useCampaignBudgets } from "@/hooks/useCampaignBudgets";
 import { useAccount } from "@/contexts/AccountContext";
+import { calculateProjection } from "@/lib/projections";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -93,6 +94,12 @@ export default function DailyPage() {
 
   const daysInMonth = getDaysInMonth(new Date(selectedYear, selectedMonth - 1));
 
+  // Calculate projection for AI insights
+  const aiProjection = useMemo(() => {
+    const projDays = allDays.map(d => ({ date: d.date, revenue: d.revenue }));
+    const p = calculateProjection(projDays, currentDay, daysInMonth);
+    return p.daysWithData >= 3 ? { base: p.base, pessimistic: p.pessimistic, optimistic: p.optimistic, daysWithData: p.daysWithData } : null;
+  }, [allDays, currentDay, daysInMonth]);
   const handlePrevMonth = () => {
     if (selectedMonth === 1) {
       setSelectedMonth(12);
@@ -201,8 +208,10 @@ export default function DailyPage() {
             orders_approved: mtdTotals.orders_approved,
             roas: mtdTotals.roas ?? null,
             cps: mtdTotals.cps ?? null,
+            cps_media: mtdTotals.cps_media ?? null,
             conv_rate: mtdTotals.conv_rate ?? null,
             ticket: mtdTotals.ticket ?? null,
+            sessions_media: mtdTotals.sessions_media ?? 0,
             spend_facebook: mtdTotals.spend_facebook,
             spend_google: mtdTotals.spend_google,
             sessions_facebook: mtdTotals.sessions_facebook,
@@ -214,8 +223,16 @@ export default function DailyPage() {
             week: w.week,
             revenue: w.revenue,
             spend: w.spend,
+            orders: w.orders,
             roas: w.roas ?? null,
           }))}
+          projection={aiProjection}
+          allDays={allDays}
+          channelAllocation={{
+            meta_pct: channelAllocation.meta_pct,
+            google_pct: channelAllocation.google_pct,
+            tiktok_pct: channelAllocation.tiktok_pct,
+          }}
         />
 
         {/* Anomaly Alerts + Lever of the Day */}
