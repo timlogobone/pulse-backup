@@ -16,6 +16,7 @@ interface PlanningDataTableProps {
   monthDrivers: MonthDriver[];
   onUpdateDriver: (month: number, field: keyof MonthDriver, value: number) => void;
   executedData?: Record<number, CalculatedMetrics & Partial<MonthDriver>>;
+  historicalDrivers?: MonthDriver[];
   viewMode: "planned" | "executed" | "compare";
   title?: string;
   isEditable?: boolean;
@@ -47,10 +48,10 @@ interface MetricGroup {
 const METRIC_TOOLTIPS: Record<string, string> = {
   revenue_captured: "Receita total gerada antes de cancelamentos e reprovações",
   revenue_acquisition: "Receita proveniente de clientes novos (primeira compra)",
-  pct_acquisition: "Percentual da receita vindo de novos clientes",
-  retention_rate: "Percentual de clientes que retornam para nova compra",
   revenue_retention: "Receita proveniente de clientes recorrentes",
   revenue_billed: "Receita efetivamente faturada após aprovação dos pedidos",
+  revenue_cancelled: "Receita cancelada ou reprovada (Captada − Faturada)",
+  retention_rate: "Percentual de clientes que retornam para nova compra",
   approval_rate: "Percentual de pedidos que são aprovados pelo gateway de pagamento",
   orders_captured: "Total de pedidos captados no período, incluindo pendentes",
   orders_acquisition: "Pedidos realizados por clientes novos",
@@ -58,7 +59,7 @@ const METRIC_TOOLTIPS: Record<string, string> = {
   orders_billed: "Pedidos efetivamente aprovados e faturados",
   ticket: "Valor médio por pedido captado",
   conv_rate: "Percentual de sessões que resultam em pedido",
-  cpa: "Custo por aquisição: investimento total dividido por pedidos captados",
+  cpa: "Custo por aquisição real: investimento total dividido por pedidos captados",
   cac: "Custo de aquisição de cliente: investimento dividido por pedidos de novos clientes",
   spend_total: "Soma de todos os investimentos em mídia, grupos e impulsionamentos",
   spend_media: "Investimento em mídia paga (Google Ads + Meta Ads)",
@@ -67,14 +68,14 @@ const METRIC_TOOLTIPS: Record<string, string> = {
   sessions_total: "Total de sessões no site (mídia paga + orgânicas)",
   sessions_media: "Sessões geradas por mídia paga (calculado: investimento / CPS)",
   sessions_organic: "Sessões orgânicas (SEO, direto, social, email)",
+  pct_sessions_media: "Percentual das sessões totais vindas de mídia paga",
   cps_media: "Custo por sessão da mídia paga",
   cps_total: "Custo por sessão geral considerando todo investimento",
   roas_captured: "Retorno sobre investimento baseado na receita captada",
   roas_billed: "Retorno sobre investimento baseado na receita faturada",
-  pct_media: "Percentual da receita investido em mídia (AdCost)",
+  pct_media: "Percentual do investimento sobre a receita captada",
   comp_mom: "Crescimento da receita captada comparado ao mês anterior",
-  comp_yoy: "Crescimento da receita captada comparado ao mesmo mês do ano anterior",
-  adcost: "Percentual do investimento sobre a receita captada",
+  comp_yoy: "Crescimento da receita captada comparado ao mesmo mês do ano anterior (planejamento histórico)",
   peso_mes: "Peso do mês na receita captada anual (Receita Mês / Receita Anual)",
 };
 
@@ -85,13 +86,12 @@ const METRIC_GROUPS: MetricGroup[] = [
     bgColor: "bg-blue-600",
     metrics: [
       { key: "revenue_captured", label: "Receita Captada", type: "currency", isKey: true, calculatedField: "revenue_captured", tooltip: METRIC_TOOLTIPS.revenue_captured },
+      { key: "revenue_acquisition", label: "Aquisição", type: "currency", calculatedField: "revenue_acquisition", indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.revenue_acquisition },
+      { key: "revenue_retention", label: "Retenção", type: "currency", calculatedField: "revenue_retention", indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.revenue_retention },
       { key: "retention_rate", label: "% Retenção", type: "percent", isDriver: true, driverField: "retention_rate", tooltip: METRIC_TOOLTIPS.retention_rate },
       { key: "revenue_billed", label: "Receita Faturada", type: "currency", isKey: true, calculatedField: "revenue_billed", tooltip: METRIC_TOOLTIPS.revenue_billed },
-      { key: "approval_rate", label: "% Aprovação", type: "percent", isDriver: true, driverField: "approval_rate", indent: 1, tooltip: METRIC_TOOLTIPS.approval_rate },
-      // Detail-only rows
-      { key: "revenue_acquisition", label: "Aquisição", type: "currency", isKey: true, calculatedField: "revenue_acquisition", indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.revenue_acquisition },
-      { key: "pct_acquisition", label: "% Aquisição", type: "percent", isKey: true, calculatedField: "pct_acquisition", indent: 2, detailOnly: true, tooltip: METRIC_TOOLTIPS.pct_acquisition },
-      { key: "revenue_retention", label: "Receita Retenção", type: "currency", isKey: true, calculatedField: "revenue_retention", indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.revenue_retention },
+      { key: "revenue_cancelled", label: "Cancelada", type: "currency", calculatedField: "revenue_cancelled", indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.revenue_cancelled },
+      { key: "approval_rate", label: "% Aprovação", type: "percent", isDriver: true, driverField: "approval_rate", tooltip: METRIC_TOOLTIPS.approval_rate },
     ],
   },
   {
@@ -100,14 +100,11 @@ const METRIC_GROUPS: MetricGroup[] = [
     bgColor: "bg-violet-600",
     metrics: [
       { key: "orders_captured", label: "Pedidos Captados", type: "number", isKey: true, calculatedField: "orders_captured", tooltip: METRIC_TOOLTIPS.orders_captured },
+      { key: "orders_acquisition", label: "Aquisição", type: "number", calculatedField: "orders_acquisition", indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.orders_acquisition },
+      { key: "orders_retention", label: "Retenção", type: "number", calculatedField: "orders_retention", indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.orders_retention },
       { key: "orders_billed", label: "Pedidos Faturados", type: "number", isKey: true, calculatedField: "orders_billed", tooltip: METRIC_TOOLTIPS.orders_billed },
       { key: "ticket", label: "Ticket Médio", type: "currency", isDriver: true, driverField: "ticket", tooltip: METRIC_TOOLTIPS.ticket },
       { key: "conv_rate", label: "Taxa Conversão", type: "percent", isDriver: true, driverField: "conv_rate", tooltip: METRIC_TOOLTIPS.conv_rate },
-      // Detail-only
-      { key: "orders_acquisition", label: "Aquisição", type: "number", isKey: true, calculatedField: "orders_acquisition", indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.orders_acquisition },
-      { key: "orders_retention", label: "Retenção", type: "number", isKey: true, calculatedField: "orders_retention", indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.orders_retention },
-      { key: "cpa", label: "CPA", type: "currency", isKey: true, calculatedField: "cpa", detailOnly: true, tooltip: METRIC_TOOLTIPS.cpa },
-      { key: "cac", label: "CAC", type: "currency", isKey: true, calculatedField: "cac", detailOnly: true, tooltip: METRIC_TOOLTIPS.cac },
     ],
   },
   {
@@ -119,6 +116,8 @@ const METRIC_GROUPS: MetricGroup[] = [
       { key: "spend_media", label: "Mídia Paga", type: "currency", isDriver: true, driverField: "spend_media", indent: 1, tooltip: METRIC_TOOLTIPS.spend_media },
       { key: "spend_grupos", label: "Grupos VIP", type: "currency", isDriver: true, driverField: "spend_grupos", indent: 1, tooltip: METRIC_TOOLTIPS.spend_grupos },
       { key: "spend_impulso", label: "Impulsionamentos", type: "currency", isDriver: true, driverField: "spend_impulso", indent: 1, tooltip: METRIC_TOOLTIPS.spend_impulso },
+      { key: "cac", label: "CAC", type: "currency", calculatedField: "cac", detailOnly: true, tooltip: METRIC_TOOLTIPS.cac },
+      { key: "cpa", label: "CPA (Real)", type: "currency", calculatedField: "cpa", detailOnly: true, tooltip: METRIC_TOOLTIPS.cpa },
     ],
   },
   {
@@ -126,12 +125,12 @@ const METRIC_GROUPS: MetricGroup[] = [
     label: "TRÁFEGO",
     bgColor: "bg-cyan-600",
     metrics: [
-      { key: "sessions_total", label: "Sessões Totais", type: "number", isKey: true, calculatedField: "sessions_total", tooltip: METRIC_TOOLTIPS.sessions_total },
+      { key: "sessions_total", label: "Sessões Totais", type: "number", calculatedField: "sessions_total", tooltip: METRIC_TOOLTIPS.sessions_total },
+      { key: "sessions_media", label: "Mídia", type: "number", calculatedField: "sessions_media", indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.sessions_media },
       { key: "sessions_organic", label: "Orgânicas", type: "number", isDriver: true, driverField: "sessions_organic", indent: 1, tooltip: METRIC_TOOLTIPS.sessions_organic },
+      { key: "pct_sessions_media", label: "% Mídia", type: "percent", calculatedField: "pct_sessions_media", detailOnly: true, tooltip: METRIC_TOOLTIPS.pct_sessions_media },
+      { key: "cps_total", label: "CPS Geral", type: "currency", calculatedField: "cps_total", detailOnly: true, tooltip: METRIC_TOOLTIPS.cps_total },
       { key: "cps_media", label: "CPS Mídia", type: "currency", isDriver: true, driverField: "cps_media", tooltip: METRIC_TOOLTIPS.cps_media },
-      // Detail-only
-      { key: "sessions_media", label: "Mídia Paga", type: "number", isKey: true, calculatedField: "sessions_media", indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.sessions_media },
-      { key: "cps_total", label: "CPS Geral", type: "currency", isKey: true, calculatedField: "cps_total", detailOnly: true, tooltip: METRIC_TOOLTIPS.cps_total },
     ],
   },
   {
@@ -143,7 +142,7 @@ const METRIC_GROUPS: MetricGroup[] = [
       { key: "roas_billed", label: "ROAS Faturado", type: "multiplier", isKey: true, calculatedField: "roas_billed", tooltip: METRIC_TOOLTIPS.roas_billed },
       { key: "comp_mom", label: "Comp. Mês a Mês", type: "percent", isComputed: true, tooltip: METRIC_TOOLTIPS.comp_mom },
       { key: "comp_yoy", label: "Comp. Ano a Ano", type: "percent", isComputed: true, tooltip: METRIC_TOOLTIPS.comp_yoy },
-      { key: "adcost", label: "AdCost", type: "percent", isKey: true, calculatedField: "pct_media", tooltip: METRIC_TOOLTIPS.adcost },
+      { key: "adcost", label: "AdCost", type: "percent", isKey: true, calculatedField: "pct_media", tooltip: METRIC_TOOLTIPS.pct_media },
       { key: "peso_mes", label: "Peso / Mês", type: "percent", isComputed: true, tooltip: METRIC_TOOLTIPS.peso_mes },
     ],
   },
@@ -181,7 +180,7 @@ function getMonthData(monthDrivers: MonthDriver[], month: number): MonthDriver {
 }
 
 export function PlanningDataTable({
-  monthDrivers, onUpdateDriver, executedData, viewMode, title = "Planejamento", isEditable = true,
+  monthDrivers, onUpdateDriver, executedData, historicalDrivers, viewMode, title = "Planejamento", isEditable = true,
 }: PlanningDataTableProps) {
   const [expandedQuarters, setExpandedQuarters] = useState<number[]>([1]);
   const [isExpanded, setIsExpanded] = useState(true);
@@ -255,6 +254,17 @@ export function PlanningDataTable({
     return result;
   }, [monthDrivers]);
 
+  // Historical metrics for YoY comparison
+  const historicalMonthMetrics = useMemo(() => {
+    if (!historicalDrivers || historicalDrivers.length === 0) return {};
+    const result: Record<number, CalculatedMetrics> = {};
+    for (let m = 1; m <= 12; m++) {
+      const d = historicalDrivers.find((h) => h.month === m);
+      if (d) result[m] = calculateMetricsFromDrivers(d);
+    }
+    return result;
+  }, [historicalDrivers]);
+
   // Compute MoM, YoY, and Peso/Mês for each month
   const getComputedValue = (month: number, metricKey: string): number | null => {
     const revenueThisMonth = monthMetrics[month]?.revenue_captured ?? 0;
@@ -264,7 +274,8 @@ export function PlanningDataTable({
       return revPrev > 0 ? ((revenueThisMonth - revPrev) / revPrev) * 100 : null;
     }
     if (metricKey === "comp_yoy") {
-      return null; // No historical data available in planning
+      const histRevenue = historicalMonthMetrics[month]?.revenue_captured ?? 0;
+      return histRevenue > 0 ? ((revenueThisMonth - histRevenue) / histRevenue) * 100 : null;
     }
     if (metricKey === "peso_mes") {
       const totalAnnual = annualMetrics.revenue_captured;
