@@ -111,11 +111,12 @@ const METRIC_GROUPS: MetricGroup[] = [
     bgColor: "bg-blue-600",
     metrics: [
       { key: "revenue_captured", label: "Receita Captada", type: "currency", field: "revenue_captured", plannedField: "revenue_captured", isRate: false, isKey: true, tooltip: METRIC_TOOLTIPS.revenue_captured },
-      { key: "revenue", label: "Receita Faturada", type: "currency", field: "revenue", plannedField: "revenue", isRate: false, isKey: true, tooltip: METRIC_TOOLTIPS.revenue },
-      { key: "revenue_cancelled", label: "Cancelada", type: "currency", field: "revenue_cancelled", isRate: false, indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.revenue_cancelled },
-      { key: "approval_rate", label: "% Aprovação", type: "percent", field: "approval_rate", plannedField: "approval_rate", isRate: true, tooltip: METRIC_TOOLTIPS.approval_rate },
+      { key: "revenue_acquisition", label: "Aquisição", type: "currency", isComputed: true, indent: 1, detailOnly: true, tooltip: "Receita proveniente de clientes novos (primeira compra)" },
+      { key: "revenue_retention", label: "Retenção", type: "currency", isComputed: true, indent: 1, detailOnly: true, tooltip: "Receita proveniente de clientes recorrentes" },
       { key: "retention_rate", label: "% Retenção", type: "percent", field: "retention_rate", plannedField: "retention_rate", isManual: true, manualField: "retention_rate", isRate: true, tooltip: METRIC_TOOLTIPS.retention_rate },
-      { key: "acquisition_rate", label: "% Aquisição", type: "percent", field: "acquisition_rate", isRate: true, indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.acquisition_rate },
+      { key: "revenue", label: "Receita Faturada", type: "currency", field: "revenue", plannedField: "revenue", isRate: false, isKey: true, tooltip: METRIC_TOOLTIPS.revenue },
+      { key: "revenue_cancelled", label: "Cancelada", type: "currency", isComputed: true, indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.revenue_cancelled },
+      { key: "approval_rate", label: "% Aprovação", type: "percent", field: "approval_rate", plannedField: "approval_rate", isRate: true, tooltip: METRIC_TOOLTIPS.approval_rate },
     ],
   },
   {
@@ -124,6 +125,8 @@ const METRIC_GROUPS: MetricGroup[] = [
     bgColor: "bg-violet-600",
     metrics: [
       { key: "orders_captured", label: "Pedidos Captados", type: "number", field: "orders_captured", plannedField: "orders_captured", isRate: false, isKey: true, tooltip: METRIC_TOOLTIPS.orders_captured },
+      { key: "orders_acquisition", label: "Aquisição", type: "number", isComputed: true, indent: 1, detailOnly: true, tooltip: "Pedidos realizados por clientes novos" },
+      { key: "orders_retention", label: "Retenção", type: "number", isComputed: true, indent: 1, detailOnly: true, tooltip: "Pedidos realizados por clientes recorrentes" },
       { key: "orders_paid", label: "Pedidos Faturados", type: "number", field: "orders_paid", isRate: false, isKey: true, tooltip: METRIC_TOOLTIPS.orders_paid },
       { key: "avg_ticket", label: "Ticket Médio", type: "currency", field: "avg_ticket", isRate: true, tooltip: METRIC_TOOLTIPS.avg_ticket },
       { key: "conv_rate", label: "Taxa Conversão", type: "percent", field: "conv_rate", isRate: true, tooltip: METRIC_TOOLTIPS.conv_rate },
@@ -135,8 +138,8 @@ const METRIC_GROUPS: MetricGroup[] = [
     bgColor: "bg-amber-600",
     metrics: [
       { key: "spend", label: "Investimento Total", type: "currency", field: "spend", plannedField: "spend", isRate: false, isKey: true, tooltip: METRIC_TOOLTIPS.spend },
-      { key: "cac", label: "CAC", type: "currency", field: "cac", isRate: true, detailOnly: true, tooltip: METRIC_TOOLTIPS.cac },
-      { key: "cpa", label: "CPA (Real)", type: "currency", field: "cpa", isRate: true, detailOnly: true, tooltip: METRIC_TOOLTIPS.cpa },
+      { key: "cac", label: "CAC", type: "currency", isComputed: true, detailOnly: true, tooltip: METRIC_TOOLTIPS.cac },
+      { key: "cpa", label: "CPA (Real)", type: "currency", isComputed: true, detailOnly: true, tooltip: METRIC_TOOLTIPS.cpa },
     ],
   },
   {
@@ -145,7 +148,7 @@ const METRIC_GROUPS: MetricGroup[] = [
     bgColor: "bg-cyan-600",
     metrics: [
       { key: "sessions", label: "Sessões Totais", type: "number", field: "sessions", plannedField: "sessions", isRate: false, tooltip: METRIC_TOOLTIPS.sessions },
-      { key: "sessions_media", label: "Mídia Paga", type: "number", field: "sessions_media", plannedField: "sessions_media", isRate: false, indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.sessions_media },
+      { key: "sessions_media", label: "Mídia", type: "number", field: "sessions_media", plannedField: "sessions_media", isRate: false, indent: 1, detailOnly: true, tooltip: METRIC_TOOLTIPS.sessions_media },
       { key: "sessions_organic", label: "Orgânicas", type: "number", field: "sessions_organic", plannedField: "sessions_organic", isRate: false, indent: 1, tooltip: METRIC_TOOLTIPS.sessions_organic },
       { key: "pct_sessions_media", label: "% Mídia", type: "percent", isComputed: true, detailOnly: true, tooltip: METRIC_TOOLTIPS.pct_sessions_media },
       { key: "cps", label: "CPS Geral", type: "currency", field: "cps", isRate: true, detailOnly: true, tooltip: METRIC_TOOLTIPS.cps },
@@ -307,10 +310,6 @@ export function ExecutedDataTable({
     const md = manualData[month];
 
     if (metric.isManual && metric.manualField) return md?.[metric.manualField] as number | null ?? null;
-    if (metric.key === "acquisition_rate") {
-      const ret = md?.retention_rate;
-      return ret !== undefined && ret !== null ? 100 - ret : null;
-    }
     if (metric.field && ed && metric.field in ed) return ed[metric.field as keyof typeof ed] as number ?? null;
     return null;
   };
@@ -320,9 +319,36 @@ export function ExecutedDataTable({
     const revCaptured = executedData[month]?.revenue_captured ?? 0;
     const revBilled = executedData[month]?.revenue ?? 0;
     const spend = executedData[month]?.spend ?? 0;
+    const retRate = manualData[month]?.retention_rate;
 
     if (metricKey === "revenue_cancelled") {
       return revCaptured > 0 ? revCaptured - revBilled : null;
+    }
+    if (metricKey === "revenue_retention") {
+      if (retRate !== undefined && retRate !== null && revCaptured > 0) {
+        return revCaptured * (retRate / 100);
+      }
+      return null;
+    }
+    if (metricKey === "revenue_acquisition") {
+      if (retRate !== undefined && retRate !== null && revCaptured > 0) {
+        return revCaptured * (1 - retRate / 100);
+      }
+      return null;
+    }
+    if (metricKey === "orders_retention") {
+      const orders = executedData[month]?.orders_captured ?? 0;
+      if (retRate !== undefined && retRate !== null && orders > 0) {
+        return Math.round(orders * (retRate / 100));
+      }
+      return null;
+    }
+    if (metricKey === "orders_acquisition") {
+      const orders = executedData[month]?.orders_captured ?? 0;
+      if (retRate !== undefined && retRate !== null && orders > 0) {
+        return Math.round(orders * (1 - retRate / 100));
+      }
+      return null;
     }
     if (metricKey === "roas_billed") {
       return spend > 0 ? revBilled / spend : null;
@@ -334,7 +360,6 @@ export function ExecutedDataTable({
     }
     if (metricKey === "cac") {
       const orders = executedData[month]?.orders_captured ?? 0;
-      const retRate = manualData[month]?.retention_rate;
       if (orders > 0 && retRate !== undefined && retRate !== null) {
         const acqOrders = orders * (1 - retRate / 100);
         return acqOrders > 0 ? spend / acqOrders : null;
@@ -367,15 +392,12 @@ export function ExecutedDataTable({
 
   const getEffectiveValue = (month: number, metric: MetricConfig): number | null => {
     if (metric.isComputed) return getComputedValue(month, metric.key);
-    // Some fields are computed from executed data but not marked isComputed
-    if (metric.key === "revenue_cancelled" || metric.key === "cac" || metric.key === "cpa") return getComputedValue(month, metric.key);
     return getMonthValue(month, metric);
   };
 
   // Quarter aggregation
   const getQuarterValue = (quarter: number, metric: MetricConfig): number | null => {
     if (metric.isComputed) return null;
-    if (metric.key === "revenue_cancelled" || metric.key === "cac" || metric.key === "cpa") return null;
     const q = QUARTERS.find((q) => q.quarter === quarter);
     if (!q) return null;
     let sum = 0, count = 0;
@@ -390,7 +412,7 @@ export function ExecutedDataTable({
   // Annual totals
   const getAnnualValue = (metric: MetricConfig): number | null => {
     if (metric.isComputed) return null;
-    if (metric.key === "revenue_cancelled" || metric.key === "cac" || metric.key === "cpa") return null;
+    // computed metrics like cac/cpa/revenue_cancelled are now isComputed, handled above
     let sum = 0, count = 0;
     for (let m = 1; m <= 12; m++) {
       const val = getMonthValue(m, metric);
@@ -651,7 +673,7 @@ export function ExecutedDataTable({
                                 if (!isQuarterVisible(q)) return null;
                                 const visibleMonths = getVisibleMonths(q);
                                 const quarterValue = getQuarterValue(q.quarter, metric);
-                                const varianceInfo = showVariance && metric.plannedField ? getQuarterVarianceInfo(q.quarter, metric) : { variance: null, proRataInfo: null };
+                                const varianceInfo = showVariance && viewFilter !== "summary" && metric.plannedField ? getQuarterVarianceInfo(q.quarter, metric) : { variance: null, proRataInfo: null };
 
                                 return (
                                   <React.Fragment key={q.quarter}>
@@ -669,7 +691,7 @@ export function ExecutedDataTable({
                                       const plannedValue = metric.plannedField && plannedData?.[m]
                                         ? plannedData[m][metric.plannedField as keyof typeof plannedData[typeof m]] as number
                                         : null;
-                                      const monthVarInfo = showVariance && metric.plannedField
+                                      const monthVarInfo = showVariance && viewFilter !== "summary" && metric.plannedField
                                         ? getMonthVarianceInfo(m, value ?? undefined, plannedValue ?? undefined, metric.isRate || false)
                                         : { variance: null, proRataInfo: null };
 
@@ -706,7 +728,7 @@ export function ExecutedDataTable({
                               <TableCell className="text-center bg-emerald-500/10 font-semibold p-2">
                                 <div className="flex flex-col items-center gap-0.5">
                                   <span className="text-sm tabular-nums">{metric.isComputed ? "-" : formatValue(getAnnualValue(metric), metric.type)}</span>
-                                  {!metric.isComputed && showVariance && metric.plannedField && (() => {
+                                  {!metric.isComputed && showVariance && viewFilter !== "summary" && metric.plannedField && (() => {
                                     const info = getAnnualVarianceInfo(metric);
                                     return info.variance !== null && <VarianceBadge variance={info.variance} proRataInfo={info.proRataInfo} metricType={metric.type} />;
                                   })()}
