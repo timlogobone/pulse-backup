@@ -111,25 +111,32 @@ export default function DailyPage() {
     }
   };
 
+  // Select revenue field based on mode: "billed" = revenue (paid), "captured" = revenue_captured
+  const isBilled = revenueMode === "billed";
+  const modeRevenue = isBilled ? mtdTotals.revenue : (mtdTotals.revenue_captured ?? mtdTotals.revenue);
+
   // Prepare scenario dashboard data
   const scenarioData = {
     mtd: {
-      revenue: mtdTotals.revenue,
+      revenue: modeRevenue,
       spend: mtdTotals.spend,
       orders_approved: mtdTotals.orders_approved,
       sessions: mtdTotals.sessions,
       sessions_media: mtdTotals.sessions_media ?? 0,
-      roas: mtdTotals.roas ?? null,
+      roas: mtdTotals.spend > 0 ? modeRevenue / mtdTotals.spend : null,
       cps: mtdTotals.cps ?? null,
       cps_media: mtdTotals.cps_media ?? null,
       conv_rate: mtdTotals.conv_rate ?? null,
-      ticket: mtdTotals.ticket ?? null,
+      ticket: mtdTotals.orders_approved > 0 ? modeRevenue / mtdTotals.orders_approved : null,
     },
     planned: plannedData,
     daysInMonth,
     currentDay,
     weeklyMetrics,
-    allDays: allDays.map(d => ({ date: d.date, revenue: d.revenue })),
+    allDays: allDays.map(d => ({
+      date: d.date,
+      revenue: isBilled ? d.revenue : (d.revenue_captured ?? d.revenue),
+    })),
   };
 
   // Prepare channel breakdown data
