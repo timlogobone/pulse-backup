@@ -106,10 +106,10 @@ const METRIC_GROUPS: MetricGroup[] = [
 const MONTH_NAMES_SHORT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
 const QUARTERS = [
-  { quarter: 1, label: "Q1", months: [1, 2, 3] },
-  { quarter: 2, label: "Q2", months: [4, 5, 6] },
-  { quarter: 3, label: "Q3", months: [7, 8, 9] },
-  { quarter: 4, label: "Q4", months: [10, 11, 12] },
+  { quarter: 1, label: "Q1", months: [1, 2, 3], color: "bg-emerald-600", colorCollapsed: "bg-emerald-700/60" },
+  { quarter: 2, label: "Q2", months: [4, 5, 6], color: "bg-blue-600", colorCollapsed: "bg-blue-700/60" },
+  { quarter: 3, label: "Q3", months: [7, 8, 9], color: "bg-violet-600", colorCollapsed: "bg-violet-700/60" },
+  { quarter: 4, label: "Q4", months: [10, 11, 12], color: "bg-amber-600", colorCollapsed: "bg-amber-700/60" },
 ];
 
 function formatValue(value: number | undefined | null, type: string): string {
@@ -338,9 +338,7 @@ export function PlanningDataTable({
                       rowSpan={isExpanded ? 1 : 2}
                       className={cn(
                         "text-center p-0 border-l border-white/10",
-                        isExpanded
-                          ? "bg-emerald-600/80"
-                          : "bg-[hsl(210_60%_30%)]"
+                        isExpanded ? q.color : q.colorCollapsed
                       )}
                     >
                       <Button
