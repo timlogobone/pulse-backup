@@ -417,11 +417,15 @@ export function PlanningDataTable({
                       {/* Quarter columns with expandable months */}
                       {QUARTERS.map((q) => (
                         <React.Fragment key={q.quarter}>
-                          {/* Quarter summary cell */}
+                          {/* Quarter summary cell - only show when collapsed */}
                           <TableCell className="text-center p-2 bg-muted/10">
-                            <span className="text-sm tabular-nums font-medium">
-                              {formatValue(getQuarterValue(q.quarter, metric), metric.type)}
-                            </span>
+                            {!expandedQuarters.includes(q.quarter) ? (
+                              <span className="text-sm tabular-nums font-medium">
+                                {formatValue(getQuarterValue(q.quarter, metric), metric.type)}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-muted-foreground/50">—</span>
+                            )}
                           </TableCell>
 
                           {/* Expanded month cells */}
