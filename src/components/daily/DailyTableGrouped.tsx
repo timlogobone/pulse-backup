@@ -89,11 +89,11 @@ interface WeeklySubtotalsEnhanced {
   daysWithData: number;
 }
 
-// Determina a semana fixa (W1-W4) baseado no dia do mês
+// Determina a semana fixa (W1-W4) baseado no dia do mês: W1(1-7), W2(8-14), W3(15-21), W4(22+)
 const getFixedWeek = (dayOfMonth: number): 1 | 2 | 3 | 4 => {
   if (dayOfMonth <= 7) return 1;
-  if (dayOfMonth <= 15) return 2;
-  if (dayOfMonth <= 23) return 3;
+  if (dayOfMonth <= 14) return 2;
+  if (dayOfMonth <= 21) return 3;
   return 4;
 };
 
