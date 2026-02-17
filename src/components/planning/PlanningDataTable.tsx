@@ -427,9 +427,9 @@ export function PlanningDataTable({
                           {/* Expanded month cells */}
                           {expandedQuarters.includes(q.quarter) &&
                             q.months.map((m) => {
-                              const value = getValue(m, metric, showPlanned ? "planned" : "executed");
+                              const value = getValue(m, metric, "planned");
 
-                              if (metric.isDriver && isEditable && showPlanned) {
+                              if (metric.isDriver && isEditable) {
                                 return (
                                   <TableCell
                                     key={m}
