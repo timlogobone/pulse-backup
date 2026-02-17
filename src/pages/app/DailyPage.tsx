@@ -2,13 +2,13 @@ import React, { useState, useMemo } from "react";
 import { AppLayout } from "@/components/layouts/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { DailyTableGrouped } from "@/components/daily/DailyTableGrouped";
-import { DailyStats } from "@/components/daily/DailyStats";
 import { DailyScenarioDashboard, RevenueMode } from "@/components/daily/DailyScenarioDashboard";
 import { DailyTrendChart } from "@/components/daily/DailyTrendChart";
 import { DailySalesChannels } from "@/components/daily/DailySalesChannels";
 import { PlanningSection } from "@/components/daily/PlanningSection";
 import { BudgetEvolutionChart } from "@/components/daily/BudgetEvolutionChart";
-import { DailyInsightsCard } from "@/components/daily/DailyInsightsCard";
+import { MorningBriefing } from "@/components/daily/MorningBriefing";
+import { AnomalyAlerts } from "@/components/daily/AnomalyAlerts";
 import { useDailyData } from "@/hooks/useDailyData";
 import { useMonthDrivers, calculateMetricsFromDrivers } from "@/hooks/useMonthDrivers";
 import { useChannelAllocation } from "@/hooks/useChannelAllocation";
@@ -177,8 +177,8 @@ export default function DailyPage() {
         {/* Scenario Dashboard */}
         <DailyScenarioDashboard data={scenarioData} revenueMode={revenueMode} onRevenueModeChange={setRevenueMode} />
 
-        {/* AI Insights */}
-        <DailyInsightsCard
+        {/* Morning Briefing - Auto AI */}
+        <MorningBriefing
           year={selectedYear}
           month={selectedMonth}
           currentDay={currentDay}
@@ -207,8 +207,14 @@ export default function DailyPage() {
           }))}
         />
 
-        {/* Quick Stats */}
-        <DailyStats mtdTotals={scenarioData.mtd} />
+        {/* Anomaly Alerts */}
+        <AnomalyAlerts
+          allDays={allDays}
+          currentDay={currentDay}
+          daysInMonth={daysInMonth}
+          plannedSpend={plannedData?.spend}
+          mtdSpend={mtdTotals.spend}
+        />
 
         {/* Grouped Daily Table */}
         <DailyTableGrouped 

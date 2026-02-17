@@ -479,8 +479,24 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
   const [editingCell, setEditingCell] = useState<{ date: string; field: string } | null>(null);
   const [editValue, setEditValue] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
-  const [collapsedWeeks, setCollapsedWeeks] = useState<Set<number>>(new Set());
   const [showAllStats, setShowAllStats] = useState(false);
+
+  // Smart Focus: auto-collapse old weeks, keep current + previous week open
+  const currentWeek = useMemo(() => {
+    const today = new Date();
+    return getFixedWeek(today.getDate());
+  }, []);
+
+  const [collapsedWeeks, setCollapsedWeeks] = useState<Set<number>>(() => {
+    const collapsed = new Set<number>();
+    for (let w = 1; w <= 4; w++) {
+      // Collapse weeks that are more than 1 week before current
+      if (w < currentWeek - 1) {
+        collapsed.add(w);
+      }
+    }
+    return collapsed;
+  });
 
   // Calcular subtotais enriquecidos por semana
   const weeklySubtotals = useMemo(
@@ -849,6 +865,13 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                                 : day[col.key as keyof DailyKPI] as number | null;
                               const isEditable = col.editable;
 
+                              // Outlier detection: highlight if > 1.5 std dev from mean
+                              const statData = stats[col.key];
+                              const isOutlierHigh = statData && typeof value === "number" && value > 0 && statData.stdDev > 0
+                                && value > statData.avg + 1.5 * statData.stdDev;
+                              const isOutlierLow = statData && typeof value === "number" && value > 0 && statData.stdDev > 0
+                                && value < statData.avg - 1.5 * statData.stdDev;
+
                               return (
                                 <TableCell
                                   key={`${day.date}-${col.key}`}
@@ -856,7 +879,9 @@ export function DailyTableGrouped({ days, stats, onSave, isSaving, isLoading }: 
                                     "text-center px-1 py-0.5",
                                     ci === 0 && gi > 0 && "border-l border-border/50",
                                     GROUP_BG_COLORS[group.key],
-                                    isEditable && "hover:bg-amber-500/15"
+                                    isEditable && "hover:bg-amber-500/15",
+                                    isOutlierHigh && "ring-1 ring-inset ring-emerald-500/40",
+                                    isOutlierLow && "ring-1 ring-inset ring-red-500/40"
                                   )}
                                 >
                                   {isEditing ? (
