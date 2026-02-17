@@ -4,23 +4,24 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   RefreshCw, Brain, AlertTriangle, Target, Clock, Sun,
-  CheckSquare, GitBranch, Shield, ChevronDown, ChevronUp,
-  ListChecks, Crosshair,
+  ListChecks, Crosshair, Shield, ChevronDown, ChevronUp,
+  ListPlus, Check, Info,
 } from "lucide-react";
+import {
+  Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   useDailyAIInsights,
   DailyAIInsight,
-  DailyAIInsightsResponse,
   UseDailyAIInsightsInput,
 } from "@/hooks/useDailyAIInsights";
+import { useTasks } from "@/hooks/useTasks";
 import { MONTHS_PT } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
-interface MorningBriefingProps extends Omit<UseDailyAIInsightsInput, ""> {
-  // All fields come from UseDailyAIInsightsInput
-}
+interface MorningBriefingProps extends Omit<UseDailyAIInsightsInput, ""> {}
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -29,31 +30,98 @@ function getGreeting(): string {
   return "Boa noite";
 }
 
-const severityStyles = {
-  low: "border-emerald-500/30 bg-emerald-500/5 text-emerald-400",
-  medium: "border-amber-500/30 bg-amber-500/5 text-amber-400",
-  high: "border-red-500/30 bg-red-500/5 text-red-400",
+const severityBorder = {
+  low: "border-l-emerald-500",
+  medium: "border-l-amber-500",
+  high: "border-l-red-500",
 };
 
-const confidenceStyles = {
-  alta: "text-emerald-400",
-  media: "text-amber-400",
-  baixa: "text-red-400",
+const severityDot = {
+  low: "bg-emerald-500",
+  medium: "bg-amber-500",
+  high: "bg-red-500",
 };
 
-function InsightSection({ icon: Icon, label, data, defaultOpen = false }: {
+/** Parse AI text with \n into bullet list items */
+function parseMessageToBullets(message: string): string[] {
+  return message
+    .split("\n")
+    .map((line) => line.replace(/^[-•●▸]\s*/, "").trim())
+    .filter((line) => line.length > 0);
+}
+
+function InsightSection({ icon: Icon, label, data }: {
   icon: React.ElementType;
   label: string;
   data: DailyAIInsight;
-  defaultOpen?: boolean;
 }) {
+  const bullets = parseMessageToBullets(data.message);
+
   return (
-    <div className={cn("p-3 rounded-lg border transition-colors", severityStyles[data.severity])}>
-      <div className="flex items-center gap-1.5 mb-1.5">
-        <Icon className="h-3.5 w-3.5" />
-        <span className="text-xs font-semibold uppercase tracking-wide">{label}</span>
+    <div className={cn(
+      "p-3 rounded-lg border border-border/50 bg-card border-l-[3px] transition-colors",
+      severityBorder[data.severity]
+    )}>
+      <div className="flex items-center gap-1.5 mb-2">
+        <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
+        <span className={cn("h-1.5 w-1.5 rounded-full ml-auto", severityDot[data.severity])} />
       </div>
-      <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-line">{data.message}</p>
+      {bullets.length > 1 ? (
+        <ul className="space-y-1">
+          {bullets.map((bullet, i) => (
+            <li key={i} className="text-sm text-foreground/80 leading-relaxed flex items-start gap-1.5">
+              <span className="text-muted-foreground mt-1.5 shrink-0">•</span>
+              <span>{bullet}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-foreground/80 leading-relaxed">{data.message}</p>
+      )}
+    </div>
+  );
+}
+
+function ChecklistItem({ text, onCreateTask, isCreating }: {
+  text: string;
+  onCreateTask: () => void;
+  isCreating: boolean;
+}) {
+  const [sent, setSent] = useState(false);
+  const [checked, setChecked] = useState(false);
+
+  const handleCreate = () => {
+    onCreateTask();
+    setSent(true);
+  };
+
+  return (
+    <div className="flex items-start gap-2 group">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => setChecked(e.target.checked)}
+        className="mt-1 rounded border-border"
+      />
+      <span className={cn(
+        "text-sm text-foreground/80 flex-1",
+        checked && "line-through text-muted-foreground"
+      )}>
+        {text}
+      </span>
+      {sent ? (
+        <Check className="h-3.5 w-3.5 text-emerald-500 mt-0.5 shrink-0" />
+      ) : (
+        <button
+          onClick={handleCreate}
+          disabled={isCreating}
+          className="opacity-0 group-hover:opacity-100 transition-opacity mt-0.5 shrink-0"
+          title="Criar tarefa no board"
+        >
+          <ListPlus className="h-3.5 w-3.5 text-muted-foreground hover:text-primary" />
+        </button>
+      )}
     </div>
   );
 }
@@ -66,6 +134,7 @@ export function MorningBriefing(props: MorningBriefingProps) {
   } = props;
 
   const [expanded, setExpanded] = useState(false);
+  const { createTask, isCreating } = useTasks();
 
   const {
     data: aiInsights,
@@ -87,43 +156,62 @@ export function MorningBriefing(props: MorningBriefingProps) {
   const greeting = getGreeting();
   const insights = aiInsights;
 
-  // Backward compat: use risks/actions or fallback to risk/priority
   const risksData = insights?.risks || insights?.risk;
   const actionsData = insights?.actions || insights?.priority;
   const hasExpandedContent = insights?.checklist?.items?.length || insights?.decision?.title;
 
+  const handleCreateTask = (text: string) => {
+    createTask({ title: text, description: "Criada via IA Cognitiva — Controle Diário" });
+  };
+
   return (
-    <Card className="border-primary/20 bg-gradient-to-r from-primary/5 to-transparent">
+    <Card className="border-border/50 bg-card">
       <CardContent className="pt-5 pb-4 px-5">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2.5">
             <div className="p-1.5 rounded-lg bg-primary/10">
-              <Sun className="h-4 w-4 text-primary" />
+              <Brain className="h-4 w-4 text-primary" />
             </div>
             <div>
               <h3 className="text-sm font-semibold text-foreground">
-                {greeting}{accountName ? ` — ${accountName}` : ""} — {MONTHS_PT[month - 1]} {year}, dia {currentDay}
+                IA Cognitiva · {greeting}
               </h3>
               <p className="text-xs text-muted-foreground">
-                COO Cognitivo · Análise automática
+                {accountName ? `${accountName} · ` : ""}{MONTHS_PT[month - 1]} {year}, dia {currentDay}
                 {timestampLabel && <> · <Clock className="h-3 w-3 inline" /> {timestampLabel}</>}
-                {insights?.confidence && (
-                  <> · Confiança: <span className={confidenceStyles[insights.confidence.level]}>{insights.confidence.level}</span></>
-                )}
               </p>
             </div>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => refetch()}
-            disabled={isLoading || isFetching}
-            className="h-7 gap-1 text-xs"
-          >
-            <RefreshCw className={cn("h-3 w-3", isFetching && "animate-spin")} />
-            Atualizar
-          </Button>
+          <div className="flex items-center gap-1.5">
+            {insights?.confidence && (
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button className="p-1 rounded hover:bg-muted/50">
+                      <Info className="h-3.5 w-3.5 text-muted-foreground" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="max-w-xs">
+                    <p className="text-xs">
+                      <strong>Confiança: {insights.confidence.level}</strong><br />
+                      {insights.confidence.reason}
+                    </p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => refetch()}
+              disabled={isLoading || isFetching}
+              className="h-7 gap-1 text-xs"
+            >
+              <RefreshCw className={cn("h-3 w-3", isFetching && "animate-spin")} />
+              Atualizar
+            </Button>
+          </div>
         </div>
 
         {/* Loading State */}
@@ -139,7 +227,7 @@ export function MorningBriefing(props: MorningBriefingProps) {
           </div>
         ) : insights ? (
           <div className="space-y-3">
-            {/* Row 1: Diagnosis + Risks + Actions (always visible) */}
+            {/* Row 1: Diagnosis + Risks + Actions */}
             <div className="grid gap-3 md:grid-cols-3">
               {insights.diagnosis && (
                 <InsightSection icon={Brain} label="Diagnóstico" data={insights.diagnosis} />
@@ -161,28 +249,33 @@ export function MorningBriefing(props: MorningBriefingProps) {
                 className="h-6 gap-1 text-xs text-muted-foreground w-full"
               >
                 {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-                {expanded ? "Recolher detalhes" : "Ver checklist, decisão e mais"}
+                {expanded ? "Recolher" : "Ver checklist e decisão do dia"}
               </Button>
             )}
 
             {/* Expanded content */}
             {expanded && (
               <div className="space-y-3 animate-in slide-in-from-top-2 duration-200">
-                {/* Checklist */}
+                {/* Checklist with task creation */}
                 {insights.checklist?.items?.length > 0 && (
-                  <div className="p-3 rounded-lg border border-border/50 bg-muted/10">
+                  <div className="p-3 rounded-lg border border-border/50 bg-card">
                     <div className="flex items-center gap-1.5 mb-2">
                       <ListChecks className="h-3.5 w-3.5 text-primary" />
                       <span className="text-xs font-semibold uppercase tracking-wide text-primary">
                         Checklist do Dia
                       </span>
+                      <span className="text-[10px] text-muted-foreground ml-auto">
+                        Hover para criar tarefa →
+                      </span>
                     </div>
-                    <div className="grid gap-1 md:grid-cols-2">
+                    <div className="grid gap-1.5 md:grid-cols-2">
                       {insights.checklist.items.map((item, i) => (
-                        <label key={i} className="flex items-start gap-2 text-sm text-foreground/80 cursor-pointer hover:text-foreground transition-colors">
-                          <input type="checkbox" className="mt-1 rounded border-border" />
-                          <span>{item}</span>
-                        </label>
+                        <ChecklistItem
+                          key={i}
+                          text={item}
+                          onCreateTask={() => handleCreateTask(item)}
+                          isCreating={isCreating}
+                        />
                       ))}
                     </div>
                   </div>
@@ -190,11 +283,11 @@ export function MorningBriefing(props: MorningBriefingProps) {
 
                 {/* Decision with Trade-off */}
                 {insights.decision?.title && (
-                  <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5">
+                  <div className="p-3 rounded-lg border border-border/50 bg-card border-l-[3px] border-l-primary">
                     <div className="flex items-center gap-1.5 mb-2">
-                      <Crosshair className="h-3.5 w-3.5 text-amber-400" />
-                      <span className="text-xs font-semibold uppercase tracking-wide text-amber-400">
-                        Decisão Sugerida
+                      <Crosshair className="h-3.5 w-3.5 text-primary" />
+                      <span className="text-xs font-semibold uppercase tracking-wide text-primary">
+                        Decisão do Dia
                       </span>
                     </div>
                     <p className="text-sm font-medium text-foreground mb-2">{insights.decision.title}</p>
@@ -209,7 +302,7 @@ export function MorningBriefing(props: MorningBriefingProps) {
                       </div>
                     </div>
                     <div className="flex items-start gap-1.5">
-                      <Shield className="h-3 w-3 text-amber-400 mt-0.5 shrink-0" />
+                      <Shield className="h-3 w-3 text-primary mt-0.5 shrink-0" />
                       <p className="text-xs text-foreground/80">
                         <strong>Recomendação:</strong> {insights.decision.recommendation}
                       </p>
@@ -220,13 +313,6 @@ export function MorningBriefing(props: MorningBriefingProps) {
                       </p>
                     )}
                   </div>
-                )}
-
-                {/* Confidence detail */}
-                {insights.confidence?.reason && (
-                  <p className="text-[10px] text-muted-foreground text-center">
-                    Confiança {insights.confidence.level}: {insights.confidence.reason}
-                  </p>
                 )}
               </div>
             )}

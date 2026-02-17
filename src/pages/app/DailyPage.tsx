@@ -194,7 +194,81 @@ export default function DailyPage() {
         {/* Scenario Dashboard */}
         <DailyScenarioDashboard data={scenarioData} revenueMode={revenueMode} onRevenueModeChange={setRevenueMode} />
 
-        {/* Morning Briefing - Auto AI */}
+        {/* Anomaly Alerts */}
+        <AnomalyAlerts
+          allDays={allDays}
+          currentDay={currentDay}
+          daysInMonth={daysInMonth}
+          plannedSpend={plannedData?.spend}
+          mtdSpend={mtdTotals.spend}
+        />
+
+        {/* Grouped Daily Table */}
+        <DailyTableGrouped 
+          days={allDays} 
+          stats={stats}
+          onSave={saveDay} 
+          isSaving={isSaving} 
+          isLoading={isLoading} 
+        />
+
+        {/* Collapsible Planning Section */}
+        <PlanningSection
+          plannedSpend={plannedData?.spend ?? 0}
+          mtdSpendMeta={mtdTotals.spend_facebook ?? 0}
+          mtdSpendGoogle={mtdTotals.spend_google ?? 0}
+          mtdSpendTiktok={0}
+          currentDay={currentDay}
+          daysInMonth={daysInMonth}
+          year={selectedYear}
+          month={selectedMonth}
+          channelAllocations={{
+            meta_pct: channelAllocation.meta_pct,
+            google_pct: channelAllocation.google_pct,
+            tiktok_pct: channelAllocation.tiktok_pct,
+          }}
+        />
+
+        {/* Budget Evolution Chart */}
+        <BudgetEvolutionChart budgets={budgets} dailyBudgets={dailyBudgets} />
+
+        {/* Charts Row */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <DailyTrendChart 
+            days={allDays} 
+            plannedRevenue={plannedData?.revenue} 
+            daysInMonth={daysInMonth} 
+          />
+          <DailySalesChannels mtdTotals={channelData} />
+        </div>
+
+        {/* Alavanca do Dia */}
+        <DailyLeverCard
+          mtd={{
+            revenue: mtdTotals.revenue,
+            spend: mtdTotals.spend,
+            orders_approved: mtdTotals.orders_approved,
+            sessions: mtdTotals.sessions,
+            conv_rate: mtdTotals.conv_rate ?? null,
+            ticket: mtdTotals.ticket ?? null,
+            roas: mtdTotals.roas ?? null,
+            cps: mtdTotals.cps ?? null,
+          }}
+          planned={plannedData ? {
+            revenue: plannedData.revenue,
+            spend: plannedData.spend,
+            orders: plannedData.orders,
+            sessions: plannedData.sessions,
+            conv_rate: plannedData.conv_rate,
+            ticket: plannedData.ticket,
+            roas: plannedData.roas,
+            cps: plannedData.cps,
+          } : null}
+          currentDay={currentDay}
+          daysInMonth={daysInMonth}
+        />
+
+        {/* IA Cognitiva */}
         <MorningBriefing
           year={selectedYear}
           month={selectedMonth}
@@ -234,80 +308,6 @@ export default function DailyPage() {
             tiktok_pct: channelAllocation.tiktok_pct,
           }}
         />
-
-        {/* Anomaly Alerts + Lever of the Day */}
-        <div className="space-y-3">
-          <AnomalyAlerts
-            allDays={allDays}
-            currentDay={currentDay}
-            daysInMonth={daysInMonth}
-            plannedSpend={plannedData?.spend}
-            mtdSpend={mtdTotals.spend}
-          />
-          <DailyLeverCard
-            mtd={{
-              revenue: mtdTotals.revenue,
-              spend: mtdTotals.spend,
-              orders_approved: mtdTotals.orders_approved,
-              sessions: mtdTotals.sessions,
-              conv_rate: mtdTotals.conv_rate ?? null,
-              ticket: mtdTotals.ticket ?? null,
-              roas: mtdTotals.roas ?? null,
-              cps: mtdTotals.cps ?? null,
-            }}
-            planned={plannedData ? {
-              revenue: plannedData.revenue,
-              spend: plannedData.spend,
-              orders: plannedData.orders,
-              sessions: plannedData.sessions,
-              conv_rate: plannedData.conv_rate,
-              ticket: plannedData.ticket,
-              roas: plannedData.roas,
-              cps: plannedData.cps,
-            } : null}
-            currentDay={currentDay}
-            daysInMonth={daysInMonth}
-          />
-        </div>
-
-        {/* Grouped Daily Table */}
-        <DailyTableGrouped 
-          days={allDays} 
-          stats={stats}
-          onSave={saveDay} 
-          isSaving={isSaving} 
-          isLoading={isLoading} 
-        />
-
-        {/* Collapsible Planning Section */}
-        <PlanningSection
-          plannedSpend={plannedData?.spend ?? 0}
-          mtdSpendMeta={mtdTotals.spend_facebook ?? 0}
-          mtdSpendGoogle={mtdTotals.spend_google ?? 0}
-          mtdSpendTiktok={0}
-          currentDay={currentDay}
-          daysInMonth={daysInMonth}
-          year={selectedYear}
-          month={selectedMonth}
-          channelAllocations={{
-            meta_pct: channelAllocation.meta_pct,
-            google_pct: channelAllocation.google_pct,
-            tiktok_pct: channelAllocation.tiktok_pct,
-          }}
-        />
-
-        {/* Budget Evolution Chart */}
-        <BudgetEvolutionChart budgets={budgets} dailyBudgets={dailyBudgets} />
-
-        {/* Charts Row - Moved to bottom */}
-        <div className="grid gap-6 lg:grid-cols-2">
-          <DailyTrendChart 
-            days={allDays} 
-            plannedRevenue={plannedData?.revenue} 
-            daysInMonth={daysInMonth} 
-          />
-          <DailySalesChannels mtdTotals={channelData} />
-        </div>
       </div>
     </AppLayout>
   );
