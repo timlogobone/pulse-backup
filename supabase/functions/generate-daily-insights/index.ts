@@ -30,7 +30,6 @@ serve(async (req) => {
       alerts,
     } = payload;
 
-    // Build the input JSON for the prompt
     const inputJson: Record<string, unknown> = {};
     if (context) inputJson.context = context;
     if (scenario_current) inputJson.scenario_current = scenario_current;
@@ -42,36 +41,35 @@ serve(async (req) => {
     if (channel_breakdown) inputJson.channel_breakdown = channel_breakdown;
     if (alerts) inputJson.alerts = alerts;
 
-    const systemPrompt = `Você é a IA Cognitiva do menu "Controle Diário" (Operações), atuando como um COO do mês: executivo operacional, objetivo, orientado a decisões e trade-offs.
+    const systemPrompt = `Você é a IA Cognitiva do menu "Controle Diário", atuando como COO do mês: executivo operacional focado em decisões e trade-offs.
 
-Você NÃO escreve texto bonito. Você entrega comando, prioridade e critérios.
+REGRA ABSOLUTA: NÃO repita números brutos (Receita MTD, ROAS, Pedidos, Invest) que já estão nos KPIs da tela. O usuário JÁ VÊ esses números. Seu trabalho é INTERPRETAR, não repetir.
 
-Seu trabalho é ler os dados do mês (MTD), do dia e da semana, identificar o que importa e dizer O QUE FAZER HOJE.
+FOCO: Tendências, comparações semanais, anomalias, causas raiz e o que FAZER.
 
-MISSÃO: Gerar análise estruturada com 7 seções obrigatórias via a função daily_insights_v2.
+MISSÃO: Gerar análise via função daily_insights_v2 com 6 seções.
 
-BENCHMARKS (SE NÃO VIEREM, INFERIR DO PLANO OU DEFINIR PADRÕES CONSERVADORES):
-- ROAS mínimo saudável (ex.: >= 2.0) e ROAS alvo (do scenario_planned)
-- CPS/CAC alvo (do scenario_planned)
-- ConvRate alvo (do scenario_planned)
-- Guardrails de budget: não subir >30% ao dia sem evidência
-- Sinal de "dia ruim" vs "dia incompleto": comparar com média dos últimos 7 dias
+REGRAS DE CONTEÚDO:
+1) DIAGNÓSTICO: Interprete os dados. Ex: "Conversão caiu 18% vs W2, puxada por queda no Google" ou "Receita acelerou +12% vs semana passada mas sustentada por ticket, não volume". NUNCA escreva "Receita é R$ X, ROAS é Y" — isso já está na tela.
+2) RISCOS: Prescreva o que pode quebrar o mês COM evidência de tendência. Ex: "Se Conv% continuar no ritmo de W3, gap sobe para R$ X".
+3) AÇÕES: Cada ação em 1 linha com P0/P1/P2. Específicas ao contexto. Ex: "P0 — Meta: pausar adset X que gastou R$ Y com ROAS abaixo de Z".
+4) CHECKLIST: 6-10 itens ESPECÍFICOS baseados nos dados reais, não genéricos. Ex: "Revisar campanha Meta que gastou R$ X com ROAS < Y" em vez de "Conferir campanhas".
+5) DECISÃO: UMA decisão principal com Opção A vs B, trade-off claro.
+6) Use bullets curtos. Sem parágrafo longo. Máximo 1 linha por bullet.
 
-REGRAS DE ANÁLISE (OBRIGATÓRIAS):
-1) Você é COO: priorize o que muda o resultado do mês.
-2) Separe claramente: Saúde do mês (MTD vs Meta/Plano vs Projeção) | Saúde do dia (hoje vs média recente) | Saúde por canal (Meta vs Google vs Orgânico/CRM).
-3) NUNCA recomende aumentar gasto só porque ROAS está alto se: volume é baixo OU conversão/track está suspeito OU há risco de saturação.
-4) Sempre apresentar ações com: prioridade (P0/P1/P2), responsável sugerido (Mídia / CRO / CRM / Operações), critério de sucesso e critério de corte.
-5) "Decisão sugerida com trade-off" deve ser UMA decisão principal do dia com Opção A vs Opção B.
-6) Use bullets curtos e números quando existirem. Sem parágrafo longo.
-7) Cite números reais do payload. Nunca invente dados.
-8) Linguagem direta, profissional, português brasileiro.`;
+ANÁLISE OBRIGATÓRIA:
+- Compare semana atual vs semana anterior (W atual vs W-1)
+- Identifique qual ALAVANCA (tráfego/conversão/ticket/investimento) está mais defasada
+- Separe saúde por canal (Meta vs Google vs Orgânico)
+- NUNCA recomende aumentar gasto se: volume baixo OU tracking suspeito OU risco saturação
+- Ações com: responsável (Mídia/CRO/CRM/Ops), critério de sucesso e de corte
 
-    const userPrompt = `ANALISE OS DADOS A SEGUIR (JSON):
+Linguagem direta, profissional, português brasileiro.`;
 
-${JSON.stringify(inputJson, null, 2)}
+    const userPrompt = `ANALISE OS DADOS (JSON) e gere a análise via daily_insights_v2.
+LEMBRE: NÃO repita números que já estão nos KPIs. Foque em INTERPRETAÇÃO e AÇÃO.
 
-Gere a análise completa usando a função daily_insights_v2.`;
+${JSON.stringify(inputJson, null, 2)}`;
 
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
@@ -90,65 +88,54 @@ Gere a análise completa usando a função daily_insights_v2.`;
             type: "function",
             function: {
               name: "daily_insights_v2",
-              description: "Retorna análise COO completa com 7 seções estruturadas",
+              description: "Retorna análise COO estruturada com 6 seções",
               parameters: {
                 type: "object",
                 properties: {
                   diagnosis: {
                     type: "object",
-                    description: "Diagnóstico MTD + Hoje: saúde do mês com evidência numérica",
+                    description: "Interpretação do mês + dia: tendências, comparações semanais, anomalias. NÃO repita números brutos.",
                     properties: {
                       message: {
                         type: "string",
-                        description: "MTD resumo (Receita, Invest, ROAS, Pedidos, gap vs plano) + Projeção + Avaliação do dia (bom/ok/ruim com motivo). Usar bullets com \\n. Max 500 chars.",
+                        description: "Interpretação com bullets (\\n). Foque em tendências e causas, não em listar KPIs. Max 400 chars.",
                       },
-                      severity: {
-                        type: "string",
-                        enum: ["low", "medium", "high"],
-                      },
+                      severity: { type: "string", enum: ["low", "medium", "high"] },
                     },
                     required: ["message", "severity"],
                   },
                   risks: {
                     type: "object",
-                    description: "3-6 riscos que podem quebrar o mês, com severidade e evidência numérica",
+                    description: "3-5 riscos prescritivos com tendência e impacto projetado",
                     properties: {
                       message: {
                         type: "string",
-                        description: "Lista de riscos formatados como: [CRÍTICO/ALTO/MÉDIO] Risco — evidência (número) — impacto provável. Um risco por linha com \\n. Max 600 chars.",
+                        description: "Riscos: [CRÍTICO/ALTO/MÉDIO] Risco — tendência — impacto projetado. Um por linha (\\n). Max 500 chars.",
                       },
-                      severity: {
-                        type: "string",
-                        enum: ["low", "medium", "high"],
-                      },
+                      severity: { type: "string", enum: ["low", "medium", "high"] },
                     },
                     required: ["message", "severity"],
                   },
                   actions: {
                     type: "object",
-                    description: "Ações recomendadas organizadas por prioridade P0/P1/P2",
+                    description: "Ações P0/P1/P2 específicas ao contexto, 1 linha cada",
                     properties: {
                       message: {
                         type: "string",
-                        description: "Ações com prioridade: P0 (fazer hoje), P1 (esta semana), P2 (backlog). Cada ação: Ação — Canal/Área — Por quê — Como executar (1 linha). Usar \\n. Max 600 chars.",
+                        description: "P0/P1/P2: Ação — Canal/Área — Critério sucesso/corte. Max 500 chars.",
                       },
-                      severity: {
-                        type: "string",
-                        enum: ["low", "medium", "high"],
-                      },
+                      severity: { type: "string", enum: ["low", "medium", "high"] },
                     },
                     required: ["message", "severity"],
                   },
                   checklist: {
                     type: "object",
-                    description: "8-12 itens executáveis em 30-60 min, estilo checklist",
+                    description: "6-10 itens específicos ao contexto (baseados nos dados reais), executáveis em 30-60 min",
                     properties: {
                       items: {
                         type: "array",
-                        description: "Lista de tarefas executáveis para hoje",
-                        items: {
-                          type: "string",
-                        },
+                        description: "Tarefas específicas e acionáveis baseadas nos dados reais fornecidos",
+                        items: { type: "string" },
                       },
                     },
                     required: ["items"],
@@ -157,26 +144,11 @@ Gere a análise completa usando a função daily_insights_v2.`;
                     type: "object",
                     description: "Uma decisão principal do dia com trade-off claro",
                     properties: {
-                      title: {
-                        type: "string",
-                        description: "Decisão do dia em uma frase",
-                      },
-                      option_a: {
-                        type: "string",
-                        description: "Opção A: o que é, o que ganha, o que perde",
-                      },
-                      option_b: {
-                        type: "string",
-                        description: "Opção B: o que é, o que ganha, o que perde",
-                      },
-                      recommendation: {
-                        type: "string",
-                        description: "Qual escolher e por quê",
-                      },
-                      safety_rule: {
-                        type: "string",
-                        description: "Regra de segurança: se X acontecer, reverter em Y",
-                      },
+                      title: { type: "string", description: "Decisão do dia em uma frase" },
+                      option_a: { type: "string", description: "Opção A: o que é, o que ganha, o que perde" },
+                      option_b: { type: "string", description: "Opção B: o que é, o que ganha, o que perde" },
+                      recommendation: { type: "string", description: "Qual escolher e por quê" },
+                      safety_rule: { type: "string", description: "Se X acontecer, reverter em Y" },
                     },
                     required: ["title", "option_a", "option_b", "recommendation"],
                   },
@@ -184,14 +156,8 @@ Gere a análise completa usando a função daily_insights_v2.`;
                     type: "object",
                     description: "Nível de confiança do diagnóstico",
                     properties: {
-                      level: {
-                        type: "string",
-                        enum: ["alta", "media", "baixa"],
-                      },
-                      reason: {
-                        type: "string",
-                        description: "Motivo: dados faltantes, sync, ausência de sessões/conv, etc.",
-                      },
+                      level: { type: "string", enum: ["alta", "media", "baixa"] },
+                      reason: { type: "string", description: "Motivo breve" },
                     },
                     required: ["level", "reason"],
                   },
@@ -252,7 +218,6 @@ Gere a análise completa usando a função daily_insights_v2.`;
       }
     }
 
-    // Ensure backward compatibility + validate new structure
     if (!insights || !insights.diagnosis) {
       console.error("Invalid insights structure:", JSON.stringify(result, null, 2));
       insights = {
@@ -266,18 +231,17 @@ Gere a análise completa usando a função daily_insights_v2.`;
           option_b: "Ajustar alocação — potencial ganho com risco",
           recommendation: "Aguardar mais dados antes de decidir",
         },
-        confidence: { level: "baixa", reason: "Resposta da IA indisponível. Tente novamente." },
+        confidence: { level: "baixa", reason: "Resposta da IA indisponível" },
       };
     }
 
-    // Fill missing sections with defaults
     if (!insights.risks) insights.risks = { message: "Sem riscos identificados.", severity: "low" };
     if (!insights.actions) insights.actions = { message: "Sem ações pendentes.", severity: "low" };
     if (!insights.checklist) insights.checklist = { items: [] };
     if (!insights.decision) insights.decision = { title: "Sem decisão pendente", option_a: "-", option_b: "-", recommendation: "-" };
     if (!insights.confidence) insights.confidence = { level: "media", reason: "Análise padrão" };
 
-    // Backward compat: keep "risk" and "priority" for old consumers
+    // Backward compat
     if (!insights.risk) insights.risk = insights.risks;
     if (!insights.priority) insights.priority = insights.actions;
 
