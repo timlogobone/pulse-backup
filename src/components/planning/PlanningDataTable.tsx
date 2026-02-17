@@ -73,7 +73,7 @@ const METRIC_TOOLTIPS: Record<string, string> = {
   cps_total: "Custo por sessão geral considerando todo investimento",
   roas_captured: "Retorno sobre investimento baseado na receita captada",
   roas_billed: "Retorno sobre investimento baseado na receita faturada",
-  pct_media: "Percentual do investimento sobre a receita captada",
+  pct_media: "Percentual do investimento total sobre a receita faturada (Investimento / Receita Faturada)",
   comp_mom: "Crescimento da receita captada comparado ao mês anterior",
   comp_yoy: "Crescimento da receita captada comparado ao mesmo mês do ano anterior (planejamento histórico)",
   peso_mes: "Peso do mês na receita captada anual (Receita Mês / Receita Anual)",
