@@ -101,7 +101,9 @@ async function refreshAccessToken(credentials: Credentials): Promise<Credentials
   });
 
   if (!response.ok) {
-    throw new Error("Failed to refresh token");
+    const errorBody = await response.text();
+    console.error("Google token refresh failed:", errorBody);
+    throw new Error(`Failed to refresh token: ${errorBody}`);
   }
 
   const tokens = await response.json();
