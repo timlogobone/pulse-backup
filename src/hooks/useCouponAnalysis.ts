@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 
 interface CouponSummary {
   coupon: string;
@@ -44,18 +45,14 @@ export function useCouponAnalysis(startDate: Date, endDate: Date) {
         return { byCoupon: [], metrics: null, distribution: [] };
       }
 
-      // Fetch orders with coupon data
-      const { data: orders, error } = await supabase
-        .from("ecommerce_orders")
-        .select("subtotal, discount, total, is_paid, raw_data")
-        .eq("account_id", currentAccount.id)
-        .gte("order_date", startDate.toISOString())
-        .lte("order_date", endDate.toISOString())
-        .eq("is_paid", true);
+      // Fetch orders with coupon data (paginated)
+      const orders = await fetchAllRows(
+        "ecommerce_orders",
+        "subtotal, discount, total, is_paid, raw_data",
+        (q: any) => q.eq("account_id", currentAccount.id).gte("order_date", startDate.toISOString()).lte("order_date", endDate.toISOString()).eq("is_paid", true)
+      );
 
-      if (error) throw error;
-
-      if (!orders || orders.length === 0) {
+      if (orders.length === 0) {
         return { byCoupon: [], metrics: null, distribution: [] };
       }
 

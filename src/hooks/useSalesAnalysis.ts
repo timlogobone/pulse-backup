@@ -5,6 +5,7 @@ import { format, startOfMonth, endOfMonth, eachMonthOfInterval, subMonths, getDa
 import { ptBR } from "date-fns/locale";
 import { getStartOfDayInSaoPaulo, getEndOfDayInSaoPaulo, extractDateInSaoPaulo } from "@/lib/timezone";
 import { extractPaymentMethod, extractInstallments, isCardPayment, extractProducts, extractState, extractCity, extractCouponInfo } from "@/lib/orderDataExtractor";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 
 export interface DailySalesData {
   date: string;
@@ -247,15 +248,11 @@ export function useSalesAnalysis(
         return getEmptyData();
       }
 
-      // Fetch orders for current period
-      const { data: orders, error } = await supabase
-        .from("ecommerce_orders")
-        .select("*")
-        .eq("account_id", currentAccount.id)
-        .gte("order_date", startStr)
-        .lte("order_date", endStr);
-
-      if (error) throw error;
+      // Fetch orders for current period (paginated)
+      const orders = await fetchAllRows(
+        "ecommerce_orders", "*",
+        (q: any) => q.eq("account_id", currentAccount.id).gte("order_date", startStr).lte("order_date", endStr)
+      );
 
       // Fetch KPI daily for sessions (conversion rate)
       const { data: kpiDaily } = await supabase
@@ -265,32 +262,27 @@ export function useSalesAnalysis(
         .gte("date", format(startDate, "yyyy-MM-dd"))
         .lte("date", format(endDate, "yyyy-MM-dd"));
 
-      // Fetch comparison period orders
+      // Fetch comparison period orders (paginated)
       let compOrders: any[] = [];
       if (compStartStr && compEndStr) {
-        const { data: compData } = await supabase
-          .from("ecommerce_orders")
-          .select("*")
-          .eq("account_id", currentAccount.id)
-          .gte("order_date", compStartStr)
-          .lte("order_date", compEndStr);
-        compOrders = compData || [];
+        compOrders = await fetchAllRows(
+          "ecommerce_orders", "*",
+          (q: any) => q.eq("account_id", currentAccount.id).gte("order_date", compStartStr).lte("order_date", compEndStr)
+        );
       }
 
-      // Fetch last 12 months for monthly chart
+      // Fetch last 12 months for monthly chart (paginated)
       const last12Start = format(startOfMonth(subMonths(new Date(), 11)), "yyyy-MM-dd'T'00:00:00");
-      const { data: monthlyOrders } = await supabase
-        .from("ecommerce_orders")
-        .select("order_date, subtotal, is_paid")
-        .eq("account_id", currentAccount.id)
-        .eq("is_paid", true)
-        .gte("order_date", last12Start);
+      const monthlyOrders = await fetchAllRows(
+        "ecommerce_orders", "order_date, subtotal, is_paid",
+        (q: any) => q.eq("account_id", currentAccount.id).eq("is_paid", true).gte("order_date", last12Start)
+      );
 
       // Apply filters to orders
-      const filteredOrders = applyFilters(orders || [], filters);
+      const filteredOrders = applyFilters(orders, filters);
       const filteredCompOrders = applyFilters(compOrders, filters);
 
-      return processOrders(filteredOrders, filteredCompOrders, monthlyOrders || [], kpiDaily || [], startDate, endDate, orders || []);
+      return processOrders(filteredOrders, filteredCompOrders, monthlyOrders, kpiDaily || [], startDate, endDate, orders);
     },
     enabled: !!currentAccount?.id,
   });

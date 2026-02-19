@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { subMonths, format, startOfMonth } from "date-fns";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 
 // Hook separado para cálculo de LTV 12 meses
 function useLTV12Months(accountId: string | undefined) {
@@ -15,16 +16,14 @@ function useLTV12Months(accountId: string | undefined) {
       const startDate = format(startOfMonth(twelveMonthsAgo), "yyyy-MM-dd");
       const endDate = format(today, "yyyy-MM-dd");
 
-      // Buscar todos os pedidos pagos dos últimos 12 meses
-      const { data: orders, error } = await supabase
-        .from("ecommerce_orders")
-        .select("customer_email, total, subtotal, is_paid")
-        .eq("account_id", accountId)
-        .eq("is_paid", true)
-        .gte("order_date", `${startDate}T00:00:00`)
-        .lte("order_date", `${endDate}T23:59:59`);
+      // Buscar todos os pedidos pagos dos últimos 12 meses (paginated)
+      const orders = await fetchAllRows(
+        "ecommerce_orders",
+        "customer_email, total, subtotal, is_paid",
+        (q: any) => q.eq("account_id", accountId).eq("is_paid", true).gte("order_date", `${startDate}T00:00:00`).lte("order_date", `${endDate}T23:59:59`)
+      );
 
-      if (error || !orders || orders.length === 0) {
+      if (orders.length === 0) {
         return { ltv: 0, uniqueCustomers: 0, totalRevenue: 0 };
       }
 
@@ -149,28 +148,21 @@ export function useOverviewMetrics(
       let currentOrders: { shipping: number | null; is_paid: boolean | null }[] = [];
       let prevOrders: { shipping: number | null; is_paid: boolean | null }[] = [];
       
+      // Fetch current orders for secondary metrics (paginated)
       try {
-        const { data: cOrders } = await supabase
-          .from("ecommerce_orders")
-          .select("shipping, is_paid")
-          .eq("account_id", currentAccount.id)
-          .gte("order_date", `${startStr}T00:00:00`)
-          .lte("order_date", `${endStr}T23:59:59`);
-        
-        currentOrders = cOrders || [];
+        currentOrders = await fetchAllRows(
+          "ecommerce_orders", "shipping, is_paid",
+          (q: any) => q.eq("account_id", currentAccount.id).gte("order_date", `${startStr}T00:00:00`).lte("order_date", `${endStr}T23:59:59`)
+        );
       } catch (e) {
         console.warn("Failed to fetch current orders for secondary metrics:", e);
       }
 
       try {
-        const { data: pOrders } = await supabase
-          .from("ecommerce_orders")
-          .select("shipping, is_paid")
-          .eq("account_id", currentAccount.id)
-          .gte("order_date", `${prevStartStr}T00:00:00`)
-          .lte("order_date", `${prevEndStr}T23:59:59`);
-        
-        prevOrders = pOrders || [];
+        prevOrders = await fetchAllRows(
+          "ecommerce_orders", "shipping, is_paid",
+          (q: any) => q.eq("account_id", currentAccount.id).gte("order_date", `${prevStartStr}T00:00:00`).lte("order_date", `${prevEndStr}T23:59:59`)
+        );
       } catch (e) {
         console.warn("Failed to fetch prev orders for secondary metrics:", e);
       }
