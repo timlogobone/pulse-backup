@@ -15,13 +15,13 @@ export default function TermsPage() {
 
             <h2 className="text-xl font-semibold text-foreground mt-8">1. Aceitação dos Termos</h2>
             <p>
-              Ao acessar e usar o Growth Commerce OS, você concorda em cumprir estes termos de uso. 
+              Ao acessar e usar o Pulse OS, você concorda em cumprir estes termos de uso. 
               Se você não concordar com qualquer parte destes termos, não poderá acessar o serviço.
             </p>
 
             <h2 className="text-xl font-semibold text-foreground mt-8">2. Descrição do Serviço</h2>
             <p>
-              O Growth Commerce OS é uma plataforma SaaS de gestão e análise para e-commerce que 
+              O Pulse OS é uma plataforma SaaS de gestão e análise para e-commerce que 
               integra dados de múltiplas fontes (Google Analytics, Google Ads, Meta Ads, plataformas 
               de e-commerce) para fornecer insights de performance e planejamento estratégico.
             </p>
@@ -40,7 +40,7 @@ export default function TermsPage() {
             <h2 className="text-xl font-semibold text-foreground mt-8">4. Integrações com Terceiros</h2>
             <p>
               O serviço permite integração com plataformas de terceiros (Google, Meta, etc.). 
-              Ao conectar essas integrações, você autoriza o Growth Commerce OS a:
+              Ao conectar essas integrações, você autoriza o Pulse OS a:
             </p>
             <ul className="list-disc list-inside space-y-2 ml-4">
               <li>Acessar dados de leitura das plataformas conectadas</li>
@@ -61,14 +61,14 @@ export default function TermsPage() {
 
             <h2 className="text-xl font-semibold text-foreground mt-8">6. Propriedade Intelectual</h2>
             <p>
-              Todo o conteúdo, funcionalidades, design e código do Growth Commerce OS são 
+              Todo o conteúdo, funcionalidades, design e código do Pulse OS são 
               propriedade exclusiva da empresa e protegidos por leis de direitos autorais 
               e propriedade intelectual.
             </p>
 
             <h2 className="text-xl font-semibold text-foreground mt-8">7. Limitação de Responsabilidade</h2>
             <p>
-              O Growth Commerce OS é fornecido "como está". Não garantimos que o serviço será 
+              O Pulse OS é fornecido "como está". Não garantimos que o serviço será 
               ininterrupto, livre de erros ou que atenderá a todas as suas expectativas. 
               A precisão dos dados depende das integrações configuradas.
             </p>
@@ -96,7 +96,7 @@ export default function TermsPage() {
             <h2 className="text-xl font-semibold text-foreground mt-8">11. Contato</h2>
             <p>
               Para dúvidas sobre estes termos, entre em contato pelo e-mail: 
-              contato@growthcommerceos.com
+              contato@pulseos.com.br
             </p>
           </div>
         </div>

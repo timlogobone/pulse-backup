@@ -25,7 +25,7 @@ export default function DataDeletionPage() {
               Para solicitar a exclusão dos seus dados, você pode:
             </p>
             <ul className="list-disc list-inside space-y-2 ml-4">
-              <li>Enviar um e-mail para <strong>privacidade@growthcommerceos.com</strong> com o assunto "Solicitação de Exclusão de Dados"</li>
+              <li>Enviar um e-mail para <strong>privacidade@pulseos.com.br</strong> com o assunto "Solicitação de Exclusão de Dados"</li>
               <li>Incluir no e-mail: seu nome completo, e-mail cadastrado na plataforma e uma breve descrição do pedido</li>
             </ul>
 
@@ -62,7 +62,7 @@ export default function DataDeletionPage() {
             </p>
             <ol className="list-decimal list-inside space-y-2 ml-4">
               <li>Acesse as <a href="https://www.facebook.com/settings?tab=applications" className="text-primary hover:underline" target="_blank" rel="noopener noreferrer">Configurações de Apps do Facebook</a></li>
-              <li>Localize "Growth Commerce OS" na lista de aplicativos</li>
+              <li>Localize "Pulse OS" na lista de aplicativos</li>
               <li>Clique em "Remover" para revogar o acesso e solicitar exclusão de dados</li>
             </ol>
 
@@ -83,7 +83,7 @@ export default function DataDeletionPage() {
               entre em contato:
             </p>
             <ul className="list-none space-y-1 ml-4">
-              <li><strong>E-mail:</strong> privacidade@growthcommerceos.com</li>
+              <li><strong>E-mail:</strong> privacidade@pulseos.com.br</li>
               <li><strong>Assunto:</strong> Solicitação de Exclusão de Dados</li>
             </ul>
           </div>

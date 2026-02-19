@@ -113,8 +113,8 @@ export default function PrivacyPage() {
               Para questões sobre privacidade ou exercer seus direitos, entre em contato:
             </p>
             <ul className="list-none space-y-1 ml-4">
-              <li><strong>E-mail:</strong> privacidade@growthcommerceos.com</li>
-              <li><strong>Encarregado de Dados (DPO):</strong> dpo@growthcommerceos.com</li>
+              <li><strong>E-mail:</strong> privacidade@pulseos.com.br</li>
+              <li><strong>Encarregado de Dados (DPO):</strong> dpo@pulseos.com.br</li>
             </ul>
           </div>
         </div>
