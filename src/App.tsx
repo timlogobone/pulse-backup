@@ -54,6 +54,7 @@ import OverviewPage from "./pages/app/OverviewPage";
 import DailySummaryPage from "./pages/app/DailySummaryPage";
 import PlanningPage from "./pages/app/PlanningPage";
 import ActionPlanningPage from "./pages/app/ActionPlanningPage";
+import AdsPage from "./pages/app/AdsPage";
 import AccountMembersPage from "./pages/account/AccountMembersPage";
 import DailyPage from "./pages/app/DailyPage";
 import MonthPage from "./pages/app/MonthPage";
@@ -167,9 +168,11 @@ const App = () => (
                 <Route path="/account/:accountId/members" element={<AccountProtectedRoute><AccountMembersPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/settings" element={<AccountProtectedRoute><SettingsPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/operations/fees" element={<AccountProtectedRoute><FeesPage /></AccountProtectedRoute>} />
-                <Route path="/account/:accountId/ads/meta" element={<AccountProtectedRoute><MetaAdsPage /></AccountProtectedRoute>} />
-                <Route path="/account/:accountId/ads/google" element={<AccountProtectedRoute><GoogleAdsPage /></AccountProtectedRoute>} />
-                <Route path="/account/:accountId/ads/overview" element={<AccountProtectedRoute><AdsOverviewPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/ads" element={<AccountProtectedRoute><AdsPage /></AccountProtectedRoute>} />
+                {/* Legacy ads routes redirect to unified page */}
+                <Route path="/account/:accountId/ads/meta" element={<AccountProtectedRoute><AdsPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/ads/google" element={<AccountProtectedRoute><AdsPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/ads/overview" element={<AccountProtectedRoute><AdsPage /></AccountProtectedRoute>} />
 
                 {/* Legacy redirects - redirect old routes to new structure */}
                 <Route path="/admin" element={<Navigate to="/superadmin" replace />} />
