@@ -1,91 +1,132 @@
 
+## Diagnostico e Plano de Otimizacao de Custos - Edge Functions
 
-## Plano de Correções: Validação Final Magazord (Upper)
+### O Problema
 
-Após análise detalhada comparando o print do dashboard Magazord com os dados em nossa plataforma, identifiquei **4 discrepâncias** que precisam ser corrigidas.
+O Cloud balance esgotou porque o sistema esta fazendo **invocacoes demais** de Edge Functions. Os dados comprovam:
 
----
+| Metrica (ultimos 7 dias) | Valor |
+|---|---|
+| Invocacoes CRON | **6.212** |
+| Invocacoes por dia (pico) | **1.288/dia** |
+| Integracoes ativas | **26** |
+| Tempo total de execucao | **~50 horas** de CPU |
 
-### Resumo das Discrepâncias
+### Causa Raiz: Arquitetura "Fan-Out" do Cron
 
-| Métrica | Magazord (Print) | Nossa Plataforma | Status |
-|---------|-----------------|------------------|--------|
-| Receita Captada | R\$17.832,00 | R\$17.832,00 | OK |
-| Pedidos Capturados | 62 | 62 | OK |
-| Pedidos Faturados | 48 | 50 | Corrigir |
-| Pedidos com Cupom | 12 | 22-26 | Corrigir |
-| Novos vs Recorrentes | ~38%/62% | Zerado/100% | Corrigir |
-| Produtos (itens) | Dados visíveis | 146 no kpi_daily, _items no raw_data | OK |
+O `sync-cron-universal` e chamado a cada minuto pelo pg_cron. Para cada execucao:
 
----
+1. Ele carrega TODAS as 26 integracoes conectadas
+2. Para cada integracao elegivel, chama OUTRA Edge Function (sync-wbuy, sync-ga4, etc.) via HTTP
+3. Isso gera **1 invocacao do cron + N invocacoes de sync** por ciclo
 
-### Correção 1: Pedidos Faturados (50 vs 48)
+Resultado: **1 chamada do cron vira 5-10 chamadas** quando varias integracoes precisam sincronizar.
 
-**Problema**: O status "Crédito e Cadastro Aprovados" está sendo contado como "faturado" (invoiced), mas no Magazord este status indica apenas aprovação de crédito, e nao faturamento/expedição. Resultado: 50 pedidos nosso vs 48 no Magazord.
+Mesmo com a frequencia configurada em 60 min, o cron roda a cada 1 min para verificar -- e cada verificacao ja e uma invocacao paga. Alem disso, no incremental sync ele chama as funcoes de sync diretamente (linhas 456-472), o que duplica os custos.
 
-**Solução**: Remover "credito e cadastro aprovados" e "credito" da lista `INVOICED_STATUSES` no sync-magazord. Esses statuses devem permanecer em `PAID_STATUSES` (pagamento aprovado), mas **nao** em `INVOICED_STATUSES` (faturado = NF emitida, em transporte, entregue).
-
-**Arquivo**: `supabase/functions/sync-magazord/index.ts` (linhas 49-59)
-
----
-
-### Correção 2: Pedidos com Cupom (22-26 vs 12)
-
-**Problema**: A lógica atual conta qualquer pedido com `valorDesconto > 0` como "com cupom". O dashboard Magazord conta apenas pedidos que possuem um **código de cupom** real (ex: PRIMEIRA10, MARILIA10). Pedidos com desconto mas sem código de cupom nao sao contabilizados.
-
-No print do Magazord: BARBARA10(1), GRUPO10(2), MARILIA10(4), PRIMEIRA10(2), REGI10(2), VOLTA10(1) = **12 pedidos**.
-Nossos dados: 14 pedidos com `_cupomCodigo` preenchido (diferença de 2 pode ser por status nao faturado).
-
-**Solução**: 
-1. No `sync-magazord`: alterar a lógica de `orders_with_coupon` para contar apenas pedidos onde `_cupomCodigo` (do detail) ou `cupomCodigo`/`cuponCodigo` (do list) esteja preenchido, **ignorando** `valorDesconto > 0` sozinho.
-2. No `orderDataExtractor.ts`: reverter a lógica de cupom -- `valorDesconto > 0` sem código de cupom = desconto (nao cupom). Apenas presença de código de cupom = cupom.
-3. No campo `_hasCoupon` do raw_data: marcar `true` apenas quando houver código de cupom real.
-
-**Arquivos**: 
-- `supabase/functions/sync-magazord/index.ts` (linhas 270-276, 670, 680, 753-757)
-- `src/lib/orderDataExtractor.ts` (lógica de `extractCouponInfo`)
+### Plano de Otimizacao (3 acoes)
 
 ---
 
-### Correção 3: Novos vs Recorrentes (zerado para Magazord)
+### Acao 1: Reduzir frequencia do pg_cron de 1 min para 15 min
 
-**Problema**: O hook `useCustomerTrend.ts` usa o campo `raw_data.primeira_compra` para classificar clientes novos vs recorrentes. Este campo é exclusivo da plataforma **Wbuy** e nao existe nos pedidos do Magazord. Resultado: **todos os pedidos Magazord sao classificados como "Recorrentes"**, zerando o gráfico de "Novos".
+O cron roda a cada 1 min, mas a frequencia minima de sync e 15 min. Ou seja, **14 de cada 15 execucoes sao desperdicadas** -- o cron executa, itera 26 integracoes, faz skip em todas, e descarta.
 
-Ja existe um hook separado `useCustomerAnalysis.ts` que usa a abordagem correta baseada em `customer_rfv_summary.first_order_date`, mas o `useCustomerTrend.ts` (usado no gráfico de barras empilhadas) usa a lógica legada do Wbuy.
+Mudar o cron para rodar a cada 15 min economiza ~93% das invocacoes do orquestrador.
 
-**Solução**: Refatorar o `useCustomerTrend.ts` para usar a mesma lógica de `useCustomerAnalysis.ts` -- buscar `first_order_date` da tabela `customer_rfv_summary` e classificar como "Novo" se a primeira compra caiu no mês em questão.
+**Impacto**: De ~1.440 invocacoes/dia do cron para ~96/dia.
 
-**Arquivo**: `src/hooks/useCustomerTrend.ts`
-
----
-
-### Correção 4: Re-sincronização necessária
-
-Após aplicar as correções 1 e 2, será necessário disparar uma nova sincronização completa da Upper para recalcular os KPIs diários (`orders_with_coupon`, `orders_invoiced`) com a lógica corrigida.
-
-Também será necessário clicar no botão "Atualizar" na página de Clientes para recalcular o `customer_rfv_summary` antes que o gráfico de Novos vs Recorrentes funcione corretamente.
+**Implementacao**: Alterar o schedule do pg_cron job de `* * * * *` para `*/15 * * * *` via SQL migration.
 
 ---
 
-### Detalhes Técnicos
+### Acao 2: Usar sync via fila (queue) em vez de chamadas diretas no incremental
 
-**sync-magazord/index.ts - INVOICED_STATUSES (Correção 1)**:
-Remover `credito e cadastro aprovados` e `credito` de `INVOICED_STATUSES` (manter em `PAID_STATUSES`).
+Atualmente o cron faz chamadas HTTP diretas para cada sync function (fan-out). Isso significa que o `sync-cron-universal` fica **esperando** cada funcao terminar, acumulando tempo de execucao e custos.
 
-**sync-magazord/index.ts - Coupon Logic (Correção 2)**:
+A solucao e mudar o modo incremental para APENAS enfileirar jobs na `sync_queue` em vez de chamar as funcoes diretamente. O `process-sync-queue` (que ja existe e roda no cron de 1 min) processa um job por vez.
+
+**Beneficios**:
+- O cron-universal executa em <2 segundos (apenas insere na fila)
+- Cada sync roda uma unica vez (sem duplicacao)
+- Falhas sao recuperaveis automaticamente
+
+**Implementacao**: Refatorar o bloco "INCREMENTAL MODE" (linhas 404-541) para fazer `INSERT INTO sync_queue` em vez de `fetch(syncUrl)`.
+
+---
+
+### Acao 3: Aumentar a frequencia padrao de 60 min para 120 min (2h)
+
+Quase todas as 26 integracoes estao configuradas com `auto_sync_frequency = 60`. Para e-commerce, dados de 2h atras sao perfeitamente aceitaveis para dashboards analiticos.
+
+Mudar o padrao para 120 min corta o numero de syncs pela metade.
+
+**Impacto**: De ~624 syncs/dia para ~312 syncs/dia.
+
+**Implementacao**: 
+- Alterar o default na coluna `auto_sync_frequency` de 60 para 120
+- Atualizar integracoes existentes com `UPDATE account_integrations SET auto_sync_frequency = 120 WHERE auto_sync_frequency = 60`
+
+---
+
+### Tambem: Mover process-sync-queue para a cada 5 min
+
+O `process-sync-queue` tambem roda a cada 1 min e na maioria das vezes nao tem nada na fila. Mudar para a cada 5 min reduz invocacoes sem impacto perceptivel.
+
+---
+
+### Projecao de Economia
+
+| Cenario | Invocacoes/dia (estimativa) |
+|---|---|
+| Atual | ~900-1.300 |
+| Apos otimizacoes | ~150-200 |
+| **Reducao** | **~80-85%** |
+
+---
+
+### Detalhes Tecnicos
+
+**Migration SQL**:
 ```text
-// ANTES (incorreto):
-hasCoupon = !!cupomCode || Number(valorDesconto || 0) > 0;
-orderHasCoupon = detail?.hasCoupon || Number(order.valorDesconto || 0) > 0;
+-- 1. Alterar cron de 1min para 15min
+SELECT cron.alter_job(
+  (SELECT jobid FROM cron.job WHERE jobname = 'sync-cron-universal'),
+  schedule := '*/15 * * * *'
+);
 
-// DEPOIS (correto):
-hasCoupon = !!cupomCode;  // Apenas com código real
-orderHasCoupon = !!(detail?.couponCode);  // Apenas com código real
+-- 2. Alterar process-sync-queue de 1min para 5min  
+SELECT cron.alter_job(
+  (SELECT jobid FROM cron.job WHERE jobname = 'process-sync-queue'),
+  schedule := '*/5 * * * *'
+);
+
+-- 3. Aumentar frequencia padrao para 2h
+UPDATE account_integrations 
+SET auto_sync_frequency = 120 
+WHERE auto_sync_frequency = 60;
+
+ALTER TABLE account_integrations 
+ALTER COLUMN auto_sync_frequency SET DEFAULT 120;
 ```
 
-**orderDataExtractor.ts - extractCouponInfo (Correção 2)**:
-Remover a regra `valorDesconto > 0` como indicador de cupom. Manter apenas detecção por código de cupom explícito.
+**sync-cron-universal/index.ts - Refatoracao do Incremental (Acao 2)**:
+Substituir o bloco de chamada HTTP direta (linhas 454-509) por um simples INSERT na sync_queue:
 
-**useCustomerTrend.ts (Correção 3)**:
-Substituir a lógica `raw_data.primeira_compra` por consulta ao `customer_rfv_summary.first_order_date`, classificando como "Novo" apenas se `first_order_date` cair dentro do mês sendo analisado.
+```text
+// ANTES: chamada HTTP direta (custosa)
+const response = await fetch(syncUrl, { ... });
 
+// DEPOIS: enfileirar na sync_queue (barato)
+await supabaseAdmin.from("sync_queue").insert({
+  account_id,
+  provider,
+  date_from: dateFrom,
+  date_to: dateTo,
+  status: "pending",
+  priority: 1,
+});
+```
+
+**AutoSyncFrequencySelector.tsx**:
+Adicionar opcao de 120 min e atualizar o padrao visual.
