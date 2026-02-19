@@ -194,7 +194,7 @@ export function TrafficProductConversionTable({ data, isLoading }: TrafficProduc
               ) : (
                 paginatedData.map((item, idx) => (
                   <TableRow key={idx}>
-                    <TableCell className="font-medium max-w-[200px] truncate" title={item.productName}>
+                    <TableCell className="font-medium whitespace-normal break-words" title={item.productName}>
                       {item.productName}
                     </TableCell>
                     <TableCell className="text-right tabular-nums text-muted-foreground">
