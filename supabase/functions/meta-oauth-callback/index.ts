@@ -33,14 +33,14 @@ Deno.serve(async (req) => {
   if (error) {
     console.error("OAuth error:", error, errorDescription);
     return Response.redirect(
-      `${FRONTEND_URL}/app/orgs?error=meta_oauth_failed&message=${encodeURIComponent(errorDescription || error)}`
+      `${FRONTEND_URL}/org?error=meta_oauth_failed&message=${encodeURIComponent(errorDescription || error)}`
     );
   }
 
   if (!code || !state) {
     console.error("Missing code or state");
     return Response.redirect(
-      `${FRONTEND_URL}/app/orgs?error=missing_params`
+      `${FRONTEND_URL}/org?error=missing_params`
     );
   }
 
@@ -144,23 +144,14 @@ Deno.serve(async (req) => {
 
     console.log("Integration updated successfully");
 
-    // Find the org_id for this account to redirect properly
-    const { data: accountData } = await supabase
-      .from("ecommerce_accounts")
-      .select("org_id")
-      .eq("id", account_id)
-      .single();
-
-    const redirectPath = accountData 
-      ? `/app/org/${accountData.org_id}/account/${account_id}/integrations?connected=meta_ads`
-      : `/app/orgs?connected=meta_ads`;
+    const redirectPath = `/account/${account_id}/integrations?connected=meta_ads`;
 
     return Response.redirect(`${FRONTEND_URL}${redirectPath}`);
   } catch (error) {
     console.error("Error in meta-oauth-callback:", error);
     const message = error instanceof Error ? error.message : "Unknown error";
     return Response.redirect(
-      `${FRONTEND_URL}/app/orgs?error=meta_oauth_failed&message=${encodeURIComponent(message)}`
+      `${FRONTEND_URL}/org?error=meta_oauth_failed&message=${encodeURIComponent(message)}`
     );
   }
 });
