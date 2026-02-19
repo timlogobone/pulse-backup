@@ -46,7 +46,7 @@ export function BagyConfigDialog({ open, onOpenChange, integration }: BagyConfig
     integration?.incremental_sync_days || 3
   );
   const [autoSyncFrequency, setAutoSyncFrequency] = useState<number>(
-    integration?.auto_sync_frequency ?? 15
+    integration?.auto_sync_frequency ?? 120
   );
   const [isSaving, setIsSaving] = useState(false);
 
@@ -59,7 +59,7 @@ export function BagyConfigDialog({ open, onOpenChange, integration }: BagyConfig
       setSyncFromDate(integration.sync_from_date ? new Date(integration.sync_from_date) : undefined);
       setRevenueSource((settings.revenue_source as "total" | "products") || "total");
       setIncrementalDays(integration.incremental_sync_days || 3);
-      setAutoSyncFrequency(integration.auto_sync_frequency ?? 15);
+      setAutoSyncFrequency(integration.auto_sync_frequency ?? 120);
     }
   }, [integration]);
 
@@ -222,9 +222,9 @@ export function BagyConfigDialog({ open, onOpenChange, integration }: BagyConfig
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="15">A cada 15 minutos</SelectItem>
                   <SelectItem value="30">A cada 30 minutos</SelectItem>
                   <SelectItem value="60">A cada hora</SelectItem>
+                  <SelectItem value="120">A cada 2 horas</SelectItem>
                   <SelectItem value="0">Desabilitado</SelectItem>
                 </SelectContent>
               </Select>

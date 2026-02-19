@@ -50,7 +50,7 @@ export function MagazordConfigDialog({ open, onOpenChange, integration }: Magazo
     integration?.incremental_sync_days || 3
   );
   const [autoSyncFrequency, setAutoSyncFrequency] = useState<number>(
-    integration?.auto_sync_frequency ?? 15
+    integration?.auto_sync_frequency ?? 120
   );
   const [isSaving, setIsSaving] = useState(false);
 
@@ -67,7 +67,7 @@ export function MagazordConfigDialog({ open, onOpenChange, integration }: Magazo
       setRevenueSource((settings.revenue_source as "total" | "products") || "total");
       setOrdersSource((settings.orders_source as "paid" | "invoiced") || "paid");
       setIncrementalDays(integration.incremental_sync_days || 3);
-      setAutoSyncFrequency(integration.auto_sync_frequency ?? 15);
+      setAutoSyncFrequency(integration.auto_sync_frequency ?? 120);
     }
   }, [integration]);
 
@@ -300,9 +300,9 @@ export function MagazordConfigDialog({ open, onOpenChange, integration }: Magazo
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="15">A cada 15 minutos</SelectItem>
                   <SelectItem value="30">A cada 30 minutos</SelectItem>
                   <SelectItem value="60">A cada hora</SelectItem>
+                  <SelectItem value="120">A cada 2 horas</SelectItem>
                   <SelectItem value="0">Desabilitado</SelectItem>
                 </SelectContent>
               </Select>

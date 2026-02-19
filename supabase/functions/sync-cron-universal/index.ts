@@ -402,7 +402,7 @@ Deno.serve(async (req) => {
         // INCREMENTAL MODE: Sync recent data directly
         // ============================================
         else if (initial_sync_complete && (mode === "all" || mode === "incremental")) {
-          const frequency = auto_sync_frequency ?? 15;
+          const frequency = auto_sync_frequency ?? 120;
           
           // Check if auto sync is disabled
           if (frequency === 0) {
@@ -437,96 +437,71 @@ Deno.serve(async (req) => {
             }
           }
 
-          console.log("Running incremental sync");
-          
+          // Enqueue incremental sync job instead of calling directly
           const days = incremental_sync_days || 3;
           const dateFrom = getDaysAgo(days);
           const dateTo = getToday();
 
-          console.log(`Syncing last ${days} days: ${dateFrom} to ${dateTo}`);
+          console.log(`Enqueuing incremental sync for last ${days} days: ${dateFrom} to ${dateTo}`);
 
-          // Update status to syncing
-          await supabaseAdmin
-            .from("account_integrations")
-            .update({ status: "syncing", updated_at: new Date().toISOString() })
-            .eq("id", integrationId);
+          // Check if there's already a pending/processing job for this integration
+          const { data: existingJobs } = await supabaseAdmin
+            .from("sync_queue")
+            .select("id")
+            .eq("account_id", account_id)
+            .eq("provider", provider)
+            .in("status", ["pending", "processing"])
+            .limit(1);
 
-          try {
-            // Call sync function directly
-            const syncUrl = getSyncFunctionUrl(provider);
-            const response = await fetch(syncUrl, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "Authorization": `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-              },
-              body: JSON.stringify({
-                account_id,
-                accountId: account_id,
-                date_from: dateFrom,
-                dateFrom,
-                date_to: dateTo,
-                dateTo,
-                triggeredBy: "cron",
-              }),
+          if (existingJobs && existingJobs.length > 0) {
+            console.log("Already has pending job, skipping enqueue");
+            results.push({
+              provider,
+              account_id,
+              action: "incremental_skip",
+              success: true,
+              details: "Job already in queue",
+            });
+            continue;
+          }
+
+          // Insert into sync_queue instead of direct HTTP call
+          const { error: insertError } = await supabaseAdmin
+            .from("sync_queue")
+            .insert({
+              account_id,
+              provider,
+              date_from: dateFrom,
+              date_to: dateTo,
+              status: "pending",
+              priority: 1,
             });
 
-            if (!response.ok) {
-              const errorText = await response.text();
-              throw new Error(`Sync failed: ${response.status} - ${errorText.substring(0, 200)}`);
-            }
-
-            const syncResult = await response.json();
-            console.log(`Incremental sync completed: ${syncResult.records_synced || 0} records`);
-
-            // Update integration status and last_sync_at
+          if (insertError) {
+            console.error(`Failed to enqueue job: ${insertError.message}`);
+            results.push({
+              provider,
+              account_id,
+              action: "incremental_enqueue",
+              success: false,
+              details: insertError.message,
+            });
+          } else {
+            // Update last_sync_at to prevent re-enqueuing on next cron cycle
             await supabaseAdmin
               .from("account_integrations")
               .update({
-                status: "connected",
                 last_sync_at: new Date().toISOString(),
-                last_error: null,
               })
               .eq("id", integrationId);
 
-            // Log the sync
-            await supabaseAdmin.from("sync_logs").insert({
-              account_id,
-              provider,
-              status: "success",
-              records_synced: syncResult.records_synced || 0,
-              triggered_by: "cron",
-              date_range: { from: dateFrom, to: dateTo },
-              duration_ms: Date.now() - startTime,
-            });
-
+            console.log("Incremental sync job enqueued successfully");
             results.push({
               provider,
               account_id,
-              action: "incremental_sync",
+              action: "incremental_enqueued",
               success: true,
-              details: `${syncResult.records_synced || 0} records synced`,
-            });
-
-          } catch (syncError) {
-            const errorMessage = syncError instanceof Error ? syncError.message : String(syncError);
-            console.error(`Incremental sync failed:`, errorMessage);
-
-            // Revert status but don't mark as error for cron failures
-            await supabaseAdmin
-              .from("account_integrations")
-              .update({ 
-                status: "connected",
-                last_error: `Cron sync failed: ${errorMessage}`,
-              })
-              .eq("id", integrationId);
-
-            results.push({
-              provider,
-              account_id,
-              action: "incremental_sync",
-              success: false,
-              details: errorMessage,
+              details: `Job queued: ${dateFrom} to ${dateTo}`,
             });
           }
         } else {
