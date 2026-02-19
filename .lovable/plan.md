@@ -1,80 +1,63 @@
 
 
-## Validacao Final Bagy (Ambro) - Fev 01 a 18
+## Correcao do Card "Taxa de Conversao por Produto"
 
-### Comparativo de Metricas
+### Problemas Identificados
 
-| Metrica | Bagy (Print) | Nossa Plataforma | Status |
-|---------|-------------|------------------|--------|
-| Receita Captada | R$ 64.676,11 | R$ 64.676,11 | OK |
-| Receita Faturada | R$ 61.835,16 | R$ 61.835,16 | OK |
-| Receita Aprovada | R$ 58.819,07 | R$ 58.819,07 | OK |
-| Pedidos Captados | 363 | 363 | OK |
-| Pedidos Faturados | 342 | 342 | OK |
-| Ticket Captado | R$ 178,17 | R$ 178,17 | OK |
-| Ticket Faturado | R$ 180,80 | R$ 180,80 | OK |
-| Sessoes | 20.184 | 20.184 | OK |
-| Frete Gratis | 188 | 188 | OK |
-| Cupons | 179 | 182 | Pequena diferenca (3 pedidos) |
-| Clientes Novos | 30 | 199 | Corrigir |
-| Clientes Recorrentes | 149 | 95 | Corrigir |
+**1. Nomes de produto cortados**
+A coluna "Produto" na tabela tem `max-w-[200px] truncate`, o que corta o nome dos produtos. Nao da pra saber qual produto e.
 
-**Receita, pedidos, tickets, sessoes e frete gratis estao todos batendo perfeitamente.**
+**2. Extracao de produtos nao usa o normalizador**
+O `useTrafficAnalysis.ts` extrai produtos diretamente do JSON bruto usando campos Wbuy (`produto`, `qtd`, `valor`). Ja existe um normalizador (`orderDataExtractor.ts`) que suporta Bagy, Wbuy e Magazord. O hook deveria usar `extractProducts()` ao inves de fazer parsing manual.
+
+**3. Extracao de estado tambem nao usa o normalizador**
+Na mesma funcao, a extracao de UF (linha 538) usa `rawData?.cliente?.uf` que so funciona para Wbuy. Para Bagy, o campo e `rawData?.address?.state`. Deveria usar `extractState()`.
 
 ---
 
-### Problema 1: Cupons (182 vs 179) - Impacto Pequeno
+### Correcoes
 
-A diferenca de 3 pedidos provavelmente se deve a uma questao de timing/status na fronteira do periodo. A logica de deteccao de cupom no `sync-bagy` esta correta (usa `d.type === "coupon"`).
+**Arquivo 1: `src/components/traffic/TrafficProductConversionTable.tsx`**
+- Remover `max-w-[200px] truncate` da celula do nome do produto
+- Usar `whitespace-normal break-words` para que o nome quebre em varias linhas quando necessario
+- Manter o `title` para tooltip extra
 
-Porem, no frontend (`useProductAnalysis.ts` linha 109), a extracao de cupom usa `d.type === "coupon" || d.code`, o que pode eventualmente contar descontos automaticos como cupom se tiverem um campo `code`. Vou alinhar essa logica para usar apenas `d.type === "coupon"`, igual ao sync.
+**Arquivo 2: `src/hooks/useTrafficAnalysis.ts`**
+- Importar `extractProducts` e `extractState` de `@/lib/orderDataExtractor`
+- Substituir o parsing manual de produtos (linhas 485-506) pelo uso de `extractProducts(rawData)`, que ja suporta todos os provedores
+- Substituir a extracao de estado (linha 538) pelo uso de `extractState(rawData)`, que ja suporta Bagy (`address.state`), Wbuy (`cliente.uf`) e Magazord (`_enderecoUf`)
 
-**Arquivo**: `src/hooks/useProductAnalysis.ts` (linha 109)
+### Detalhes Tecnicos
 
----
-
-### Problema 2: Novos vs Recorrentes (199 vs 30) - Impacto Grande
-
-**Causa Raiz**: A funcao de calculo RFV usa `MIN(order_date)` como `first_order_date`. Como nosso historico comeca em 01/01/2025, clientes que compraram antes dessa data aparecem como "novos" porque sua primeira compra no nosso banco e de 2025.
-
-A API da Bagy ja fornece `customer.created_at` em cada pedido (a data de cadastro do cliente na loja). Verifiquei que **9.666 de 9.688 clientes** tem `customer.created_at` anterior ao `first_order_date` que temos no banco. Isso confirma que a grande maioria sao clientes antigos classificados incorretamente como novos.
-
-**Solucao**: Alterar a funcao SQL `refresh_customer_rfv_summary` para usar o MENOR valor entre `MIN(order_date)` e `MIN(customer.created_at)` do raw_data. Assim, mesmo sem o historico completo de pedidos, o sistema sabe quando o cliente foi criado na loja.
-
-De:
+Extracao de produtos - de:
 ```text
-MIN(eo.order_date) as first_order_date,
+const items = rawData?.produtos || rawData?.items || rawData?.itens || [];
+items.forEach((item: any) => {
+  const name = item.produto || item.nome || item.name || "Produto Desconhecido";
+  const qty = Number(item.qtd) || Number(item.quantidade) || 1;
+  ...
+});
 ```
 
 Para:
 ```text
-LEAST(
-  MIN(eo.order_date),
-  MIN((eo.raw_data->'customer'->>'created_at')::timestamp with time zone)
-) as first_order_date,
+import { extractProducts, extractState } from "@/lib/orderDataExtractor";
+// ...
+const items = extractProducts(rawData);
+items.forEach((item) => {
+  const name = item.name || "Produto Desconhecido";
+  const qty = item.quantity;
+  const totalValue = item.total || (item.price * item.quantity);
+  ...
+});
 ```
 
-**Arquivo**: Migration SQL para recriar a funcao `refresh_customer_rfv_summary`
-
----
-
-### Acao Pos-Correcao
-
-Apos aplicar as correcoes, sera necessario clicar no botao **"Atualizar"** na pagina de **Clientes** para recalcular o RFV com a nova logica. Os graficos de Novos vs Recorrentes serao corrigidos automaticamente apos o recalculo.
-
----
-
-### Detalhes Tecnicos
-
-**useProductAnalysis.ts - Coupon extraction (linha 109)**:
+Extracao de estado - de:
 ```text
-// ANTES:
-const bagyCoupon = ... bagyDiscounts.find((d: any) => d.type === "coupon" || d.code) ...
-
-// DEPOIS:
-const bagyCoupon = ... bagyDiscounts.find((d: any) => d.type === "coupon") ...
+const state = rawData?.cliente?.uf || rawData?.endereco?.uf || "(nao informado)";
 ```
 
-**refresh_customer_rfv_summary - first_order_date (linha 56)**:
-Usar `LEAST(MIN(order_date), MIN(customer.created_at))` para que a data de cadastro do cliente (fornecida pela API Bagy) seja considerada como proxy de primeira compra quando anterior ao historico de pedidos sincronizados.
-
+Para:
+```text
+const state = extractState(rawData);
+```
