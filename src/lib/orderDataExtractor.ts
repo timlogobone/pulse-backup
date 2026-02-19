@@ -54,6 +54,8 @@ export function extractCity(rawData: RawData): string {
   if (!rawData) return "Outros";
   // Magazord enriched: _enderecoCidade
   if (rawData?._enderecoCidade) return rawData._enderecoCidade;
+  // Magazord detail: cidadeNome at top level
+  if (rawData?.cidadeNome) return rawData.cidadeNome;
   // Wbuy: cliente.cidade
   if (rawData?.cliente?.cidade) return rawData.cliente.cidade;
   if (rawData?.endereco?.cidade) return rawData.endereco.cidade;
