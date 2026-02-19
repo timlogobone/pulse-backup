@@ -71,8 +71,8 @@ export function useProductAnalysis(startDate: Date, endDate: Date) {
         const email = order.customer_email?.toLowerCase();
         const isReturning = email && returningEmails.has(email);
         
-        // Extract products - Wbuy uses "produto" field for product name
-        const products = rawData?.produtos || rawData?.items || [];
+        // Extract products - Wbuy uses "produto" field, Magazord uses "_items"
+        const products = rawData?.produtos || rawData?.items || rawData?._items || [];
         products.forEach((product: any) => {
           // Priority: produto (Wbuy) > nome > name > title
           const name = product.produto || product.nome || product.name || product.title || "Produto Desconhecido";
@@ -104,10 +104,10 @@ export function useProductAnalysis(startDate: Date, endDate: Date) {
           }
         });
 
-        // Extract coupon - Wbuy uses cupom.cupom field, Bagy uses discounts[] array
+        // Extract coupon - Wbuy uses cupom.cupom field, Bagy uses discounts[] array, Magazord uses _cupomCodigo
         const bagyDiscounts = rawData?.discounts || [];
         const bagyCoupon = Array.isArray(bagyDiscounts) ? bagyDiscounts.find((d: any) => d.type === "coupon" || d.code) : null;
-        const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code || rawData?.coupon_code || bagyCoupon?.code || bagyCoupon?.name;
+        const couponCode = rawData?.cupom?.cupom || rawData?.cupom?.codigo || rawData?.coupon?.code || rawData?.coupon_code || rawData?._cupomCodigo || bagyCoupon?.code || bagyCoupon?.name;
         if (couponCode) {
           const existing = couponMap.get(couponCode) || { ordersCount: 0, customers: new Set(), totalDiscount: 0, totalRevenue: 0 };
           existing.ordersCount++;
