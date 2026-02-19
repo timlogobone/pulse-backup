@@ -7,7 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 interface OverviewMetricsGridProps {
   metrics: OverviewMetrics | null;
   isLoading: boolean;
-  comparisonLabel?: string;
+  comparisonLabel?: string | null;
 }
 
 const METRIC_TOOLTIPS: Record<string, string> = {
@@ -86,7 +86,7 @@ function generateDiagnostic(metrics: OverviewMetrics): string[] {
   return insights.length > 0 ? insights : ["Performance dentro da normalidade no período."];
 }
 
-export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = "VS MTD" }: OverviewMetricsGridProps) {
+export function OverviewMetricsGrid({ metrics, isLoading, comparisonLabel = null }: OverviewMetricsGridProps) {
   if (isLoading) {
     return (
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">

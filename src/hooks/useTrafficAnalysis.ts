@@ -145,8 +145,8 @@ function weightedAverage(values: number[], weights: number[]): number {
 export function useTrafficAnalysis(
   startDate: Date,
   endDate: Date,
-  compStartDate: Date,
-  compEndDate: Date
+  compStartDate: Date | null,
+  compEndDate: Date | null
 ) {
   const { currentAccount } = useApp();
 
@@ -168,15 +168,19 @@ export function useTrafficAnalysis(
 
       if (kpiError) throw kpiError;
 
-      // Fetch comparison period KPI data
-      const { data: compKpi, error: compError } = await supabase
-        .from("kpi_daily")
-        .select("*")
-        .eq("account_id", currentAccount.id)
-        .gte("date", formatDate(compStartDate))
-        .lte("date", formatDate(compEndDate));
+      // Fetch comparison period KPI data (skip if no comparison)
+      let compKpi: typeof currentKpi = [];
+      if (compStartDate && compEndDate) {
+        const { data, error: compError } = await supabase
+          .from("kpi_daily")
+          .select("*")
+          .eq("account_id", currentAccount.id)
+          .gte("date", formatDate(compStartDate))
+          .lte("date", formatDate(compEndDate));
 
-      if (compError) throw compError;
+        if (compError) throw compError;
+        compKpi = data;
+      }
 
       // Fetch ALL orders for product and state analysis (paginated to avoid 1000-row limit)
       let orders: any[] = [];

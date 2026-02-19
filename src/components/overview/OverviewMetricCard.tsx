@@ -10,7 +10,7 @@ interface OverviewMetricCardProps {
   delta?: number;
   deltaType?: "positive" | "negative" | "neutral";
   previousValue?: number;
-  comparisonLabel?: string;
+  comparisonLabel?: string | null;
   prefix?: string;
   suffix?: string;
   format?: "currency" | "percent" | "number" | "decimal";
@@ -85,7 +85,7 @@ export function OverviewMetricCard({
         <p className="text-lg font-semibold tabular-nums truncate">
           {formatValue(value, format, prefix, suffix)}
         </p>
-        {(delta !== undefined || previousValue !== undefined) && (
+        {comparisonLabel && (delta !== undefined || previousValue !== undefined) && (
           <div className="flex items-center gap-1 mt-1 flex-wrap">
             <div
               className={cn(
@@ -98,7 +98,7 @@ export function OverviewMetricCard({
               <DeltaIcon className="h-3 w-3" />
               <span>{(delta || 0) > 0 ? "+" : ""}{(delta || 0).toFixed(2)}%</span>
             </div>
-            {comparisonLabel && previousValue !== undefined && (
+            {previousValue !== undefined && (
               <span className="text-[10px] text-muted-foreground truncate">
                 {comparisonLabel} ({formatValue(previousValue, format)})
               </span>

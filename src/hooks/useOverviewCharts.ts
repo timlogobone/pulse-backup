@@ -30,18 +30,19 @@ export interface OverviewChartData {
 export function useOverviewCharts(
   startDate: Date,
   endDate: Date,
-  compStartDate: Date,
-  compEndDate: Date
+  compStartDate: Date | null,
+  compEndDate: Date | null,
+  normalizeDays?: number
 ) {
   const { currentAccount } = useApp();
   
   const startStr = format(startDate, "yyyy-MM-dd");
   const endStr = format(endDate, "yyyy-MM-dd");
-  const prevStartStr = format(compStartDate, "yyyy-MM-dd");
-  const prevEndStr = format(compEndDate, "yyyy-MM-dd");
+  const prevStartStr = compStartDate ? format(compStartDate, "yyyy-MM-dd") : null;
+  const prevEndStr = compEndDate ? format(compEndDate, "yyyy-MM-dd") : null;
 
   return useQuery({
-    queryKey: ["overview-charts", currentAccount?.id, startStr, endStr, prevStartStr, prevEndStr],
+    queryKey: ["overview-charts", currentAccount?.id, startStr, endStr, prevStartStr, prevEndStr, normalizeDays],
     queryFn: async (): Promise<OverviewChartData> => {
       if (!currentAccount?.id) {
         return { 
@@ -69,16 +70,20 @@ export function useOverviewCharts(
 
       if (kpiError) throw kpiError;
 
-      // Get comparison period KPI data
-      const { data: prevKpiData, error: prevKpiError } = await supabase
-        .from("kpi_daily")
-        .select("date, revenue, sessions, orders_paid")
-        .eq("account_id", currentAccount.id)
-        .gte("date", prevStartStr)
-        .lte("date", prevEndStr)
-        .order("date");
+      // Get comparison period KPI data (skip if no comparison)
+      let prevKpiData: typeof kpiData = [];
+      if (prevStartStr && prevEndStr) {
+        const { data, error: prevKpiError } = await supabase
+          .from("kpi_daily")
+          .select("date, revenue, sessions, orders_paid")
+          .eq("account_id", currentAccount.id)
+          .gte("date", prevStartStr)
+          .lte("date", prevEndStr)
+          .order("date");
 
-      if (prevKpiError) throw prevKpiError;
+        if (prevKpiError) throw prevKpiError;
+        prevKpiData = data;
+      }
 
       // Get current period orders data with raw_data for products
       const { data: ordersData, error: ordersError } = await supabase
@@ -91,16 +96,20 @@ export function useOverviewCharts(
 
       if (ordersError) throw ordersError;
 
-      // Get comparison period orders data
-      const { data: prevOrdersData, error: prevOrdersError } = await supabase
-        .from("ecommerce_orders")
-        .select("order_date, subtotal, total, is_paid, raw_data")
-        .eq("account_id", currentAccount.id)
-        .eq("is_paid", true)
-        .gte("order_date", getStartOfDayInSaoPaulo(compStartDate))
-        .lte("order_date", getEndOfDayInSaoPaulo(compEndDate));
+      // Get comparison period orders data (skip if no comparison)
+      let prevOrdersData: typeof ordersData = [];
+      if (prevStartStr && prevEndStr && compStartDate && compEndDate) {
+        const { data, error: prevOrdersError } = await supabase
+          .from("ecommerce_orders")
+          .select("order_date, subtotal, total, is_paid, raw_data")
+          .eq("account_id", currentAccount.id)
+          .eq("is_paid", true)
+          .gte("order_date", getStartOfDayInSaoPaulo(compStartDate))
+          .lte("order_date", getEndOfDayInSaoPaulo(compEndDate));
 
-      if (prevOrdersError) throw prevOrdersError;
+        if (prevOrdersError) throw prevOrdersError;
+        prevOrdersData = data;
+      }
 
       // Helper to count products per day (using São Paulo timezone)
       const countProductsByDay = (orders: typeof ordersData) => {
@@ -161,23 +170,24 @@ export function useOverviewCharts(
       });
 
       // Build comparison period daily charts
-      const prevDays = eachDayOfInterval({ start: compStartDate, end: compEndDate });
-      
       const previousRevenueByDay: DailyChartPoint[] = [];
       const previousSessionsByDay: DailyChartPoint[] = [];
       const previousOrdersByDay: DailyChartPoint[] = [];
       const previousProductsByDay: DailyChartPoint[] = [];
 
-      prevDays.forEach((day, index) => {
-        const dateStr = format(day, "yyyy-MM-dd");
-        const existing = prevKpiData?.find((d) => d.date === dateStr);
-        const label = `Dia ${index + 1}`;
+      if (compStartDate && compEndDate) {
+        const prevDays = eachDayOfInterval({ start: compStartDate, end: compEndDate });
+        prevDays.forEach((day, index) => {
+          const dateStr = format(day, "yyyy-MM-dd");
+          const existing = prevKpiData?.find((d) => d.date === dateStr);
+          const label = `Dia ${index + 1}`;
 
-        previousRevenueByDay.push({ date: dateStr, label, value: existing?.revenue || 0 });
-        previousSessionsByDay.push({ date: dateStr, label, value: existing?.sessions || 0 });
-        previousOrdersByDay.push({ date: dateStr, label, value: existing?.orders_paid || 0 });
-        previousProductsByDay.push({ date: dateStr, label, value: prevProductsByDayMap.get(dateStr) || 0 });
-      });
+          previousRevenueByDay.push({ date: dateStr, label, value: existing?.revenue || 0 });
+          previousSessionsByDay.push({ date: dateStr, label, value: existing?.sessions || 0 });
+          previousOrdersByDay.push({ date: dateStr, label, value: existing?.orders_paid || 0 });
+          previousProductsByDay.push({ date: dateStr, label, value: prevProductsByDayMap.get(dateStr) || 0 });
+        });
+      }
 
       return { 
         revenueByDay, 
