@@ -111,10 +111,20 @@ const accountNavGroups: NavGroup[] = [
     icon: Users,
     items: [
       { path: "customers", label: "Clientes", icon: Users },
-      { path: "creative-radar", label: "Ads / Criativos", icon: Radar },
+      { path: "creative-radar", label: "Creative Radar", icon: Radar },
       { path: "regional-ads", label: "Performance Regional", icon: MapPin },
       { path: "cohort", label: "Cohort", icon: Grid3X3 },
       { path: "retention", label: "Retenção", icon: RefreshCw },
+    ],
+  },
+  {
+    id: "ads",
+    label: "Ads",
+    icon: Target,
+    items: [
+      { path: "ads/meta", label: "Meta Ads", icon: BarChart3 },
+      { path: "ads/google", label: "Google Ads", icon: LineChart },
+      { path: "ads/overview", label: "Visão Unificada", icon: LayoutGrid },
     ],
   },
   {

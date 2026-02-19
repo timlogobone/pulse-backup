@@ -79,6 +79,11 @@ import ImportDataPage from "./pages/app/ImportDataPage";
 import SettingsPage from "./pages/app/SettingsPage";
 import FeesPage from "./pages/app/FeesPage";
 
+// Ads pages
+import MetaAdsPage from "./pages/app/ads/MetaAdsPage";
+import GoogleAdsPage from "./pages/app/ads/GoogleAdsPage";
+import AdsOverviewPage from "./pages/app/ads/AdsOverviewPage";
+
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -162,6 +167,9 @@ const App = () => (
                 <Route path="/account/:accountId/members" element={<AccountProtectedRoute><AccountMembersPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/settings" element={<AccountProtectedRoute><SettingsPage /></AccountProtectedRoute>} />
                 <Route path="/account/:accountId/operations/fees" element={<AccountProtectedRoute><FeesPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/ads/meta" element={<AccountProtectedRoute><MetaAdsPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/ads/google" element={<AccountProtectedRoute><GoogleAdsPage /></AccountProtectedRoute>} />
+                <Route path="/account/:accountId/ads/overview" element={<AccountProtectedRoute><AdsOverviewPage /></AccountProtectedRoute>} />
 
                 {/* Legacy redirects - redirect old routes to new structure */}
                 <Route path="/admin" element={<Navigate to="/superadmin" replace />} />
