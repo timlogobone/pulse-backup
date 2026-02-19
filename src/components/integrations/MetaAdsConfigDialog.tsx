@@ -18,12 +18,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { AccountIntegration, useIntegrations, MetaAdAccount } from "@/hooks/useIntegrations";
+import { Checkbox } from "@/components/ui/checkbox";
+import { AccountIntegration, useIntegrations, MetaAdAccount, MetaAdAccountActive } from "@/hooks/useIntegrations";
 import { useApp } from "@/contexts/AppContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { SyncPeriodSelector } from "./SyncPeriodSelector";
-import { Loader2, CheckCircle2, XCircle, Instagram } from "lucide-react";
+import { Loader2, CheckCircle2, XCircle, Instagram, X, Plus } from "lucide-react";
 
 interface InstagramTestResult {
   success: boolean;
@@ -46,6 +47,20 @@ interface MetaAdsConfigDialogProps {
   integration?: AccountIntegration;
 }
 
+// Helper to get active ad accounts from settings (with backward compat)
+function getActiveAdAccounts(settings?: Record<string, any>): MetaAdAccountActive[] {
+  if (!settings) return [];
+  // New format
+  if (settings.ad_accounts && Array.isArray(settings.ad_accounts)) {
+    return settings.ad_accounts;
+  }
+  // Legacy: single ad_account_id
+  if (settings.ad_account_id) {
+    return [{ id: settings.ad_account_id, name: settings.ad_account_name || settings.ad_account_id, is_active: true }];
+  }
+  return [];
+}
+
 export function MetaAdsConfigDialog({ 
   open, 
   onOpenChange, 
@@ -55,13 +70,10 @@ export function MetaAdsConfigDialog({
   const { currentAccount } = useApp();
   
   const availableAccounts: MetaAdAccount[] = integration?.settings?.available_accounts || [];
-  const hasAvailableAccounts = availableAccounts.length > 0;
   
-  const [selectedAccountId, setSelectedAccountId] = useState<string>(
-    integration?.settings?.ad_account_id || ""
-  );
+  const [adAccounts, setAdAccounts] = useState<MetaAdAccountActive[]>([]);
   const [manualAccountId, setManualAccountId] = useState("");
-  const [adAccountName, setAdAccountName] = useState(integration?.settings?.ad_account_name || "");
+  const [manualAccountName, setManualAccountName] = useState("");
   const [instagramBusinessId, setInstagramBusinessId] = useState(
     integration?.settings?.instagram_business_id || ""
   );
@@ -74,7 +86,6 @@ export function MetaAdsConfigDialog({
   const [autoSyncFrequency, setAutoSyncFrequency] = useState<number>(
     integration?.auto_sync_frequency ?? 15
   );
-  const [useManualInput, setUseManualInput] = useState(false);
   
   // Instagram test connection state
   const [instagramTestResult, setInstagramTestResult] = useState<InstagramTestResult | null>(null);
@@ -82,23 +93,20 @@ export function MetaAdsConfigDialog({
 
   // Update local state when integration changes
   useEffect(() => {
-    if (integration?.settings?.ad_account_id) {
-      setSelectedAccountId(integration.settings.ad_account_id);
-    }
-    if (integration?.settings?.ad_account_name) {
-      setAdAccountName(integration.settings.ad_account_name);
-    }
-    if (integration?.settings?.instagram_business_id) {
-      setInstagramBusinessId(integration.settings.instagram_business_id);
-    }
-    if (integration?.sync_from_date) {
-      setSyncFromDate(new Date(integration.sync_from_date));
-    }
-    if (integration?.incremental_sync_days) {
-      setIncrementalDays(integration.incremental_sync_days);
-    }
-    if (integration?.auto_sync_frequency !== undefined) {
-      setAutoSyncFrequency(integration.auto_sync_frequency);
+    if (integration) {
+      setAdAccounts(getActiveAdAccounts(integration.settings));
+      if (integration.settings?.instagram_business_id) {
+        setInstagramBusinessId(integration.settings.instagram_business_id);
+      }
+      if (integration.sync_from_date) {
+        setSyncFromDate(new Date(integration.sync_from_date));
+      }
+      if (integration.incremental_sync_days) {
+        setIncrementalDays(integration.incremental_sync_days);
+      }
+      if (integration.auto_sync_frequency !== undefined) {
+        setAutoSyncFrequency(integration.auto_sync_frequency);
+      }
     }
   }, [integration]);
 
@@ -106,6 +114,35 @@ export function MetaAdsConfigDialog({
   useEffect(() => {
     setInstagramTestResult(null);
   }, [instagramBusinessId]);
+
+  // Toggle an available account
+  const toggleAvailableAccount = (account: MetaAdAccount) => {
+    setAdAccounts(prev => {
+      const exists = prev.find(a => a.id === account.id);
+      if (exists) {
+        return prev.filter(a => a.id !== account.id);
+      }
+      return [...prev, { id: account.id, name: account.name, is_active: true }];
+    });
+  };
+
+  // Add manual account
+  const handleAddManualAccount = () => {
+    const id = manualAccountId.trim().replace(/^act_/, "");
+    if (!id) return;
+    if (adAccounts.find(a => a.id === id)) {
+      toast.error("Esta conta já foi adicionada");
+      return;
+    }
+    setAdAccounts(prev => [...prev, { id, name: manualAccountName.trim() || id, is_active: true }]);
+    setManualAccountId("");
+    setManualAccountName("");
+  };
+
+  // Remove account
+  const removeAccount = (id: string) => {
+    setAdAccounts(prev => prev.filter(a => a.id !== id));
+  };
 
   // Test Instagram connection
   const handleTestInstagramConnection = async () => {
@@ -126,11 +163,7 @@ export function MetaAdsConfigDialog({
       });
 
       if (error) {
-        setInstagramTestResult({
-          success: false,
-          error: "Erro ao testar conexão",
-          details: error.message,
-        });
+        setInstagramTestResult({ success: false, error: "Erro ao testar conexão", details: error.message });
       } else {
         setInstagramTestResult(data as InstagramTestResult);
         if (data.success) {
@@ -138,47 +171,35 @@ export function MetaAdsConfigDialog({
         }
       }
     } catch (err) {
-      setInstagramTestResult({
-        success: false,
-        error: "Erro de conexão",
-        details: "Não foi possível conectar ao servidor",
-      });
+      setInstagramTestResult({ success: false, error: "Erro de conexão", details: "Não foi possível conectar ao servidor" });
     } finally {
       setIsTestingInstagram(false);
     }
   };
 
-  // When selecting from dropdown, auto-fill the name
-  const handleAccountSelect = (accountId: string) => {
-    setSelectedAccountId(accountId);
-    const account = availableAccounts.find(a => a.id === accountId);
-    if (account) {
-      setAdAccountName(account.name);
-    }
-  };
-
   const handleSave = async () => {
-    const finalAccountId = useManualInput ? manualAccountId : selectedAccountId;
-    
-    if (!finalAccountId) {
-      toast.error("Selecione ou insira um Ad Account ID");
+    if (adAccounts.length === 0) {
+      toast.error("Selecione ou adicione ao menos uma conta de anúncios");
       return;
     }
 
     try {
-      const isNewConnection = !integration?.settings?.ad_account_id;
+      const isNewConnection = !integration?.settings?.ad_account_id && !integration?.settings?.ad_accounts;
       
-      // Include instagram_username if test was successful
       const instagramUsername = instagramTestResult?.success 
         ? instagramTestResult.profile?.username 
         : integration?.settings?.instagram_username;
       
+      // Keep backward compat: ad_account_id = first active account
+      const firstAccount = adAccounts[0];
+
       await upsertIntegration.mutateAsync({
         provider: "meta_ads",
         settings: {
-          ad_account_id: finalAccountId.startsWith("act_") ? finalAccountId : finalAccountId,
-          ad_account_name: adAccountName,
-          available_accounts: availableAccounts, // preserve existing accounts
+          ad_accounts: adAccounts,
+          ad_account_id: firstAccount.id, // backward compat
+          ad_account_name: firstAccount.name,
+          available_accounts: availableAccounts,
           instagram_business_id: instagramBusinessId || undefined,
           instagram_username: instagramBusinessId ? instagramUsername : undefined,
         },
@@ -204,73 +225,91 @@ export function MetaAdsConfigDialog({
         <DialogHeader>
           <DialogTitle>Configurar Meta Ads</DialogTitle>
           <DialogDescription>
-            Configure a conexão com sua conta do Meta Ads (Facebook/Instagram)
+            Configure a conexão com suas contas do Meta Ads (Facebook/Instagram).
+            Você pode selecionar múltiplas contas de anúncio.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 mt-4">
-          {/* Ad Account Selection */}
-          {hasAvailableAccounts && !useManualInput ? (
+          {/* Selected Ad Accounts */}
+          <div className="space-y-2">
+            <Label>Contas de Anúncio Ativas</Label>
+            {adAccounts.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {adAccounts.map(account => (
+                  <Badge key={account.id} variant="secondary" className="gap-1 pr-1">
+                    {account.name} ({account.id})
+                    <button
+                      type="button"
+                      onClick={() => removeAccount(account.id)}
+                      className="ml-1 rounded-full hover:bg-muted p-0.5"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Badge>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Nenhuma conta selecionada</p>
+            )}
+          </div>
+
+          {/* Available Accounts from OAuth */}
+          {availableAccounts.length > 0 && (
             <div className="space-y-2">
-              <Label>Conta de Anúncios</Label>
-              <Select value={selectedAccountId} onValueChange={handleAccountSelect}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione uma conta de anúncios" />
-                </SelectTrigger>
-                <SelectContent>
-                  {availableAccounts.map((account) => (
-                    <SelectItem key={account.id} value={account.id}>
-                      {account.name} ({account.id})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <button
-                type="button"
-                className="text-xs text-muted-foreground hover:text-foreground underline"
-                onClick={() => setUseManualInput(true)}
-              >
-                Inserir ID manualmente
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <Label htmlFor="ad-account-id">Ad Account ID</Label>
-              <Input
-                id="ad-account-id"
-                placeholder="act_123456789 ou 123456789"
-                value={useManualInput ? manualAccountId : selectedAccountId}
-                onChange={(e) => {
-                  if (useManualInput) {
-                    setManualAccountId(e.target.value);
-                  } else {
-                    setSelectedAccountId(e.target.value);
-                  }
-                }}
-              />
-              <p className="text-xs text-muted-foreground">
-                Encontre o Ad Account ID no Gerenciador de Anúncios → Configurações da Conta
-              </p>
-              {hasAvailableAccounts && useManualInput && (
-                <button
-                  type="button"
-                  className="text-xs text-muted-foreground hover:text-foreground underline"
-                  onClick={() => setUseManualInput(false)}
-                >
-                  Selecionar da lista
-                </button>
-              )}
+              <Label>Contas Disponíveis</Label>
+              <div className="border rounded-md divide-y max-h-48 overflow-y-auto">
+                {availableAccounts.map(account => {
+                  const isSelected = adAccounts.some(a => a.id === account.id);
+                  return (
+                    <label
+                      key={account.id}
+                      className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-muted/50"
+                    >
+                      <Checkbox
+                        checked={isSelected}
+                        onCheckedChange={() => toggleAvailableAccount(account)}
+                      />
+                      <div className="text-sm">
+                        <span className="font-medium">{account.name}</span>
+                        <span className="text-muted-foreground ml-1">({account.id})</span>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
           )}
 
+          {/* Manual Account Input */}
           <div className="space-y-2">
-            <Label htmlFor="ad-account-name">Nome da Conta (opcional)</Label>
-            <Input
-              id="ad-account-name"
-              placeholder="Ex: Minha Loja - Meta"
-              value={adAccountName}
-              onChange={(e) => setAdAccountName(e.target.value)}
-            />
+            <Label>Adicionar Conta Manualmente</Label>
+            <div className="flex gap-2">
+              <Input
+                placeholder="ID (ex: 123456789)"
+                value={manualAccountId}
+                onChange={(e) => setManualAccountId(e.target.value)}
+                className="flex-1"
+              />
+              <Input
+                placeholder="Nome (opcional)"
+                value={manualAccountName}
+                onChange={(e) => setManualAccountName(e.target.value)}
+                className="flex-1"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={handleAddManualAccount}
+                disabled={!manualAccountId.trim()}
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Use para adicionar contas que não aparecem na lista acima.
+            </p>
           </div>
 
           {/* Instagram Business ID for Social Consulting */}

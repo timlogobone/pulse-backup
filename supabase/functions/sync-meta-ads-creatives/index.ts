@@ -153,11 +153,29 @@ serve(async (req) => {
     }
 
     const credentials = integration.credentials as { access_token?: string };
-    const settings = integration.settings as { ad_account_id?: string };
+    const settings = integration.settings as { ad_account_id?: string; ad_accounts?: Array<{ id: string; name: string; is_active: boolean }> };
 
-    if (!credentials?.access_token || !settings?.ad_account_id) {
+    if (!credentials?.access_token) {
       return new Response(
         JSON.stringify({ error: "Meta Ads credentials incomplete" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Get ad accounts to sync (multi-account support with backward compat)
+    let adAccountIds: Array<{ id: string; name: string }> = [];
+    
+    if (settings?.ad_accounts && Array.isArray(settings.ad_accounts)) {
+      adAccountIds = settings.ad_accounts
+        .filter((a) => a.is_active)
+        .map((a) => ({ id: a.id, name: a.name }));
+    } else if (settings?.ad_account_id) {
+      adAccountIds = [{ id: settings.ad_account_id, name: settings.ad_account_id }];
+    }
+
+    if (adAccountIds.length === 0) {
+      return new Response(
+        JSON.stringify({ error: "No Ad Account configured" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -165,74 +183,67 @@ serve(async (req) => {
     // Validation logging for data isolation
     console.log(`=== SYNC CREATIVES ===`);
     console.log(`App Account ID: ${accountId}`);
-    console.log(`Configured Ad Account ID: ${settings.ad_account_id}`);
-
-    if (!settings.ad_account_id) {
-      throw new Error("No Ad Account configured for this integration");
-    }
+    console.log(`Syncing ${adAccountIds.length} ad account(s):`, adAccountIds.map(a => a.id));
 
     const accessToken = credentials.access_token;
-    const adAccountId = settings.ad_account_id.startsWith("act_")
-      ? settings.ad_account_id
-      : `act_${settings.ad_account_id}`;
 
-    console.log(`Meta Ad Account ID (with prefix): ${adAccountId}`);
     console.log(`Date range: ${dateFrom} to ${dateTo}`);
 
-    // Step 1: Fetch all active/paused ads with creative info (with pagination)
-    // Request video_id for video ads so we can fetch the video source URL
-    const adsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/ads?fields=id,name,adset_id,adset{name},campaign_id,campaign{name},creative{id,thumbnail_url,object_type,video_id}&effective_status=["ACTIVE","PAUSED"]&limit=100&access_token=${accessToken}`;
-
-    let allAds: any[] = [];
-    try {
-      allAds = await fetchAllPages(adsUrl);
-    } catch (e) {
-      console.error("Error fetching ads:", e);
-      return new Response(
-        JSON.stringify({ error: e instanceof Error ? e.message : "Failed to fetch ads" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    // Build ad info map with thumbnails, format, and fetch video source URLs
+    // Step 1: Fetch all active/paused ads with creative info from ALL ad accounts
     const adInfoMap = new Map<string, AdInfo>();
-    for (const ad of allAds) {
-      const creative = ad.creative;
-      let thumbnailUrl = creative?.thumbnail_url || null;
-      const format = mapObjectType(creative?.object_type);
-      const videoId = creative?.video_id || null;
 
-      // Upgrade thumbnail resolution to 720x720 (handles any pNNxNN pattern)
-      if (thumbnailUrl) {
-        thumbnailUrl = thumbnailUrl.replace(/\/p\d+x\d+\//g, '/p720x720/');
+    for (const adAccount of adAccountIds) {
+      const adAccountId = adAccount.id.startsWith("act_") ? adAccount.id : `act_${adAccount.id}`;
+      console.log(`Fetching ads for ad account: ${adAccount.id}`);
+
+      const adsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/ads?fields=id,name,adset_id,adset{name},campaign_id,campaign{name},creative{id,thumbnail_url,object_type,video_id}&effective_status=["ACTIVE","PAUSED"]&limit=100&access_token=${accessToken}`;
+
+      let accountAds: any[] = [];
+      try {
+        accountAds = await fetchAllPages(adsUrl);
+      } catch (e) {
+        console.error(`Error fetching ads for ${adAccount.id}:`, e);
+        continue; // Skip this account, continue with others
       }
 
-      // Fetch video source URL for video ads
-      let videoSourceUrl: string | null = null;
-      if (videoId) {
-        try {
-          const videoRes = await fetch(
-            `https://graph.facebook.com/v21.0/${videoId}?fields=source&access_token=${accessToken}`
-          );
-          const videoData = await videoRes.json();
-          videoSourceUrl = videoData.source || null;
-        } catch (e) {
-          console.warn(`Failed to fetch video source for ${videoId}:`, e);
+      console.log(`  → ${accountAds.length} ads from ${adAccount.id}`);
+
+      for (const ad of accountAds) {
+        const creative = ad.creative;
+        let thumbnailUrl = creative?.thumbnail_url || null;
+        const format = mapObjectType(creative?.object_type);
+        const videoId = creative?.video_id || null;
+
+        if (thumbnailUrl) {
+          thumbnailUrl = thumbnailUrl.replace(/\/p\d+x\d+\//g, '/p720x720/');
         }
-      }
 
-      adInfoMap.set(ad.id, {
-        id: ad.id,
-        name: ad.name,
-        adset_id: ad.adset_id,
-        adset_name: ad.adset?.name || "",
-        campaign_id: ad.campaign_id,
-        campaign_name: ad.campaign?.name || "",
-        thumbnail_url: thumbnailUrl,
-        video_source_url: videoSourceUrl,
-        format,
-        video_id: videoId,
-      });
+        let videoSourceUrl: string | null = null;
+        if (videoId) {
+          try {
+            const videoRes = await fetch(
+              `https://graph.facebook.com/v21.0/${videoId}?fields=source&access_token=${accessToken}`
+            );
+            const videoData = await videoRes.json();
+            videoSourceUrl = videoData.source || null;
+          } catch (e) {
+            console.warn(`Failed to fetch video source for ${videoId}:`, e);
+          }
+        }
+
+        adInfoMap.set(ad.id, {
+          id: ad.id,
+          name: ad.name,
+          adset_id: ad.adset_id,
+          adset_name: ad.adset?.name || "",
+          campaign_id: ad.campaign_id,
+          campaign_name: ad.campaign?.name || "",
+          thumbnail_url: thumbnailUrl,
+          video_source_url: videoSourceUrl,
+          format,
+          video_id: videoId,
+        });
+      }
     }
 
     console.log(`Found ${adInfoMap.size} ads with metadata`);
@@ -259,9 +270,11 @@ serve(async (req) => {
     ].join(",");
 
     for (const chunk of dateChunks) {
-      console.log(`Fetching insights for ${chunk.from} to ${chunk.to}`);
+      for (const adAccount of adAccountIds) {
+        const chunkAdAccountId = adAccount.id.startsWith("act_") ? adAccount.id : `act_${adAccount.id}`;
+        console.log(`Fetching insights for ${chunk.from} to ${chunk.to} from ${adAccount.id}`);
       
-      const insightsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/insights?fields=${insightFields}&level=ad&time_range={"since":"${chunk.from}","until":"${chunk.to}"}&time_increment=1&limit=100&access_token=${accessToken}`;
+        const insightsUrl = `https://graph.facebook.com/v21.0/${chunkAdAccountId}/insights?fields=${insightFields}&level=ad&time_range={"since":"${chunk.from}","until":"${chunk.to}"}&time_increment=1&limit=100&access_token=${accessToken}`;
 
       let chunkData: any[] = [];
       try {
@@ -339,7 +352,8 @@ serve(async (req) => {
           format: adInfo?.format || "image",
         });
       }
-    }
+      } // end adAccount loop
+    } // end chunk loop
 
     console.log(`Parsed ${insights.length} insight records across all chunks`);
 
