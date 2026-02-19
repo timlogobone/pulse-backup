@@ -40,6 +40,7 @@ export interface SessionsChartData {
 
 export interface SessionsByChannelChartData {
   date: string;
+  total: number;
   meta: number;
   google: number;
   organic: number;
@@ -334,7 +335,7 @@ export function useTrafficAnalysis(
         const known = meta + google + organic + direct + tiktok;
         return {
           date: format(new Date(row.date), "dd/MM"),
-          meta, google, organic, direct, tiktok,
+          total, meta, google, organic, direct, tiktok,
           other: Math.max(0, total - known),
         };
       });

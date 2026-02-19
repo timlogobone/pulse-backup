@@ -1,12 +1,13 @@
 import React, { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
-import { ComposedChart, Area, XAxis, YAxis, CartesianGrid } from "recharts";
+import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid } from "recharts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 
 export interface SessionsByChannelChartData {
   date: string;
+  total: number;
   meta: number;
   google: number;
   organic: number;
@@ -21,6 +22,7 @@ interface TrafficSessionsChartProps {
 }
 
 const chartConfig = {
+  total: { label: "Geral", color: "hsl(var(--primary))" },
   meta: { label: "Meta Ads", color: "hsl(var(--channel-meta))" },
   google: { label: "Google Ads", color: "hsl(var(--channel-google))" },
   organic: { label: "Orgânico", color: "hsl(var(--channel-organic))" },
@@ -131,6 +133,20 @@ export function TrafficSessionsChart({ data, isLoading }: TrafficSessionsChartPr
               .filter((key) => visibleChannels.has(key))
               .map((key) => {
                 const cfg = chartConfig[key as keyof typeof chartConfig];
+                if (key === "total") {
+                  return (
+                    <Line
+                      key={key}
+                      type="monotone"
+                      dataKey={key}
+                      name={cfg.label}
+                      stroke={cfg.color}
+                      strokeWidth={2}
+                      dot={false}
+                      activeDot={{ r: 4 }}
+                    />
+                  );
+                }
                 return (
                   <Area
                     key={key}
