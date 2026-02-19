@@ -97,8 +97,8 @@ export default function LandingPage() {
             </div>
 
             <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-white">
-              Escale suas vendas com{" "}
-              <span className="text-gradient">previsibilidade</span>
+              <span className="text-gradient">Pulse OS</span> — Escale suas vendas com{" "}
+              previsibilidade
             </h1>
 
             <p className="text-xl md:text-2xl text-foreground/70 max-w-2xl mx-auto">
