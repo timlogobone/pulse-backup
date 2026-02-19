@@ -54,8 +54,6 @@ const INVOICED_STATUSES = new Set([
   "faturado",
   "enviado",
   "despachado",
-  "credito e cadastro aprovados",
-  "credito",
 ]);
 
 function normalizeStatus(status: string): string {
@@ -273,7 +271,7 @@ async function fetchOrderDetail(
       data?.cupom?.codigo || data?.cupom?.nome || data?.coupon_code || data?.coupon || ""
     ).trim();
 
-    const hasCoupon = !!cupomCode || Number(data?.valorDesconto || data?.cupomValorDesconto || data?.cuponValorDesconto || 0) > 0;
+    const hasCoupon = !!cupomCode;
 
     // Extract address
     const state = String(
@@ -666,8 +664,8 @@ Deno.serve(async (req) => {
           if (detail.couponCode) {
             enrichedRawData._cupomCodigo = detail.couponCode;
           }
-          // hasCoupon from detail OR from list-level valorDesconto > 0
-          enrichedRawData._hasCoupon = detail.hasCoupon || Number(order.valorDesconto || 0) > 0;
+          // hasCoupon only when there's an actual coupon code
+          enrichedRawData._hasCoupon = !!detail.couponCode;
           // Fallback address from order detail if pessoa didn't have it
           if (!pessoaState && detail.address.state) {
             enrichedRawData._enderecoUf = detail.address.state;
@@ -676,8 +674,10 @@ Deno.serve(async (req) => {
             enrichedRawData._enderecoCidade = detail.address.city;
           }
         } else {
-          // No detail available, use list-level valorDesconto for coupon detection
-          enrichedRawData._hasCoupon = Number(order.valorDesconto || 0) > 0;
+          // No detail available, check list-level coupon code fields
+          const listCupom = String(order.cupomCodigo || order.cuponCodigo || order.cupomDescontoNome || "").trim();
+          enrichedRawData._hasCoupon = !!listCupom;
+          if (listCupom) enrichedRawData._cupomCodigo = listCupom;
         }
         
         const { error: orderErr } = await supabaseAdmin
@@ -750,8 +750,8 @@ Deno.serve(async (req) => {
         }
       }
 
-      // Coupon detection: from detail OR list-level valorDesconto > 0
-      const orderHasCoupon = detail?.hasCoupon || Number(order.valorDesconto || 0) > 0;
+      // Coupon detection: only when there's an actual coupon code
+      const orderHasCoupon = detail ? !!detail.couponCode : !!(String(order.cupomCodigo || order.cuponCodigo || order.cupomDescontoNome || "").trim());
       if (orderHasCoupon) {
         agg.orders_with_coupon++;
       }
