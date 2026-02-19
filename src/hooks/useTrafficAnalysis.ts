@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { format, eachMonthOfInterval, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { extractProducts, extractState } from "@/lib/orderDataExtractor";
 
 export interface TrafficMetrics {
   sessions: { value: number; delta: number; deltaType: "positive" | "negative" | "neutral"; previousValue: number };
@@ -480,21 +481,15 @@ export function useTrafficAnalysis(
         }
       });
 
-      // Product conversion (from orders) - Support both Wbuy (produtos) and other formats (itens)
+      // Product conversion (from orders) - uses normalized extractor for all providers
       const productMap = new Map<string, { value: number; orders: number; products: number; name: string }>();
       (orders || []).filter(o => o.is_paid).forEach(order => {
         const rawData = order.raw_data as any;
-        // Wbuy uses "produtos", Bagy uses "items", others may use "itens"
-        const items = rawData?.produtos || rawData?.items || rawData?.itens || [];
-        items.forEach((item: any) => {
-          // Product name - Wbuy uses "produto", fallback to "nome"
-          const name = item.produto || item.nome || item.name || "Produto Desconhecido";
-          // Quantity - Wbuy uses "qtd"
-          const qty = Number(item.qtd) || Number(item.quantidade) || 1;
-          // Unit value
-          const unitValue = Number(item.valor) || Number(item.preco) || 0;
-          // Total value considering quantity
-          const totalValue = Number(item.total) || (unitValue * qty);
+        const items = extractProducts(rawData);
+        items.forEach((item) => {
+          const name = item.name || "Produto Desconhecido";
+          const qty = item.quantity;
+          const totalValue = item.total || (item.price * item.quantity);
           
           const existing = productMap.get(name) || { value: 0, orders: 0, products: 0, name };
           productMap.set(name, {
@@ -535,7 +530,7 @@ export function useTrafficAnalysis(
       const stateMap = new Map<string, number>();
       (orders || []).filter(o => o.is_paid).forEach(order => {
         const rawData = order.raw_data as any;
-        const state = rawData?.cliente?.uf || rawData?.endereco?.uf || "(não informado)";
+        const state = extractState(rawData);
         stateMap.set(state, (stateMap.get(state) || 0) + 1);
       });
 
