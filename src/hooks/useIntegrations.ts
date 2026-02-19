@@ -20,6 +20,12 @@ export interface MetaAdAccount {
   name: string;
 }
 
+export interface MetaAdAccountActive {
+  id: string;
+  name: string;
+  is_active: boolean;
+}
+
 export interface IntegrationSettings {
   property_id?: string;
   customer_id?: string;
@@ -28,6 +34,7 @@ export interface IntegrationSettings {
   property_name?: string;
   // Meta Ads specific
   available_accounts?: MetaAdAccount[];
+  ad_accounts?: MetaAdAccountActive[]; // Multi-account support
   instagram_business_id?: string; // Instagram Business Account ID for insights
   instagram_username?: string; // Cached Instagram username
   // Wbuy specific settings

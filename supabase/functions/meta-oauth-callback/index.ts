@@ -108,6 +108,17 @@ Deno.serve(async (req) => {
     // Create Supabase client with service role
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
+    // Build available_accounts list
+    const availableAccountsList = adAccounts.map((a) => ({
+      id: a.account_id,
+      name: a.name,
+    }));
+
+    // Build ad_accounts array (new multi-account format) - activate first account by default
+    const adAccountsArray = firstAdAccount
+      ? [{ id: firstAdAccount.account_id, name: firstAdAccount.name, is_active: true }]
+      : [];
+
     // Update integration with tokens and settings
     const { error: updateError } = await supabase
       .from("account_integrations")
@@ -121,15 +132,11 @@ Deno.serve(async (req) => {
           meta_user_name: meData.name,
           meta_email: meData.email,
         },
-        settings: firstAdAccount ? {
-          ad_account_id: firstAdAccount.account_id,
-          ad_account_name: firstAdAccount.name,
-          available_accounts: adAccounts.map((a) => ({
-            id: a.account_id,
-            name: a.name,
-          })),
-        } : {
-          available_accounts: [],
+        settings: {
+          ad_accounts: adAccountsArray,
+          ad_account_id: firstAdAccount?.account_id || null, // backward compat
+          ad_account_name: firstAdAccount?.name || null,
+          available_accounts: availableAccountsList,
         },
         last_error: null,
         updated_at: new Date().toISOString(),

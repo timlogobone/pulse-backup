@@ -225,7 +225,11 @@ export default function IntegrationsPage() {
 
             <IntegrationCard
               name="Meta Ads"
-              description="Facebook & Instagram Ads"
+              description={
+                metaAds?.settings?.ad_accounts && metaAds.settings.ad_accounts.length > 1
+                  ? `${metaAds.settings.ad_accounts.length} contas de anúncio conectadas`
+                  : "Facebook & Instagram Ads"
+              }
               icon={<Facebook className="h-5 w-5" />}
               status={metaAds?.status || "pending"}
               lastSyncAt={metaAds?.last_sync_at}

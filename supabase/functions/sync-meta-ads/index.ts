@@ -296,10 +296,23 @@ Deno.serve(async (req) => {
       throw new Error("No access token found. Please reconnect Meta Ads.");
     }
 
-    const adAccountId = integration.settings?.ad_account_id;
-    if (!adAccountId) {
+    // Get ad accounts to sync (multi-account support with backward compat)
+    const settings = integration.settings || {};
+    let adAccountIds: Array<{ id: string; name: string }> = [];
+    
+    if (settings.ad_accounts && Array.isArray(settings.ad_accounts)) {
+      adAccountIds = settings.ad_accounts
+        .filter((a: any) => a.is_active)
+        .map((a: any) => ({ id: a.id, name: a.name }));
+    } else if (settings.ad_account_id) {
+      adAccountIds = [{ id: settings.ad_account_id, name: settings.ad_account_name || settings.ad_account_id }];
+    }
+
+    if (adAccountIds.length === 0) {
       throw new Error("No Ad Account configured. Please select an Ad Account in settings.");
     }
+
+    console.log(`Syncing ${adAccountIds.length} ad account(s):`, adAccountIds.map(a => a.id));
 
     // Refresh token if needed
     const accessToken = await refreshTokenIfNeeded(supabase, integration);
@@ -311,50 +324,57 @@ Deno.serve(async (req) => {
 
     console.log("Fetching insights from", syncFromDate, "to", syncToDate);
 
-    // Fetch insights from Meta Ads API (national totals)
-    const formattedAdAccountId = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
-    const insightsUrl = new URL(`https://graph.facebook.com/v24.0/${formattedAdAccountId}/insights`);
-    insightsUrl.searchParams.set("access_token", accessToken);
-    insightsUrl.searchParams.set("fields", "date_start,date_stop,spend,impressions,clicks,reach,actions");
-    insightsUrl.searchParams.set("time_increment", "1"); // Daily breakdown
-    insightsUrl.searchParams.set("time_range", JSON.stringify({
-      since: syncFromDate,
-      until: syncToDate,
-    }));
-    insightsUrl.searchParams.set("level", "account");
-    insightsUrl.searchParams.set("limit", "500");
-
-    const insightsResponse = await fetch(insightsUrl.toString());
-    const insightsData: MetaInsightsResponse = await insightsResponse.json();
-
-    if (!insightsResponse.ok) {
-      console.error("Insights API error:", insightsData);
-      throw new Error(`Meta API error: ${JSON.stringify(insightsData)}`);
-    }
-
-    const insights = insightsData.data || [];
-    console.log("Fetched", insights.length, "days of national insights");
-
-    // Process and upsert daily data (national totals)
-    let recordsUpdated = 0;
-
-    for (const day of insights) {
-      const date = day.date_start;
-      const spend = parseFloat(day.spend) || 0;
-      const reach = parseInt(day.reach) || 0;
+    // ===== AGGREGATE NATIONAL DATA ACROSS ALL AD ACCOUNTS =====
+    // We need to aggregate spend from all accounts into kpi_daily per day
+    const nationalAggregated: Record<string, { spend: number; reach: number; purchases: number }> = {};
+    
+    for (const adAccount of adAccountIds) {
+      const formattedAdAccountId = adAccount.id.startsWith("act_") ? adAccount.id : `act_${adAccount.id}`;
+      console.log(`Fetching national insights for ad account: ${adAccount.id} (${adAccount.name})`);
       
-      // Extract purchase conversions from actions
-      let purchases = 0;
-      if (day.actions) {
-        const purchaseAction = day.actions.find(
-          (a) => a.action_type === "purchase" || a.action_type === "omni_purchase"
-        );
-        if (purchaseAction) {
-          purchases = parseInt(purchaseAction.value) || 0;
-        }
+      const insightsUrl = new URL(`https://graph.facebook.com/v24.0/${formattedAdAccountId}/insights`);
+      insightsUrl.searchParams.set("access_token", accessToken);
+      insightsUrl.searchParams.set("fields", "date_start,date_stop,spend,impressions,clicks,reach,actions");
+      insightsUrl.searchParams.set("time_increment", "1");
+      insightsUrl.searchParams.set("time_range", JSON.stringify({ since: syncFromDate, until: syncToDate }));
+      insightsUrl.searchParams.set("level", "account");
+      insightsUrl.searchParams.set("limit", "500");
+
+      const insightsResponse = await fetch(insightsUrl.toString());
+      const insightsData: MetaInsightsResponse = await insightsResponse.json();
+
+      if (!insightsResponse.ok) {
+        console.error(`Insights API error for ${adAccount.id}:`, insightsData);
+        continue; // Skip this account but continue with others
       }
 
-      // Check if record exists for this date
+      const insights = insightsData.data || [];
+      console.log(`  → ${insights.length} days from ${adAccount.id}`);
+
+      for (const day of insights) {
+        const date = day.date_start;
+        const spend = parseFloat(day.spend) || 0;
+        const reach = parseInt(day.reach) || 0;
+        let purchases = 0;
+        if (day.actions) {
+          const purchaseAction = day.actions.find(
+            (a) => a.action_type === "purchase" || a.action_type === "omni_purchase"
+          );
+          if (purchaseAction) purchases = parseInt(purchaseAction.value) || 0;
+        }
+
+        if (!nationalAggregated[date]) {
+          nationalAggregated[date] = { spend: 0, reach: 0, purchases: 0 };
+        }
+        nationalAggregated[date].spend += spend;
+        nationalAggregated[date].reach += reach;
+        nationalAggregated[date].purchases += purchases;
+      }
+    }
+
+    // Process and upsert aggregated national data
+    let recordsUpdated = 0;
+    for (const [date, data] of Object.entries(nationalAggregated)) {
       const { data: existing } = await supabase
         .from("kpi_daily")
         .select("id, spend_facebook, conversoes_meta, alcance")
@@ -363,55 +383,54 @@ Deno.serve(async (req) => {
         .maybeSingle();
 
       if (existing) {
-        // Update existing record
         const { error: updateError } = await supabase
           .from("kpi_daily")
           .update({
-            spend_facebook: spend,
-            conversoes_meta: purchases,
-            alcance: reach,
+            spend_facebook: data.spend,
+            conversoes_meta: data.purchases,
+            alcance: data.reach,
           })
           .eq("id", existing.id);
 
-        if (updateError) {
-          console.error("Update error for", date, ":", updateError);
-        } else {
-          recordsUpdated++;
-        }
+        if (!updateError) recordsUpdated++;
+        else console.error("Update error for", date, ":", updateError);
       } else {
-        // Insert new record
         const { error: insertError } = await supabase
           .from("kpi_daily")
           .insert({
             account_id,
             date,
-            spend_facebook: spend,
-            conversoes_meta: purchases,
-            alcance: reach,
-            // Initialize other fields
-            spend: spend, // Will be aggregated with other sources
+            spend_facebook: data.spend,
+            conversoes_meta: data.purchases,
+            alcance: data.reach,
+            spend: data.spend,
             revenue: 0,
             sessions: 0,
             orders_paid: 0,
           });
 
-        if (insertError) {
-          console.error("Insert error for", date, ":", insertError);
-        } else {
-          recordsUpdated++;
-        }
+        if (!insertError) recordsUpdated++;
+        else console.error("Insert error for", date, ":", insertError);
       }
     }
 
-    console.log("Updated", recordsUpdated, "national records");
+    console.log("Updated", recordsUpdated, "national records (aggregated from", adAccountIds.length, "account(s))");
 
-    // ===== FETCH REGIONAL DATA =====
+    // ===== FETCH REGIONAL DATA FROM ALL AD ACCOUNTS =====
     console.log("Fetching regional insights with breakdown by region...");
     
     let regionalRecordsUpdated = 0;
-    const regionalInsights = await fetchRegionalInsights(accessToken, adAccountId, syncFromDate, syncToDate);
+    let allRegionalInsights: MetaRegionalInsight[] = [];
     
-    console.log("Fetched", regionalInsights.length, "regional insight rows");
+    for (const adAccount of adAccountIds) {
+      console.log(`  Fetching regional data for ${adAccount.id}...`);
+      const accountRegionalInsights = await fetchRegionalInsights(accessToken, adAccount.id, syncFromDate, syncToDate);
+      console.log(`  → ${accountRegionalInsights.length} regional rows from ${adAccount.id}`);
+      allRegionalInsights = allRegionalInsights.concat(accountRegionalInsights);
+    }
+    
+    const regionalInsights = allRegionalInsights;
+    console.log("Fetched", regionalInsights.length, "total regional insight rows across all accounts");
 
     // Aggregate regional data by (date, UF) before upserting
     const regionalAggregated: Record<string, {
