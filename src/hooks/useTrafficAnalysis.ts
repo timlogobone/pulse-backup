@@ -103,10 +103,19 @@ export interface StateConversionItem {
   orders: number;
 }
 
+export interface CPSByDayData {
+  date: string;
+  cpsGeral: number;
+  cpsMeta: number;
+  cpsGoogle: number;
+  cpsTiktok: number;
+}
+
 export interface TrafficAnalysisData {
   metrics: TrafficMetrics;
   sessionsChart: SessionsChartData[];
   sessionsByChannelChart: SessionsByChannelChartData[];
+  cpsByDayChart: CPSByDayData[];
   funnel: FunnelData;
   monthlyFunnel: MonthlyFunnelData[];
   channelDistribution: ChannelDistribution[];
@@ -327,6 +336,23 @@ export function useTrafficAnalysis(
           date: format(new Date(row.date), "dd/MM"),
           meta, google, organic, direct, tiktok,
           other: Math.max(0, total - known),
+        };
+      });
+
+      // CPS by day chart
+      const safeCps = (s: number, sess: number) => (sess > 0 ? s / sess : 0);
+      const cpsByDayChart: CPSByDayData[] = (currentKpi || []).map(row => {
+        const spendTotal = (Number(row.spend_facebook) || 0) + (Number(row.spend_google) || 0) + (Number(row.spend_tiktok) || 0);
+        const sessions = Number(row.sessions) || 0;
+        const sessionsMeta = Number(row.sessions_facebook) || 0;
+        const sessionsGoogle = Number(row.sessions_google) || 0;
+        const sessionsTiktok = Number(row.sessions_tiktok) || 0;
+        return {
+          date: format(new Date(row.date), "dd/MM"),
+          cpsGeral: safeCps(spendTotal, sessions),
+          cpsMeta: safeCps(Number(row.spend_facebook) || 0, sessionsMeta),
+          cpsGoogle: safeCps(Number(row.spend_google) || 0, sessionsGoogle),
+          cpsTiktok: safeCps(Number(row.spend_tiktok) || 0, sessionsTiktok),
         };
       });
 
@@ -567,6 +593,7 @@ export function useTrafficAnalysis(
         metrics,
         sessionsChart,
         sessionsByChannelChart,
+        cpsByDayChart,
         funnel,
         monthlyFunnel,
         channelDistribution,
