@@ -168,10 +168,7 @@ export function extractCouponInfo(rawData: RawData): { hasCoupon: boolean; code:
     return { hasCoupon: true, code: String(rawData.cupomDescontoNome) };
   }
   
-  // Magazord: valorDesconto > 0 counts as "com cupom" (matches Magazord dashboard)
-  if (Number(rawData?.valorDesconto || 0) > 0) {
-    return { hasCoupon: true, code: String(rawData?.cupomDescontoNome || rawData?.cupomDesconto || "") };
-  }
+  // Note: valorDesconto > 0 alone does NOT indicate a coupon — only explicit coupon codes count
   
   // Wbuy: cupom.cupom or cupom.codigo
   const cupom = rawData?.cupom;
