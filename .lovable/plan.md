@@ -1,52 +1,50 @@
 
+# Rebranding: Growth Commerce OS -> Pulse OS + Dominio pulseos.com.br
 
-# Diagnóstico: "Failed to refresh token" no Google Ads
+## Objetivo
+Atualizar todas as referencias do nome antigo "Growth Commerce OS" e do dominio antigo para o novo nome **Pulse OS** e dominio **pulseos.com.br**. Isso inclui paginas legais, layouts, callbacks OAuth e meta tags.
 
-## Problema Identificado
+## Alteracoes
 
-A funcao `refreshAccessToken` na Edge Function `sync-google_ads` faz a chamada ao Google para renovar o token, mas quando o Google retorna erro, o codigo descarta a resposta real do Google e lanca apenas "Failed to refresh token" -- sem nenhum detalhe do motivo.
+### 1. Renomear marca em todo o app
+Substituir "Growth Commerce OS" por "Pulse OS" nos seguintes arquivos:
+- **`src/components/layouts/PublicLayout.tsx`** -- header e footer (2 ocorrencias + copyright)
+- **`src/components/layouts/AuthLayout.tsx`** -- logo no layout de login
+- **`src/pages/auth/PendingPage.tsx`** -- texto de boas-vindas
+- **`index.html`** -- meta author e twitter:site
 
-O token de refresh existe no banco (103 caracteres, formato valido `1//...`), e os secrets `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` estao configurados. Porem, o Google esta rejeitando a renovacao por um motivo que nao conseguimos ver.
+### 2. Atualizar emails de contato
+Substituir todos os emails `@growthcommerceos.com` por `@pulseos.com.br`:
+- **`src/pages/legal/TermsPage.tsx`** -- `contato@pulseos.com.br`
+- **`src/pages/legal/PrivacyPage.tsx`** -- `privacidade@pulseos.com.br` e `dpo@pulseos.com.br`
+- **`src/pages/legal/DataDeletionPage.tsx`** -- `privacidade@pulseos.com.br`
+- **`src/pages/auth/BlockedPage.tsx`** -- `suporte@pulseos.com.br`
 
-## Causa Raiz Provavel
+### 3. Atualizar nome do produto nas paginas legais
+Nos textos de Termos, Privacidade e Exclusao de Dados, trocar todas as mencoes de "Growth Commerce OS" por "Pulse OS".
 
-Uma das seguintes situacoes:
-1. O `GOOGLE_CLIENT_ID` ou `GOOGLE_CLIENT_SECRET` foi alterado/recriado no Google Cloud Console apos a conexao OAuth original
-2. O usuario revogou o acesso do app nas configuracoes da conta Google
-3. O refresh token expirou (Google expira tokens de apps em "Testing" apos 7 dias -- se o OAuth Consent Screen nao estiver publicado)
+### 4. Atualizar URLs de callback OAuth
+- **`supabase/functions/google-oauth-callback/index.ts`** -- alterar fallback URL de `growth-muse-os.lovable.app` para `pulseos.com.br`
+- **`supabase/functions/meta-oauth-callback/index.ts`** -- mesma alteracao
 
-## Plano de Correcao
+### 5. Configurar secret FRONTEND_URL
+Garantir que o secret `FRONTEND_URL` esteja definido como `https://pulseos.com.br` para que os callbacks OAuth redirecionem corretamente.
 
-### 1. Melhorar o log de erro na funcao de refresh
+---
 
-Alterar `refreshAccessToken` em `sync-google_ads/index.ts` para logar o corpo da resposta do Google antes de lancar o erro. Isso permitira diagnostico preciso.
+## Resumo de Arquivos
 
-```text
-Antes:  throw new Error("Failed to refresh token");
-Depois: throw new Error(`Failed to refresh token: ${await response.text()}`);
-```
-
-### 2. Aplicar a mesma correcao na funcao sync-ga4
-
-A funcao `sync-ga4` provavelmente tem o mesmo pattern. Corrigir la tambem.
-
-### 3. Redesplegar e testar
-
-Apos o deploy, disparar uma sincronizacao manual para capturar o erro real do Google nos logs.
-
-### 4. Acoes pos-diagnostico (dependem do erro real)
-
-| Erro do Google | Acao |
+| Arquivo | Tipo de Alteracao |
 |---|---|
-| `invalid_grant` | O refresh token expirou ou foi revogado. O usuario precisa reconectar o Google (refazer OAuth). |
-| `invalid_client` | O `GOOGLE_CLIENT_ID` ou `GOOGLE_CLIENT_SECRET` estao incorretos. Verificar no Google Cloud Console. |
-| `unauthorized_client` | O app OAuth nao tem permissao. Verificar se o Consent Screen esta "In Production" (nao "Testing"). |
+| `src/components/layouts/PublicLayout.tsx` | Nome da marca (3x) |
+| `src/components/layouts/AuthLayout.tsx` | Nome da marca (1x) |
+| `src/pages/auth/PendingPage.tsx` | Nome da marca (1x) |
+| `src/pages/auth/BlockedPage.tsx` | Email de suporte |
+| `src/pages/legal/TermsPage.tsx` | Nome + email (5x) |
+| `src/pages/legal/PrivacyPage.tsx` | Nome + emails (3x) |
+| `src/pages/legal/DataDeletionPage.tsx` | Nome + email (2x) |
+| `index.html` | Meta tags author/twitter |
+| `supabase/functions/google-oauth-callback/index.ts` | URL fallback (2x) |
+| `supabase/functions/meta-oauth-callback/index.ts` | URL fallback (1x) |
 
-### Detalhe Tecnico
-
-Arquivos a editar:
-- `supabase/functions/sync-google_ads/index.ts` -- linha 104: adicionar log do corpo de resposta do Google
-- `supabase/functions/sync-ga4/index.ts` -- mesma correcao se aplicavel
-
-Nenhuma mudanca de banco de dados necessaria.
-
+Nenhuma alteracao de banco de dados necessaria.
