@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { startOfDay, endOfDay, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 
 export type PeriodOption = "today" | "yesterday" | "last7days" | "currentMonth" | "lastMonth" | "custom";
 
@@ -145,49 +146,54 @@ export function useOrders(filters: OrdersFilters) {
       });
       const totalCount = count || 0;
 
-      // Fetch summary without pagination for totals
-      let summaryQuery = supabase
-        .from("ecommerce_orders")
-        .select("subtotal, is_paid, status, shipping, total, discount, raw_data")
-        .eq("account_id", currentAccount.id)
-        .gte("order_date", dateRange.from.toISOString())
-        .lte("order_date", dateRange.to.toISOString());
+      // Fetch summary without pagination limit for totals
+      const summaryFilters = (q: any) => {
+        let query = q
+          .eq("account_id", currentAccount.id)
+          .gte("order_date", dateRange.from.toISOString())
+          .lte("order_date", dateRange.to.toISOString());
 
-      if (search.trim()) {
-        const searchTerm = `%${search.trim()}%`;
-        summaryQuery = summaryQuery.or(`order_number.ilike.${searchTerm},customer_name.ilike.${searchTerm},customer_email.ilike.${searchTerm},external_id.ilike.${searchTerm}`);
-      }
+        if (search.trim()) {
+          const searchTerm = `%${search.trim()}%`;
+          query = query.or(`order_number.ilike.${searchTerm},customer_name.ilike.${searchTerm},customer_email.ilike.${searchTerm},external_id.ilike.${searchTerm}`);
+        }
 
-      if (status === "paid") {
-        summaryQuery = summaryQuery.eq("is_paid", true);
-      } else if (status === "pending") {
-        summaryQuery = summaryQuery.eq("is_paid", false).not("status", "ilike", "%cancel%");
-      } else if (status === "cancelled") {
-        summaryQuery = summaryQuery.ilike("status", "%cancel%");
-      }
+        if (status === "paid") {
+          query = query.eq("is_paid", true);
+        } else if (status === "pending") {
+          query = query.eq("is_paid", false).not("status", "ilike", "%cancel%");
+        } else if (status === "cancelled") {
+          query = query.ilike("status", "%cancel%");
+        }
 
-      const { data: summaryData } = await summaryQuery;
+        return query;
+      };
 
-      const allOrders = summaryData || [];
-      const revenueCaptured = allOrders.reduce((sum, o) => sum + (o.subtotal || 0), 0);
-      const totalDiscount = allOrders.reduce((sum, o) => sum + (o.discount || 0), 0);
-      const discountPct = revenueCaptured > 0 ? (totalDiscount / revenueCaptured) * 100 : 0;
+      const allOrders = await fetchAllRows(
+        "ecommerce_orders",
+        "subtotal, is_paid, status, shipping, total, discount, raw_data",
+        summaryFilters
+      );
+
       const ordersWithCoupon = allOrders.filter((o: any) => {
         const rawData = o.raw_data as Record<string, any> | null;
         return rawData?.cupom?.cupom;
       }).length;
-      
+      const revenueCaptured = allOrders.reduce((sum: number, o: any) => sum + (o.subtotal || 0), 0);
+      const totalDiscount = allOrders.reduce((sum: number, o: any) => sum + (o.discount || 0), 0);
+      const discountPct = revenueCaptured > 0 ? (totalDiscount / revenueCaptured) * 100 : 0;
+
       const summary: OrdersSummary = {
         totalCaptured: allOrders.length,
-        totalPaid: allOrders.filter((o) => o.is_paid).length,
+        totalPaid: allOrders.filter((o: any) => o.is_paid).length,
         revenueCaptured,
-        revenuePaid: allOrders.filter((o) => o.is_paid).reduce((sum, o) => sum + (o.subtotal || 0), 0),
-        totalShipping: allOrders.reduce((sum, o) => sum + (o.shipping || 0), 0),
-        totalFees: allOrders.reduce((sum, o) => {
+        revenuePaid: allOrders.filter((o: any) => o.is_paid).reduce((sum: number, o: any) => sum + (o.subtotal || 0), 0),
+        totalShipping: allOrders.reduce((sum: number, o: any) => sum + (o.shipping || 0), 0),
+        totalFees: allOrders.reduce((sum: number, o: any) => {
           const fee = (o.total || 0) - (o.subtotal || 0) - (o.shipping || 0);
           return sum + (fee > 0 ? fee : 0);
         }, 0),
-        freeShippingCount: allOrders.filter((o) => (o.shipping || 0) === 0).length,
+        freeShippingCount: allOrders.filter((o: any) => (o.shipping || 0) === 0).length,
         totalDiscount,
         discountPct,
         ordersWithCoupon,

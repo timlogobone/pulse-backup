@@ -5,6 +5,7 @@ import { startOfDay, endOfDay, subDays, startOfMonth, endOfMonth, subMonths, for
 import { toZonedTime, formatInTimeZone } from "date-fns-tz";
 import { DEFAULT_FEE_RATES, PaymentMethod, AbsorptionMode } from "@/lib/feesConstants";
 import type { Json } from "@/integrations/supabase/types";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 
 const TIMEZONE = "America/Sao_Paulo";
 export type FeesPeriodOption = 
@@ -291,20 +292,12 @@ export function usePaymentFees(dateRange: FeesDateRange) {
       const integrationSettings = integration?.settings as { revenue_source?: string } | null;
       const revenueSource = (integrationSettings?.revenue_source || 'total') as 'products' | 'total';
 
-      // Query all PAID orders - gateway fees are charged on payment, not on shipping
-      // This ensures all orders that generated payment fees are included (regardless of fulfillment status)
-      const { data: orders, error } = await supabase
-        .from("ecommerce_orders")
-        .select("id, order_date, is_paid, status, subtotal, total, raw_data")
-        .eq("account_id", currentAccount.id)
-        .eq("is_paid", true)
-        .gte("order_date", fromIso)
-        .lte("order_date", toIso);
-
-      if (error) throw error;
-
-      // Use all paid orders (no status filter - fees are charged on payment)
-      const paidOrders = orders || [];
+      // Query all PAID orders (paginated to avoid 1000-row limit)
+      const paidOrders = await fetchAllRows(
+        "ecommerce_orders",
+        "id, order_date, is_paid, status, subtotal, total, raw_data",
+        (q: any) => q.eq("account_id", currentAccount.id).eq("is_paid", true).gte("order_date", fromIso).lte("order_date", toIso)
+      );
 
       // Aggregate by payment method
       const byMethod: Record<string, PaymentSummary> = {};

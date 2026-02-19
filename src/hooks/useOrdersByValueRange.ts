@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { subMonths, startOfMonth, endOfMonth } from "date-fns";
 import { breakpointsToRanges, DEFAULT_BREAKPOINTS } from "@/lib/ticketRanges";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 
 export interface OrdersByValueRange {
   range: string;
@@ -26,20 +27,13 @@ export function useOrdersByValueRange(breakpoints: number[] = DEFAULT_BREAKPOINT
       const startDate = startOfMonth(subMonths(today, 11));
       const endDate = endOfMonth(today);
 
-      const { data, error } = await supabase
-        .from("ecommerce_orders")
-        .select("total, is_paid")
-        .eq("account_id", accountId)
-        .gte("order_date", startDate.toISOString())
-        .lte("order_date", endDate.toISOString())
-        .eq("is_paid", true);
+      const data = await fetchAllRows(
+        "ecommerce_orders",
+        "total, is_paid",
+        (q: any) => q.eq("account_id", accountId).gte("order_date", startDate.toISOString()).lte("order_date", endDate.toISOString()).eq("is_paid", true)
+      );
 
-      if (error) {
-        console.error("Error fetching orders by value:", error);
-        throw error;
-      }
-
-      if (!data || data.length === 0) return [];
+      if (data.length === 0) return [];
 
       const ranges = breakpointsToRanges(breakpoints);
       const totalOrders = data.length;

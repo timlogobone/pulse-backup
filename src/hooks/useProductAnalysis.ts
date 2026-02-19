@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { getStartOfDayInSaoPaulo, getEndOfDayInSaoPaulo } from "@/lib/timezone";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 
 export interface ProductItem {
   name: string;
@@ -39,29 +40,23 @@ export function useProductAnalysis(startDate: Date, endDate: Date) {
         return { topProducts: [], couponPerformance: [], acquisitionProducts: [], retentionProducts: [] };
       }
 
-      // Get current period orders
-      const { data: orders, error } = await supabase
-        .from("ecommerce_orders")
-        .select("subtotal, discount, raw_data, is_paid, customer_email")
-        .eq("account_id", currentAccount.id)
-        .eq("is_paid", true)
-        .gte("order_date", startDateStr)
-        .lte("order_date", endDateStr);
+      // Get current period orders (paginated)
+      const orders = await fetchAllRows(
+        "ecommerce_orders",
+        "subtotal, discount, raw_data, is_paid, customer_email",
+        (q: any) => q.eq("account_id", currentAccount.id).eq("is_paid", true).gte("order_date", startDateStr).lte("order_date", endDateStr)
+      );
 
-      if (error) throw error;
-
-      // Get historical customers (before the period)
-      const { data: historicalOrders, error: historicalError } = await supabase
-        .from("ecommerce_orders")
-        .select("customer_email")
-        .eq("account_id", currentAccount.id)
-        .lt("order_date", beforeStartDateStr);
-
-      if (historicalError) throw historicalError;
+      // Get historical customers (before the period) - paginated
+      const historicalOrders = await fetchAllRows(
+        "ecommerce_orders",
+        "customer_email",
+        (q: any) => q.eq("account_id", currentAccount.id).lt("order_date", beforeStartDateStr)
+      );
 
       const returningEmails = new Set(
-        (historicalOrders || [])
-          .map(o => o.customer_email?.toLowerCase())
+        historicalOrders
+          .map((o: any) => o.customer_email?.toLowerCase())
           .filter(Boolean)
       );
 
@@ -71,7 +66,7 @@ export function useProductAnalysis(startDate: Date, endDate: Date) {
       const retentionProductMap = new Map<string, { quantity: number; totalValue: number }>();
       const couponMap = new Map<string, { ordersCount: number; customers: Set<string>; totalDiscount: number; totalRevenue: number }>();
 
-      (orders || []).forEach(order => {
+      orders.forEach((order: any) => {
         const rawData = order.raw_data as any;
         const email = order.customer_email?.toLowerCase();
         const isReturning = email && returningEmails.has(email);

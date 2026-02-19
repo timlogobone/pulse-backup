@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { getStartOfDayInSaoPaulo, getEndOfDayInSaoPaulo } from "@/lib/timezone";
 import { extractState, extractPaymentMethod, extractProducts } from "@/lib/orderDataExtractor";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 
 export interface BreakdownItem {
   name: string;
@@ -29,16 +30,12 @@ export function useBreakdownAnalysis(startDate: Date, endDate: Date) {
         return { byState: [], byPaymentMethod: [], bySource: [] };
       }
 
-      // Get all orders with raw_data
-      const { data: orders, error } = await supabase
-        .from("ecommerce_orders")
-        .select("subtotal, raw_data, is_paid")
-        .eq("account_id", currentAccount.id)
-        .eq("is_paid", true)
-        .gte("order_date", startDateStr)
-        .lte("order_date", endDateStr);
-
-      if (error) throw error;
+      // Get all orders with raw_data (paginated)
+      const orders = await fetchAllRows(
+        "ecommerce_orders",
+        "subtotal, raw_data, is_paid",
+        (q: any) => q.eq("account_id", currentAccount.id).eq("is_paid", true).gte("order_date", startDateStr).lte("order_date", endDateStr)
+      );
 
       // Aggregate by state
       const stateMap = new Map<string, number>();
