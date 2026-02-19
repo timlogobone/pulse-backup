@@ -32,11 +32,15 @@ export interface ExtractedOrderData {
  */
 export function extractState(rawData: RawData): string {
   if (!rawData) return "Outros";
+  // Magazord enriched: _enderecoUf
+  if (rawData?._enderecoUf) return rawData._enderecoUf;
   // Wbuy: cliente.uf or endereco.uf
   if (rawData?.cliente?.uf) return rawData.cliente.uf;
   if (rawData?.endereco?.uf) return rawData.endereco.uf;
   // Bagy: address.state
   if (rawData?.address?.state) return rawData.address.state;
+  // Magazord fallback: enderecoEntrega
+  if (rawData?.enderecoEntrega?.uf) return rawData.enderecoEntrega.uf;
   // Generic fallbacks
   if (rawData?.shipping_address?.state) return rawData.shipping_address.state;
   if (rawData?.customer?.address?.state) return rawData.customer.address.state;
@@ -48,11 +52,15 @@ export function extractState(rawData: RawData): string {
  */
 export function extractCity(rawData: RawData): string {
   if (!rawData) return "Outros";
+  // Magazord enriched: _enderecoCidade
+  if (rawData?._enderecoCidade) return rawData._enderecoCidade;
   // Wbuy: cliente.cidade
   if (rawData?.cliente?.cidade) return rawData.cliente.cidade;
   if (rawData?.endereco?.cidade) return rawData.endereco.cidade;
   // Bagy: address.city
   if (rawData?.address?.city) return rawData.address.city;
+  // Magazord fallback: enderecoEntrega
+  if (rawData?.enderecoEntrega?.cidade) return rawData.enderecoEntrega.cidade;
   // Generic fallbacks
   if (rawData?.shipping_address?.city) return rawData.shipping_address.city;
   if (rawData?.customer?.address?.city) return rawData.customer.address.city;
@@ -116,17 +124,17 @@ export function isCardPayment(rawData: RawData): boolean {
 export function extractProducts(rawData: RawData): ExtractedProduct[] {
   if (!rawData) return [];
   
-  // Wbuy: produtos[], Bagy: items[], Generic: products[]
-  const items = rawData?.produtos || rawData?.items || rawData?.products || [];
+  // Magazord enriched: _items (from order detail endpoint)
+  const items = rawData?._items || rawData?.produtos || rawData?.items || rawData?.products || rawData?.itens || [];
   if (!Array.isArray(items)) return [];
   
   return items.map((p: RawData) => ({
-    name: String(p.produto || p.nome || p.name || p.title || ""),
-    sku: String(p.sku || p.reference || p.codigo || p.code || ""),
-    category: String(p.categoria || p.site_category || p.item_category || p.category || "Sem categoria"),
-    quantity: Number(p.qtd || p.quantidade || p.quantity || 1),
-    price: Number(p.valor || p.preco || p.price || 0),
-    total: Number(p.total || p.valor_total || 0),
+    name: String(p.produtoNome || p.produto || p.nome || p.name || p.title || p.descricao || ""),
+    sku: String(p.produtoCodigo || p.sku || p.reference || p.codigo || p.code || ""),
+    category: String(p.categoriaNome || p.categoria || p.site_category || p.item_category || p.category || "Sem categoria"),
+    quantity: Number(p.quantidade || p.qtd || p.quantity || 1),
+    price: Number(p.valorUnitario || p.valor || p.preco || p.price || 0),
+    total: Number(p.valorTotal || p.total || p.valor_total || 0),
   }));
 }
 
@@ -144,6 +152,19 @@ export function extractProductCount(rawData: RawData): number {
  */
 export function extractCouponInfo(rawData: RawData): { hasCoupon: boolean; code: string } {
   if (!rawData) return { hasCoupon: false, code: "" };
+  
+  // Magazord enriched: _cupomCodigo and _hasCoupon
+  if (rawData?._hasCoupon) {
+    return { hasCoupon: true, code: String(rawData._cupomCodigo || "") };
+  }
+  if (rawData?._cupomCodigo) {
+    return { hasCoupon: true, code: String(rawData._cupomCodigo) };
+  }
+
+  // Magazord: cupomDescontoNome, cupomDesconto (from detail)
+  if (rawData?.cupomDescontoNome) {
+    return { hasCoupon: true, code: String(rawData.cupomDescontoNome) };
+  }
   
   // Wbuy: cupom.cupom or cupom.codigo
   const cupom = rawData?.cupom;
@@ -190,7 +211,7 @@ export function extractOrderData(rawData: RawData): ExtractedOrderData {
     products: extractProducts(rawData),
     hasCoupon: couponInfo.hasCoupon,
     couponCode: couponInfo.code,
-    customerName: String(rawData?.cliente?.nome || rawData?.customer?.name || ""),
-    customerEmail: String(rawData?.cliente?.email || rawData?.customer?.email || ""),
+    customerName: String(rawData?.cliente?.nome || rawData?.customer?.name || rawData?.pessoaNome || ""),
+    customerEmail: String(rawData?.cliente?.email || rawData?.customer?.email || rawData?.pessoaEmail || ""),
   };
 }
