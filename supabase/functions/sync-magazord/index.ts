@@ -297,16 +297,12 @@ async function fetchMagazordOrders(
   });
 
   while (true) {
-    const url = new URL(`${baseUrl}/v2/site/pedido`);
-    // Use official Magazord API date params: dataHora[gte] / dataHora[lte]
-    url.searchParams.set("dataHora[gte]", `${dateFrom} 00:00:00`);
-    url.searchParams.set("dataHora[lte]", `${dateTo} 23:59:59`);
-    url.searchParams.set("page", String(page));
-    url.searchParams.set("limit", String(limit));
+    // Build URL manually to avoid URLSearchParams encoding brackets
+    const fetchUrl = `${baseUrl}/v2/site/pedido?dataHora[gte]=${dateFrom}&dataHora[lte]=${dateTo}&page=${page}&limit=${limit}`;
 
-    console.log(`[PAGE ${page}] Fetching: ${url.toString()}`);
+    console.log(`[PAGE ${page}] Fetching: ${fetchUrl}`);
 
-    const response = await fetchWithRetry(url.toString(), authHeader);
+    const response = await fetchWithRetry(fetchUrl, authHeader);
     const rawText = await response.text();
 
     console.log(`[PAGE ${page}] Response status: ${response.status}, content-type: ${response.headers.get("content-type")}`);
