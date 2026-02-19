@@ -17,11 +17,11 @@ Deno.serve(async (req) => {
 
     if (error) {
       console.error("OAuth error:", error);
-      return Response.redirect(`${appUrl}/app?error=oauth_denied`);
+      return Response.redirect(`${appUrl}/org?error=oauth_denied`);
     }
 
     if (!code || !state) {
-      return Response.redirect(`${appUrl}/app?error=missing_params`);
+      return Response.redirect(`${appUrl}/org?error=missing_params`);
     }
 
     // Decode state
@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
     if (!tokenResponse.ok) {
       const errorText = await tokenResponse.text();
       console.error("Token exchange failed:", errorText);
-      return Response.redirect(`${appUrl}/app?error=token_exchange_failed`);
+      return Response.redirect(`${appUrl}/org?error=token_exchange_failed`);
     }
 
     const tokens = await tokenResponse.json();
@@ -136,21 +136,12 @@ Deno.serve(async (req) => {
     }
 
     // Redirect back to integrations page
-    // Extract org_id from a lookup based on account_id
-    const { data: account } = await supabase
-      .from("ecommerce_accounts")
-      .select("org_id")
-      .eq("id", stateData.account_id)
-      .single();
-
-    const redirectPath = account 
-      ? `/app/org/${account.org_id}/account/${stateData.account_id}/integrations?connected=${stateData.provider}`
-      : `/app?connected=${stateData.provider}`;
+    const redirectPath = `/account/${stateData.account_id}/integrations?connected=${stateData.provider}`;
 
     return Response.redirect(`${appUrl}${redirectPath}`);
   } catch (error) {
     console.error("Error in google-oauth-callback:", error);
     const appUrl = Deno.env.get("FRONTEND_URL") || Deno.env.get("APP_URL") || "https://pulseos.com.br";
-    return Response.redirect(`${appUrl}/app?error=callback_failed`);
+    return Response.redirect(`${appUrl}/org?error=callback_failed`);
   }
 });
