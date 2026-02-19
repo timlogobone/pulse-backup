@@ -147,7 +147,6 @@ async function fetchCustomerEmail(
 ): Promise<string> {
   if (!pessoaId || pessoaId === "undefined" || pessoaId === "null") return "";
   
-  // Check cache first
   const cached = customerEmailCache.get(pessoaId);
   if (cached !== undefined) return cached;
 
@@ -156,7 +155,6 @@ async function fetchCustomerEmail(
     const response = await fetchWithRetry(url, authHeader, 2);
     const data = await response.json();
     
-    // Extract email from response - try common field names
     const email = String(
       data?.email || data?.pessoaEmail || data?.emailPrincipal || 
       data?.contato?.email || data?.emails?.[0]?.email || ""
@@ -168,6 +166,81 @@ async function fetchCustomerEmail(
     console.log(`[PESSOA] Failed to fetch email for pessoaId ${pessoaId}: ${(e as Error).message}`);
     customerEmailCache.set(pessoaId, "");
     return "";
+  }
+}
+
+// Fetch individual order details (items, coupon, address) with cache
+const orderDetailCache = new Map<string, Record<string, unknown>>();
+
+interface OrderDetail {
+  items: { quantidade: number; nome: string; sku: string; categoria: string; preco: number; total: number }[];
+  couponCode: string;
+  hasCoupon: boolean;
+  address: { state: string; city: string };
+}
+
+async function fetchOrderDetail(
+  baseUrl: string,
+  authHeader: string,
+  orderId: string
+): Promise<OrderDetail> {
+  const defaultResult: OrderDetail = { items: [], couponCode: "", hasCoupon: false, address: { state: "", city: "" } };
+  if (!orderId || orderId === "undefined") return defaultResult;
+
+  const cached = orderDetailCache.get(orderId);
+  if (cached) return cached as unknown as OrderDetail;
+
+  try {
+    const url = `${baseUrl}/v2/site/pedido/${orderId}`;
+    const response = await fetchWithRetry(url, authHeader, 2);
+    const raw = await response.json();
+    // Magazord wraps in {status: "success", data: {...}}
+    const data = (raw?.data && typeof raw.data === "object" && !Array.isArray(raw.data)) ? raw.data : raw;
+
+    // Log first order detail for debugging
+    if (orderDetailCache.size === 0) {
+      console.log(`[ORDER DETAIL SAMPLE] Keys: ${Object.keys(data || {}).join(", ")}`);
+      console.log(`[ORDER DETAIL SAMPLE] Data (800 chars): ${JSON.stringify(data).substring(0, 800)}`);
+    }
+
+    // Extract items
+    const rawItems = data?.itens || data?.items || data?.produtos || [];
+    const items = Array.isArray(rawItems) ? rawItems.map((item: Record<string, unknown>) => ({
+      quantidade: Number(item.quantidade ?? item.qtd ?? item.quantity ?? 1),
+      nome: String(item.produtoNome ?? item.nome ?? item.name ?? item.descricao ?? ""),
+      sku: String(item.produtoCodigo ?? item.sku ?? item.codigo ?? item.reference ?? ""),
+      categoria: String(item.categoriaNome ?? item.categoria ?? item.category ?? ""),
+      preco: Number(item.valorUnitario ?? item.preco ?? item.price ?? 0),
+      total: Number(item.valorTotal ?? item.total ?? 0),
+    })) : [];
+
+    // Extract coupon - try multiple field patterns
+    const cupomCode = String(
+      data?.cupomDescontoNome || data?.cupomDesconto || data?.cupom?.codigo || 
+      data?.cupom?.nome || data?.cupomCodigo || data?.coupon_code || data?.coupon || ""
+    ).trim();
+
+    // Also check if valorDesconto > 0 AND there's a coupon reference
+    const hasCoupon = !!cupomCode || 
+      (Number(data?.valorDesconto || 0) > 0 && (data?.cupomDescontoId || data?.cupomDescontoNome));
+
+    // Extract address
+    const addr = data?.enderecoEntrega || data?.endereco || data?.address || {};
+    const state = String(addr?.uf || addr?.estado || addr?.state || data?.pessoaUf || "");
+    const city = String(addr?.cidade || addr?.city || data?.pessoaCidade || "");
+
+    const result: OrderDetail = {
+      items,
+      couponCode: cupomCode,
+      hasCoupon,
+      address: { state, city },
+    };
+
+    orderDetailCache.set(orderId, result as unknown as Record<string, unknown>);
+    return result;
+  } catch (e) {
+    console.log(`[ORDER DETAIL] Failed for order ${orderId}: ${(e as Error).message}`);
+    return defaultResult;
   }
 }
 
@@ -193,7 +266,6 @@ async function fetchMagazordOrders(
   });
 
   while (true) {
-    // Build URL with date filters
     const url = new URL(`${baseUrl}/v2/site/pedido`);
     url.searchParams.set("dataInicio", dateFrom);
     url.searchParams.set("dataFim", dateTo);
@@ -205,35 +277,28 @@ async function fetchMagazordOrders(
     const response = await fetchWithRetry(url.toString(), authHeader);
     const rawText = await response.text();
 
-    // Log raw response for debugging (first 500 chars)
     console.log(`[PAGE ${page}] Response status: ${response.status}, content-type: ${response.headers.get("content-type")}`);
     console.log(`[PAGE ${page}] Raw response (first 500 chars): ${rawText.substring(0, 500)}`);
 
     let data: unknown;
     try {
       data = JSON.parse(rawText);
-    } catch (e) {
+    } catch (_e) {
       console.error(`[PAGE ${page}] Failed to parse JSON response`);
       break;
     }
 
-    // Log structure keys for debugging
     if (data && typeof data === "object" && !Array.isArray(data)) {
       console.log(`[PAGE ${page}] Response keys: ${Object.keys(data as Record<string, unknown>).join(", ")}`);
-      // Check for pagination info
       const d = data as Record<string, unknown>;
       if (d.total !== undefined) console.log(`[PAGE ${page}] total: ${d.total}`);
       if (d.totalPages !== undefined) console.log(`[PAGE ${page}] totalPages: ${d.totalPages}`);
-      if (d.count !== undefined) console.log(`[PAGE ${page}] count: ${d.count}`);
     }
 
-    // Magazord returns: {status: "success", data: {items: [...]}}
-    // Support multiple response structures
     const extractOrders = (d: unknown): Record<string, unknown>[] => {
       if (Array.isArray(d)) return d;
       if (!d || typeof d !== "object") return [];
       const obj = d as Record<string, unknown>;
-      // {data: {items: [...]}} - actual Magazord structure
       if (obj.data && typeof obj.data === "object" && !Array.isArray(obj.data)) {
         const inner = obj.data as Record<string, unknown>;
         if (Array.isArray(inner.items)) return inner.items as Record<string, unknown>[];
@@ -241,9 +306,7 @@ async function fetchMagazordOrders(
         if (Array.isArray(inner.content)) return inner.content as Record<string, unknown>[];
         if (Array.isArray(inner.results)) return inner.results as Record<string, unknown>[];
       }
-      // {data: [...]}
       if (Array.isArray(obj.data)) return obj.data as Record<string, unknown>[];
-      // {items: [...]}
       if (Array.isArray(obj.items)) return obj.items as Record<string, unknown>[];
       if (Array.isArray(obj.pedidos)) return obj.pedidos as Record<string, unknown>[];
       if (Array.isArray(obj.content)) return obj.content as Record<string, unknown>[];
@@ -252,32 +315,27 @@ async function fetchMagazordOrders(
     };
 
     const orders = extractOrders(data);
-
     console.log(`[PAGE ${page}] Parsed ${orders.length} orders from response`);
 
     if (orders.length === 0) break;
 
-    // Log first order keys for field mapping debug
     if (page === 1 && orders.length > 0) {
       console.log(`[SAMPLE] First order keys: ${Object.keys(orders[0]).join(", ")}`);
       console.log(`[SAMPLE] First order (500 chars): ${JSON.stringify(orders[0]).substring(0, 500)}`);
     }
 
-    // Filter by date range client-side (API ignores date filters)
-    let allBeforeDateRange = true;
+    // Filter by date range client-side
     let allAfterDateRange = true;
     const filtered = orders.filter((o) => {
       const dateRaw = String(
         o.dataHora || o.dataPedido || o.data_pedido || o.data || o.dataCriacao || o.created_at || ""
       );
       const dateStr = dateRaw.split("T")[0].split(" ")[0];
-      if (dateStr >= dateFrom) allBeforeDateRange = false;
       if (dateStr <= dateTo) allAfterDateRange = false;
       return dateStr >= dateFrom && dateStr <= dateTo;
     });
 
     console.log(`[PAGE ${page}] After date filter: ${filtered.length} of ${orders.length}`);
-
     allOrders.push(...filtered);
 
     await updateProgress(supabase, accountId, {
@@ -286,7 +344,6 @@ async function fetchMagazordOrders(
       status_message: `Página ${page}: ${allOrders.length} pedidos encontrados`,
     });
 
-    // Stop if: last page, OR all orders are after our target range (sorted oldest→newest)
     if (orders.length < limit) break;
     if (allAfterDateRange && allOrders.length > 0) {
       console.log(`[PAGE ${page}] All orders after ${dateTo}, stopping pagination`);
@@ -310,7 +367,6 @@ function extractDate(order: Record<string, unknown>): string | null {
 
   let date = raw.split("T")[0].split(" ")[0];
 
-  // Handle DD/MM/YYYY
   if (/^\d{2}\/\d{2}\/\d{4}$/.test(date)) {
     const [d, m, y] = date.split("/");
     date = `${y}-${m}-${d}`;
@@ -337,7 +393,6 @@ function num(value: unknown): number {
 
 // Extract values from order
 function extractValues(order: Record<string, unknown>) {
-  // Try nested valor_total object first
   const vt = order.valorTotal || order.valor_total;
   if (vt && typeof vt === "object") {
     const obj = vt as Record<string, unknown>;
@@ -358,7 +413,6 @@ function extractValues(order: Record<string, unknown>) {
 }
 
 function extractStatus(order: Record<string, unknown>): string {
-  // Magazord uses pedidoSituacaoDescricao for status description
   const s = order.pedidoSituacaoDescricao || order.situacaoNome || order.situacao || order.status || order.situacaoPedido;
   if (!s) return "";
   if (typeof s === "string") return s;
@@ -378,7 +432,6 @@ Deno.serve(async (req) => {
   console.log("=== SYNC-MAGAZORD STARTED ===");
 
   try {
-    // Auth: accept service role or user JWT
     const authHeader = req.headers.get("Authorization") || "";
     const isServiceRole = authHeader.includes(SUPABASE_SERVICE_ROLE_KEY);
 
@@ -452,7 +505,7 @@ Deno.serve(async (req) => {
     const effectiveDateFrom = dateFrom || new Date(Date.now() - 3 * 86400000).toISOString().split("T")[0];
     const effectiveDateTo = dateTo || new Date().toISOString().split("T")[0];
 
-    // Fetch orders
+    // Fetch orders (list endpoint)
     const orders = await fetchMagazordOrders(
       baseUrl,
       mgzAuth,
@@ -477,6 +530,42 @@ Deno.serve(async (req) => {
       console.log(`[DEBUG] extractValues: total=${v.total}, subtotal=${v.subtotal}, shipping=${v.shipping}, discount=${v.discount}`);
     }
 
+    // Fetch order details in parallel batches for items/coupon/address enrichment
+    console.log(`[DETAIL] Fetching details for ${orders.length} orders...`);
+    await updateProgress(supabaseAdmin, accountId, {
+      current_page: 0,
+      total_orders: orders.length,
+      status_message: `Enriquecendo ${orders.length} pedidos com detalhes...`,
+    });
+
+    const DETAIL_BATCH_SIZE = 5;
+    const orderDetails = new Map<string, OrderDetail>();
+    
+    for (let i = 0; i < orders.length; i += DETAIL_BATCH_SIZE) {
+      const batch = orders.slice(i, i + DETAIL_BATCH_SIZE);
+      const detailPromises = batch.map(async (order) => {
+        const orderId = String(order.id || "");
+        // Use 'codigo' (long order number) for detail endpoint, not internal 'id'
+        const codigoForDetail = String(order.codigo || order.codigoPedido || orderId);
+        if (!codigoForDetail) return;
+        const detail = await fetchOrderDetail(baseUrl, mgzAuth, codigoForDetail);
+        orderDetails.set(orderId || codigoForDetail, detail);
+      });
+      await Promise.all(detailPromises);
+      
+      if (i % 20 === 0 && i > 0) {
+        await updateProgress(supabaseAdmin, accountId, {
+          current_page: 0,
+          total_orders: orders.length,
+          status_message: `Detalhes: ${i}/${orders.length} pedidos processados`,
+        });
+      }
+      // Small delay between batches to avoid rate limiting
+      await new Promise((r) => setTimeout(r, 200));
+    }
+
+    console.log(`[DETAIL] Fetched details for ${orderDetails.size} orders`);
+
     for (const order of orders) {
       const date = extractDate(order);
       if (!date) continue;
@@ -486,17 +575,39 @@ Deno.serve(async (req) => {
       const paid = isPaid(status);
       const invoiced = isInvoiced(status);
 
-      // Upsert individual order - use Magazord field names
       const externalId = String(order.id || order.codigo || order.codigoPedido || order.pedidoId || "");
+      
+      // Get enriched detail data
+      const detail = orderDetails.get(externalId);
+      
       if (externalId) {
-        const subtotalVal = values.subtotal || Math.max(0, values.total - values.shipping);
+        // revenue_products = total - shipping (not subtotal/valorProduto)
+        const revenueProducts = Math.max(0, values.total - values.shipping);
         
-        // Resolve customer email: try order fields first, then fetch from pessoa endpoint
+        // Resolve customer email
         let customerEmail = String(order.pessoaEmail || order.emailCliente || order.customer_email || "").trim();
         if (!customerEmail) {
           const pessoaId = String(order.pessoaId || order.pessoa_id || "");
           if (pessoaId && pessoaId !== "undefined" && pessoaId !== "null") {
             customerEmail = await fetchCustomerEmail(baseUrl, mgzAuth, pessoaId);
+          }
+        }
+
+        // Enrich raw_data with detail info for frontend consumption
+        const enrichedRawData = { ...(order as Record<string, unknown>) };
+        if (detail) {
+          if (detail.items.length > 0) {
+            enrichedRawData._items = detail.items;
+          }
+          if (detail.couponCode) {
+            enrichedRawData._cupomCodigo = detail.couponCode;
+          }
+          enrichedRawData._hasCoupon = detail.hasCoupon;
+          if (detail.address.state) {
+            enrichedRawData._enderecoUf = detail.address.state;
+          }
+          if (detail.address.city) {
+            enrichedRawData._enderecoCidade = detail.address.city;
           }
         }
         
@@ -513,12 +624,12 @@ Deno.serve(async (req) => {
               status_raw: status,
               is_paid: paid,
               total: values.total,
-              subtotal: subtotalVal,
+              subtotal: revenueProducts, // Store as total - shipping (net product value)
               shipping: values.shipping,
               discount: values.discount,
               customer_name: String(order.pessoaNome || order.nomeCliente || order.customer_name || ""),
               customer_email: customerEmail,
-              raw_data: order as unknown as Record<string, unknown>,
+              raw_data: enrichedRawData as unknown as Record<string, unknown>,
             },
             { onConflict: "account_id,provider,external_id" }
           );
@@ -543,12 +654,13 @@ Deno.serve(async (req) => {
       }
 
       const agg = aggregations.get(date)!;
-      const subtotalCalc = values.subtotal || Math.max(0, values.total - values.shipping);
+      // revenue_products = total - shipping (matches Magazord dashboard definition)
+      const revenueProductsCalc = Math.max(0, values.total - values.shipping);
 
       // Captured = ALL orders (including cancelled) to match Magazord dashboard
       agg.orders_captured++;
       agg.revenue_captured += values.total;
-      agg.revenue_products_captured += subtotalCalc;
+      agg.revenue_products_captured += revenueProductsCalc;
       agg.shipping_captured += values.shipping;
       agg.discount_captured += values.discount;
 
@@ -556,35 +668,33 @@ Deno.serve(async (req) => {
       if (paid) {
         agg.orders_billed++;
         agg.revenue_billed += values.total;
-        agg.revenue_products_billed += subtotalCalc;
+        agg.revenue_products_billed += revenueProductsCalc;
         agg.shipping_billed += values.shipping;
         agg.discount_billed += values.discount;
       }
       if (invoiced) agg.orders_invoiced++;
 
-      // Products and coupons from order
-      const items = order.itens || order.items || order.produtos;
-      if (Array.isArray(items)) {
-        for (const item of items) {
-          agg.products_count += num((item as Record<string, unknown>).quantidade ?? (item as Record<string, unknown>).qtd ?? 1);
+      // Products count from detail endpoint
+      if (detail && detail.items.length > 0) {
+        for (const item of detail.items) {
+          agg.products_count += item.quantidade || 1;
         }
       }
-      const coupon = order.cupom || order.cupomDesconto || order.coupon;
-      if (coupon) agg.orders_with_coupon++;
+
+      // Coupon detection from detail endpoint
+      if (detail?.hasCoupon) {
+        agg.orders_with_coupon++;
+      }
     }
 
     // Upsert kpi_daily
     for (const [date, agg] of aggregations) {
-      const useInvoiced = ordersSource === "invoiced";
-      const revenueFinal = useInvoiced ? agg.revenue_billed : agg.revenue_billed; // Both use billed for revenue
-      const revenueProductsFinal = useInvoiced ? agg.revenue_products_billed : agg.revenue_products_billed;
-
       const kpi: Record<string, unknown> = {
         account_id: accountId,
         date,
-        revenue: revenueSource === "products" ? revenueProductsFinal : revenueFinal,
+        revenue: revenueSource === "products" ? agg.revenue_products_billed : agg.revenue_billed,
         revenue_captured: revenueSource === "products" ? agg.revenue_products_captured : agg.revenue_captured,
-        revenue_products: revenueProductsFinal,
+        revenue_products: agg.revenue_products_billed,
         revenue_products_captured: agg.revenue_products_captured,
         orders_paid: agg.orders_billed,
         orders_captured: agg.orders_captured,
@@ -641,7 +751,6 @@ Deno.serve(async (req) => {
     const errorMessage = error instanceof Error ? error.message : String(error);
     console.error("SYNC-MAGAZORD ERROR:", errorMessage);
 
-    // Try to revert status
     try {
       const body = await req.clone().json().catch(() => ({}));
       const accountId = body.account_id || body.accountId;
