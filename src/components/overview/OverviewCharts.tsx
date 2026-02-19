@@ -25,7 +25,7 @@ import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/comp
 interface OverviewChartsProps {
   data: OverviewChartData | undefined;
   isLoading: boolean;
-  comparisonLabel?: string;
+  comparisonLabel?: string | null;
 }
 
 const chartConfig = {

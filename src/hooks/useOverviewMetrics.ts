@@ -104,22 +104,23 @@ function calcMetric(current: number, previous: number): MetricWithDelta {
 export function useOverviewMetrics(
   startDate: Date,
   endDate: Date,
-  compStartDate: Date,
-  compEndDate: Date,
-  comparisonLabel: string
+  compStartDate: Date | null,
+  compEndDate: Date | null,
+  comparisonLabel: string | null,
+  normalizeDays?: number
 ) {
   const { currentAccount } = useApp();
   
   const startStr = format(startDate, "yyyy-MM-dd");
   const endStr = format(endDate, "yyyy-MM-dd");
-  const prevStartStr = format(compStartDate, "yyyy-MM-dd");
-  const prevEndStr = format(compEndDate, "yyyy-MM-dd");
+  const prevStartStr = compStartDate ? format(compStartDate, "yyyy-MM-dd") : null;
+  const prevEndStr = compEndDate ? format(compEndDate, "yyyy-MM-dd") : null;
 
   // Hook separado para LTV 12 meses
   const { data: ltvData } = useLTV12Months(currentAccount?.id);
 
   return useQuery({
-    queryKey: ["overview-metrics", currentAccount?.id, startStr, endStr, prevStartStr, prevEndStr, ltvData?.ltv],
+    queryKey: ["overview-metrics", currentAccount?.id, startStr, endStr, prevStartStr, prevEndStr, normalizeDays, ltvData?.ltv],
     queryFn: async (): Promise<OverviewMetrics | null> => {
       if (!currentAccount?.id) return null;
 
@@ -133,18 +134,21 @@ export function useOverviewMetrics(
 
       if (kpiError) throw kpiError;
 
-      // Comparison period KPI data
-      const { data: prevKpi, error: prevKpiError } = await supabase
-        .from("kpi_daily")
-        .select("*")
-        .eq("account_id", currentAccount.id)
-        .gte("date", prevStartStr)
-        .lte("date", prevEndStr);
+      // Comparison period KPI data (skip if no comparison)
+      let prevKpi: typeof currentKpi = [];
+      if (prevStartStr && prevEndStr) {
+        const { data, error: prevKpiError } = await supabase
+          .from("kpi_daily")
+          .select("*")
+          .eq("account_id", currentAccount.id)
+          .gte("date", prevStartStr)
+          .lte("date", prevEndStr);
 
-      if (prevKpiError) throw prevKpiError;
+        if (prevKpiError) throw prevKpiError;
+        prevKpi = data;
+      }
 
       // Optimized query for orders - ONLY for secondary metrics (free shipping, products, coupons)
-      // Select minimal fields to avoid timeout, exclude raw_data initially
       let currentOrders: { shipping: number | null; is_paid: boolean | null }[] = [];
       let prevOrders: { shipping: number | null; is_paid: boolean | null }[] = [];
       
@@ -158,13 +162,15 @@ export function useOverviewMetrics(
         console.warn("Failed to fetch current orders for secondary metrics:", e);
       }
 
-      try {
-        prevOrders = await fetchAllRows(
-          "ecommerce_orders", "shipping, is_paid",
-          (q: any) => q.eq("account_id", currentAccount.id).gte("order_date", `${prevStartStr}T00:00:00`).lte("order_date", `${prevEndStr}T23:59:59`)
-        );
-      } catch (e) {
-        console.warn("Failed to fetch prev orders for secondary metrics:", e);
+      if (prevStartStr && prevEndStr) {
+        try {
+          prevOrders = await fetchAllRows(
+            "ecommerce_orders", "shipping, is_paid",
+            (q: any) => q.eq("account_id", currentAccount.id).gte("order_date", `${prevStartStr}T00:00:00`).lte("order_date", `${prevEndStr}T23:59:59`)
+          );
+        } catch (e) {
+          console.warn("Failed to fetch prev orders for secondary metrics:", e);
+        }
       }
 
       // Aggregate KPI data
@@ -294,41 +300,55 @@ export function useOverviewMetrics(
       const pOrdersWithCoupon = sumKpi(prevKpi, "orders_with_coupon");
 
       // LTV 12 meses - calculado com dados reais dos últimos 12 meses
-      const cLtv12m = ltvData?.ltv || cAvgTicketApproved * 1.2; // Fallback se não tiver dados suficientes
-      const pLtv12m = cLtv12m; // LTV não muda significativamente mês a mês
+      const cLtv12m = ltvData?.ltv || cAvgTicketApproved * 1.2;
+      const pLtv12m = cLtv12m;
+
+      // ========================================
+      // NORMALIZATION for avg_mtd / avg_ytd
+      // ========================================
+      // When normalize mode is active, scale comparison values proportionally
+      const applyNormalize = (val: number, compDays: number) => {
+        if (!normalizeDays || !compDays || compDays === 0) return val;
+        return (val / compDays) * normalizeDays;
+      };
+
+      const compDaysCount = prevKpi?.length || 0;
+      const shouldNormalize = !!normalizeDays && compDaysCount > 0;
+
+      const norm = (val: number) => shouldNormalize ? applyNormalize(val, compDaysCount) : val;
 
       return {
-        // Linha 1 - Receita e Valores
-        revenueCaptured: calcMetric(cRevenueCaptured, pRevenueCaptured),
-        revenueApproved: calcMetric(cRevenueApproved, pRevenueApproved),
-        grossProfit: calcMetric(cGrossProfit, pGrossProfit),
-        totalSpend: calcMetric(cSpend, pSpend),
-        metaAdsSpend: calcMetric(cMetaSpend, pMetaSpend),
-        freeShippingOrders: calcMetric(cFreeShipping, pFreeShipping),
+        // Linha 1 - Receita e Valores (absolute metrics → normalize)
+        revenueCaptured: calcMetric(cRevenueCaptured, norm(pRevenueCaptured)),
+        revenueApproved: calcMetric(cRevenueApproved, norm(pRevenueApproved)),
+        grossProfit: calcMetric(cGrossProfit, norm(pGrossProfit)),
+        totalSpend: calcMetric(cSpend, norm(pSpend)),
+        metaAdsSpend: calcMetric(cMetaSpend, norm(pMetaSpend)),
+        freeShippingOrders: calcMetric(cFreeShipping, norm(pFreeShipping)),
         
         // Linha 2 - Pedidos e Performance
-        ordersCaptured: calcMetric(cOrdersCaptured, pOrdersCaptured),
-        ordersInvoiced: calcMetric(cOrdersPaid, pOrdersPaid),
-        conversionRateCaptured: calcMetric(cConvRateCaptured, pConvRateCaptured),
-        roasInvoiced: calcMetric(cRoasInvoiced, pRoasInvoiced),
-        googleAdsSpend: calcMetric(cGoogleSpend, pGoogleSpend),
-        freeShippingPct: calcMetric(cFreeShippingPct, pFreeShippingPct),
+        ordersCaptured: calcMetric(cOrdersCaptured, norm(pOrdersCaptured)),
+        ordersInvoiced: calcMetric(cOrdersPaid, norm(pOrdersPaid)),
+        conversionRateCaptured: calcMetric(cConvRateCaptured, pConvRateCaptured), // rate → no normalize
+        roasInvoiced: calcMetric(cRoasInvoiced, pRoasInvoiced), // ratio → no normalize
+        googleAdsSpend: calcMetric(cGoogleSpend, norm(pGoogleSpend)),
+        freeShippingPct: calcMetric(cFreeShippingPct, pFreeShippingPct), // pct → no normalize
         
-        // Linha 3 - Taxas
+        // Linha 3 - Taxas (rates → no normalize)
         approvalRateOrders: calcMetric(cApprovalRateOrders, pApprovalRateOrders),
         avgTicketCaptured: calcMetric(cAvgTicketCaptured, pAvgTicketCaptured),
         conversionRate: calcMetric(cConvRate, pConvRate),
-        sessions: calcMetric(cSessions, pSessions),
-        cps: calcMetric(cCps, pCps),
+        sessions: calcMetric(cSessions, norm(pSessions)),
+        cps: calcMetric(cCps, pCps), // ratio → no normalize
         ltv12m: calcMetric(cLtv12m, pLtv12m),
         
         // Linha 4 - Produtos e Custos
         approvalRateRevenue: calcMetric(cApprovalRateRevenue, pApprovalRateRevenue),
         avgTicketApproved: calcMetric(cAvgTicketApproved, pAvgTicketApproved),
-        cpa: calcMetric(cCpa, pCpa),
+        cpa: calcMetric(cCpa, pCpa), // ratio → no normalize
         productsPerOrder: calcMetric(cProductsPerOrder, pProductsPerOrder),
         avgProductPrice: calcMetric(cAvgProductPrice, pAvgProductPrice),
-        ordersWithCoupon: calcMetric(cOrdersWithCoupon, pOrdersWithCoupon),
+        ordersWithCoupon: calcMetric(cOrdersWithCoupon, norm(pOrdersWithCoupon)),
       };
     },
     enabled: !!currentAccount?.id,

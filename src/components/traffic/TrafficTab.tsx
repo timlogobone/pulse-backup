@@ -21,9 +21,9 @@ import { supabase } from "@/integrations/supabase/client";
 interface TrafficTabProps {
   startDate: Date;
   endDate: Date;
-  compStartDate: Date;
-  compEndDate: Date;
-  comparisonLabel: string;
+  compStartDate: Date | null;
+  compEndDate: Date | null;
+  comparisonLabel: string | null;
 }
 
 export function TrafficTab({

@@ -27,7 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { Calendar as CalendarIcon } from "lucide-react";
-import { subDays, subMonths, format, startOfMonth, endOfMonth, startOfYear, differenceInDays, getDaysInMonth } from "date-fns";
+import { subDays, subMonths, format, startOfMonth, startOfYear, differenceInDays, getDaysInMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { DateRange } from "react-day-picker";
@@ -53,13 +53,15 @@ const PERIOD_OPTIONS = [
 ];
 
 const COMPARISON_OPTIONS = [
-  { value: "mtd", label: "VS MTD" },
-  { value: "last_month", label: "VS Mês Passado" },
-  { value: "ytd", label: "VS YTD" },
+  { value: "none", label: "Não comparar" },
   { value: "equivalent_period", label: "VS Período Equivalente" },
+  { value: "same_period_last_month", label: "VS Mesmo Período Mês Anterior" },
+  { value: "same_period_last_year", label: "VS Mesmo Período Ano Anterior" },
+  { value: "avg_mtd", label: "VS Média Diária MTD" },
+  { value: "avg_ytd", label: "VS Média Diária YTD" },
 ];
 
-type ComparisonType = "mtd" | "last_month" | "ytd" | "equivalent_period";
+type ComparisonType = "none" | "equivalent_period" | "same_period_last_month" | "same_period_last_year" | "avg_mtd" | "avg_ytd";
 
 function getDateRange(period: string) {
   const today = new Date();
@@ -99,44 +101,72 @@ function getDateRange(period: string) {
   return { startDate, endDate };
 }
 
-function getComparisonPeriod(startDate: Date, endDate: Date, type: ComparisonType) {
+export interface ComparisonPeriod {
+  start: Date;
+  end: Date;
+  label: string;
+  normalize?: boolean;
+  selectedDays?: number;
+}
+
+function getComparisonPeriod(startDate: Date, endDate: Date, type: ComparisonType): ComparisonPeriod | null {
   const daysDiff = differenceInDays(endDate, startDate) + 1;
   
   switch (type) {
-    case "mtd":
-      // Compare with same days of previous month
-      const prevMonthStart = subMonths(startOfMonth(startDate), 1);
-      const currentDay = endDate.getDate();
-      const prevMonthEnd = new Date(prevMonthStart.getFullYear(), prevMonthStart.getMonth(), currentDay);
-      return { start: prevMonthStart, end: prevMonthEnd, label: "VS MTD" };
+    case "none":
+      return null;
     
-    case "last_month":
-      // Compare with entire previous month
-      const lastMonthStart = subMonths(startOfMonth(startDate), 1);
-      const lastMonthEnd = endOfMonth(lastMonthStart);
-      return { start: lastMonthStart, end: lastMonthEnd, label: "VS Mês Passado" };
-    
-    case "ytd":
-      // Compare with same period last year
-      const ytdStart = subMonths(startDate, 12);
-      const ytdEnd = subMonths(endDate, 12);
-      return { start: ytdStart, end: ytdEnd, label: "VS YTD" };
-    
-    case "equivalent_period":
-      // Immediately previous equivalent period
+    case "equivalent_period": {
       const equivEnd = subDays(startDate, 1);
       const equivStart = subDays(equivEnd, daysDiff - 1);
       return { start: equivStart, end: equivEnd, label: "VS Período Equivalente" };
+    }
+    
+    case "same_period_last_month": {
+      const prevStart = subMonths(startDate, 1);
+      const prevEnd = subMonths(endDate, 1);
+      return { start: prevStart, end: prevEnd, label: "VS Mês Anterior" };
+    }
+    
+    case "same_period_last_year": {
+      const prevStart = subMonths(startDate, 12);
+      const prevEnd = subMonths(endDate, 12);
+      return { start: prevStart, end: prevEnd, label: "VS Ano Anterior" };
+    }
+    
+    case "avg_mtd": {
+      const today = new Date();
+      const mtdStart = startOfMonth(today);
+      return { 
+        start: mtdStart, 
+        end: today, 
+        label: "VS Média MTD",
+        normalize: true,
+        selectedDays: daysDiff,
+      };
+    }
+    
+    case "avg_ytd": {
+      const today = new Date();
+      const ytdStart = startOfYear(today);
+      return { 
+        start: ytdStart, 
+        end: today, 
+        label: "VS Média YTD",
+        normalize: true,
+        selectedDays: daysDiff,
+      };
+    }
     
     default:
-      return { start: subMonths(startDate, 1), end: subMonths(endDate, 1), label: "VS MTD" };
+      return null;
   }
 }
 
 export default function OverviewPage() {
   const { currentAccount } = useApp();
   const [periodType, setPeriodType] = useState<string>("current_month");
-  const [comparisonType, setComparisonType] = useState<ComparisonType>("mtd");
+  const [comparisonType, setComparisonType] = useState<ComparisonType>("equivalent_period");
   const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>(undefined);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
@@ -176,16 +206,18 @@ export default function OverviewPage() {
   const { data: metrics, isLoading: metricsLoading } = useOverviewMetrics(
     startDate,
     endDate,
-    comparisonPeriod.start,
-    comparisonPeriod.end,
-    comparisonPeriod.label
+    comparisonPeriod?.start ?? null,
+    comparisonPeriod?.end ?? null,
+    comparisonPeriod?.label ?? null,
+    comparisonPeriod?.normalize ? comparisonPeriod.selectedDays : undefined
   );
   
   const { data: chartData, isLoading: chartsLoading } = useOverviewCharts(
     startDate,
     endDate,
-    comparisonPeriod.start,
-    comparisonPeriod.end
+    comparisonPeriod?.start ?? null,
+    comparisonPeriod?.end ?? null,
+    comparisonPeriod?.normalize ? comparisonPeriod.selectedDays : undefined
   );
   
   // Pass startDate/endDate to hooks (refactored to accept Date objects)
@@ -289,7 +321,7 @@ export default function OverviewPage() {
           
           {/* Comparison Selector */}
           <Select value={comparisonType} onValueChange={(v) => setComparisonType(v as ComparisonType)}>
-            <SelectTrigger className="w-[200px] bg-muted/30">
+            <SelectTrigger className="w-[280px] bg-muted/30">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -334,14 +366,16 @@ export default function OverviewPage() {
           <OverviewMetricsGrid 
             metrics={metrics || null} 
             isLoading={metricsLoading} 
-            comparisonLabel={comparisonPeriod.label}
+            comparisonLabel={comparisonPeriod?.label ?? null}
           />
           
           {/* Main Charts */}
-          <OverviewCharts data={chartData} isLoading={chartsLoading} comparisonLabel={comparisonPeriod.label} />
+          <OverviewCharts data={chartData} isLoading={chartsLoading} comparisonLabel={comparisonPeriod?.label ?? null} />
           
           {/* Comparison Charts - Side by Side */}
-          <OverviewComparisonCharts data={chartData} isLoading={chartsLoading} comparisonLabel={comparisonPeriod.label} />
+          {comparisonPeriod && (
+            <OverviewComparisonCharts data={chartData} isLoading={chartsLoading} comparisonLabel={comparisonPeriod.label} />
+          )}
           
           {/* Customer Analysis */}
           <CustomerAnalysisSection data={customerData} isLoading={customerLoading} trendData={customerTrendData} trendLoading={customerTrendLoading} />
@@ -358,9 +392,9 @@ export default function OverviewPage() {
           <SalesTab
             startDate={startDate}
             endDate={endDate}
-            compStartDate={comparisonPeriod.start}
-            compEndDate={comparisonPeriod.end}
-            comparisonLabel={comparisonPeriod.label}
+            compStartDate={comparisonPeriod?.start ?? null}
+            compEndDate={comparisonPeriod?.end ?? null}
+            comparisonLabel={comparisonPeriod?.label ?? null}
           />
         </TabsContent>
         
@@ -369,9 +403,9 @@ export default function OverviewPage() {
           <TrafficTab
             startDate={startDate}
             endDate={endDate}
-            compStartDate={comparisonPeriod.start}
-            compEndDate={comparisonPeriod.end}
-            comparisonLabel={comparisonPeriod.label}
+            compStartDate={comparisonPeriod?.start ?? null}
+            compEndDate={comparisonPeriod?.end ?? null}
+            comparisonLabel={comparisonPeriod?.label ?? null}
           />
         </TabsContent>
 

@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 interface OverviewComparisonChartsProps {
   data: OverviewChartData | undefined;
   isLoading: boolean;
-  comparisonLabel: string;
+  comparisonLabel: string | null;
 }
 
 const chartConfig = {
