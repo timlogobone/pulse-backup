@@ -201,11 +201,15 @@ async function fetchPessoaData(
   }
 }
 
-// Fetch individual order details (items, coupon, address) with cache
+// Order item type extracted from detail response
+type OrderItem = { quantidade: number; nome: string; sku: string; categoria: string; preco: number; total: number };
+
+
+// Fetch individual order details (coupon, address) with cache
 const orderDetailCache = new Map<string, Record<string, unknown>>();
 
 interface OrderDetail {
-  items: { quantidade: number; nome: string; sku: string; categoria: string; preco: number; total: number }[];
+  items: OrderItem[];
   couponCode: string;
   hasCoupon: boolean;
   address: { state: string; city: string };
@@ -214,7 +218,8 @@ interface OrderDetail {
 async function fetchOrderDetail(
   baseUrl: string,
   authHeader: string,
-  orderId: string
+  orderId: string,
+  _numericId?: string
 ): Promise<OrderDetail> {
   const defaultResult: OrderDetail = { items: [], couponCode: "", hasCoupon: false, address: { state: "", city: "" } };
   if (!orderId || orderId === "undefined") return defaultResult;
@@ -223,48 +228,61 @@ async function fetchOrderDetail(
   if (cached) return cached as unknown as OrderDetail;
 
   try {
-    const url = `${baseUrl}/v2/site/pedido/${orderId}`;
-    const response = await fetchWithRetry(url, authHeader, 2);
-    const raw = await response.json();
-    // Magazord wraps in {status: "success", data: {...}}
+    const detailResponse = await fetchWithRetry(`${baseUrl}/v2/site/pedido/${orderId}`, authHeader, 2);
+    const raw = await detailResponse.json();
     const data = (raw?.data && typeof raw.data === "object" && !Array.isArray(raw.data)) ? raw.data : raw;
 
     // Log first order detail for debugging
     if (orderDetailCache.size === 0) {
       console.log(`[ORDER DETAIL SAMPLE] Keys: ${Object.keys(data || {}).join(", ")}`);
-      console.log(`[ORDER DETAIL SAMPLE] Data (800 chars): ${JSON.stringify(data).substring(0, 800)}`);
     }
 
-    // Extract items - try multiple possible field names
-    const rawItems = data?.itens || data?.items || data?.produtos || data?.pedidoProduto || data?.pedidoProdutos || [];
-    const items = Array.isArray(rawItems) ? rawItems.map((item: Record<string, unknown>) => ({
-      quantidade: Number(item.quantidade ?? item.qtd ?? item.quantity ?? 1),
-      nome: String(item.produtoNome ?? item.nome ?? item.name ?? item.descricao ?? ""),
-      sku: String(item.produtoCodigo ?? item.sku ?? item.codigo ?? item.reference ?? ""),
-      categoria: String(item.categoriaNome ?? item.categoria ?? item.category ?? ""),
-      preco: Number(item.valorUnitario ?? item.preco ?? item.price ?? 0),
-      total: Number(item.valorTotal ?? item.total ?? 0),
-    })) : [];
+    // Extract items from arrayPedidoRastreio[].pedidoItem[]
+    // Magazord nests product items inside the shipping/tracking array
+    let items: OrderItem[] = [];
+    const rastreios = data?.arrayPedidoRastreio;
+    if (Array.isArray(rastreios)) {
+      for (const rastreio of rastreios) {
+        const pedidoItems = (rastreio as Record<string, unknown>)?.pedidoItem;
+        if (Array.isArray(pedidoItems)) {
+          for (const pi of pedidoItems) {
+            const item = pi as Record<string, unknown>;
+            items.push({
+              quantidade: Number(item.quantidade ?? 1),
+              nome: String(item.produtoNome || item.produtoTitulo || item.descricao || ""),
+              sku: String(item.produtoDerivacaoCodigo || item.codigoPai || ""),
+              categoria: String(item.marcaNome || item.categoria || ""),
+              preco: Number(item.valorUnitario ?? 0),
+              total: Number(item.valorItem ?? 0),
+            });
+          }
+        }
+      }
+    }
 
-    // Extract coupon - Magazord detail returns cuponCodigo at top level
+    if (orderDetailCache.size === 0) {
+      console.log(`[ORDER DETAIL] Items extracted from arrayPedidoRastreio: ${items.length}`);
+      if (items.length > 0) {
+        console.log(`[ORDER DETAIL] First item: ${JSON.stringify(items[0])}`);
+      }
+    }
+
+    // Extract coupon
     const cupomCode = String(
-      data?.cuponCodigo || data?.cupomDescontoNome || data?.cupomDesconto || data?.cupom?.codigo || 
-      data?.cupom?.nome || data?.cupomCodigo || data?.coupon_code || data?.coupon || ""
+      data?.cupomCodigo || data?.cuponCodigo || data?.cupomDescontoNome || data?.cupomDesconto || 
+      data?.cupom?.codigo || data?.cupom?.nome || data?.coupon_code || data?.coupon || ""
     ).trim();
 
-    // hasCoupon = explicit coupon code OR valorDesconto > 0 (matches Magazord dashboard)
-    const hasCoupon = !!cupomCode || Number(data?.valorDesconto || data?.cuponValorDesconto || 0) > 0;
+    const hasCoupon = !!cupomCode || Number(data?.valorDesconto || data?.cupomValorDesconto || data?.cuponValorDesconto || 0) > 0;
 
-    // Extract address - Magazord detail returns estadoSigla and cidade at TOP LEVEL
+    // Extract address
     const state = String(
       data?.estadoSigla || data?.estadosigla || 
-      data?.enderecoEntrega?.uf || data?.endereco?.uf || data?.endereco?.estado ||
-      data?.pessoaUf || ""
+      data?.enderecoEntrega?.uf || data?.endereco?.uf || ""
     );
     const city = String(
       data?.cidadeNome || data?.cidade || 
-      data?.enderecoEntrega?.cidade || data?.endereco?.cidade ||
-      data?.pessoaCidade || ""
+      data?.enderecoEntrega?.cidade || data?.endereco?.cidade || ""
     );
 
     const result: OrderDetail = {
@@ -580,10 +598,10 @@ Deno.serve(async (req) => {
       const batch = orders.slice(i, i + DETAIL_BATCH_SIZE);
       const detailPromises = batch.map(async (order) => {
         const orderId = String(order.id || "");
-        // Use 'codigo' (long order number) for detail endpoint, not internal 'id'
+        // Use numeric 'id' for /itens endpoint, 'codigo' for /pedido detail
         const codigoForDetail = String(order.codigo || order.codigoPedido || orderId);
-        if (!codigoForDetail) return;
-        const detail = await fetchOrderDetail(baseUrl, mgzAuth, codigoForDetail);
+        if (!codigoForDetail && !orderId) return;
+        const detail = await fetchOrderDetail(baseUrl, mgzAuth, codigoForDetail, orderId);
         orderDetails.set(orderId || codigoForDetail, detail);
       });
       await Promise.all(detailPromises);
