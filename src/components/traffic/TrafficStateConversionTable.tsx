@@ -84,7 +84,7 @@ export function TrafficStateConversionTable({ data, isLoading }: TrafficStateCon
         <div className="flex flex-col gap-4">
           <div>
             <CardTitle className="text-base">Conversão por Estado</CardTitle>
-            <CardDescription>Taxa de conversão por unidade federativa (Sessões GA4 → Pedidos Wbuy)</CardDescription>
+            <CardDescription>Taxa de conversão por unidade federativa (Sessões GA4 → Pedidos Loja)</CardDescription>
           </div>
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1 max-w-xs">

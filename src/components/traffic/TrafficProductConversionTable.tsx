@@ -96,7 +96,7 @@ export function TrafficProductConversionTable({ data, isLoading }: TrafficProduc
         <div className="flex flex-col gap-4">
           <div>
             <CardTitle className="text-base">Taxa de Conversão por Produto</CardTitle>
-            <CardDescription>Pedidos gerados por visualização de produto (GA4 → Wbuy)</CardDescription>
+            <CardDescription>Pedidos gerados por visualização de produto (GA4 → Loja)</CardDescription>
           </div>
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1 max-w-xs">

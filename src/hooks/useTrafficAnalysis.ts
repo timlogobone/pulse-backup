@@ -178,15 +178,26 @@ export function useTrafficAnalysis(
 
       if (compError) throw compError;
 
-      // Fetch orders for product and state analysis
-      const { data: orders, error: ordersError } = await supabase
-        .from("ecommerce_orders")
-        .select("*")
-        .eq("account_id", currentAccount.id)
-        .gte("order_date", formatDate(startDate))
-        .lte("order_date", formatDate(endDate));
-
-      if (ordersError) throw ordersError;
+      // Fetch ALL orders for product and state analysis (paginated to avoid 1000-row limit)
+      let orders: any[] = [];
+      {
+        let from = 0;
+        const batchSize = 1000;
+        while (true) {
+          const { data: batch, error: batchError } = await supabase
+            .from("ecommerce_orders")
+            .select("is_paid, raw_data")
+            .eq("account_id", currentAccount.id)
+            .gte("order_date", formatDate(startDate))
+            .lte("order_date", formatDate(endDate))
+            .range(from, from + batchSize - 1);
+          if (batchError) throw batchError;
+          if (!batch || batch.length === 0) break;
+          orders = orders.concat(batch);
+          if (batch.length < batchSize) break;
+          from += batchSize;
+        }
+      }
 
       // Note: product-level queries for funnel removed — funnel now uses users_view_item/users_add_to_cart/users_begin_checkout from kpi_daily
 
@@ -460,23 +471,22 @@ export function useTrafficAnalysis(
         };
       });
 
-      // Fetch GA4 product-level data (view_item events) for product conversion table
-      const { data: productKpi } = await supabase
-        .from("kpi_daily_by_product")
-        .select("item_id, item_name, view_item, add_to_cart, purchase, revenue")
-        .eq("account_id", currentAccount.id)
-        .gte("date", formatDate(startDate))
-        .lte("date", formatDate(endDate));
+      // Fetch GA4 product views via RPC (aggregated in DB, no 1000-row limit)
+      const { data: productViewsRpc } = await supabase
+        .rpc("get_product_views_aggregated", {
+          p_account_id: currentAccount.id,
+          p_date_from: formatDate(startDate),
+          p_date_to: formatDate(endDate),
+        });
 
-      // Aggregate GA4 product views by item_name
+      // Build GA4 product views map from RPC result
       const ga4ProductViews = new Map<string, { views: number; name: string }>();
-      (productKpi || []).forEach(row => {
-        const name = (row.item_name || row.item_id || "").toLowerCase().trim();
+      (productViewsRpc || []).forEach((row: { item_name: string; total_views: number }) => {
+        const name = (row.item_name || "").toLowerCase().trim();
         if (name) {
-          const existing = ga4ProductViews.get(name) || { views: 0, name: row.item_name || row.item_id || "" };
           ga4ProductViews.set(name, {
-            views: existing.views + (Number(row.view_item) || 0),
-            name: existing.name || row.item_name || row.item_id || "",
+            views: Number(row.total_views) || 0,
+            name: row.item_name,
           });
         }
       });
