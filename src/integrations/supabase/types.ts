@@ -2235,6 +2235,13 @@ export type Database = {
           token: string
         }[]
       }
+      get_product_views_aggregated: {
+        Args: { p_account_id: string; p_date_from: string; p_date_to: string }
+        Returns: {
+          item_name: string
+          total_views: number
+        }[]
+      }
       get_shipping_analysis: {
         Args: { _account_id: string; _end_date: string; _start_date: string }
         Returns: Json
