@@ -42,7 +42,7 @@ export function GoogleAdsConfigDialog({
     integration?.incremental_sync_days || 3
   );
   const [autoSyncFrequency, setAutoSyncFrequency] = useState<number>(
-    integration?.auto_sync_frequency ?? 15
+    integration?.auto_sync_frequency ?? 120
   );
 
   // Format customer ID as XXX-XXX-XXXX
@@ -143,9 +143,9 @@ export function GoogleAdsConfigDialog({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="15">A cada 15 minutos</SelectItem>
               <SelectItem value="30">A cada 30 minutos</SelectItem>
               <SelectItem value="60">A cada hora</SelectItem>
+              <SelectItem value="120">A cada 2 horas</SelectItem>
               <SelectItem value="0">Desabilitado</SelectItem>
             </SelectContent>
           </Select>

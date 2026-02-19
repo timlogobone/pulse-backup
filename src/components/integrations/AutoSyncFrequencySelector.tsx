@@ -28,9 +28,9 @@ export function AutoSyncFrequencySelector({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="15">A cada 15 minutos</SelectItem>
           <SelectItem value="30">A cada 30 minutos</SelectItem>
           <SelectItem value="60">A cada hora</SelectItem>
+          <SelectItem value="120">A cada 2 horas</SelectItem>
           <SelectItem value="0">Desabilitado</SelectItem>
         </SelectContent>
       </Select>
