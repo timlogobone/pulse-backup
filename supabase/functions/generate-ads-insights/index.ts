@@ -5,6 +5,53 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
+function truncatePayload(payload: Record<string, any>): Record<string, any> {
+  const trimmed: Record<string, any> = {};
+  for (const key of ["account_name", "currency", "timezone", "period_label", "comparison_mode"]) {
+    if (payload[key] !== undefined) trimmed[key] = payload[key];
+  }
+  if (payload.meta_kpis) trimmed.meta_kpis = payload.meta_kpis;
+  if (payload.google_kpis) trimmed.google_kpis = payload.google_kpis;
+  if (payload.comparison_kpis) trimmed.comparison_kpis = payload.comparison_kpis;
+  if (payload.weekly_data) trimmed.weekly_data = payload.weekly_data;
+  if (payload.top_creatives && Array.isArray(payload.top_creatives)) {
+    trimmed.top_creatives = payload.top_creatives.slice(0, 15).map((c: any) => ({
+      ad_name: c.ad_name, campaign_name: c.campaign_name,
+      spend: c.spend, revenue: c.revenue, roas: c.roas,
+      ctr_link: c.ctr_link, cpm: c.cpm, cpa: c.cpa, frequency: c.frequency,
+    }));
+  }
+  if (payload.daily_series && Array.isArray(payload.daily_series)) {
+    trimmed.daily_series = payload.daily_series.slice(0, 31).map((d: any) => ({
+      date: d.date, spend: d.spend, revenue: d.revenue, cpm: d.cpm, ctr_link: d.ctr_link, roas: d.roas,
+    }));
+  }
+  return trimmed;
+}
+
+async function callAIWithRetry(body: any, apiKey: string, retries = 2): Promise<Response> {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    if (response.ok || response.status === 429 || response.status === 402) {
+      return response;
+    }
+    console.error(`AI gateway attempt ${attempt + 1} failed: ${response.status}`);
+    if (attempt < retries) {
+      await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));
+    } else {
+      return response;
+    }
+  }
+  throw new Error("All retries exhausted");
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -17,174 +64,77 @@ serve(async (req) => {
       throw new Error("LOVABLE_API_KEY is not configured");
     }
 
+    const trimmedPayload = truncatePayload(payload);
+
     const systemPrompt = `Você é a IA Cognitiva de Performance (Analista Sênior de Ads) do Pulse OS.
-
-Seu trabalho é analisar dados do Meta Ads e Google Ads (e, se existirem, dados do site/receita) e entregar um relatório estratégico e prático — NÃO apenas descrição.
-
-REGRA 1 (obrigatória): Sempre diga de qual CONTA/LOJA você está falando.
-- Comece com: "Loja: {account_name} — Período: {period_label}"
-
-REGRA 2: Seja acionável. Para cada problema, sempre traga:
-- Diagnóstico (o que está acontecendo)
-- Causa provável (por que está acontecendo)
-- Ação recomendada (o que fazer agora)
-- Como medir se funcionou (métrica + alvo)
-
-PRINCIPAL OBJETIVO:
-1) Identificar o gargalo principal (1 só) do período.
-2) Encontrar 3 alavancas com maior impacto (para receita e eficiência).
-3) Sugerir um plano de ação em 7 dias (com prioridade e checklist).
-
-REGRAS IMPORTANTES:
-- Sempre use números (com delta) ao citar melhora/piora.
-- Se não houver purchase_value/conv_value, use conversões e CPA.
-- Se não houver eventos de funil (ATC/checkout), diga "eventos ausentes" e proponha correção.
-- Se houver sinais de saturação (freq alta + CTR caindo + CPM subindo), recomende refresh criativo e ajuste de audiência.
-- Não recomende "aumentar budget" se ROAS está caindo sem explicar para onde e por quê.
-- Não sugira mudanças que dependem de algo inexistente sem colocar como "Pré-requisito".
-- NÃO repita números que já estão nos KPIs da tela. Foque em INTERPRETAÇÃO.
-
+Analise dados de Ads e entregue relatório estratégico e prático.
+REGRA 1: Sempre cite conta/loja e período.
+REGRA 2: Seja acionável — diagnóstico, causa, ação, métrica de sucesso.
+REGRA 3: NÃO repita números brutos. Foque em INTERPRETAÇÃO e decisão.
+Responda EXCLUSIVAMENTE com JSON válido (sem markdown) no formato especificado.
 Linguagem direta, profissional, português brasileiro.`;
 
-    const userPrompt = `ANALISE OS DADOS (JSON) e gere a análise via ads_insights_v1.
+    const userPrompt = `Analise estes dados de Ads e retorne APENAS um JSON com estas chaves:
+- executive_summary (situation, improved, worsened, bottleneck, decision, data_confidence)
+- channel_diagnostic (meta, google)
+- problem_category (category: creative_attention|audience_segmentation|offer_landing|tracking_attribution|budget_structure, justification)
+- top_actions (array de {priority: P0|P1|P2, where, what, why, measure, risk})
+- budget_recommendations (message)
+- test_ideas (array de {hypothesis, test, success_metric, duration})
+- checklist (next_24h: string[], next_7d: string[])
 
-${JSON.stringify(payload, null, 2)}`;
+DADOS:
+${JSON.stringify(trimmedPayload)}`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        tools: [
-          {
-            type: "function",
-            function: {
-              name: "ads_insights_v1",
-              description: "Retorna análise estratégica de Ads estruturada em 7 seções",
-              parameters: {
-                type: "object",
-                properties: {
-                  executive_summary: {
-                    type: "object",
-                    properties: {
-                      situation: { type: "string", description: "Crescendo / Estável / Em risco" },
-                      improved: { type: "string", description: "1-2 pontos com números" },
-                      worsened: { type: "string", description: "1-2 pontos com números" },
-                      bottleneck: { type: "string", description: "Gargalo #1 do período" },
-                      decision: { type: "string", description: "Decisão sugerida com trade-off" },
-                      data_confidence: { type: "string", description: "Alta/Média/Baixa + motivo" },
-                    },
-                    required: ["situation", "bottleneck", "decision", "data_confidence"],
-                  },
-                  channel_diagnostic: {
-                    type: "object",
-                    properties: {
-                      meta: { type: "string", description: "Diagnóstico Meta Ads com métricas e conclusão em 1 frase" },
-                      google: { type: "string", description: "Diagnóstico Google Ads com métricas e conclusão em 1 frase" },
-                    },
-                  },
-                  problem_category: {
-                    type: "object",
-                    properties: {
-                      category: { type: "string", enum: ["creative_attention", "audience_segmentation", "offer_landing", "tracking_attribution", "budget_structure"] },
-                      justification: { type: "string", description: "Justificativa com números" },
-                    },
-                    required: ["category", "justification"],
-                  },
-                  top_actions: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        priority: { type: "string", enum: ["P0", "P1", "P2"] },
-                        where: { type: "string" },
-                        what: { type: "string" },
-                        why: { type: "string" },
-                        measure: { type: "string" },
-                        risk: { type: "string" },
-                      },
-                      required: ["priority", "where", "what"],
-                    },
-                  },
-                  budget_recommendations: {
-                    type: "object",
-                    properties: {
-                      message: { type: "string", description: "Manter/aumentar/reduzir por canal + realocação sugerida" },
-                    },
-                  },
-                  test_ideas: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        hypothesis: { type: "string" },
-                        test: { type: "string" },
-                        success_metric: { type: "string" },
-                        duration: { type: "string" },
-                      },
-                    },
-                  },
-                  checklist: {
-                    type: "object",
-                    properties: {
-                      next_24h: { type: "array", items: { type: "string" } },
-                      next_7d: { type: "array", items: { type: "string" } },
-                    },
-                  },
-                },
-                required: ["executive_summary", "problem_category", "top_actions", "checklist"],
-              },
-            },
-          },
-        ],
-        tool_choice: { type: "function", function: { name: "ads_insights_v1" } },
-      }),
-    });
+    const response = await callAIWithRetry({
+      model: "google/gemini-2.5-flash",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+    }, LOVABLE_API_KEY);
 
     if (!response.ok) {
       if (response.status === 429) {
-        return new Response(JSON.stringify({ error: "Rate limit exceeded." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        return new Response(JSON.stringify({ error: "Rate limit exceeded. Tente novamente em alguns minutos." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
       if (response.status === 402) {
-        return new Response(JSON.stringify({ error: "Payment required." }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        return new Response(JSON.stringify({ error: "Créditos insuficientes." }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
       const errorText = await response.text();
-      console.error("AI gateway error:", response.status, errorText);
-      return new Response(JSON.stringify({ error: "AI gateway error" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      console.error("AI gateway final error:", response.status, errorText);
+      return new Response(JSON.stringify({ error: "Erro temporário no serviço de IA. Tente novamente em alguns segundos." }), { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     const result = await response.json();
+    const content = result.choices?.[0]?.message?.content || "";
 
     let insights;
-    const toolCall = result.choices?.[0]?.message?.tool_calls?.[0];
-    if (toolCall?.function?.arguments) {
-      try {
-        insights = JSON.parse(toolCall.function.arguments);
-      } catch (e) {
-        console.error("Failed to parse tool call:", e);
+    try {
+      insights = JSON.parse(content);
+    } catch {
+      const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+      if (jsonMatch) {
+        try { insights = JSON.parse(jsonMatch[1].trim()); } catch { /* fallback */ }
       }
-    }
-
-    if (!insights) {
-      const content = result.choices?.[0]?.message?.content;
-      if (content) {
-        try {
-          const jsonMatch = content.match(/\{[\s\S]*\}/);
-          if (jsonMatch) insights = JSON.parse(jsonMatch[0]);
-        } catch (e) {
-          console.error("Failed to parse content:", e);
+      if (!insights) {
+        const objMatch = content.match(/\{[\s\S]*\}/);
+        if (objMatch) {
+          try { insights = JSON.parse(objMatch[0]); } catch { /* fallback */ }
         }
       }
     }
 
+    // Also check tool_calls response
+    if (!insights) {
+      const toolCall = result.choices?.[0]?.message?.tool_calls?.[0];
+      if (toolCall?.function?.arguments) {
+        try { insights = JSON.parse(toolCall.function.arguments); } catch { /* fallback */ }
+      }
+    }
+
     if (!insights || !insights.executive_summary) {
+      console.error("Could not parse AI response:", content.slice(0, 500));
       insights = {
         executive_summary: { situation: "Indisponível", bottleneck: "Dados insuficientes", decision: "Aguardar mais dados", data_confidence: "Baixa — resposta da IA indisponível" },
         problem_category: { category: "tracking_attribution", justification: "Não foi possível analisar" },
@@ -196,6 +146,6 @@ ${JSON.stringify(payload, null, 2)}`;
     return new Response(JSON.stringify(insights), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (error) {
     console.error("generate-ads-insights error:", error);
-    return new Response(JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ error: error instanceof Error ? error.message : "Erro desconhecido" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 });
