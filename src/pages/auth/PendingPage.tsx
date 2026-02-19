@@ -30,7 +30,7 @@ export default function PendingPage() {
           <h1 className="text-2xl font-bold">Aguardando aprovação</h1>
           <p className="text-muted-foreground">
             Sua conta foi criada com sucesso! Estamos analisando seu cadastro
-            e em breve você terá acesso ao Growth Commerce OS.
+            e em breve você terá acesso ao Pulse OS.
           </p>
         </div>
 

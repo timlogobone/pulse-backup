@@ -21,7 +21,7 @@ export function PublicLayout({ children, showNav = true }: PublicLayoutProps) {
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
                 <BarChart3 className="h-5 w-5 text-primary-foreground" />
               </div>
-              <span className="text-lg font-bold">Growth Commerce OS</span>
+              <span className="text-lg font-bold">Pulse OS</span>
             </Link>
 
             <div className="flex items-center gap-4">
@@ -57,7 +57,7 @@ export function PublicLayout({ children, showNav = true }: PublicLayoutProps) {
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
                 <BarChart3 className="h-4 w-4 text-primary-foreground" />
               </div>
-              <span className="font-semibold">Growth Commerce OS</span>
+              <span className="font-semibold">Pulse OS</span>
             </div>
             <div className="flex items-center gap-6 text-sm text-muted-foreground">
               <Link to="/terms" className="hover:text-foreground transition-colors">
@@ -71,7 +71,7 @@ export function PublicLayout({ children, showNav = true }: PublicLayoutProps) {
               </Link>
             </div>
             <p className="text-sm text-muted-foreground">
-              © {new Date().getFullYear()} Growth Commerce OS. Todos os direitos reservados.
+              © {new Date().getFullYear()} Pulse OS. Todos os direitos reservados.
             </p>
           </div>
         </div>

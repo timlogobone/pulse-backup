@@ -36,10 +36,10 @@ export default function BlockedPage() {
               <p className="text-sm text-muted-foreground">
                 Entre em contato pelo e-mail{" "}
                 <a
-                  href="mailto:suporte@growthcommerceos.com"
+                  href="mailto:suporte@pulseos.com.br"
                   className="text-primary hover:underline"
                 >
-                  suporte@growthcommerceos.com
+                  suporte@pulseos.com.br
                 </a>
               </p>
             </div>
