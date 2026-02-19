@@ -12,6 +12,7 @@ import { TrafficExecutiveSummary } from "./TrafficExecutiveSummary";
 import { TrafficCPSCards } from "./TrafficCPSCards";
 import { TrafficDataQualityCard } from "./TrafficDataQualityCard";
 import { ContextualInsightsCard } from "@/components/overview/ContextualInsightsCard";
+import { TrafficCPSChart } from "./TrafficCPSChart";
 import { SalesSectionHeader } from "@/components/sales/SalesSectionHeader";
 import { getDaysInMonth } from "date-fns";
 import { useApp } from "@/contexts/AppContext";
@@ -143,6 +144,12 @@ export function TrafficTab({
         compSpendTiktok={data?.spendAgg?.compSpendTiktok || 0}
         isLoading={isLoading}
         comparisonLabel={comparisonLabel}
+      />
+
+      {/* CPS Daily Chart */}
+      <TrafficCPSChart
+        data={data?.cpsByDayChart || []}
+        isLoading={isLoading}
       />
 
       {/* Charts row - Stacked Sessions and Pie Chart side by side */}
