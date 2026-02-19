@@ -42,6 +42,8 @@ const PAID_STATUSES = new Set([
   "pago",
   "enviado",
   "despachado",
+  "credito e cadastro aprovados",
+  "credito",
 ]);
 
 const INVOICED_STATUSES = new Set([
@@ -52,6 +54,8 @@ const INVOICED_STATUSES = new Set([
   "faturado",
   "enviado",
   "despachado",
+  "credito e cadastro aprovados",
+  "credito",
 ]);
 
 function normalizeStatus(status: string): string {
@@ -541,15 +545,12 @@ Deno.serve(async (req) => {
       const agg = aggregations.get(date)!;
       const subtotalCalc = values.subtotal || Math.max(0, values.total - values.shipping);
 
-      // Captured = all non-cancelled
-      const cancelled = normalizeStatus(status).includes("cancelad");
-      if (!cancelled) {
-        agg.orders_captured++;
-        agg.revenue_captured += values.total;
-        agg.revenue_products_captured += subtotalCalc;
-        agg.shipping_captured += values.shipping;
-        agg.discount_captured += values.discount;
-      }
+      // Captured = ALL orders (including cancelled) to match Magazord dashboard
+      agg.orders_captured++;
+      agg.revenue_captured += values.total;
+      agg.revenue_products_captured += subtotalCalc;
+      agg.shipping_captured += values.shipping;
+      agg.discount_captured += values.discount;
 
       // Billed
       if (paid) {
