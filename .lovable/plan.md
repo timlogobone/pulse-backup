@@ -1,132 +1,80 @@
 
-## Diagnostico e Plano de Otimizacao de Custos - Edge Functions
 
-### O Problema
+## Validacao Final Bagy (Ambro) - Fev 01 a 18
 
-O Cloud balance esgotou porque o sistema esta fazendo **invocacoes demais** de Edge Functions. Os dados comprovam:
+### Comparativo de Metricas
 
-| Metrica (ultimos 7 dias) | Valor |
-|---|---|
-| Invocacoes CRON | **6.212** |
-| Invocacoes por dia (pico) | **1.288/dia** |
-| Integracoes ativas | **26** |
-| Tempo total de execucao | **~50 horas** de CPU |
+| Metrica | Bagy (Print) | Nossa Plataforma | Status |
+|---------|-------------|------------------|--------|
+| Receita Captada | R$ 64.676,11 | R$ 64.676,11 | OK |
+| Receita Faturada | R$ 61.835,16 | R$ 61.835,16 | OK |
+| Receita Aprovada | R$ 58.819,07 | R$ 58.819,07 | OK |
+| Pedidos Captados | 363 | 363 | OK |
+| Pedidos Faturados | 342 | 342 | OK |
+| Ticket Captado | R$ 178,17 | R$ 178,17 | OK |
+| Ticket Faturado | R$ 180,80 | R$ 180,80 | OK |
+| Sessoes | 20.184 | 20.184 | OK |
+| Frete Gratis | 188 | 188 | OK |
+| Cupons | 179 | 182 | Pequena diferenca (3 pedidos) |
+| Clientes Novos | 30 | 199 | Corrigir |
+| Clientes Recorrentes | 149 | 95 | Corrigir |
 
-### Causa Raiz: Arquitetura "Fan-Out" do Cron
-
-O `sync-cron-universal` e chamado a cada minuto pelo pg_cron. Para cada execucao:
-
-1. Ele carrega TODAS as 26 integracoes conectadas
-2. Para cada integracao elegivel, chama OUTRA Edge Function (sync-wbuy, sync-ga4, etc.) via HTTP
-3. Isso gera **1 invocacao do cron + N invocacoes de sync** por ciclo
-
-Resultado: **1 chamada do cron vira 5-10 chamadas** quando varias integracoes precisam sincronizar.
-
-Mesmo com a frequencia configurada em 60 min, o cron roda a cada 1 min para verificar -- e cada verificacao ja e uma invocacao paga. Alem disso, no incremental sync ele chama as funcoes de sync diretamente (linhas 456-472), o que duplica os custos.
-
-### Plano de Otimizacao (3 acoes)
+**Receita, pedidos, tickets, sessoes e frete gratis estao todos batendo perfeitamente.**
 
 ---
 
-### Acao 1: Reduzir frequencia do pg_cron de 1 min para 15 min
+### Problema 1: Cupons (182 vs 179) - Impacto Pequeno
 
-O cron roda a cada 1 min, mas a frequencia minima de sync e 15 min. Ou seja, **14 de cada 15 execucoes sao desperdicadas** -- o cron executa, itera 26 integracoes, faz skip em todas, e descarta.
+A diferenca de 3 pedidos provavelmente se deve a uma questao de timing/status na fronteira do periodo. A logica de deteccao de cupom no `sync-bagy` esta correta (usa `d.type === "coupon"`).
 
-Mudar o cron para rodar a cada 15 min economiza ~93% das invocacoes do orquestrador.
+Porem, no frontend (`useProductAnalysis.ts` linha 109), a extracao de cupom usa `d.type === "coupon" || d.code`, o que pode eventualmente contar descontos automaticos como cupom se tiverem um campo `code`. Vou alinhar essa logica para usar apenas `d.type === "coupon"`, igual ao sync.
 
-**Impacto**: De ~1.440 invocacoes/dia do cron para ~96/dia.
-
-**Implementacao**: Alterar o schedule do pg_cron job de `* * * * *` para `*/15 * * * *` via SQL migration.
+**Arquivo**: `src/hooks/useProductAnalysis.ts` (linha 109)
 
 ---
 
-### Acao 2: Usar sync via fila (queue) em vez de chamadas diretas no incremental
+### Problema 2: Novos vs Recorrentes (199 vs 30) - Impacto Grande
 
-Atualmente o cron faz chamadas HTTP diretas para cada sync function (fan-out). Isso significa que o `sync-cron-universal` fica **esperando** cada funcao terminar, acumulando tempo de execucao e custos.
+**Causa Raiz**: A funcao de calculo RFV usa `MIN(order_date)` como `first_order_date`. Como nosso historico comeca em 01/01/2025, clientes que compraram antes dessa data aparecem como "novos" porque sua primeira compra no nosso banco e de 2025.
 
-A solucao e mudar o modo incremental para APENAS enfileirar jobs na `sync_queue` em vez de chamar as funcoes diretamente. O `process-sync-queue` (que ja existe e roda no cron de 1 min) processa um job por vez.
+A API da Bagy ja fornece `customer.created_at` em cada pedido (a data de cadastro do cliente na loja). Verifiquei que **9.666 de 9.688 clientes** tem `customer.created_at` anterior ao `first_order_date` que temos no banco. Isso confirma que a grande maioria sao clientes antigos classificados incorretamente como novos.
 
-**Beneficios**:
-- O cron-universal executa em <2 segundos (apenas insere na fila)
-- Cada sync roda uma unica vez (sem duplicacao)
-- Falhas sao recuperaveis automaticamente
+**Solucao**: Alterar a funcao SQL `refresh_customer_rfv_summary` para usar o MENOR valor entre `MIN(order_date)` e `MIN(customer.created_at)` do raw_data. Assim, mesmo sem o historico completo de pedidos, o sistema sabe quando o cliente foi criado na loja.
 
-**Implementacao**: Refatorar o bloco "INCREMENTAL MODE" (linhas 404-541) para fazer `INSERT INTO sync_queue` em vez de `fetch(syncUrl)`.
+De:
+```text
+MIN(eo.order_date) as first_order_date,
+```
 
----
+Para:
+```text
+LEAST(
+  MIN(eo.order_date),
+  MIN((eo.raw_data->'customer'->>'created_at')::timestamp with time zone)
+) as first_order_date,
+```
 
-### Acao 3: Aumentar a frequencia padrao de 60 min para 120 min (2h)
-
-Quase todas as 26 integracoes estao configuradas com `auto_sync_frequency = 60`. Para e-commerce, dados de 2h atras sao perfeitamente aceitaveis para dashboards analiticos.
-
-Mudar o padrao para 120 min corta o numero de syncs pela metade.
-
-**Impacto**: De ~624 syncs/dia para ~312 syncs/dia.
-
-**Implementacao**: 
-- Alterar o default na coluna `auto_sync_frequency` de 60 para 120
-- Atualizar integracoes existentes com `UPDATE account_integrations SET auto_sync_frequency = 120 WHERE auto_sync_frequency = 60`
+**Arquivo**: Migration SQL para recriar a funcao `refresh_customer_rfv_summary`
 
 ---
 
-### Tambem: Mover process-sync-queue para a cada 5 min
+### Acao Pos-Correcao
 
-O `process-sync-queue` tambem roda a cada 1 min e na maioria das vezes nao tem nada na fila. Mudar para a cada 5 min reduz invocacoes sem impacto perceptivel.
-
----
-
-### Projecao de Economia
-
-| Cenario | Invocacoes/dia (estimativa) |
-|---|---|
-| Atual | ~900-1.300 |
-| Apos otimizacoes | ~150-200 |
-| **Reducao** | **~80-85%** |
+Apos aplicar as correcoes, sera necessario clicar no botao **"Atualizar"** na pagina de **Clientes** para recalcular o RFV com a nova logica. Os graficos de Novos vs Recorrentes serao corrigidos automaticamente apos o recalculo.
 
 ---
 
 ### Detalhes Tecnicos
 
-**Migration SQL**:
+**useProductAnalysis.ts - Coupon extraction (linha 109)**:
 ```text
--- 1. Alterar cron de 1min para 15min
-SELECT cron.alter_job(
-  (SELECT jobid FROM cron.job WHERE jobname = 'sync-cron-universal'),
-  schedule := '*/15 * * * *'
-);
+// ANTES:
+const bagyCoupon = ... bagyDiscounts.find((d: any) => d.type === "coupon" || d.code) ...
 
--- 2. Alterar process-sync-queue de 1min para 5min  
-SELECT cron.alter_job(
-  (SELECT jobid FROM cron.job WHERE jobname = 'process-sync-queue'),
-  schedule := '*/5 * * * *'
-);
-
--- 3. Aumentar frequencia padrao para 2h
-UPDATE account_integrations 
-SET auto_sync_frequency = 120 
-WHERE auto_sync_frequency = 60;
-
-ALTER TABLE account_integrations 
-ALTER COLUMN auto_sync_frequency SET DEFAULT 120;
+// DEPOIS:
+const bagyCoupon = ... bagyDiscounts.find((d: any) => d.type === "coupon") ...
 ```
 
-**sync-cron-universal/index.ts - Refatoracao do Incremental (Acao 2)**:
-Substituir o bloco de chamada HTTP direta (linhas 454-509) por um simples INSERT na sync_queue:
+**refresh_customer_rfv_summary - first_order_date (linha 56)**:
+Usar `LEAST(MIN(order_date), MIN(customer.created_at))` para que a data de cadastro do cliente (fornecida pela API Bagy) seja considerada como proxy de primeira compra quando anterior ao historico de pedidos sincronizados.
 
-```text
-// ANTES: chamada HTTP direta (custosa)
-const response = await fetch(syncUrl, { ... });
-
-// DEPOIS: enfileirar na sync_queue (barato)
-await supabaseAdmin.from("sync_queue").insert({
-  account_id,
-  provider,
-  date_from: dateFrom,
-  date_to: dateTo,
-  status: "pending",
-  priority: 1,
-});
-```
-
-**AutoSyncFrequencySelector.tsx**:
-Adicionar opcao de 120 min e atualizar o padrao visual.
