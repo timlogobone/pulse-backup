@@ -137,35 +137,67 @@ async function fetchWithRetry(
   throw lastError || new Error("Max retries exceeded");
 }
 
-// Fetch customer email from Magazord pessoa endpoint (with cache)
-const customerEmailCache = new Map<string, string>();
+// Fetch customer data from Magazord pessoa endpoint (with cache)
+interface PessoaData {
+  email: string;
+  name: string;
+  state: string;
+  city: string;
+}
 
-async function fetchCustomerEmail(
+const pessoaCache = new Map<string, PessoaData>();
+
+async function fetchPessoaData(
   baseUrl: string,
   authHeader: string,
   pessoaId: string
-): Promise<string> {
-  if (!pessoaId || pessoaId === "undefined" || pessoaId === "null") return "";
+): Promise<PessoaData> {
+  const empty: PessoaData = { email: "", name: "", state: "", city: "" };
+  if (!pessoaId || pessoaId === "undefined" || pessoaId === "null") return empty;
   
-  const cached = customerEmailCache.get(pessoaId);
+  const cached = pessoaCache.get(pessoaId);
   if (cached !== undefined) return cached;
 
   try {
     const url = `${baseUrl}/v2/site/pessoa/${pessoaId}`;
     const response = await fetchWithRetry(url, authHeader, 2);
-    const data = await response.json();
+    const raw = await response.json();
+    // Magazord may wrap: {status, data: {...}} or return directly
+    const data = (raw?.data && typeof raw.data === "object" && !Array.isArray(raw.data)) ? raw.data : raw;
+
+    // Log first pessoa for debugging
+    if (pessoaCache.size === 0) {
+      console.log(`[PESSOA SAMPLE] Keys: ${Object.keys(data || {}).join(", ")}`);
+      console.log(`[PESSOA SAMPLE] Data (600 chars): ${JSON.stringify(data).substring(0, 600)}`);
+    }
     
     const email = String(
       data?.email || data?.pessoaEmail || data?.emailPrincipal || 
       data?.contato?.email || data?.emails?.[0]?.email || ""
     ).trim().toLowerCase();
+
+    const name = String(data?.nome || data?.razaoSocial || data?.nomeFantasia || "").trim();
+
+    // Address: try pessoaEndereco array first, then top-level fields
+    const enderecos = data?.pessoaEndereco || data?.enderecos || data?.addresses || [];
+    let state = "";
+    let city = "";
+    if (Array.isArray(enderecos) && enderecos.length > 0) {
+      const addr = enderecos[0];
+      state = String(addr?.estadoSigla || addr?.uf || addr?.estado || addr?.state || "").trim();
+      city = String(addr?.cidade || addr?.city || addr?.municipio || "").trim();
+    }
+    // Fallback to top-level address fields
+    if (!state) state = String(data?.uf || data?.estadoSigla || data?.estado || "").trim();
+    if (!city) city = String(data?.cidade || data?.municipio || "").trim();
     
-    customerEmailCache.set(pessoaId, email);
-    return email;
+    const result: PessoaData = { email, name, state, city };
+    pessoaCache.set(pessoaId, result);
+    return result;
   } catch (e) {
-    console.log(`[PESSOA] Failed to fetch email for pessoaId ${pessoaId}: ${(e as Error).message}`);
-    customerEmailCache.set(pessoaId, "");
-    return "";
+    console.log(`[PESSOA] Failed to fetch data for pessoaId ${pessoaId}: ${(e as Error).message}`);
+    pessoaCache.set(pessoaId, empty);
+    return empty;
   }
 }
 
@@ -220,9 +252,8 @@ async function fetchOrderDetail(
       data?.cupom?.nome || data?.cupomCodigo || data?.coupon_code || data?.coupon || ""
     ).trim();
 
-    // Also check if valorDesconto > 0 AND there's a coupon reference
-    const hasCoupon = !!cupomCode || 
-      (Number(data?.valorDesconto || 0) > 0 && (data?.cupomDescontoId || data?.cupomDescontoNome));
+    // hasCoupon = explicit coupon code OR valorDesconto > 0 (matches Magazord dashboard)
+    const hasCoupon = !!cupomCode || Number(data?.valorDesconto || 0) > 0;
 
     // Extract address
     const addr = data?.enderecoEntrega || data?.endereco || data?.address || {};
@@ -267,8 +298,9 @@ async function fetchMagazordOrders(
 
   while (true) {
     const url = new URL(`${baseUrl}/v2/site/pedido`);
-    url.searchParams.set("dataInicio", dateFrom);
-    url.searchParams.set("dataFim", dateTo);
+    // Use official Magazord API date params: dataHora[gte] / dataHora[lte]
+    url.searchParams.set("dataHora[gte]", `${dateFrom} 00:00:00`);
+    url.searchParams.set("dataHora[lte]", `${dateTo} 23:59:59`);
     url.searchParams.set("page", String(page));
     url.searchParams.set("limit", String(limit));
 
@@ -584,17 +616,28 @@ Deno.serve(async (req) => {
         // revenue_products = total - shipping (not subtotal/valorProduto)
         const revenueProducts = Math.max(0, values.total - values.shipping);
         
-        // Resolve customer email
+        // Resolve customer data from pessoa endpoint
         let customerEmail = String(order.pessoaEmail || order.emailCliente || order.customer_email || "").trim();
-        if (!customerEmail) {
-          const pessoaId = String(order.pessoaId || order.pessoa_id || "");
-          if (pessoaId && pessoaId !== "undefined" && pessoaId !== "null") {
-            customerEmail = await fetchCustomerEmail(baseUrl, mgzAuth, pessoaId);
-          }
+        let customerName = String(order.pessoaNome || order.nomeCliente || order.customer_name || "").trim();
+        let pessoaState = "";
+        let pessoaCity = "";
+        
+        const pessoaId = String(order.pessoaId || order.pessoa_id || "");
+        if (pessoaId && pessoaId !== "undefined" && pessoaId !== "null") {
+          const pessoa = await fetchPessoaData(baseUrl, mgzAuth, pessoaId);
+          if (!customerEmail && pessoa.email) customerEmail = pessoa.email;
+          if (!customerName && pessoa.name) customerName = pessoa.name;
+          pessoaState = pessoa.state;
+          pessoaCity = pessoa.city;
         }
 
-        // Enrich raw_data with detail info for frontend consumption
+        // Enrich raw_data with detail info + pessoa data for frontend consumption
         const enrichedRawData = { ...(order as Record<string, unknown>) };
+        
+        // Pessoa address has priority (most reliable source)
+        if (pessoaState) enrichedRawData._enderecoUf = pessoaState;
+        if (pessoaCity) enrichedRawData._enderecoCidade = pessoaCity;
+        
         if (detail) {
           if (detail.items.length > 0) {
             enrichedRawData._items = detail.items;
@@ -602,13 +645,18 @@ Deno.serve(async (req) => {
           if (detail.couponCode) {
             enrichedRawData._cupomCodigo = detail.couponCode;
           }
-          enrichedRawData._hasCoupon = detail.hasCoupon;
-          if (detail.address.state) {
+          // hasCoupon from detail OR from list-level valorDesconto > 0
+          enrichedRawData._hasCoupon = detail.hasCoupon || Number(order.valorDesconto || 0) > 0;
+          // Fallback address from order detail if pessoa didn't have it
+          if (!pessoaState && detail.address.state) {
             enrichedRawData._enderecoUf = detail.address.state;
           }
-          if (detail.address.city) {
+          if (!pessoaCity && detail.address.city) {
             enrichedRawData._enderecoCidade = detail.address.city;
           }
+        } else {
+          // No detail available, use list-level valorDesconto for coupon detection
+          enrichedRawData._hasCoupon = Number(order.valorDesconto || 0) > 0;
         }
         
         const { error: orderErr } = await supabaseAdmin
@@ -627,7 +675,7 @@ Deno.serve(async (req) => {
               subtotal: revenueProducts, // Store as total - shipping (net product value)
               shipping: values.shipping,
               discount: values.discount,
-              customer_name: String(order.pessoaNome || order.nomeCliente || order.customer_name || ""),
+              customer_name: customerName,
               customer_email: customerEmail,
               raw_data: enrichedRawData as unknown as Record<string, unknown>,
             },
@@ -681,8 +729,9 @@ Deno.serve(async (req) => {
         }
       }
 
-      // Coupon detection from detail endpoint
-      if (detail?.hasCoupon) {
+      // Coupon detection: from detail OR list-level valorDesconto > 0
+      const orderHasCoupon = detail?.hasCoupon || Number(order.valorDesconto || 0) > 0;
+      if (orderHasCoupon) {
         agg.orders_with_coupon++;
       }
     }
