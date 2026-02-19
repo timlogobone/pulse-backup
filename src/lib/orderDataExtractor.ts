@@ -153,7 +153,7 @@ export function extractProductCount(rawData: RawData): number {
 export function extractCouponInfo(rawData: RawData): { hasCoupon: boolean; code: string } {
   if (!rawData) return { hasCoupon: false, code: "" };
   
-  // Magazord enriched: _cupomCodigo and _hasCoupon
+  // Magazord enriched: _hasCoupon flag (includes valorDesconto > 0)
   if (rawData?._hasCoupon) {
     return { hasCoupon: true, code: String(rawData._cupomCodigo || "") };
   }
@@ -164,6 +164,11 @@ export function extractCouponInfo(rawData: RawData): { hasCoupon: boolean; code:
   // Magazord: cupomDescontoNome, cupomDesconto (from detail)
   if (rawData?.cupomDescontoNome) {
     return { hasCoupon: true, code: String(rawData.cupomDescontoNome) };
+  }
+  
+  // Magazord: valorDesconto > 0 counts as "com cupom" (matches Magazord dashboard)
+  if (Number(rawData?.valorDesconto || 0) > 0) {
+    return { hasCoupon: true, code: String(rawData?.cupomDescontoNome || rawData?.cupomDesconto || "") };
   }
   
   // Wbuy: cupom.cupom or cupom.codigo
