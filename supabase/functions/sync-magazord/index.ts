@@ -235,8 +235,8 @@ async function fetchOrderDetail(
       console.log(`[ORDER DETAIL SAMPLE] Data (800 chars): ${JSON.stringify(data).substring(0, 800)}`);
     }
 
-    // Extract items
-    const rawItems = data?.itens || data?.items || data?.produtos || [];
+    // Extract items - try multiple possible field names
+    const rawItems = data?.itens || data?.items || data?.produtos || data?.pedidoProduto || data?.pedidoProdutos || [];
     const items = Array.isArray(rawItems) ? rawItems.map((item: Record<string, unknown>) => ({
       quantidade: Number(item.quantidade ?? item.qtd ?? item.quantity ?? 1),
       nome: String(item.produtoNome ?? item.nome ?? item.name ?? item.descricao ?? ""),
@@ -246,19 +246,26 @@ async function fetchOrderDetail(
       total: Number(item.valorTotal ?? item.total ?? 0),
     })) : [];
 
-    // Extract coupon - try multiple field patterns
+    // Extract coupon - Magazord detail returns cuponCodigo at top level
     const cupomCode = String(
-      data?.cupomDescontoNome || data?.cupomDesconto || data?.cupom?.codigo || 
+      data?.cuponCodigo || data?.cupomDescontoNome || data?.cupomDesconto || data?.cupom?.codigo || 
       data?.cupom?.nome || data?.cupomCodigo || data?.coupon_code || data?.coupon || ""
     ).trim();
 
     // hasCoupon = explicit coupon code OR valorDesconto > 0 (matches Magazord dashboard)
-    const hasCoupon = !!cupomCode || Number(data?.valorDesconto || 0) > 0;
+    const hasCoupon = !!cupomCode || Number(data?.valorDesconto || data?.cuponValorDesconto || 0) > 0;
 
-    // Extract address
-    const addr = data?.enderecoEntrega || data?.endereco || data?.address || {};
-    const state = String(addr?.uf || addr?.estado || addr?.state || data?.pessoaUf || "");
-    const city = String(addr?.cidade || addr?.city || data?.pessoaCidade || "");
+    // Extract address - Magazord detail returns estadoSigla and cidade at TOP LEVEL
+    const state = String(
+      data?.estadoSigla || data?.estadosigla || 
+      data?.enderecoEntrega?.uf || data?.endereco?.uf || data?.endereco?.estado ||
+      data?.pessoaUf || ""
+    );
+    const city = String(
+      data?.cidadeNome || data?.cidade || 
+      data?.enderecoEntrega?.cidade || data?.endereco?.cidade ||
+      data?.pessoaCidade || ""
+    );
 
     const result: OrderDetail = {
       items,
