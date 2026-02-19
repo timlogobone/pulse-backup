@@ -1,93 +1,101 @@
 
-# Suporte a Multiplas Contas de Anuncio Meta Ads
 
-## Problema Atual
+# Auditoria Magazord + Correcao Google Ads (Upper)
 
-A tabela `account_integrations` tem uma constraint `UNIQUE (account_id, provider)`, ou seja, so pode existir **uma** linha `meta_ads` por conta. Toda a logica (UI, hooks, sync, OAuth) assume um unico `ad_account_id` por integracao.
+## Problemas Identificados
 
-## Abordagem Proposta
+### 1. Status "Credito e Cadastro Aprovados" nao e reconhecido como pago
+O sync-magazord possui dois conjuntos de status (`PAID_STATUSES` e `INVOICED_STATUSES`) que determinam quais pedidos sao contabilizados como pagos/faturados. O status **"credito e cadastro aprovados"** nao consta em nenhum dos dois conjuntos, causando:
+- 2 pedidos (R$ 978,21) nao contabilizados como pagos
+- "Vendas Aprovadas" mostra R$ 12.604,44 em vez de R$ 13.582,65
+- "Pedidos Faturados" mostra 47 em vez de 49
 
-Em vez de criar uma segunda integracao (o que exigiria reestruturar dezenas de arquivos e a fila de sync), a solucao mais simples e eficiente e **permitir multiplas contas de anuncio dentro da mesma integracao Meta Ads**. O token OAuth ja e compartilhado (mesmo usuario Facebook), entao basta sincronizar dados de mais de um `ad_account_id`.
+Alem disso, o status **"credito"** (2 ocorrencias no historico) tambem deve ser incluido.
 
-## Mudancas Necessarias
+### 2. "Pedidos Captados" exclui cancelados
+O codigo atual exclui pedidos com status contendo "cancelad" da contagem de `orders_captured` e `revenue_captured`. Porem, no Magazord, "Pedidos Captados" significa **TODOS** os pedidos realizados no periodo, incluindo cancelados. Isso causa:
+- 52 pedidos captados em vez de 61 (faltam 9 cancelados)
+- Receita Captada R$ 14.449,84 em vez de R$ 17.528,18
 
-### 1. Schema de Settings (sem migracao SQL)
-O campo `settings` (JSONB) passara a ter um array `ad_accounts` em vez de um unico `ad_account_id`:
+### 3. Dia 16/02 sem dados
+Nenhum pedido foi sincronizado para 16/02/2026. Pode ser um dia sem pedidos reais ou uma falha na sincronizacao. Apos corrigir os itens acima e re-sincronizar, o dado sera verificado.
 
-```text
+### 4. Google Ads - Token expirado (invalid_grant)
+O token de autorizacao do Google Ads da Upper expirou ou foi revogado. A integracao precisa ser reconectada pelo usuario via OAuth. Nao ha `client_id`/`client_secret` nas credenciais (usa OAuth da plataforma), entao o fluxo de reconexao padrao resolve.
+
+---
+
+## Plano de Correcao
+
+### Etapa 1: Corrigir PAID_STATUSES e INVOICED_STATUSES no sync-magazord
+
+No arquivo `supabase/functions/sync-magazord/index.ts`, adicionar aos conjuntos:
+
+**PAID_STATUSES** - adicionar:
+- `"credito e cadastro aprovados"`
+- `"credito"`
+
+**INVOICED_STATUSES** - adicionar:
+- `"credito e cadastro aprovados"`
+- `"credito"`
+
+### Etapa 2: Remover exclusao de cancelados em "captured"
+
+Na logica de agregacao (por volta da linha 400), o bloco que verifica `cancelled` e pula a contagem de `orders_captured` deve ser removido. Todos os pedidos devem contar como captados, independente do status.
+
 Antes:
-{
-  "ad_account_id": "123",
-  "ad_account_name": "Conta Principal",
-  "available_accounts": [...]
-}
-
-Depois:
-{
-  "ad_accounts": [
-    { "id": "123", "name": "Conta Principal", "is_active": true },
-    { "id": "456", "name": "Conta Secundaria", "is_active": true }
-  ],
-  "ad_account_id": "123",        // mantido para retrocompatibilidade
-  "ad_account_name": "Conta Principal",
-  "available_accounts": [...]
+```text
+const cancelled = normalizeStatus(status).includes("cancelad");
+if (!cancelled) {
+  agg.orders_captured++;
+  agg.revenue_captured += values.total;
+  ...
 }
 ```
 
-Nao precisa de migracao SQL pois `settings` ja e JSONB flexivel.
+Depois:
+```text
+// Captados = TODOS os pedidos (incluindo cancelados)
+agg.orders_captured++;
+agg.revenue_captured += values.total;
+agg.revenue_products_captured += subtotalCalc;
+agg.shipping_captured += values.shipping;
+agg.discount_captured += values.discount;
+```
 
-### 2. MetaAdsConfigDialog.tsx
-- Trocar a selecao de uma unica conta por uma **lista de contas ativas** com checkboxes
-- Permitir selecionar multiplas contas da lista `available_accounts`
-- Permitir adicionar contas manualmente via input
-- Exibir as contas selecionadas como chips/badges removiveis
-- Salvar no formato `ad_accounts: [{ id, name, is_active }]`
+### Etapa 3: Deploy e Re-sincronizacao
 
-### 3. sync-meta-ads (Edge Function)
-- Ao iniciar a sync, ler `settings.ad_accounts` (com fallback para `settings.ad_account_id` para retrocompatibilidade)
-- Iterar sobre cada conta de anuncio ativa
-- Para cada conta: buscar insights nacionais e regionais, somando os resultados no `kpi_daily` e `ads_spend_by_region`
-- Os dados de spend de ambas as contas serao agregados por dia (somados)
+1. Deploy da edge function atualizada
+2. Re-sincronizar dados da Upper para o periodo de fevereiro
+3. Validar os numeros contra a imagem de referencia
 
-### 4. sync-meta-ads-creatives (Edge Function)
-- Iterar sobre cada conta de anuncio para buscar criativos de todas as contas
-- Marcar em `meta_ad_insights` de qual conta veio cada criativo (opcional, via campo no JSONB)
+### Etapa 4: Google Ads - Reconexao
 
-### 5. IntegrationsPage.tsx
-- Exibir na descricao do card quantas contas estao ativas (ex: "2 contas de anuncio conectadas")
+O usuario precisara reconectar a integracao do Google Ads da Upper via o fluxo OAuth na pagina de integracoes. O token atual retorna `invalid_grant` (expirado/revogado).
 
-### 6. meta-oauth-callback
-- Ao conectar, salvar todas as contas disponiveis em `available_accounts` (ja faz isso)
-- Converter o `ad_account_id` singular para o novo formato `ad_accounts` com a primeira conta
+---
 
 ## Secao Tecnica
 
-### Arquivos a modificar:
-1. `src/components/integrations/MetaAdsConfigDialog.tsx` - UI multi-selecao
-2. `src/hooks/useIntegrations.ts` - Atualizar `IntegrationSettings` type
-3. `supabase/functions/sync-meta-ads/index.ts` - Loop multi-conta
-4. `supabase/functions/sync-meta-ads-creatives/index.ts` - Loop multi-conta
-5. `supabase/functions/meta-oauth-callback/index.ts` - Salvar no novo formato
-6. `src/pages/app/IntegrationsPage.tsx` - Exibir badge multi-conta
+### Arquivo modificado:
+- `supabase/functions/sync-magazord/index.ts`
 
-### Retrocompatibilidade:
-- Todas as funcoes farao fallback para `ad_account_id` se `ad_accounts` nao existir
-- Contas existentes continuarao funcionando sem nenhuma acao do usuario
-- Na proxima vez que o usuario abrir o config dialog, a conta unica sera migrada automaticamente para o formato array
+### Mudancas especificas:
 
-### Fluxo de dados na sync:
+1. **Linhas 30-45**: Adicionar `"credito e cadastro aprovados"` e `"credito"` ao `PAID_STATUSES`
+2. **Linhas 47-55**: Adicionar `"credito e cadastro aprovados"` e `"credito"` ao `INVOICED_STATUSES`  
+3. **Linhas ~395-403**: Remover a condicao `if (!cancelled)` do bloco de agregacao de captados, mantendo todos os pedidos na contagem
 
-```text
-sync-meta-ads recebe account_id
-  |
-  v
-Le integration.settings.ad_accounts (ou fallback ad_account_id)
-  |
-  v
-Para cada ad_account ativo:
-  |-- Busca insights nacionais -> agrega em kpi_daily (soma spend)
-  |-- Busca insights regionais -> agrega em ads_spend_by_region
-  |
-  v
-Total records = soma de todas as contas
-```
+### Impacto:
+- Apenas pedidos Magazord sao afetados
+- Retrocompativel: pedidos ja marcados como `is_paid` nao mudam
+- Pedidos com status "credito e cadastro aprovados" passarao a ter `is_paid: true` na tabela `ecommerce_orders`
+- A contagem de `orders_captured` e `revenue_captured` no `kpi_daily` passara a incluir todos os pedidos
+
+### Validacao pos-correcao:
+Apos re-sync, os valores devem bater:
+- Pedidos Captados: 61
+- Receita Captada: ~R$ 17.528,18
+- Pedidos Faturados: 49
+- Vendas Aprovadas: ~R$ 13.582,65
+
