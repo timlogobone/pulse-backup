@@ -697,6 +697,7 @@ export type Database = {
           approval_rate: number | null
           avg_session_duration: number | null
           bounce_rate: number | null
+          clicks_google: number | null
           conv_rate: number | null
           conversoes_google: number | null
           conversoes_meta: number | null
@@ -706,6 +707,7 @@ export type Database = {
           date: string
           discount_amount: number | null
           id: string
+          impressions_google: number | null
           initiate_checkout: number | null
           new_users: number | null
           orders_approved: number | null
@@ -748,6 +750,7 @@ export type Database = {
           approval_rate?: number | null
           avg_session_duration?: number | null
           bounce_rate?: number | null
+          clicks_google?: number | null
           conv_rate?: number | null
           conversoes_google?: number | null
           conversoes_meta?: number | null
@@ -757,6 +760,7 @@ export type Database = {
           date: string
           discount_amount?: number | null
           id?: string
+          impressions_google?: number | null
           initiate_checkout?: number | null
           new_users?: number | null
           orders_approved?: number | null
@@ -799,6 +803,7 @@ export type Database = {
           approval_rate?: number | null
           avg_session_duration?: number | null
           bounce_rate?: number | null
+          clicks_google?: number | null
           conv_rate?: number | null
           conversoes_google?: number | null
           conversoes_meta?: number | null
@@ -808,6 +813,7 @@ export type Database = {
           date?: string
           discount_amount?: number | null
           id?: string
+          impressions_google?: number | null
           initiate_checkout?: number | null
           new_users?: number | null
           orders_approved?: number | null
