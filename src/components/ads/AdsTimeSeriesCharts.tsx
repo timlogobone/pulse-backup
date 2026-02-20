@@ -10,24 +10,22 @@ interface Props {
 }
 
 const CHARTS = [
-  { key: "cpm", label: "CPM", color: "hsl(var(--primary))", prefix: "R$ " },
-  { key: "ctrLink", label: "CTR Link", color: "hsl(var(--chart-2))", suffix: "%" },
-  { key: "thumbStopRatio", label: "ThumbStop Ratio", color: "hsl(var(--chart-3))", suffix: "%" },
-  { key: "hookConnectRate", label: "Hook/Connect Rate", color: "hsl(var(--chart-4))", suffix: "%" },
-  { key: "frequency", label: "Frequência", color: "hsl(var(--chart-5))", suffix: "" },
+  { key: "cpm", label: "CPM por dia", color: "hsl(var(--primary))", prefix: "R$ " },
+  { key: "ctrLink", label: "CTR Link por dia", color: "hsl(var(--chart-2))", suffix: "%" },
+  { key: "spend", label: "Investimento por dia", color: "hsl(var(--chart-3))", prefix: "R$ " },
 ];
 
 export function AdsTimeSeriesCharts({ data }: Props) {
   if (!data.length) return null;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div className="grid grid-cols-1 gap-4">
       {CHARTS.map((chart) => (
         <Card key={chart.key} className="bg-card/50 border-border/50">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">{chart.label}</CardTitle>
           </CardHeader>
-          <CardContent className="h-48">
+          <CardContent className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data}>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />

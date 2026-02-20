@@ -94,7 +94,7 @@ export function AdsWeeklyAccordion({ weeks }: Props) {
         <CardTitle className="text-base">Semana a Semana</CardTitle>
       </CardHeader>
       <CardContent>
-        <Accordion type="single" collapsible defaultValue="W1" className="w-full">
+        <Accordion type="single" collapsible defaultValue={weeks[0]?.label} className="w-full">
           {weeks.map((w, i) => {
             const k = w.kpis;
             const hasData = k.spend > 0;
@@ -103,7 +103,7 @@ export function AdsWeeklyAccordion({ weeks }: Props) {
                 <AccordionTrigger className="text-sm py-3 hover:no-underline">
                   <div className="flex items-center gap-3 w-full">
                     <Badge variant="outline" className="text-xs">{w.label}</Badge>
-                    <span className="text-muted-foreground text-xs">Dias {w.startDay}–{w.endDay}</span>
+                    <span className="text-muted-foreground text-xs">{w.dateRange}</span>
                     {hasData && (
                       <div className="ml-auto flex items-center gap-4 text-xs text-muted-foreground mr-4">
                         <span>Spend: {fmt(k.spend, "currency")}</span>
