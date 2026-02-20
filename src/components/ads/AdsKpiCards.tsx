@@ -34,6 +34,7 @@ export function AdsKpiCards({ current, comparison, comparisonLabel }: AdsKpiCard
     { title: "ROAS", value: c.roas, prev: p?.roas, format: "decimal" as const },
     { title: "CPA", value: c.cpa, prev: p?.cpa, format: "currency" as const, invertDelta: true },
     { title: "Hook/Connect", value: c.hookConnectRate, prev: p?.hookConnectRate, format: "percent" as const, tooltip: "Landing Page Views / Cliques Link" },
+    { title: "CPS", value: c.cps ?? 0, prev: p?.cps, format: "currency" as const, invertDelta: true, tooltip: "Custo por Sessão (Spend / Sessões Meta)" },
   ];
 
   return (
