@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useApp } from "@/contexts/AppContext";
 import { useGoogleAdsAnalysis } from "@/hooks/useGoogleAdsAnalysis";
 import { useAdsCognitive } from "@/hooks/useAdsCognitive";
-import { useAdsDateFilters, CognitiveAICardAds } from "@/components/ads";
+import { useAdsDateFilters, CognitiveAICardAds, GoogleAdsWeeklyAccordion } from "@/components/ads";
 import {
   GoogleAdsHealthScore,
   GoogleAdsAlertBanner,
@@ -55,6 +55,7 @@ export default function GoogleAdsPage() {
           <GoogleAdsKpiCards current={data.currentKpis} comparison={data.compKpis} comparisonLabel={comparisonPeriod?.label ?? null} />
           <GoogleAdsTrendChart data={data.dailySeries} />
           <GoogleAdsWeeklyHeatmap weeks={data.weeks} />
+          <GoogleAdsWeeklyAccordion weeks={data.weeks} />
           <GoogleAdsSpendCpaScatter data={data.dailySeries} />
           <CognitiveAICardAds
             data={cognitive.data}

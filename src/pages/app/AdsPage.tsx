@@ -28,11 +28,13 @@ import {
   GoogleAdsTrendChart,
   GoogleAdsSpendCpaScatter,
   GoogleAdsWeeklyHeatmap,
+  GoogleAdsWeeklyAccordion,
   UnifiedHealthScore,
   UnifiedAlertBanner,
   UnifiedSpendStackChart,
   UnifiedEfficiencyTable,
   UnifiedAllocationEngine,
+  UnifiedWeeklyAccordion,
 } from "@/components/ads";
 
 function MetaAdsTab({ startDate, endDate, comparisonPeriod, periodLabel }: any) {
@@ -113,8 +115,9 @@ function GoogleAdsTab({ startDate, endDate, comparisonPeriod, periodLabel }: any
       <GoogleAdsAlertBanner current={data.currentKpis} comparison={data.compKpis} dailySeries={data.dailySeries} />
       <GoogleAdsKpiCards current={data.currentKpis} comparison={data.compKpis} comparisonLabel={comparisonPeriod?.label ?? null} />
       <GoogleAdsTrendChart data={data.dailySeries} />
-      <GoogleAdsWeeklyHeatmap weeks={data.weeks} />
-      <GoogleAdsSpendCpaScatter data={data.dailySeries} />
+          <GoogleAdsWeeklyHeatmap weeks={data.weeks} />
+          <GoogleAdsWeeklyAccordion weeks={data.weeks} />
+          <GoogleAdsSpendCpaScatter data={data.dailySeries} />
       <CognitiveAICardAds data={cognitive.data} isLoading={cognitive.isLoading} error={cognitive.error} onGenerate={handleGenerate} accountName={currentAccount?.name || ""} periodLabel={periodLabel} comparisonLabel={comparisonPeriod?.label ?? null} />
     </div>
   );
@@ -234,6 +237,9 @@ function UnifiedTab({ startDate, endDate, comparisonPeriod, periodLabel }: any) 
         googleCpa={overview.googleCpa}
         metaRoas={overview.metaRoas}
       />
+
+      {/* Unified Weekly Accordion */}
+      <UnifiedWeeklyAccordion metaWeeks={metaData?.weeks || []} googleWeeks={googleData?.weeks || []} />
 
       {/* Cognitive AI */}
       <CognitiveAICardAds data={cognitive.data} isLoading={cognitive.isLoading} error={cognitive.error} onGenerate={handleGenerate} accountName={currentAccount?.name || ""} periodLabel={periodLabel} comparisonLabel={comparisonPeriod?.label ?? null} />
