@@ -20,11 +20,13 @@ const fmt = (v: number, type: "currency" | "pct" | "dec" | "num") => {
   return v.toLocaleString("pt-BR");
 };
 
-function getAiStatus(c: MetaAdCreative): { label: string; variant: "default" | "secondary" | "destructive" | "outline" } {
-  if (c.roas >= 3 && c.ctrLink >= 1) return { label: "Escalar", variant: "default" };
-  if (c.roas >= 1.5) return { label: "Manter", variant: "secondary" };
-  if (c.roas >= 0.5 && c.spend > 0) return { label: "Ajustar", variant: "outline" };
-  return { label: "Pausar", variant: "destructive" };
+function getAiStatus(c: MetaAdCreative): { label: string; variant: "default" | "secondary" | "destructive" | "outline"; reason: string; action: string } {
+  if (c.roas >= 3 && c.ctrLink >= 1) return { label: "Escalar", variant: "default", reason: "ROAS alto com CTR saudável", action: "Aumentar budget 20-30% e testar novas audiências" };
+  if (c.roas >= 1.5) return { label: "Manter", variant: "secondary", reason: "ROAS positivo, mas sem destaque em CTR", action: "Manter budget e monitorar frequência" };
+  if (c.frequency > 3) return { label: "Ajustar", variant: "outline", reason: "Frequência elevada — saturação criativa", action: "Renovar criativo ou pausar por 48h" };
+  if (c.roas >= 0.5 && c.spend > 0) return { label: "Ajustar", variant: "outline", reason: "ROAS abaixo da meta, mas com volume", action: "Testar novo hook ou CTA na LP" };
+  if (c.cpm > 0 && c.ctrLink < 0.5) return { label: "Pausar", variant: "destructive", reason: "CTR muito baixo — criativo não atrai", action: "Pausar e criar variação com novo thumb" };
+  return { label: "Pausar", variant: "destructive", reason: "Performance geral negativa", action: "Pausar imediatamente e realocar budget" };
 }
 
 export function TopCreativesTable({ creatives }: Props) {
@@ -85,6 +87,8 @@ export function TopCreativesTable({ creatives }: Props) {
               <SortHeader label="CPA" field="cpa" />
               <SortHeader label="Freq" field="frequency" />
               <TableHead className="text-center">Status IA</TableHead>
+              <TableHead className="min-w-[160px]">Motivo</TableHead>
+              <TableHead className="min-w-[180px]">Ação</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -106,6 +110,8 @@ export function TopCreativesTable({ creatives }: Props) {
                   <TableCell className="text-center">
                     <Badge variant={status.variant} className="text-[10px]">{status.label}</Badge>
                   </TableCell>
+                  <TableCell className="text-xs text-muted-foreground max-w-[160px]">{status.reason}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground max-w-[180px]">{status.action}</TableCell>
                 </TableRow>
               );
             })}

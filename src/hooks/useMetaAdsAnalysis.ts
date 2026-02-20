@@ -21,6 +21,7 @@ export interface MetaAdsKpis {
   hookConnectRate: number;
   roas: number;
   cpa: number;
+  cps?: number;
 }
 
 export interface MetaAdCreative {
@@ -110,18 +111,37 @@ export function useMetaAdsAnalysis(
         (q: any) => q.eq("account_id", currentAccount.id).gte("date", startStr).lte("date", endStr)
       );
 
+      // Fetch sessions from kpi_daily for CPS calculation
+      const sessionRows = await fetchAllRows<any>(
+        "kpi_daily",
+        "sessions_facebook",
+        (q: any) => q.eq("account_id", currentAccount.id).gte("date", startStr).lte("date", endStr)
+      );
+      const totalSessions = sessionRows.reduce((s: number, r: any) => s + (r.sessions_facebook || 0), 0);
+
       let compRows: any[] = [];
+      let compSessions = 0;
       if (compStartStr && compEndStr) {
         compRows = await fetchAllRows<any>(
           "meta_ad_insights",
           "spend, impressions, reach, clicks, link_clicks, purchases, revenue, video_plays_3s, landing_page_views",
           (q: any) => q.eq("account_id", currentAccount.id).gte("date", compStartStr).lte("date", compEndStr)
         );
+        const compSessionRows = await fetchAllRows<any>(
+          "kpi_daily",
+          "sessions_facebook",
+          (q: any) => q.eq("account_id", currentAccount.id).gte("date", compStartStr).lte("date", compEndStr)
+        );
+        compSessions = compSessionRows.reduce((s: number, r: any) => s + (r.sessions_facebook || 0), 0);
       }
 
       // KPIs
       const currentKpis = calcKpis(rows);
+      currentKpis.cps = totalSessions > 0 ? currentKpis.spend / totalSessions : 0;
       const compKpis = compRows.length > 0 ? calcKpis(compRows) : null;
+      if (compKpis) {
+        compKpis.cps = compSessions > 0 ? compKpis.spend / compSessions : 0;
+      }
 
       // Normalize comparison if needed
       let normalizedCompKpis = compKpis;
