@@ -19,6 +19,11 @@ import {
   AdsDecisionTree,
   CognitiveAICardAds,
   useAdsDateFilters,
+  AdsHealthScore,
+  AdsAlertBanner,
+  AdsFunnelChart,
+  AdsWeeklyHeatmap,
+  AdsSpendRoasScatter,
 } from "@/components/ads";
 
 function MetaAdsTab({ startDate, endDate, comparisonPeriod, periodLabel }: any) {
@@ -73,11 +78,33 @@ function MetaAdsTab({ startDate, endDate, comparisonPeriod, periodLabel }: any) 
 
   return (
     <div className="space-y-6">
+      {/* Health Score + Alertas Automáticos */}
+      <AdsHealthScore current={data.currentKpis} comparison={data.compKpis} creatives={data.creatives} dailySeries={data.dailySeries} />
+      <AdsAlertBanner current={data.currentKpis} comparison={data.compKpis} creatives={data.creatives} dailySeries={data.dailySeries} />
+
+      {/* Funil de Conversão */}
+      <AdsFunnelChart current={data.currentKpis} />
+
+      {/* KPIs */}
       <AdsKpiCards current={data.currentKpis} comparison={data.compKpis} comparisonLabel={comparisonPeriod?.label ?? null} />
+
+      {/* Gráficos de Tendência */}
       <AdsTimeSeriesCharts data={data.dailySeries} />
+
+      {/* Heatmap Semanal + Scatter */}
+      <AdsWeeklyHeatmap weeks={data.weeks} />
+      <AdsSpendRoasScatter data={data.dailySeries} />
+
+      {/* Criativos */}
       <TopCreativesTable creatives={data.creatives} />
+
+      {/* Semana a Semana */}
       <AdsWeeklyAccordion weeks={data.weeks} />
+
+      {/* Causas Prováveis */}
       <AdsDecisionTree current={data.currentKpis} comparison={data.compKpis} />
+
+      {/* IA Cognitiva */}
       <CognitiveAICardAds
         data={cognitive.data}
         isLoading={cognitive.isLoading}

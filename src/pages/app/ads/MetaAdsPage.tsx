@@ -13,6 +13,11 @@ import {
   AdsDecisionTree,
   CognitiveAICardAds,
   useAdsDateFilters,
+  AdsHealthScore,
+  AdsAlertBanner,
+  AdsFunnelChart,
+  AdsWeeklyHeatmap,
+  AdsSpendRoasScatter,
 } from "@/components/ads";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -74,17 +79,28 @@ export default function MetaAdsPage() {
 
       {data && (
         <div className="space-y-6">
-          {/* Termômetro de Execução */}
+          {/* Health Score + Alertas */}
+          <AdsHealthScore current={data.currentKpis} comparison={data.compKpis} creatives={data.creatives} dailySeries={data.dailySeries} />
+          <AdsAlertBanner current={data.currentKpis} comparison={data.compKpis} creatives={data.creatives} dailySeries={data.dailySeries} />
+
+          {/* Funil */}
+          <AdsFunnelChart current={data.currentKpis} />
+
+          {/* KPIs */}
           <AdsKpiCards
             current={data.currentKpis}
             comparison={data.compKpis}
             comparisonLabel={comparisonPeriod?.label ?? null}
           />
 
-          {/* Diagnóstico de Criativos */}
+          {/* Gráficos */}
           <AdsTimeSeriesCharts data={data.dailySeries} />
 
-          {/* Tabela Top Criativos */}
+          {/* Heatmap + Scatter */}
+          <AdsWeeklyHeatmap weeks={data.weeks} />
+          <AdsSpendRoasScatter data={data.dailySeries} />
+
+          {/* Criativos */}
           <TopCreativesTable creatives={data.creatives} />
 
           {/* Semana a Semana */}
