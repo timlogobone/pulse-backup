@@ -21,3 +21,5 @@ export { UnifiedSpendStackChart } from "./UnifiedSpendStackChart";
 export { UnifiedEfficiencyTable } from "./UnifiedEfficiencyTable";
 export { UnifiedAllocationEngine } from "./UnifiedAllocationEngine";
 export { GoogleAdsWeeklyHeatmap } from "./GoogleAdsWeeklyHeatmap";
+export { GoogleAdsWeeklyAccordion } from "./GoogleAdsWeeklyAccordion";
+export { UnifiedWeeklyAccordion } from "./UnifiedWeeklyAccordion";
