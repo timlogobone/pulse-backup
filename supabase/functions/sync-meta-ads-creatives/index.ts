@@ -142,7 +142,7 @@ serve(async (req) => {
       .select("credentials, settings")
       .eq("account_id", accountId)
       .eq("provider", "meta_ads")
-      .eq("status", "connected")
+      .in("status", ["connected", "syncing"])
       .maybeSingle();
 
     if (integrationError || !integration) {
