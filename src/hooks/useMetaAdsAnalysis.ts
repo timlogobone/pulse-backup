@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useApp } from "@/contexts/AppContext";
 import { fetchAllRows } from "@/lib/fetchAllRows";
-import { format, differenceInDays, getDaysInMonth } from "date-fns";
+import { format, differenceInDays, startOfWeek, subWeeks, endOfWeek, isWithinInterval } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 export interface MetaAdsKpis {
   spend: number;
@@ -48,8 +49,9 @@ export interface MetaAdCreative {
 
 export interface MetaAdsWeekly {
   label: string;
-  startDay: number;
-  endDay: number;
+  dateRange: string;
+  startDate: string;
+  endDate: string;
   kpis: MetaAdsKpis;
 }
 
@@ -199,21 +201,23 @@ export function useMetaAdsAnalysis(
         };
       }).sort((a, b) => b.spend - a.spend);
 
-      // Weekly W1-W4 (fixed weeks of the month)
-      const monthStart = startDate;
-      const monthEnd = endDate;
-      const daysInMonth = getDaysInMonth(monthEnd);
-      const weeks: MetaAdsWeekly[] = [
-        { label: "W1", startDay: 1, endDay: 7 },
-        { label: "W2", startDay: 8, endDay: 14 },
-        { label: "W3", startDay: 15, endDay: 21 },
-        { label: "W4", startDay: 22, endDay: daysInMonth },
-      ].map(w => {
-        const weekRows = rows.filter(r => {
-          const day = parseInt(r.date.split("-")[2], 10);
-          return day >= w.startDay && day <= w.endDay;
-        });
-        return { ...w, kpis: calcKpis(weekRows) };
+      // Weekly — last 4 real weeks (Mon-Sun), current week on top
+      const today = new Date();
+      const currentWeekStart = startOfWeek(today, { weekStartsOn: 1 });
+      const weekLabels = ["Semana Atual", "Semana passada", "2 semanas atrás", "3 semanas atrás"];
+      const weeks: MetaAdsWeekly[] = weekLabels.map((label, i) => {
+        const wStart = i === 0 ? currentWeekStart : subWeeks(currentWeekStart, i);
+        const wEnd = i === 0 ? today : endOfWeek(wStart, { weekStartsOn: 1 });
+        const wStartStr = format(wStart, "yyyy-MM-dd");
+        const wEndStr = format(wEnd, "yyyy-MM-dd");
+        const weekRows = rows.filter(r => r.date >= wStartStr && r.date <= wEndStr);
+        return {
+          label,
+          dateRange: `${format(wStart, "dd/MM")} - ${format(wEnd, "dd/MM")}`,
+          startDate: wStartStr,
+          endDate: wEndStr,
+          kpis: calcKpis(weekRows),
+        };
       });
 
       return { currentKpis, compKpis: normalizedCompKpis, dailySeries, creatives, weeks };

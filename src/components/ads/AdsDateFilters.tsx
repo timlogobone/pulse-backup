@@ -76,7 +76,7 @@ interface AdsDateFiltersProps {
 }
 
 export function useAdsDateFilters() {
-  const [periodType, setPeriodType] = useState("current_month");
+  const [periodType, setPeriodType] = useState("last30days");
   const [comparisonType, setComparisonType] = useState<ComparisonType>("equivalent_period");
   const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>();
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
