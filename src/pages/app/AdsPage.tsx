@@ -27,6 +27,7 @@ import {
   GoogleAdsKpiCards,
   GoogleAdsTrendChart,
   GoogleAdsSpendCpaScatter,
+  GoogleAdsWeeklyHeatmap,
   UnifiedHealthScore,
   UnifiedAlertBanner,
   UnifiedSpendStackChart,
@@ -112,6 +113,7 @@ function GoogleAdsTab({ startDate, endDate, comparisonPeriod, periodLabel }: any
       <GoogleAdsAlertBanner current={data.currentKpis} comparison={data.compKpis} dailySeries={data.dailySeries} />
       <GoogleAdsKpiCards current={data.currentKpis} comparison={data.compKpis} comparisonLabel={comparisonPeriod?.label ?? null} />
       <GoogleAdsTrendChart data={data.dailySeries} />
+      <GoogleAdsWeeklyHeatmap weeks={data.weeks} />
       <GoogleAdsSpendCpaScatter data={data.dailySeries} />
       <CognitiveAICardAds data={cognitive.data} isLoading={cognitive.isLoading} error={cognitive.error} onGenerate={handleGenerate} accountName={currentAccount?.name || ""} periodLabel={periodLabel} comparisonLabel={comparisonPeriod?.label ?? null} />
     </div>

@@ -20,3 +20,4 @@ export { UnifiedAlertBanner } from "./UnifiedAlertBanner";
 export { UnifiedSpendStackChart } from "./UnifiedSpendStackChart";
 export { UnifiedEfficiencyTable } from "./UnifiedEfficiencyTable";
 export { UnifiedAllocationEngine } from "./UnifiedAllocationEngine";
+export { GoogleAdsWeeklyHeatmap } from "./GoogleAdsWeeklyHeatmap";

@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
-import { format, differenceInDays } from "date-fns";
+import { format, differenceInDays, startOfWeek, subWeeks, endOfWeek, isWithinInterval } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 export interface GoogleAdsKpis {
   spend: number;
@@ -11,6 +12,14 @@ export interface GoogleAdsKpis {
   impressions: number;
   ctr: number;
   cpc: number;
+}
+
+export interface GoogleAdsWeekly {
+  label: string;
+  dateRange: string;
+  startDate: string;
+  endDate: string;
+  kpis: GoogleAdsKpis;
 }
 
 export interface GoogleAdsDailyPoint {
@@ -114,7 +123,29 @@ export function useGoogleAdsAnalysis(
         }
       }
 
-      return { currentKpis, compKpis, dailySeries };
+      // Weekly aggregation (last 4 weeks)
+      const weeks: GoogleAdsWeekly[] = [];
+      const now = endDate;
+      for (let i = 3; i >= 0; i--) {
+        const wStart = startOfWeek(subWeeks(now, i), { weekStartsOn: 1 });
+        const wEnd = endOfWeek(subWeeks(now, i), { weekStartsOn: 1 });
+        const wStartStr = format(wStart, "yyyy-MM-dd");
+        const wEndStr = format(wEnd, "yyyy-MM-dd");
+        const weekRows = (current || []).filter((r) => {
+          const d = new Date(r.date + "T00:00:00");
+          return isWithinInterval(d, { start: wStart, end: wEnd });
+        });
+        const wKpis = buildKpis(weekRows);
+        weeks.push({
+          label: `Sem ${format(wStart, "dd/MM")}`,
+          dateRange: `${format(wStart, "dd/MM", { locale: ptBR })} – ${format(wEnd, "dd/MM", { locale: ptBR })}`,
+          startDate: wStartStr,
+          endDate: wEndStr,
+          kpis: wKpis,
+        });
+      }
+
+      return { currentKpis, compKpis, dailySeries, weeks };
     },
     enabled: !!currentAccount?.id,
   });

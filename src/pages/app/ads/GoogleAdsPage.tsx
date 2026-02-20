@@ -12,6 +12,7 @@ import {
   GoogleAdsKpiCards,
   GoogleAdsTrendChart,
   GoogleAdsSpendCpaScatter,
+  GoogleAdsWeeklyHeatmap,
 } from "@/components/ads";
 
 export default function GoogleAdsPage() {
@@ -53,6 +54,7 @@ export default function GoogleAdsPage() {
           <GoogleAdsAlertBanner current={data.currentKpis} comparison={data.compKpis} dailySeries={data.dailySeries} />
           <GoogleAdsKpiCards current={data.currentKpis} comparison={data.compKpis} comparisonLabel={comparisonPeriod?.label ?? null} />
           <GoogleAdsTrendChart data={data.dailySeries} />
+          <GoogleAdsWeeklyHeatmap weeks={data.weeks} />
           <GoogleAdsSpendCpaScatter data={data.dailySeries} />
           <CognitiveAICardAds
             data={cognitive.data}
