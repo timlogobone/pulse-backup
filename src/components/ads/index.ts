@@ -5,3 +5,8 @@ export { AdsWeeklyAccordion } from "./AdsWeeklyAccordion";
 export { AdsDecisionTree } from "./AdsDecisionTree";
 export { CognitiveAICardAds } from "./CognitiveAICardAds";
 export { useAdsDateFilters } from "./AdsDateFilters";
+export { AdsHealthScore } from "./AdsHealthScore";
+export { AdsAlertBanner } from "./AdsAlertBanner";
+export { AdsFunnelChart } from "./AdsFunnelChart";
+export { AdsWeeklyHeatmap } from "./AdsWeeklyHeatmap";
+export { AdsSpendRoasScatter } from "./AdsSpendRoasScatter";
