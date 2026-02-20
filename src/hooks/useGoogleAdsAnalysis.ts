@@ -7,6 +7,37 @@ export interface GoogleAdsKpis {
   spend: number;
   conversions: number;
   cpa: number;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  cpc: number;
+}
+
+export interface GoogleAdsDailyPoint {
+  date: string;
+  spend: number;
+  conversions: number;
+  cpa: number;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  cpc: number;
+}
+
+function buildKpis(rows: any[]): GoogleAdsKpis {
+  const spend = rows.reduce((s, r) => s + (r.spend_google || 0), 0);
+  const conversions = rows.reduce((s, r) => s + (r.conversoes_google || 0), 0);
+  const clicks = rows.reduce((s, r) => s + (r.clicks_google || 0), 0);
+  const impressions = rows.reduce((s, r) => s + (r.impressions_google || 0), 0);
+  return {
+    spend,
+    conversions,
+    cpa: conversions > 0 ? spend / conversions : 0,
+    clicks,
+    impressions,
+    ctr: impressions > 0 ? (clicks / impressions) * 100 : 0,
+    cpc: clicks > 0 ? spend / clicks : 0,
+  };
 }
 
 export function useGoogleAdsAnalysis(
@@ -29,38 +60,61 @@ export function useGoogleAdsAnalysis(
 
       const { data: current, error } = await supabase
         .from("kpi_daily")
-        .select("spend_google, conversoes_google")
+        .select("date, spend_google, conversoes_google, clicks_google, impressions_google")
         .eq("account_id", currentAccount.id)
         .gte("date", startStr)
-        .lte("date", endStr);
+        .lte("date", endStr)
+        .order("date", { ascending: true });
       if (error) throw error;
 
-      const cSpend = (current || []).reduce((s, r) => s + (r.spend_google || 0), 0);
-      const cConv = (current || []).reduce((s, r) => s + (r.conversoes_google || 0), 0);
-      const currentKpis: GoogleAdsKpis = { spend: cSpend, conversions: cConv, cpa: cConv > 0 ? cSpend / cConv : 0 };
+      const currentKpis = buildKpis(current || []);
+
+      // Daily series
+      const dailySeries: GoogleAdsDailyPoint[] = (current || []).map((r) => {
+        const spend = r.spend_google || 0;
+        const conversions = r.conversoes_google || 0;
+        const clicks = r.clicks_google || 0;
+        const impressions = r.impressions_google || 0;
+        return {
+          date: r.date,
+          spend,
+          conversions,
+          cpa: conversions > 0 ? spend / conversions : 0,
+          clicks,
+          impressions,
+          ctr: impressions > 0 ? (clicks / impressions) * 100 : 0,
+          cpc: clicks > 0 ? spend / clicks : 0,
+        };
+      });
 
       let compKpis: GoogleAdsKpis | null = null;
       if (compStartStr && compEndStr) {
         const { data: comp } = await supabase
           .from("kpi_daily")
-          .select("spend_google, conversoes_google")
+          .select("spend_google, conversoes_google, clicks_google, impressions_google")
           .eq("account_id", currentAccount.id)
           .gte("date", compStartStr)
           .lte("date", compEndStr);
-        
-        const pSpend = (comp || []).reduce((s, r) => s + (r.spend_google || 0), 0);
-        const pConv = (comp || []).reduce((s, r) => s + (r.conversoes_google || 0), 0);
-        
+
+        const raw = buildKpis(comp || []);
+
         if (normalizeDays) {
           const compDays = differenceInDays(compEndDate!, compStartDate!) + 1;
           const factor = compDays > 0 ? normalizeDays / compDays : 1;
-          compKpis = { spend: pSpend * factor, conversions: pConv * factor, cpa: pConv > 0 ? pSpend / pConv : 0 };
+          compKpis = {
+            ...raw,
+            spend: raw.spend * factor,
+            conversions: raw.conversions * factor,
+            clicks: raw.clicks * factor,
+            impressions: raw.impressions * factor,
+            // CPA, CTR, CPC are ratios — don't normalize
+          };
         } else {
-          compKpis = { spend: pSpend, conversions: pConv, cpa: pConv > 0 ? pSpend / pConv : 0 };
+          compKpis = raw;
         }
       }
 
-      return { currentKpis, compKpis };
+      return { currentKpis, compKpis, dailySeries };
     },
     enabled: !!currentAccount?.id,
   });

@@ -460,6 +460,8 @@ Deno.serve(async (req) => {
           .update({
             spend_google: data.spend,
             conversoes_google: Math.round(data.purchases),
+            clicks_google: Math.round(data.clicks),
+            impressions_google: Math.round(data.impressions),
           })
           .eq("id", existing.id);
       } else {
@@ -470,6 +472,8 @@ Deno.serve(async (req) => {
             date,
             spend_google: data.spend,
             conversoes_google: Math.round(data.purchases),
+            clicks_google: Math.round(data.clicks),
+            impressions_google: Math.round(data.impressions),
           }]);
       }
       recordsSynced++;
