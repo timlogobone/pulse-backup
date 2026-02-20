@@ -75,7 +75,9 @@ export function AdsFunnelChart({ current }: Props) {
     };
   });
 
-  const maxVal = steps[0].value;
+  // Use logarithmic scale so impressions don't visually dwarf everything
+  const logScale = (val: number) => (val > 0 ? Math.log10(val + 1) : 0);
+  const maxLog = logScale(steps[0].value);
 
   return (
     <Card className="bg-card/50 border-border/50">
@@ -85,7 +87,7 @@ export function AdsFunnelChart({ current }: Props) {
       <CardContent>
         <div className="space-y-1">
           {steps.map((step, i) => {
-            const barWidth = maxVal > 0 ? Math.max((step.value / maxVal) * 100, 2) : 0;
+            const barWidth = maxLog > 0 ? Math.max((logScale(step.value) / maxLog) * 100, 4) : 0;
             const colors = statusColors[step.status];
             return (
               <div key={step.label}>
