@@ -433,7 +433,12 @@ Deno.serve(async (req) => {
     const settings = integration.settings as { property_id?: string };
 
     if (!settings.property_id) {
-      return new Response(JSON.stringify({ error: "Property ID not configured" }), {
+      console.warn(`GA4 sync skipped for account ${account_id}: Property ID not configured yet`);
+      return new Response(JSON.stringify({ 
+        error: "Property ID not configured",
+        skipped: true,
+        message: "Configure a propriedade GA4 antes de sincronizar."
+      }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
