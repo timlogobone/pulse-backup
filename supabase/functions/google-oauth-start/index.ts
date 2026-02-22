@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { account_id, provider } = await req.json();
+    const { account_id, provider, redirect_origin } = await req.json();
     
     if (!account_id || !provider) {
       return new Response(JSON.stringify({ error: "Missing account_id or provider" }), {
@@ -60,6 +60,7 @@ Deno.serve(async (req) => {
       account_id,
       provider, // 'ga4' or 'google_ads'
       user_id: user.id,
+      redirect_origin: redirect_origin || null,
     }));
 
     // Build Google OAuth URL

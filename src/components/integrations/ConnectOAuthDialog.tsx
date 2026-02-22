@@ -137,6 +137,7 @@ export function ConnectOAuthDialog({
           body: {
             account_id: currentAccount.id,
             provider,
+            redirect_origin: window.location.origin,
           },
         });
 

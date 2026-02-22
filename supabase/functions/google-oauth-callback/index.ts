@@ -12,25 +12,28 @@ Deno.serve(async (req) => {
     const state = url.searchParams.get("state");
     const error = url.searchParams.get("error");
 
-    // Parse the app URL from environment or use published domain as default
-    const appUrl = Deno.env.get("FRONTEND_URL") || Deno.env.get("APP_URL") || "https://pulseos.com.br";
+    // Default app URL fallback
+    const defaultAppUrl = Deno.env.get("FRONTEND_URL") || Deno.env.get("APP_URL") || "https://pulseos.com.br";
 
     if (error) {
       console.error("OAuth error:", error);
-      return Response.redirect(`${appUrl}/org?error=oauth_denied`);
+      return Response.redirect(`${defaultAppUrl}/org?error=oauth_denied`);
     }
 
     if (!code || !state) {
-      return Response.redirect(`${appUrl}/org?error=missing_params`);
+      return Response.redirect(`${defaultAppUrl}/org?error=missing_params`);
     }
 
     // Decode state
-    let stateData: { account_id: string; provider: string; user_id: string };
+    let stateData: { account_id: string; provider: string; user_id: string; redirect_origin?: string };
     try {
       stateData = JSON.parse(atob(state));
     } catch {
-      return Response.redirect(`${appUrl}/app?error=invalid_state`);
+      return Response.redirect(`${defaultAppUrl}/app?error=invalid_state`);
     }
+
+    // Use redirect_origin from state (where user started OAuth) or fallback
+    const appUrl = stateData.redirect_origin || defaultAppUrl;
 
     // Exchange code for tokens
     const redirectUri = `${SUPABASE_URL}/functions/v1/google-oauth-callback`;
@@ -141,7 +144,7 @@ Deno.serve(async (req) => {
     return Response.redirect(`${appUrl}${redirectPath}`);
   } catch (error) {
     console.error("Error in google-oauth-callback:", error);
-    const appUrl = Deno.env.get("FRONTEND_URL") || Deno.env.get("APP_URL") || "https://pulseos.com.br";
-    return Response.redirect(`${appUrl}/org?error=callback_failed`);
+    const fallbackUrl = Deno.env.get("FRONTEND_URL") || Deno.env.get("APP_URL") || "https://pulseos.com.br";
+    return Response.redirect(`${fallbackUrl}/org?error=callback_failed`);
   }
 });
