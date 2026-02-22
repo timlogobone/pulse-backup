@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { account_id } = await req.json();
+    const { account_id, redirect_origin } = await req.json();
     
     if (!account_id) {
       return new Response(JSON.stringify({ error: "Missing account_id" }), {
@@ -62,6 +62,7 @@ Deno.serve(async (req) => {
       account_id,
       provider: "meta_ads",
       user_id: user.id,
+      redirect_origin: redirect_origin || null,
     }));
 
     // Build Facebook OAuth URL
