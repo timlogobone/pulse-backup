@@ -155,6 +155,7 @@ export function ConnectOAuthDialog({
         const { data, error } = await supabase.functions.invoke("meta-oauth-start", {
           body: {
             account_id: currentAccount.id,
+            redirect_origin: window.location.origin,
           },
         });
 
@@ -177,7 +178,7 @@ export function ConnectOAuthDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <span className="text-2xl">{config.icon}</span>
