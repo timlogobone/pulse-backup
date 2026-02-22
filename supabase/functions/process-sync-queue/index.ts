@@ -41,6 +41,37 @@ Deno.serve(async (req) => {
     // Create admin client
     const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
+    // === AUTO-RECOVERY: Reset stuck jobs (processing > 30 min) ===
+    const { data: stuckJobs } = await supabaseAdmin
+      .from("sync_queue")
+      .select("id, provider, account_id, attempts")
+      .eq("status", "processing")
+      .lt("started_at", new Date(Date.now() - 30 * 60 * 1000).toISOString());
+
+    if (stuckJobs && stuckJobs.length > 0) {
+      console.log(`Found ${stuckJobs.length} stuck jobs, recovering...`);
+      for (const stuck of stuckJobs) {
+        const maxAttempts = 3;
+        const newStatus = (stuck.attempts || 1) >= maxAttempts ? "failed" : "pending";
+        const newAttempts = (stuck.attempts || 1) + (newStatus === "pending" ? 1 : 0);
+
+        await supabaseAdmin
+          .from("sync_queue")
+          .update({
+            status: newStatus,
+            started_at: null,
+            error_message: newStatus === "failed"
+              ? `Falhou após ${maxAttempts} tentativas (timeout)`
+              : `Recuperado automaticamente (tentativa ${newAttempts})`,
+            completed_at: newStatus === "failed" ? new Date().toISOString() : null,
+            attempts: newAttempts,
+          })
+          .eq("id", stuck.id);
+
+        console.log(`Job ${stuck.id} (${stuck.provider}): ${newStatus}`);
+      }
+    }
+
     // Get next pending job using the database function
     const { data: jobs, error: fetchError } = await supabaseAdmin
       .rpc("get_next_sync_job");
