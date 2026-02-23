@@ -77,3 +77,9 @@ verify_jwt = false
 
 [functions.generate-shipping-insights]
 verify_jwt = false
+
+[functions.sync-meta-ads-creatives]
+verify_jwt = false
+
+[functions.meta-ad-preview]
+verify_jwt = false
