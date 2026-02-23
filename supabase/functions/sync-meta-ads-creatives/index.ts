@@ -41,6 +41,7 @@ interface AdInfo {
   video_source_url: string | null;
   format: string;
   video_id: string | null;
+  effective_status: string;
 }
 
 function mapObjectType(objectType: string | undefined): string {
@@ -196,7 +197,7 @@ serve(async (req) => {
       const adAccountId = adAccount.id.startsWith("act_") ? adAccount.id : `act_${adAccount.id}`;
       console.log(`Fetching ads for ad account: ${adAccount.id}`);
 
-      const adsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/ads?fields=id,name,adset_id,adset{name},campaign_id,campaign{name},creative{id,thumbnail_url,object_type,video_id}&effective_status=["ACTIVE","PAUSED"]&limit=100&access_token=${accessToken}`;
+      const adsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/ads?fields=id,name,adset_id,adset{name},campaign_id,campaign{name},effective_status,creative{id,thumbnail_url,object_type,video_id}&effective_status=["ACTIVE","PAUSED"]&limit=100&access_token=${accessToken}`;
 
       let accountAds: any[] = [];
       try {
@@ -242,6 +243,7 @@ serve(async (req) => {
           video_source_url: videoSourceUrl,
           format,
           video_id: videoId,
+          effective_status: ad.effective_status || "UNKNOWN",
         });
       }
     }
@@ -363,30 +365,34 @@ serve(async (req) => {
     
     for (let i = 0; i < insights.length; i += batchSize) {
       const batch = insights.slice(i, i + batchSize);
-      const upsertData = batch.map(insight => ({
-        account_id: accountId,
-        ad_id: insight.ad_id,
-        ad_name: insight.ad_name,
-        adset_id: insight.adset_id,
-        adset_name: insight.adset_name,
-        campaign_id: insight.campaign_id,
-        campaign_name: insight.campaign_name,
-        date: insight.date,
-        spend: insight.spend,
-        impressions: insight.impressions,
-        clicks: insight.clicks,
-        link_clicks: insight.link_clicks,
-        landing_page_views: insight.landing_page_views,
-        purchases: insight.purchases,
-        revenue: insight.revenue,
-        reach: insight.reach,
-        video_plays: insight.video_plays,
-        video_plays_3s: insight.video_plays_3s,
-        thruplays: insight.thruplays,
-        thumbnail_url: insight.thumbnail_url,
-        video_source_url: insight.video_source_url,
-        format: insight.format,
-      }));
+      const upsertData = batch.map(insight => {
+        const adInfo = adInfoMap.get(insight.ad_id);
+        return {
+          account_id: accountId,
+          ad_id: insight.ad_id,
+          ad_name: insight.ad_name,
+          adset_id: insight.adset_id,
+          adset_name: insight.adset_name,
+          campaign_id: insight.campaign_id,
+          campaign_name: insight.campaign_name,
+          date: insight.date,
+          spend: insight.spend,
+          impressions: insight.impressions,
+          clicks: insight.clicks,
+          link_clicks: insight.link_clicks,
+          landing_page_views: insight.landing_page_views,
+          purchases: insight.purchases,
+          revenue: insight.revenue,
+          reach: insight.reach,
+          video_plays: insight.video_plays,
+          video_plays_3s: insight.video_plays_3s,
+          thruplays: insight.thruplays,
+          thumbnail_url: insight.thumbnail_url,
+          video_source_url: insight.video_source_url,
+          format: insight.format,
+          effective_status: adInfo?.effective_status || null,
+        };
+      });
 
       const { error: upsertError, count } = await supabase
         .from("meta_ad_insights")
