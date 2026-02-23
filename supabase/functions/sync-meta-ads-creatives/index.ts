@@ -116,48 +116,83 @@ async function fetchAllPages(initialUrl: string): Promise<any[]> {
   return allData;
 }
 
-// Batch fetch video source URLs and high-res pictures
+// Batch fetch video source URLs and high-res pictures using Meta Batch API
+// The Batch API allows up to 50 requests per call, drastically reducing rate-limit hits
 async function fetchVideoData(
   videoIds: string[],
   accessToken: string,
-  timeoutMs: number = 20000
+  timeoutMs: number = 25000
 ): Promise<Map<string, { source: string | null; picture: string | null }>> {
   const videoDataMap = new Map<string, { source: string | null; picture: string | null }>();
   
   if (videoIds.length === 0) return videoDataMap;
 
-  const concurrency = 5;
+  const batchSize = 50; // Meta Batch API max
   const startTime = Date.now();
 
-  for (let i = 0; i < videoIds.length; i += concurrency) {
+  for (let i = 0; i < videoIds.length; i += batchSize) {
     // Timeout guard
     if (Date.now() - startTime > timeoutMs) {
-      console.warn(`Video fetch timeout after ${i} videos (${timeoutMs}ms limit)`);
+      console.warn(`Video batch fetch timeout after ${i} videos (${timeoutMs}ms limit)`);
       break;
     }
 
-    const batch = videoIds.slice(i, i + concurrency);
-    const results = await Promise.allSettled(
-      batch.map(async (vid) => {
-        const res = await fetch(
-          `https://graph.facebook.com/v21.0/${vid}?fields=source,picture&access_token=${accessToken}`
-        );
-        const json = await res.json();
-        if (json.error) {
-          console.warn(`Video ${vid} fetch error: ${json.error.message}`);
-          return { id: vid, source: null, picture: null };
-        }
-        return { id: vid, source: json.source || null, picture: json.picture || null };
-      })
-    );
+    const batch = videoIds.slice(i, i + batchSize);
+    
+    // Build batch request body
+    const batchRequests = batch.map((vid) => ({
+      method: "GET",
+      relative_url: `${vid}?fields=source,picture`,
+    }));
 
-    for (const r of results) {
-      if (r.status === "fulfilled" && r.value) {
-        videoDataMap.set(r.value.id, {
-          source: r.value.source,
-          picture: r.value.picture,
-        });
+    try {
+      const res = await fetch(`https://graph.facebook.com/v21.0/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: `access_token=${encodeURIComponent(accessToken)}&batch=${encodeURIComponent(JSON.stringify(batchRequests))}`,
+      });
+      
+      const batchResults = await res.json();
+      
+      if (!Array.isArray(batchResults)) {
+        console.warn(`Batch API returned non-array response:`, typeof batchResults);
+        continue;
       }
+
+      for (let j = 0; j < batchResults.length; j++) {
+        const vid = batch[j];
+        const result = batchResults[j];
+        
+        if (result.code === 200) {
+          try {
+            const body = JSON.parse(result.body);
+            const source = body.source || null;
+            const picture = body.picture || null;
+            
+            if (i === 0 && j < 3) {
+              console.log(`Video ${vid}: source=${source ? 'YES(' + source.substring(0, 60) + '...)' : 'NO'}, picture=${picture ? 'YES' : 'NO'}`);
+            }
+            
+            videoDataMap.set(vid, { source, picture });
+          } catch {
+            console.warn(`Failed to parse response for video ${vid}`);
+            videoDataMap.set(vid, { source: null, picture: null });
+          }
+        } else {
+          const errorBody = result.body ? JSON.parse(result.body) : {};
+          console.warn(`Video ${vid} error (${result.code}): ${errorBody?.error?.message || 'unknown'}`);
+          videoDataMap.set(vid, { source: null, picture: null });
+        }
+      }
+      
+      console.log(`Batch ${Math.floor(i / batchSize) + 1}: processed ${batch.length} videos (total: ${videoDataMap.size})`);
+      
+      // Small delay between batch calls to be nice to rate limits
+      if (i + batchSize < videoIds.length) {
+        await new Promise(r => setTimeout(r, 500));
+      }
+    } catch (e) {
+      console.error(`Batch request error at offset ${i}:`, e);
     }
   }
 
@@ -292,7 +327,16 @@ Deno.serve(async (req) => {
 
     console.log(`Got video data for ${videoDataMap.size} videos`);
 
+    // Debug: count how many have source vs picture
+    let withSource = 0, withPicture = 0;
+    for (const [vid, vd] of videoDataMap) {
+      if (vd.source) withSource++;
+      if (vd.picture) withPicture++;
+    }
+    console.log(`Video data breakdown: ${withSource} with source, ${withPicture} with picture`);
+
     // Map video data back to ad info
+    let mappedCount = 0;
     for (const [, adInfo] of adInfoMap) {
       if (adInfo.video_id && videoDataMap.has(adInfo.video_id)) {
         const vd = videoDataMap.get(adInfo.video_id)!;
@@ -301,8 +345,10 @@ Deno.serve(async (req) => {
         if (vd.picture) {
           adInfo.thumbnail_url = vd.picture;
         }
+        if (vd.source) mappedCount++;
       }
     }
+    console.log(`Mapped video_source_url to ${mappedCount} ads`);
 
     // Step 3: Fetch insights in date chunks
     const dateChunks = getDateChunks(dateFrom, dateTo, 7);
