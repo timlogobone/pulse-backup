@@ -57,27 +57,27 @@ export function CreativeMediaContent({
     );
   }
 
-  // 2) Video without source - show thumbnail with play icon
+  // 2) Video without source - show thumbnail full size with play overlay
   if (isVideo) {
+    const thumbSrc = creative.thumbnail_url || creative.image_url;
     return (
       <MediaWrapper>
-        <div className="relative w-full h-full">
-          {creative.thumbnail_url ? (
-            <img src={creative.thumbnail_url} alt={creative.ad_name} className="w-full h-full object-contain" />
+        <div className="relative w-full h-full bg-black">
+          {thumbSrc ? (
+            <img 
+              src={thumbSrc} 
+              alt={creative.ad_name} 
+              className={cn("object-contain", fillContainer ? "max-w-full max-h-full mx-auto" : "w-full h-full")} 
+            />
           ) : (
             <div className="w-full h-full flex items-center justify-center bg-muted">
               <Play className="h-16 w-16 text-muted-foreground/50" />
             </div>
           )}
-          {videoError && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
-              <div className="bg-white/20 backdrop-blur-sm rounded-full p-6 mb-4">
-                <Play className="h-12 w-12 text-white" />
-              </div>
-              <p className="text-white/80 text-sm text-center px-4">Vídeo indisponível</p>
-              <p className="text-white/60 text-xs text-center px-4 mt-1">A URL do vídeo pode ter expirado. Re-sincronize os criativos.</p>
-            </div>
-          )}
+          <div className="absolute bottom-3 left-3 right-3 flex items-center gap-2 bg-black/60 backdrop-blur-sm rounded-lg px-3 py-2">
+            <Play className="h-4 w-4 text-white/80 shrink-0" />
+            <p className="text-white/80 text-xs">Pré-visualização de vídeo. Re-sincronize para atualizar a thumbnail.</p>
+          </div>
         </div>
       </MediaWrapper>
     );

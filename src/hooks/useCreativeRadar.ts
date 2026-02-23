@@ -3,6 +3,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
 import { subDays, format, startOfDay, endOfDay } from "date-fns";
 
+/**
+ * Upgrade Meta CDN thumbnail URL from 64x64 to 720x720.
+ * The `stp` query param contains resolution like `p64x64`.
+ */
+function upgradeThumbResolution(url: string | null): string | null {
+  if (!url) return null;
+  return url.replace(/p\d+x\d+/g, 'p720x720');
+}
+
 export interface Creative {
   ad_id: string;
   ad_name: string;
@@ -195,7 +204,7 @@ export function useCreativeRadar(options: UseCreativeRadarOptions = {}) {
             campaign_name: row.campaign_name || "",
             format: row.format,
             template_tag: row.template_tag,
-            thumbnail_url: row.thumbnail_url,
+            thumbnail_url: upgradeThumbResolution(row.thumbnail_url),
             video_source_url: row.video_source_url || null,
             image_url: row.image_url || null,
             effective_status: row.effective_status || null,
