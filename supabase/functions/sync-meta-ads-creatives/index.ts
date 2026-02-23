@@ -27,6 +27,7 @@ interface AdInsight {
   thruplays: number;
   thumbnail_url: string | null;
   video_source_url: string | null;
+  image_url: string | null;
   format: string;
 }
 
@@ -39,6 +40,7 @@ interface AdInfo {
   campaign_name: string;
   thumbnail_url: string | null;
   video_source_url: string | null;
+  image_url: string | null;
   format: string;
   video_id: string | null;
   effective_status: string;
@@ -197,7 +199,7 @@ serve(async (req) => {
       const adAccountId = adAccount.id.startsWith("act_") ? adAccount.id : `act_${adAccount.id}`;
       console.log(`Fetching ads for ad account: ${adAccount.id}`);
 
-      const adsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/ads?fields=id,name,adset_id,adset{name},campaign_id,campaign{name},effective_status,creative{id,thumbnail_url,object_type,video_id}&effective_status=["ACTIVE","PAUSED"]&limit=100&access_token=${accessToken}`;
+      const adsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/ads?fields=id,name,adset_id,adset{name},campaign_id,campaign{name},effective_status,creative{id,thumbnail_url,object_type,video_id,image_url}&thumbnail_width=720&thumbnail_height=720&effective_status=["ACTIVE","PAUSED"]&limit=100&access_token=${accessToken}`;
 
       let accountAds: any[] = [];
       try {
@@ -214,19 +216,21 @@ serve(async (req) => {
         let thumbnailUrl = creative?.thumbnail_url || null;
         const format = mapObjectType(creative?.object_type);
         const videoId = creative?.video_id || null;
-
-        if (thumbnailUrl) {
-          thumbnailUrl = thumbnailUrl.replace(/\/p\d+x\d+\//g, '/p720x720/');
-        }
+        const imageUrl = creative?.image_url || null;
 
         let videoSourceUrl: string | null = null;
         if (videoId) {
           try {
             const videoRes = await fetch(
-              `https://graph.facebook.com/v21.0/${videoId}?fields=source&access_token=${accessToken}`
+              `https://graph.facebook.com/v21.0/${videoId}?fields=source,picture&access_token=${accessToken}`
             );
             const videoData = await videoRes.json();
             videoSourceUrl = videoData.source || null;
+            // Use video picture as high-res thumbnail fallback
+            if (videoData.picture && (!thumbnailUrl || thumbnailUrl.includes('p64x64'))) {
+              thumbnailUrl = videoData.picture;
+            }
+            console.log(`  Video ${videoId}: source=${videoSourceUrl ? 'YES' : 'NO'}, picture=${videoData.picture ? 'YES' : 'NO'}`);
           } catch (e) {
             console.warn(`Failed to fetch video source for ${videoId}:`, e);
           }
@@ -241,6 +245,7 @@ serve(async (req) => {
           campaign_name: ad.campaign?.name || "",
           thumbnail_url: thumbnailUrl,
           video_source_url: videoSourceUrl,
+          image_url: imageUrl,
           format,
           video_id: videoId,
           effective_status: ad.effective_status || "UNKNOWN",
@@ -351,6 +356,7 @@ serve(async (req) => {
           thruplays: parseInt(thruplays) || 0,
           thumbnail_url: adInfo?.thumbnail_url || null,
           video_source_url: adInfo?.video_source_url || null,
+          image_url: adInfo?.image_url || null,
           format: adInfo?.format || "image",
         });
       }
@@ -389,6 +395,7 @@ serve(async (req) => {
           thruplays: insight.thruplays,
           thumbnail_url: insight.thumbnail_url,
           video_source_url: insight.video_source_url,
+          image_url: (insight as any).image_url || null,
           format: insight.format,
           effective_status: adInfo?.effective_status || null,
         };
