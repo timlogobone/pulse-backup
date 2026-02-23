@@ -38,8 +38,27 @@ export function CreativeMediaContent({
     return <AspectRatio ratio={ratio}>{children}</AspectRatio>;
   };
 
-  // 1) Native mp4 player for videos
-  if (isVideo && hasVideoSource && !videoError) {
+  const isFacebookEmbed = isVideo && creative.video_source_url?.includes("facebook.com/video/embed");
+  const isDirectVideo = isVideo && hasVideoSource && !isFacebookEmbed;
+
+  // 1a) Facebook embed player for videos without direct .mp4 source
+  if (isFacebookEmbed && !videoError) {
+    return (
+      <MediaWrapper ratio={16 / 9}>
+        <iframe
+          src={creative.video_source_url!}
+          className={cn("border-0", fillContainer ? "w-full h-full" : "w-full h-full")}
+          allow="autoplay; fullscreen"
+          allowFullScreen
+          title={creative.ad_name}
+          onError={() => setVideoError(true)}
+        />
+      </MediaWrapper>
+    );
+  }
+
+  // 1b) Native mp4 player for videos with direct source
+  if (isDirectVideo && !videoError) {
     return (
       <MediaWrapper>
         <video

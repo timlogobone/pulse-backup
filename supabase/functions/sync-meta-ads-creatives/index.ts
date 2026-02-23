@@ -338,14 +338,23 @@ Deno.serve(async (req) => {
     // Map video data back to ad info
     let mappedCount = 0;
     for (const [, adInfo] of adInfoMap) {
-      if (adInfo.video_id && videoDataMap.has(adInfo.video_id)) {
-        const vd = videoDataMap.get(adInfo.video_id)!;
-        adInfo.video_source_url = vd.source;
-        // Use high-res picture from video endpoint as thumbnail if available
-        if (vd.picture) {
-          adInfo.thumbnail_url = vd.picture;
+      if (adInfo.video_id) {
+        if (videoDataMap.has(adInfo.video_id)) {
+          const vd = videoDataMap.get(adInfo.video_id)!;
+          if (vd.source) {
+            adInfo.video_source_url = vd.source;
+            mappedCount++;
+          }
+          // Use high-res picture from video endpoint as thumbnail if available
+          if (vd.picture) {
+            adInfo.thumbnail_url = vd.picture;
+          }
         }
-        if (vd.source) mappedCount++;
+        // Fallback: if no direct .mp4 source, use Facebook embed player URL
+        if (!adInfo.video_source_url) {
+          adInfo.video_source_url = `https://www.facebook.com/video/embed?video_id=${adInfo.video_id}`;
+          console.log(`Video ${adInfo.video_id}: using embed fallback`);
+        }
       }
     }
     console.log(`Mapped video_source_url to ${mappedCount} ads`);
