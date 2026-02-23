@@ -62,16 +62,6 @@ function mapObjectType(objectType: string | undefined): string {
   }
 }
 
-/**
- * Upgrade Meta CDN thumbnail URL from 64x64 to 720x720.
- * The `stp` query param contains resolution like `p64x64`.
- */
-function upgradeThumbResolution(url: string | null): string | null {
-  if (!url) return null;
-  // Replace p64x64 with p720x720 in the stp parameter
-  return url.replace(/p\d+x\d+/g, 'p720x720');
-}
-
 // Split date range into smaller chunks (max 7 days each)
 function getDateChunks(dateFrom: string, dateTo: string, chunkDays: number = 7): Array<{from: string, to: string}> {
   const chunks: Array<{from: string, to: string}> = [];
@@ -124,6 +114,54 @@ async function fetchAllPages(initialUrl: string): Promise<any[]> {
   }
   
   return allData;
+}
+
+// Batch fetch video source URLs and high-res pictures
+async function fetchVideoData(
+  videoIds: string[],
+  accessToken: string,
+  timeoutMs: number = 20000
+): Promise<Map<string, { source: string | null; picture: string | null }>> {
+  const videoDataMap = new Map<string, { source: string | null; picture: string | null }>();
+  
+  if (videoIds.length === 0) return videoDataMap;
+
+  const concurrency = 5;
+  const startTime = Date.now();
+
+  for (let i = 0; i < videoIds.length; i += concurrency) {
+    // Timeout guard
+    if (Date.now() - startTime > timeoutMs) {
+      console.warn(`Video fetch timeout after ${i} videos (${timeoutMs}ms limit)`);
+      break;
+    }
+
+    const batch = videoIds.slice(i, i + concurrency);
+    const results = await Promise.allSettled(
+      batch.map(async (vid) => {
+        const res = await fetch(
+          `https://graph.facebook.com/v21.0/${vid}?fields=source,picture&access_token=${accessToken}`
+        );
+        const json = await res.json();
+        if (json.error) {
+          console.warn(`Video ${vid} fetch error: ${json.error.message}`);
+          return { id: vid, source: null, picture: null };
+        }
+        return { id: vid, source: json.source || null, picture: json.picture || null };
+      })
+    );
+
+    for (const r of results) {
+      if (r.status === "fulfilled" && r.value) {
+        videoDataMap.set(r.value.id, {
+          source: r.value.source,
+          picture: r.value.picture,
+        });
+      }
+    }
+  }
+
+  return videoDataMap;
 }
 
 Deno.serve(async (req) => {
@@ -197,17 +235,14 @@ Deno.serve(async (req) => {
     console.log(`Date range: ${dateFrom} to ${dateTo}`);
 
     // Step 1: Fetch all ads with creative info from ALL ad accounts
-    // NOTE: We do NOT fetch individual video sources (too slow, causes timeouts, and token often lacks permissions)
-    // Instead, we upgrade the thumbnail URL resolution from 64x64 to 720x720
     const adInfoMap = new Map<string, AdInfo>();
 
     for (const adAccount of adAccountIds) {
       const adAccountId = adAccount.id.startsWith("act_") ? adAccount.id : `act_${adAccount.id}`;
       console.log(`Fetching ads for ad account: ${adAccount.id}`);
 
-      // Request creative with image_url (works for single-image ads)
-      // Also request effective_status to know the real delivery status
-      const adsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/ads?fields=id,name,adset_id,adset{name},campaign_id,campaign{name},effective_status,creative{id,thumbnail_url,object_type,video_id,image_url}&effective_status=["ACTIVE","PAUSED"]&limit=100&access_token=${accessToken}`;
+      // Request creative with image_url, thumbnail_url with thumbnail_width for higher res
+      const adsUrl = `https://graph.facebook.com/v21.0/${adAccountId}/ads?fields=id,name,adset_id,adset{name},campaign_id,campaign{name},effective_status,creative{id,thumbnail_url,object_type,video_id,image_url}&thumbnail_width=720&effective_status=["ACTIVE","PAUSED"]&limit=100&access_token=${accessToken}`;
 
       let accountAds: any[] = [];
       try {
@@ -221,11 +256,9 @@ Deno.serve(async (req) => {
 
       for (const ad of accountAds) {
         const creative = ad.creative;
-        // Upgrade thumbnail from 64x64 to 720x720 by replacing in URL
-        const thumbnailUrl = upgradeThumbResolution(creative?.thumbnail_url || null);
+        const thumbnailUrl = creative?.thumbnail_url || null;
         const format = mapObjectType(creative?.object_type);
         const videoId = creative?.video_id || null;
-        // image_url from creative works for single-image ads
         const imageUrl = creative?.image_url || null;
 
         adInfoMap.set(ad.id, {
@@ -236,7 +269,7 @@ Deno.serve(async (req) => {
           campaign_id: ad.campaign_id,
           campaign_name: ad.campaign?.name || "",
           thumbnail_url: thumbnailUrl,
-          video_source_url: null, // Not fetching individually to avoid timeouts
+          video_source_url: null,
           image_url: imageUrl,
           format,
           video_id: videoId,
@@ -247,7 +280,31 @@ Deno.serve(async (req) => {
 
     console.log(`Found ${adInfoMap.size} ads with metadata`);
 
-    // Step 2: Fetch insights in date chunks
+    // Step 2: Fetch video source URLs and high-res pictures for video ads
+    const videoIds = new Set<string>();
+    for (const [, adInfo] of adInfoMap) {
+      if (adInfo.video_id) videoIds.add(adInfo.video_id);
+    }
+
+    console.log(`Fetching source/picture for ${videoIds.size} unique videos`);
+
+    const videoDataMap = await fetchVideoData(Array.from(videoIds), accessToken, 20000);
+
+    console.log(`Got video data for ${videoDataMap.size} videos`);
+
+    // Map video data back to ad info
+    for (const [, adInfo] of adInfoMap) {
+      if (adInfo.video_id && videoDataMap.has(adInfo.video_id)) {
+        const vd = videoDataMap.get(adInfo.video_id)!;
+        adInfo.video_source_url = vd.source;
+        // Use high-res picture from video endpoint as thumbnail if available
+        if (vd.picture) {
+          adInfo.thumbnail_url = vd.picture;
+        }
+      }
+    }
+
+    // Step 3: Fetch insights in date chunks
     const dateChunks = getDateChunks(dateFrom, dateTo, 7);
     console.log(`Split date range into ${dateChunks.length} chunks`);
 
@@ -417,6 +474,7 @@ Deno.serve(async (req) => {
         recordsSynced,
         totalAds: adInfoMap.size,
         totalInsights: insights.length,
+        videosProcessed: videoDataMap.size,
         recordsCleaned: deletedCount || 0,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
