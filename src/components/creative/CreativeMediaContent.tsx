@@ -60,6 +60,26 @@ export function CreativeMediaContent({
   // 2) Video without source - show thumbnail full size with play overlay
   if (isVideo) {
     const thumbSrc = creative.thumbnail_url || creative.image_url;
+    if (fillContainer) {
+      return (
+        <div className="relative w-full h-full flex items-center justify-center bg-black">
+          {thumbSrc ? (
+            <img 
+              src={thumbSrc} 
+              alt={creative.ad_name} 
+              className="max-w-full max-h-full object-contain"
+              style={{ minHeight: 0 }}
+            />
+          ) : (
+            <Play className="h-16 w-16 text-muted-foreground/50" />
+          )}
+          <div className="absolute bottom-3 left-3 right-3 flex items-center gap-2 bg-black/60 backdrop-blur-sm rounded-lg px-3 py-2">
+            <Play className="h-4 w-4 text-white/80 shrink-0" />
+            <p className="text-white/80 text-xs">Vídeo sem source .mp4. Exibindo thumbnail.</p>
+          </div>
+        </div>
+      );
+    }
     return (
       <MediaWrapper>
         <div className="relative w-full h-full bg-black">
@@ -67,7 +87,7 @@ export function CreativeMediaContent({
             <img 
               src={thumbSrc} 
               alt={creative.ad_name} 
-              className={cn("object-contain", fillContainer ? "max-w-full max-h-full mx-auto" : "w-full h-full")} 
+              className="w-full h-full object-contain" 
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center bg-muted">
@@ -76,7 +96,7 @@ export function CreativeMediaContent({
           )}
           <div className="absolute bottom-3 left-3 right-3 flex items-center gap-2 bg-black/60 backdrop-blur-sm rounded-lg px-3 py-2">
             <Play className="h-4 w-4 text-white/80 shrink-0" />
-            <p className="text-white/80 text-xs">Pré-visualização de vídeo. Re-sincronize para atualizar a thumbnail.</p>
+            <p className="text-white/80 text-xs">Vídeo sem source .mp4. Exibindo thumbnail.</p>
           </div>
         </div>
       </MediaWrapper>
