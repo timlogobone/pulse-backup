@@ -45,10 +45,10 @@ export function CreativeMediaContent({
   if (isFacebookEmbed && !videoError) {
     if (fillContainer) {
       return (
-        <div className="w-full h-full">
+        <div className="relative w-full h-full bg-black overflow-hidden">
           <iframe
             src={creative.video_source_url!}
-            className="border-0 w-full h-full"
+            className="absolute inset-0 w-full h-full border-0"
             allow="autoplay; fullscreen"
             allowFullScreen
             title={creative.ad_name}
@@ -58,7 +58,7 @@ export function CreativeMediaContent({
       );
     }
     return (
-      <div className="relative w-full" style={{ paddingBottom: "56.25%" }}>
+      <div className="relative w-full" style={{ paddingBottom: "177.78%" }}>
         <iframe
           src={creative.video_source_url!}
           className="absolute inset-0 w-full h-full border-0"

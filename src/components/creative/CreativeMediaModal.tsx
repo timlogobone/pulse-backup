@@ -83,8 +83,7 @@ export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaM
 
         <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
           {/* Left Column - Preview */}
-          <div className="md:w-3/5 flex-1 min-h-0 flex flex-col overflow-hidden">
-            <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center bg-black">
+          <div className="md:w-3/5 min-h-0 overflow-hidden relative bg-black">
               <CreativeMediaContent
                 creative={creative}
                 accountId={currentAccount?.id}
@@ -92,7 +91,6 @@ export function CreativeMediaModal({ isOpen, onClose, creative }: CreativeMediaM
                 fallbackIcon={FormatIcon}
                 fillContainer
               />
-            </div>
           </div>
 
           {/* Right Column - Metrics */}
