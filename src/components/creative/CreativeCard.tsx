@@ -88,9 +88,9 @@ export function CreativeCard({
           <div 
             className="relative w-16 h-16 shrink-0 rounded-md overflow-hidden bg-muted"
           >
-            {creative.thumbnail_url ? (
+            {(creative.image_url || creative.thumbnail_url) ? (
               <img
-                src={creative.thumbnail_url}
+                src={creative.image_url || creative.thumbnail_url!}
                 alt={creative.ad_name}
                 className="w-full h-full object-cover"
               />

@@ -1027,6 +1027,7 @@ export type Database = {
           effective_status: string | null
           format: string | null
           id: string
+          image_url: string | null
           impressions: number | null
           landing_page_views: number | null
           link_clicks: number | null
@@ -1055,6 +1056,7 @@ export type Database = {
           effective_status?: string | null
           format?: string | null
           id?: string
+          image_url?: string | null
           impressions?: number | null
           landing_page_views?: number | null
           link_clicks?: number | null
@@ -1083,6 +1085,7 @@ export type Database = {
           effective_status?: string | null
           format?: string | null
           id?: string
+          image_url?: string | null
           impressions?: number | null
           landing_page_views?: number | null
           link_clicks?: number | null
