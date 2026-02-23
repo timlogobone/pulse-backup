@@ -151,7 +151,7 @@ Deno.serve(async (req) => {
       .select("credentials, settings")
       .eq("account_id", accountId)
       .eq("provider", "meta_ads")
-      .in("status", ["connected", "syncing"])
+      .in("status", ["connected", "syncing", "error"])
       .maybeSingle();
 
     if (integrationError || !integration) {
