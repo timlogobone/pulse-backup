@@ -38,9 +38,21 @@ export function CreativeMediaContent({
     return <AspectRatio ratio={ratio}>{children}</AspectRatio>;
   };
 
+  // Convert old embed URL to modern plugins format on-the-fly
+  const resolvedVideoUrl = (() => {
+    const url = creative.video_source_url;
+    if (!url) return url;
+    if (url.includes("facebook.com/video/embed")) {
+      const match = url.match(/video_id=(\d+)/);
+      if (match) {
+        return `https://www.facebook.com/plugins/video.php?href=https://www.facebook.com/facebook/videos/${match[1]}/&show_text=false&autoplay=false`;
+      }
+    }
+    return url;
+  })();
+
   const isFacebookEmbed = isVideo && (
-    creative.video_source_url?.includes("facebook.com/video/embed") ||
-    creative.video_source_url?.includes("facebook.com/plugins/video")
+    resolvedVideoUrl?.includes("facebook.com/plugins/video")
   );
   const isDirectVideo = isVideo && hasVideoSource && !isFacebookEmbed;
 
@@ -50,7 +62,7 @@ export function CreativeMediaContent({
       return (
         <div className="w-full h-full bg-black">
           <iframe
-            src={creative.video_source_url!}
+            src={resolvedVideoUrl!}
             className="w-full h-full border-0"
             allow="autoplay; fullscreen"
             allowFullScreen
@@ -65,7 +77,7 @@ export function CreativeMediaContent({
     return (
       <div className="relative w-full" style={{ paddingBottom: "177.78%" }}>
         <iframe
-          src={creative.video_source_url!}
+          src={resolvedVideoUrl!}
           className="absolute inset-0 w-full h-full border-0"
           allow="autoplay; fullscreen"
           allowFullScreen
