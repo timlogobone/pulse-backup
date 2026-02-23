@@ -44,18 +44,25 @@ Deno.serve(async (req) => {
     // === AUTO-RECOVERY: Reset stuck jobs (processing > 30 min) ===
     const { data: stuckJobs } = await supabaseAdmin
       .from("sync_queue")
-      .select("id, provider, account_id, attempts")
+      .select("id, provider, account_id, attempts, date_from, date_to")
       .eq("status", "processing")
       .lt("started_at", new Date(Date.now() - 30 * 60 * 1000).toISOString());
 
     if (stuckJobs && stuckJobs.length > 0) {
       console.log(`Found ${stuckJobs.length} stuck jobs, recovering...`);
+      
+      // First, clean up old failed/completed jobs to avoid unique constraint conflicts
+      await supabaseAdmin
+        .from("sync_queue")
+        .delete()
+        .in("status", ["failed", "completed"]);
+      
       for (const stuck of stuckJobs) {
         const maxAttempts = 3;
         const newStatus = (stuck.attempts || 1) >= maxAttempts ? "failed" : "pending";
         const newAttempts = (stuck.attempts || 1) + (newStatus === "pending" ? 1 : 0);
 
-        await supabaseAdmin
+        const { error: updateError } = await supabaseAdmin
           .from("sync_queue")
           .update({
             status: newStatus,
@@ -68,7 +75,14 @@ Deno.serve(async (req) => {
           })
           .eq("id", stuck.id);
 
-        console.log(`Job ${stuck.id} (${stuck.provider}): ${newStatus}`);
+        if (updateError) {
+          console.error(`Failed to recover job ${stuck.id}: ${updateError.message}`);
+          // Fallback: delete the stuck job so it can be recreated
+          await supabaseAdmin.from("sync_queue").delete().eq("id", stuck.id);
+          console.log(`Job ${stuck.id} (${stuck.provider}): deleted (constraint conflict)`);
+        } else {
+          console.log(`Job ${stuck.id} (${stuck.provider}): ${newStatus}`);
+        }
       }
     }
 
