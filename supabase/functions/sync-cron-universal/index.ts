@@ -529,6 +529,92 @@ Deno.serve(async (req) => {
       }
     }
 
+    // === DAILY CREATIVE SYNC ===
+    // Trigger sync-meta-ads-creatives once daily for all accounts with meta_ads
+    const currentHour = new Date().getUTCHours();
+    // Run between 8-9 UTC (5-6 AM BRT) - only on first cron run of the day
+    if (currentHour >= 8 && currentHour < 9) {
+      console.log("\n=== DAILY CREATIVE SYNC CHECK ===");
+      
+      const metaIntegrations = integrations.filter(i => i.provider === "meta_ads" && i.initial_sync_complete);
+      
+      for (const integration of metaIntegrations) {
+        try {
+          // Check if creative sync already ran today by looking at settings
+          const { data: intData } = await supabaseAdmin
+            .from("account_integrations")
+            .select("settings")
+            .eq("id", integration.id)
+            .single();
+          
+          const settings = (intData?.settings || {}) as Record<string, any>;
+          const lastCreativeSync = settings.last_creative_sync_date;
+          const today = getToday();
+          
+          if (lastCreativeSync === today) {
+            console.log(`Creative sync already ran today for account ${integration.account_id}, skipping`);
+            continue;
+          }
+          
+          console.log(`Triggering creative sync for account ${integration.account_id}`);
+          
+          // Call sync-meta-ads-creatives directly (it's lightweight enough)
+          const syncUrl = `${SUPABASE_URL}/functions/v1/sync-meta-ads-creatives`;
+          const dateFrom = getDaysAgo(30);
+          const dateTo = getToday();
+          
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 240000); // 4 min timeout
+          
+          try {
+            const response = await fetch(syncUrl, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+              },
+              body: JSON.stringify({
+                accountId: integration.account_id,
+                dateFrom,
+                dateTo,
+              }),
+              signal: controller.signal,
+            });
+            clearTimeout(timeoutId);
+            
+            if (response.ok) {
+              const result = await response.json();
+              console.log(`Creative sync done: ${result.recordsSynced} records for ${integration.account_id}`);
+              
+              // Mark as synced today
+              await supabaseAdmin
+                .from("account_integrations")
+                .update({
+                  settings: { ...settings, last_creative_sync_date: today },
+                })
+                .eq("id", integration.id);
+            } else {
+              const errText = await response.text();
+              console.error(`Creative sync failed for ${integration.account_id}: ${errText}`);
+            }
+          } catch (e) {
+            clearTimeout(timeoutId);
+            console.error(`Creative sync error for ${integration.account_id}:`, e);
+          }
+          
+          results.push({
+            provider: "meta_ads_creatives",
+            account_id: integration.account_id,
+            action: "creative_sync",
+            success: true,
+            details: "Daily creative sync triggered",
+          });
+        } catch (e) {
+          console.error(`Creative sync setup error:`, e);
+        }
+      }
+    }
+
     console.log("\n=== SYNC-CRON-UNIVERSAL COMPLETED ===");
     console.log(`Duration: ${Date.now() - startTime}ms`);
     console.log(`Results: ${results.length} integrations processed`);

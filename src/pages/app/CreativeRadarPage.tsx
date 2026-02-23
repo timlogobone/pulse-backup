@@ -100,9 +100,9 @@ export default function CreativeRadarPage() {
       );
     }
     
-    // Filter only active (with spend in period)
+    // Filter only truly active (campaign + adset + ad all active via effective_status)
     if (showOnlyWithSpend) {
-      result = result.filter(c => c.spend > 0);
+      result = result.filter(c => c.effective_status === 'ACTIVE');
     }
     
     // Filter by format

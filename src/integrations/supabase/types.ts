@@ -1024,6 +1024,7 @@ export type Database = {
           clicks: number | null
           created_at: string
           date: string
+          effective_status: string | null
           format: string | null
           id: string
           impressions: number | null
@@ -1051,6 +1052,7 @@ export type Database = {
           clicks?: number | null
           created_at?: string
           date: string
+          effective_status?: string | null
           format?: string | null
           id?: string
           impressions?: number | null
@@ -1078,6 +1080,7 @@ export type Database = {
           clicks?: number | null
           created_at?: string
           date?: string
+          effective_status?: string | null
           format?: string | null
           id?: string
           impressions?: number | null
