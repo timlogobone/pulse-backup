@@ -43,17 +43,31 @@ export function CreativeMediaContent({
 
   // 1a) Facebook embed player for videos without direct .mp4 source
   if (isFacebookEmbed && !videoError) {
+    if (fillContainer) {
+      return (
+        <div className="w-full h-full">
+          <iframe
+            src={creative.video_source_url!}
+            className="border-0 w-full h-full"
+            allow="autoplay; fullscreen"
+            allowFullScreen
+            title={creative.ad_name}
+            onError={() => setVideoError(true)}
+          />
+        </div>
+      );
+    }
     return (
-      <MediaWrapper ratio={16 / 9}>
+      <div className="relative w-full" style={{ paddingBottom: "56.25%" }}>
         <iframe
           src={creative.video_source_url!}
-          className={cn("border-0", fillContainer ? "w-full h-full" : "w-full h-full")}
+          className="absolute inset-0 w-full h-full border-0"
           allow="autoplay; fullscreen"
           allowFullScreen
           title={creative.ad_name}
           onError={() => setVideoError(true)}
         />
-      </MediaWrapper>
+      </div>
     );
   }
 
