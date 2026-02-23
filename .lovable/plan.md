@@ -1,46 +1,75 @@
 
+# Fix Creative Radar: Thumbnails and Video Player
 
-## Plano: Melhorar Mídia dos Criativos no Creative Radar
+## Problem
+1. **Thumbnails not showing**: The frontend `upgradeThumbResolution` regex replaces `p64x64` with `p720x720` in Meta CDN URLs. Meta's CDN rejects the altered resolution, returning broken images -- so nothing displays.
+2. **Video player empty in modal**: The `video_source_url` column is NULL for all 1302 video ads because the edge function never fetches it. Without a video URL, the modal shows nothing.
+3. **Missing image_url**: Only 36 of 1897 records have `image_url` populated.
 
-### Problema Atual
-1. **Thumbnails minúsculas (64x64px)** - A API do Meta retorna thumbnails de 64x64 por padrão. O código tenta trocar a resolução via regex mas o padrão não corresponde ao formato real da URL.
-2. **video_source_url sempre NULL** - O código busca o vídeo mas não está salvando corretamente ou as URLs expiram.
-3. **Sem image_url para anúncios de imagem** - Não temos a URL da imagem em tamanho real, apenas a thumbnail minúscula.
-4. **Modal mostra iframe do Meta** - Experiência ruim (como mostrado no print), ao invés de exibir a mídia diretamente.
+## Root Cause
+The edge function requests `creative{thumbnail_url,video_id,image_url}` as nested fields but:
+- Never calls `GET /<VIDEO_ID>?fields=source,picture` to get the actual video URL and high-res thumbnail (as the PDF instructs)
+- The frontend then breaks the only available URL (thumbnail) by altering its resolution parameter
 
-### Solucao
+## Plan
 
-#### 1. Banco de Dados - Nova coluna `image_url`
-- Adicionar coluna `image_url TEXT` na tabela `meta_ad_insights` para armazenar a URL da imagem em tamanho real dos anuncios de imagem/carousel.
+### Step 1: Fix Frontend (immediate thumbnail display)
+**File: `src/hooks/useCreativeRadar.ts`**
+- Remove the `upgradeThumbResolution` function entirely
+- Use thumbnail URLs as-is from the database (the 64x64 thumbnails will display small but at least they'll show)
+- This fixes the card thumbnails immediately
 
-#### 2. Edge Function `sync-meta-ads-creatives` - Buscar mídias corretas
-- **Thumbnails em alta resolucao**: Ao buscar os ads, solicitar o `creative` com `thumbnail_width=720` e `thumbnail_height=720` como parametros da query, OU buscar cada creative individualmente com esses parametros. Alternativa mais simples: usar o campo `image_url` do creative para imagens.
-- **Adicionar campo `image_url`** na query de ads: `creative{id,thumbnail_url,object_type,video_id,image_url}` - o `image_url` retorna a imagem em tamanho real para anuncios de imagem.
-- **Video source URL**: Garantir que a busca do video source (`GET /{video-id}?fields=source,picture`) funcione e que o resultado seja salvo corretamente. Adicionar logs de debug.
-- **Fallback para thumbnail**: Para videos, usar `picture` do video endpoint como thumbnail em alta resolucao.
+### Step 2: Update Edge Function to fetch video source and high-res picture
+**File: `supabase/functions/sync-meta-ads-creatives/index.ts`**
 
-#### 3. Hook `useCreativeRadar` - Incluir novo campo
-- Adicionar `image_url` ao tipo `Creative` e mapear no aggregador.
+Following the PDF guidance, after collecting all ads with `video_id`:
+1. Collect unique `video_id` values from video ads
+2. Batch-fetch `GET /<VIDEO_ID>?fields=source,picture` for each video (with concurrency limit of 5 at a time to avoid timeouts)
+3. Store `source` as `video_source_url` and `picture` as a high-res thumbnail
+4. Add a timeout guard (max 20 seconds for video fetching) to prevent function-level timeouts
+5. Request `thumbnail_width=720` in the main creative fields request for natively higher-res thumbnails
 
-#### 4. Modal `CreativeMediaContent` - Exibir midia diretamente
-- **Videos**: Priorizar `video_source_url` para player nativo HTML5. Remover fallback para iframe do Meta preview.
-- **Imagens**: Usar `image_url` (tamanho real) ao inves de `thumbnail_url` (64px).
-- **Card de listagem (`CreativeCard`)**: Usar `image_url` como fallback quando `thumbnail_url` nao estiver boa.
+### Step 3: Update CreativeMediaContent for better fallback
+**File: `src/components/creative/CreativeMediaContent.tsx`**
+- For video ads with `video_source_url`: show native HTML5 video player (already implemented)
+- For video ads without `video_source_url`: show thumbnail with play overlay and message (already implemented, will now work since URLs are no longer broken)
+- For image/carousel ads: show `image_url` or `thumbnail_url` (already implemented)
 
-### Detalhes Tecnicos
+## Technical Details
 
-**Campos da API Meta a utilizar:**
-- `creative{id,thumbnail_url,object_type,video_id,image_url}` - `image_url` retorna imagem em tamanho real
-- `GET /{video-id}?fields=source,picture` - `source` = URL mp4 direta, `picture` = thumbnail do video em boa resolucao
+### Edge Function Video Fetch (new logic)
+```typescript
+// Collect video IDs
+const videoIds = new Set<string>();
+for (const [, adInfo] of adInfoMap) {
+  if (adInfo.video_id) videoIds.add(adInfo.video_id);
+}
 
-**Arquivos a modificar:**
-1. `supabase/migrations/` - Nova migracao adicionando coluna `image_url`
-2. `supabase/functions/sync-meta-ads-creatives/index.ts` - Buscar e salvar `image_url`, melhorar fetch de video source
-3. `src/integrations/supabase/types.ts` - Sera atualizado automaticamente
-4. `src/hooks/useCreativeRadar.ts` - Adicionar `image_url` ao tipo Creative
-5. `src/components/creative/CreativeMediaContent.tsx` - Usar `image_url` para imagens e priorizar video nativo
-6. `src/components/creative/CreativeCard.tsx` - Usar `image_url` como fallback para thumbnail no card
-7. `src/components/creative/CreativeMediaModal.tsx` - Simplificar, remover dependencia de iframe preview
+// Batch fetch video source and picture (max 5 concurrent)
+const videoDataMap = new Map();
+const videoIdArray = Array.from(videoIds);
+for (let i = 0; i < videoIdArray.length; i += 5) {
+  const batch = videoIdArray.slice(i, i + 5);
+  const results = await Promise.allSettled(
+    batch.map(async (vid) => {
+      const res = await fetch(
+        `https://graph.facebook.com/v21.0/${vid}?fields=source,picture&access_token=${accessToken}`
+      );
+      const json = await res.json();
+      return { id: vid, source: json.source, picture: json.picture };
+    })
+  );
+  for (const r of results) {
+    if (r.status === "fulfilled" && r.value) {
+      videoDataMap.set(r.value.id, r.value);
+    }
+  }
+}
 
-**Apos deploy:** Sera necessario re-sincronizar os criativos para popular os novos campos (`image_url` e `video_source_url` corrigido).
+// Then map video data back to adInfoMap entries
+```
 
+### Impact
+- Card thumbnails will show immediately (step 1)
+- After a re-sync, video ads will have native player in modal
+- Video thumbnails will be high-res from the `picture` field
