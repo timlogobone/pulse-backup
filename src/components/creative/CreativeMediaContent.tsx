@@ -38,19 +38,24 @@ export function CreativeMediaContent({
     return <AspectRatio ratio={ratio}>{children}</AspectRatio>;
   };
 
-  const isFacebookEmbed = isVideo && creative.video_source_url?.includes("facebook.com/video/embed");
+  const isFacebookEmbed = isVideo && (
+    creative.video_source_url?.includes("facebook.com/video/embed") ||
+    creative.video_source_url?.includes("facebook.com/plugins/video")
+  );
   const isDirectVideo = isVideo && hasVideoSource && !isFacebookEmbed;
 
   // 1a) Facebook embed player for videos without direct .mp4 source
   if (isFacebookEmbed && !videoError) {
     if (fillContainer) {
       return (
-        <div className="relative w-full h-full bg-black overflow-hidden">
+        <div className="w-full h-full bg-black">
           <iframe
             src={creative.video_source_url!}
-            className="absolute inset-0 w-full h-full border-0"
+            className="w-full h-full border-0"
             allow="autoplay; fullscreen"
             allowFullScreen
+            scrolling="no"
+            style={{ overflow: 'hidden' }}
             title={creative.ad_name}
             onError={() => setVideoError(true)}
           />

@@ -352,7 +352,7 @@ Deno.serve(async (req) => {
         }
         // Fallback: if no direct .mp4 source, use Facebook embed player URL
         if (!adInfo.video_source_url) {
-          adInfo.video_source_url = `https://www.facebook.com/video/embed?video_id=${adInfo.video_id}`;
+          adInfo.video_source_url = `https://www.facebook.com/plugins/video.php?href=https://www.facebook.com/facebook/videos/${adInfo.video_id}/&show_text=false&autoplay=false`;
           console.log(`Video ${adInfo.video_id}: using embed fallback`);
         }
       }
