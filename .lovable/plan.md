@@ -1,141 +1,46 @@
 
 
-# Transformacao do Google Ads Tab e Visao Unificada
+## Plano: Melhorar Mídia dos Criativos no Creative Radar
 
-## Diagnostico: O que esta errado hoje
+### Problema Atual
+1. **Thumbnails minúsculas (64x64px)** - A API do Meta retorna thumbnails de 64x64 por padrão. O código tenta trocar a resolução via regex mas o padrão não corresponde ao formato real da URL.
+2. **video_source_url sempre NULL** - O código busca o vídeo mas não está salvando corretamente ou as URLs expiram.
+3. **Sem image_url para anúncios de imagem** - Não temos a URL da imagem em tamanho real, apenas a thumbnail minúscula.
+4. **Modal mostra iframe do Meta** - Experiência ruim (como mostrado no print), ao invés de exibir a mídia diretamente.
 
-### Google Ads Tab
-- Mostra **apenas 3 KPIs** (Spend, Conversoes, CPA) com um card cinza dizendo "Dados limitados"
-- Zero graficos, zero tendencias, zero diagnosticos
-- O usuario olha e pensa "isso nao serve pra nada"
-- **Porem**: o sync ja busca **clicks, impressions e purchases** da API mas so salva spend e conversoes no banco. Dados estao sendo jogados fora
+### Solucao
 
-### Visao Unificada
-- Mostra 4 cards genericos + 2 cards estaticos com numeros soltos
-- Nenhuma comparacao temporal, nenhum grafico, nenhum diagnostico
-- Nao tem Health Score, nao tem alertas, nao tem IA Cognitiva contextualizada
-- E basicamente uma soma dos dois canais sem nenhum insight
+#### 1. Banco de Dados - Nova coluna `image_url`
+- Adicionar coluna `image_url TEXT` na tabela `meta_ad_insights` para armazenar a URL da imagem em tamanho real dos anuncios de imagem/carousel.
 
----
+#### 2. Edge Function `sync-meta-ads-creatives` - Buscar mídias corretas
+- **Thumbnails em alta resolucao**: Ao buscar os ads, solicitar o `creative` com `thumbnail_width=720` e `thumbnail_height=720` como parametros da query, OU buscar cada creative individualmente com esses parametros. Alternativa mais simples: usar o campo `image_url` do creative para imagens.
+- **Adicionar campo `image_url`** na query de ads: `creative{id,thumbnail_url,object_type,video_id,image_url}` - o `image_url` retorna a imagem em tamanho real para anuncios de imagem.
+- **Video source URL**: Garantir que a busca do video source (`GET /{video-id}?fields=source,picture`) funcione e que o resultado seja salvo corretamente. Adicionar logs de debug.
+- **Fallback para thumbnail**: Para videos, usar `picture` do video endpoint como thumbnail em alta resolucao.
 
-## Plano de Acao
+#### 3. Hook `useCreativeRadar` - Incluir novo campo
+- Adicionar `image_url` ao tipo `Creative` e mapear no aggregador.
 
-### Fase 1: Expandir os dados do Google Ads no banco
+#### 4. Modal `CreativeMediaContent` - Exibir midia diretamente
+- **Videos**: Priorizar `video_source_url` para player nativo HTML5. Remover fallback para iframe do Meta preview.
+- **Imagens**: Usar `image_url` (tamanho real) ao inves de `thumbnail_url` (64px).
+- **Card de listagem (`CreativeCard`)**: Usar `image_url` como fallback quando `thumbnail_url` nao estiver boa.
 
-**Migracao SQL**: Adicionar colunas `clicks_google` e `impressions_google` na tabela `kpi_daily`.
+### Detalhes Tecnicos
 
-**Edge Function `sync-google_ads`**: Ja busca clicks e impressions, basta salvar nas novas colunas durante o upsert.
+**Campos da API Meta a utilizar:**
+- `creative{id,thumbnail_url,object_type,video_id,image_url}` - `image_url` retorna imagem em tamanho real
+- `GET /{video-id}?fields=source,picture` - `source` = URL mp4 direta, `picture` = thumbnail do video em boa resolucao
 
-### Fase 2: Enriquecer o hook `useGoogleAdsAnalysis`
+**Arquivos a modificar:**
+1. `supabase/migrations/` - Nova migracao adicionando coluna `image_url`
+2. `supabase/functions/sync-meta-ads-creatives/index.ts` - Buscar e salvar `image_url`, melhorar fetch de video source
+3. `src/integrations/supabase/types.ts` - Sera atualizado automaticamente
+4. `src/hooks/useCreativeRadar.ts` - Adicionar `image_url` ao tipo Creative
+5. `src/components/creative/CreativeMediaContent.tsx` - Usar `image_url` para imagens e priorizar video nativo
+6. `src/components/creative/CreativeCard.tsx` - Usar `image_url` como fallback para thumbnail no card
+7. `src/components/creative/CreativeMediaModal.tsx` - Simplificar, remover dependencia de iframe preview
 
-Expandir o `GoogleAdsKpis` para incluir:
-- `clicks`, `impressions`, `ctr`, `cpc` (calculados)
-- Serie temporal diaria (`dailySeries`) com spend, conversoes, CPA, clicks, impressions por dia
-- KPIs de comparacao com delta
+**Apos deploy:** Sera necessario re-sincronizar os criativos para popular os novos campos (`image_url` e `video_source_url` corrigido).
 
-### Fase 3: Redesenhar a aba Google Ads
-
-Remover o card "Dados limitados" e substituir por um dashboard completo:
-
-1. **Health Score Google** (componente reutilizavel)
-   - Calculo baseado em: CPA trend (40%), Volume conversoes (30%), CTR (15%), Eficiencia spend (15%)
-   - Gauge circular identico ao do Meta
-
-2. **Alertas Automaticos Google**
-   - CPA subindo > 20% vs anterior
-   - Conversoes caindo > 15%
-   - CTR abaixo de 1%
-   - Spend sem conversoes (dias com spend > 0 e conversoes = 0)
-
-3. **6 KPI Cards** com delta e tooltips educativos
-   - Investimento, Conversoes, CPA, Cliques, Impressoes, CTR
-
-4. **Grafico de Tendencia Diaria** (linha dupla)
-   - Eixo esquerdo: Spend (area)
-   - Eixo direito: CPA (linha)
-   - Mostra visualmente a eficiencia ao longo do tempo
-
-5. **Scatter Spend vs CPA** (reutilizar logica do Meta)
-   - Cada ponto = 1 dia
-   - Identificar dias de desperdicio (alto spend, alto CPA)
-
-6. **IA Cognitiva Google** (reutilizar CognitiveAICardAds)
-   - Contexto especifico de Google Ads no prompt
-
-### Fase 4: Redesenhar a Visao Unificada
-
-1. **Health Score Unificado**
-   - Media ponderada pelo spend: (scoreMeta * spendMeta + scoreGoogle * spendGoogle) / totalSpend
-   - Mostra score de cada canal ao lado
-
-2. **Alertas Cross-Channel**
-   - "Meta com ROAS 4.2 vs Google CPA R$45 -- considere realocar budget"
-   - "Google sem conversoes nos ultimos 3 dias, Meta estavel -- pausar Google?"
-   - Deteccao de desbalanceamento de mix (>80% num canal)
-
-3. **KPI Cards Comparativos** (2 linhas)
-   - Linha 1: Totais (Spend Total, Receita Total, ROAS Blended, CPA Blended)
-   - Linha 2: Por canal com mini-barras de proporcao visual
-
-4. **Grafico de Empilhamento Temporal** (Stacked Area)
-   - Eixo X: dias
-   - Areas empilhadas: Spend Meta + Spend Google
-   - Linha overlay: ROAS blended
-   - Permite ver evolucao do mix ao longo do tempo
-
-5. **Tabela de Eficiencia Cruzada**
-   - Comparacao lado-a-lado: Meta vs Google
-   - Metricas: Spend, Conversoes, CPA, CTR, Custo por Sessao
-   - Semaforo (verde/amarelo/vermelho) em cada metrica
-   - Recomendacao automatica: "Escalar Meta" ou "Realocar para Google"
-
-6. **Motor de Recomendacao de Alocacao**
-   - Baseado em CPA e ROAS dos ultimos 7 dias
-   - Calcula alocacao otima sugerida (ex: "Sugestao: 70% Meta / 30% Google")
-   - Mostra alocacao atual vs sugerida com barra visual
-
-7. **IA Cognitiva Unificada**
-   - Prompt enriquecido com contexto cross-channel
-   - Foco em arbitragem entre canais e decisao de budget
-
----
-
-## Detalhes Tecnicos
-
-### Arquivos modificados:
-
-1. **Migracao SQL** -- adicionar `clicks_google BIGINT DEFAULT 0` e `impressions_google BIGINT DEFAULT 0` em `kpi_daily`
-
-2. **`supabase/functions/sync-google_ads/index.ts`** -- salvar clicks e impressions nas novas colunas
-
-3. **`src/hooks/useGoogleAdsAnalysis.ts`** -- expandir para buscar clicks/impressions, calcular CTR/CPC, gerar dailySeries
-
-4. **`src/hooks/useAdsOverview.ts`** -- expandir para gerar dailySeries unificada e calcular metricas blended
-
-5. **`src/components/ads/GoogleAdsHealthScore.tsx`** (novo) -- Health Score para Google
-
-6. **`src/components/ads/GoogleAdsAlertBanner.tsx`** (novo) -- Alertas automaticos Google
-
-7. **`src/components/ads/GoogleAdsKpiCards.tsx`** (novo) -- 6 KPI cards com tooltips
-
-8. **`src/components/ads/GoogleAdsTrendChart.tsx`** (novo) -- Grafico Spend + CPA diario
-
-9. **`src/components/ads/GoogleAdsSpendCpaScatter.tsx`** (novo) -- Scatter spend vs CPA
-
-10. **`src/components/ads/UnifiedHealthScore.tsx`** (novo) -- Score ponderado cross-channel
-
-11. **`src/components/ads/UnifiedAlertBanner.tsx`** (novo) -- Alertas de arbitragem entre canais
-
-12. **`src/components/ads/UnifiedSpendStackChart.tsx`** (novo) -- Area empilhada temporal
-
-13. **`src/components/ads/UnifiedEfficiencyTable.tsx`** (novo) -- Tabela comparativa com semaforos
-
-14. **`src/components/ads/UnifiedAllocationEngine.tsx`** (novo) -- Motor de alocacao sugerida
-
-15. **`src/pages/app/AdsPage.tsx`** -- GoogleAdsTab e UnifiedTab reescritos com novos componentes
-
-16. **`src/pages/app/ads/AdsOverviewPage.tsx`** -- Atualizado com mesmos componentes da UnifiedTab
-
-17. **`src/components/ads/index.ts`** -- Exportar novos componentes
-
-### Dependencias: Nenhuma nova. Usa recharts, lucide-react e componentes UI existentes.
