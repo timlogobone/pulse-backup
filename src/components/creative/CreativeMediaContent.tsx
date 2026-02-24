@@ -74,15 +74,17 @@ export function CreativeMediaContent({
     );
   }
 
-  // 1b) Facebook embed player — card view
+  // 1b) Facebook embed player — card view (height-based sizing)
   if (isFacebookEmbed && !videoError) {
     return (
-      <div className="relative w-full" style={{ paddingBottom: "177.78%" }}>
+      <div className="relative w-full flex items-center justify-center bg-black" style={{ height: "420px" }}>
         <iframe
           src={resolvedVideoUrl!}
-          className="absolute inset-0 w-full h-full border-0"
+          className="h-full border-0"
+          style={{ aspectRatio: "9/16" }}
           allow="autoplay; fullscreen"
           allowFullScreen
+          scrolling="no"
           title={creative.ad_name}
           onError={() => setVideoError(true)}
         />
