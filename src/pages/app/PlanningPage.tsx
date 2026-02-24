@@ -104,7 +104,9 @@ export default function PlanningPage() {
           spend: item.spend || undefined,
           sessions: item.sessions || undefined,
           sessions_media: (item as any).sessions_media || undefined,
-          sessions_organic: (item as any).sessions_organic || undefined,
+          sessions_organic: item.sessions && (item as any).sessions_media != null
+            ? Math.max(0, (item.sessions || 0) - ((item as any).sessions_media || 0))
+            : undefined,
           conv_rate: item.conv_rate || undefined,
           approval_rate: item.approval_rate || undefined,
           avg_ticket: item.avg_ticket || undefined,
