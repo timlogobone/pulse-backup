@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, Upload, ImageIcon, Check, AlertTriangle, X } from "lucide-react";
+import { Loader2, Upload, ImageIcon, Check, AlertTriangle, X, FileSpreadsheet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { MONTH_NAMES } from "@/lib/constants";
@@ -18,6 +18,7 @@ import { MonthDriver, calculateMetricsFromDrivers } from "@/hooks/useMonthDriver
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import * as XLSX from "xlsx";
 
 interface ExtractedMonth {
   month: number;
@@ -55,6 +56,45 @@ const DRIVER_KEYS = Object.keys(DRIVER_LABELS) as (keyof ExtractedMonth)[];
 
 type Step = "upload" | "loading" | "validate";
 
+const EMPTY_MONTH = (month: number): ExtractedMonth => ({
+  month, retention_rate: null, approval_rate: null, conv_rate: null,
+  ticket: null, cps_media: null, spend_media: null, spend_grupos: null,
+  spend_impulso: null, sessions_organic: null,
+});
+
+function parseExcelToText(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = new Uint8Array(e.target?.result as ArrayBuffer);
+        const workbook = XLSX.read(data, { type: "array" });
+        const lines: string[] = [];
+        workbook.SheetNames.forEach((name) => {
+          const sheet = workbook.Sheets[name];
+          const csv = XLSX.utils.sheet_to_csv(sheet, { FS: "\t" });
+          lines.push(`--- Aba: ${name} ---`);
+          lines.push(csv);
+        });
+        resolve(lines.join("\n"));
+      } catch (err) {
+        reject(err);
+      }
+    };
+    reader.onerror = reject;
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function isExcelFile(file: File): boolean {
+  const excelTypes = [
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-excel",
+    "application/vnd.oasis.opendocument.spreadsheet",
+  ];
+  return excelTypes.includes(file.type) || /\.(xlsx?|ods|csv)$/i.test(file.name);
+}
+
 export function PlanningImageImport({
   open,
   onOpenChange,
@@ -63,6 +103,7 @@ export function PlanningImageImport({
 }: PlanningImageImportProps) {
   const [step, setStep] = useState<Step>("upload");
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
   const [extractedData, setExtractedData] = useState<ExtractedMonth[]>([]);
   const [notes, setNotes] = useState("");
   const [editedData, setEditedData] = useState<ExtractedMonth[]>([]);
@@ -70,6 +111,7 @@ export function PlanningImageImport({
   const reset = useCallback(() => {
     setStep("upload");
     setImagePreview(null);
+    setFileName(null);
     setExtractedData([]);
     setEditedData([]);
     setNotes("");
@@ -80,65 +122,82 @@ export function PlanningImageImport({
     onOpenChange(false);
   };
 
+  const processExtraction = async (body: Record<string, any>) => {
+    setStep("loading");
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        "extract-planning-from-image",
+        { body }
+      );
+
+      if (error) throw error;
+      if (data?.error) {
+        toast.error(data.error);
+        setStep("upload");
+        return;
+      }
+
+      const months: ExtractedMonth[] = data.months || [];
+      const fullMonths = Array.from({ length: 12 }, (_, i) => {
+        const found = months.find((m: ExtractedMonth) => m.month === i + 1);
+        return found || EMPTY_MONTH(i + 1);
+      });
+
+      setExtractedData(fullMonths);
+      setEditedData(JSON.parse(JSON.stringify(fullMonths)));
+      setNotes(data.notes || "");
+      setStep("validate");
+    } catch (err: any) {
+      console.error("Extraction error:", err);
+      toast.error("Erro ao extrair dados: " + (err.message || "erro desconhecido"));
+      setStep("upload");
+    }
+  };
+
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      toast.error("Selecione um arquivo de imagem (PNG, JPG, etc.)");
+    const isExcel = isExcelFile(file);
+    const isImage = file.type.startsWith("image/");
+
+    if (!isImage && !isExcel) {
+      toast.error("Selecione uma imagem (PNG, JPG) ou planilha (Excel, CSV)");
       return;
     }
 
     if (file.size > 10 * 1024 * 1024) {
-      toast.error("Imagem muito grande. Máximo: 10MB");
+      toast.error("Arquivo muito grande. Máximo: 10MB");
       return;
     }
 
-    // Preview
-    const reader = new FileReader();
-    reader.onload = async (ev) => {
-      const dataUrl = ev.target?.result as string;
-      setImagePreview(dataUrl);
-      setStep("loading");
+    setFileName(file.name);
 
+    if (isExcel) {
+      // Parse Excel client-side, send text to AI
       try {
-        // Extract base64 without prefix
-        const base64 = dataUrl.split(",")[1];
-        const mimeType = file.type;
-
-        const { data, error } = await supabase.functions.invoke(
-          "extract-planning-from-image",
-          {
-            body: { image_base64: base64, image_mime_type: mimeType },
-          }
-        );
-
-        if (error) throw error;
-
-        if (data?.error) {
-          toast.error(data.error);
-          setStep("upload");
+        const text = await parseExcelToText(file);
+        if (!text.trim()) {
+          toast.error("Planilha vazia ou não foi possível ler o conteúdo.");
           return;
         }
-
-        const months: ExtractedMonth[] = data.months || [];
-        // Ensure all 12 months exist
-        const fullMonths: ExtractedMonth[] = Array.from({ length: 12 }, (_, i) => {
-          const found = months.find((m: ExtractedMonth) => m.month === i + 1);
-          return found || { month: i + 1, retention_rate: null, approval_rate: null, conv_rate: null, ticket: null, cps_media: null, spend_media: null, spend_grupos: null, spend_impulso: null, sessions_organic: null };
-        });
-
-        setExtractedData(fullMonths);
-        setEditedData(JSON.parse(JSON.stringify(fullMonths)));
-        setNotes(data.notes || "");
-        setStep("validate");
+        await processExtraction({ spreadsheet_text: text });
       } catch (err: any) {
-        console.error("Extraction error:", err);
-        toast.error("Erro ao extrair dados: " + (err.message || "erro desconhecido"));
-        setStep("upload");
+        console.error("Excel parse error:", err);
+        toast.error("Erro ao ler planilha: " + (err.message || "formato inválido"));
       }
-    };
-    reader.readAsDataURL(file);
+    } else {
+      // Image flow
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        const dataUrl = ev.target?.result as string;
+        setImagePreview(dataUrl);
+        const base64 = dataUrl.split(",")[1];
+        const mimeType = file.type;
+        await processExtraction({ image_base64: base64, image_mime_type: mimeType });
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleCellChange = (monthIdx: number, field: keyof ExtractedMonth, value: string) => {
@@ -198,11 +257,11 @@ export function PlanningImageImport({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ImageIcon className="h-5 w-5 text-primary" />
-            Importar Planejamento via Imagem
+            Importar Planejamento
           </DialogTitle>
           <DialogDescription>
-            {step === "upload" && "Envie uma imagem (screenshot) da sua planilha de planejamento. A IA identificará os drivers automaticamente."}
-            {step === "loading" && "Analisando imagem com IA..."}
+            {step === "upload" && "Envie uma imagem ou planilha Excel da sua tabela de planejamento. A IA identificará os drivers automaticamente."}
+            {step === "loading" && "Analisando arquivo com IA..."}
             {step === "validate" && "Revise e ajuste os valores extraídos antes de confirmar a importação."}
           </DialogDescription>
         </DialogHeader>
@@ -213,17 +272,20 @@ export function PlanningImageImport({
             <div className="border-2 border-dashed border-border rounded-lg p-8 text-center hover:border-primary/50 transition-colors">
               <Upload className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
               <p className="text-sm text-muted-foreground mb-3">
-                Arraste ou clique para selecionar a imagem
+                Arraste ou clique para selecionar o arquivo
               </p>
-              <Label htmlFor="planning-image-input">
+              <Label htmlFor="planning-file-input">
                 <Button variant="outline" asChild>
-                  <span>Selecionar Imagem</span>
+                  <span>
+                    <FileSpreadsheet className="h-4 w-4 mr-1.5" />
+                    Selecionar Arquivo
+                  </span>
                 </Button>
               </Label>
               <Input
-                id="planning-image-input"
+                id="planning-file-input"
                 type="file"
-                accept="image/*"
+                accept="image/*,.xlsx,.xls,.csv,.ods"
                 className="hidden"
                 onChange={handleFileSelect}
               />
@@ -231,7 +293,7 @@ export function PlanningImageImport({
             <div className="bg-muted/50 rounded-lg p-3 text-xs text-muted-foreground space-y-1">
               <p className="font-medium">💡 Dicas para melhor extração:</p>
               <ul className="list-disc list-inside space-y-0.5">
-                <li>Use screenshots nítidos de planilhas (Google Sheets, Excel, etc.)</li>
+                <li>Aceita imagens (PNG, JPG) e planilhas (Excel .xlsx, .xls, .csv)</li>
                 <li>Certifique-se que os meses e valores estão visíveis</li>
                 <li>A IA reconhece drivers como: conversão, ticket, CPS, retenção, investimento, sessões orgânicas</li>
               </ul>
@@ -249,9 +311,15 @@ export function PlanningImageImport({
                 className="max-h-40 rounded-lg border border-border object-contain opacity-60"
               />
             )}
+            {!imagePreview && fileName && (
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <FileSpreadsheet className="h-8 w-8" />
+                <span className="text-sm">{fileName}</span>
+              </div>
+            )}
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
             <p className="text-sm text-muted-foreground">
-              Extraindo dados da imagem com IA...
+              Extraindo dados com IA...
             </p>
           </div>
         )}
@@ -355,7 +423,7 @@ export function PlanningImageImport({
             <>
               <Button variant="outline" onClick={reset}>
                 <X className="h-4 w-4 mr-1" />
-                Tentar outra imagem
+                Tentar outro arquivo
               </Button>
               <Button onClick={handleConfirm}>
                 <Check className="h-4 w-4 mr-1" />

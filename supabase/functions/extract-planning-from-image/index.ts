@@ -12,11 +12,11 @@ serve(async (req) => {
   }
 
   try {
-    const { image_base64, image_mime_type } = await req.json();
+    const { image_base64, image_mime_type, spreadsheet_text } = await req.json();
 
-    if (!image_base64) {
+    if (!image_base64 && !spreadsheet_text) {
       return new Response(
-        JSON.stringify({ error: "Imagem não enviada" }),
+        JSON.stringify({ error: "Nenhum arquivo enviado" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -27,7 +27,7 @@ serve(async (req) => {
     }
 
     const systemPrompt = `Você é um especialista em planejamento de e-commerce. 
-O usuário vai enviar uma imagem de uma planilha/tabela de planejamento anual.
+O usuário vai enviar uma imagem de uma planilha/tabela de planejamento anual OU o conteúdo textual de uma planilha Excel.
 
 Extraia os dados mensais (janeiro a dezembro) dos seguintes drivers:
 - retention_rate: Taxa de retenção (%)
@@ -41,12 +41,36 @@ Extraia os dados mensais (janeiro a dezembro) dos seguintes drivers:
 - sessions_organic: Sessões orgânicas (número)
 
 REGRAS:
-- Se um campo não estiver visível na imagem, retorne null para ele
+- Se um campo não estiver visível ou presente, retorne null para ele
 - Valores percentuais devem ser retornados como número (ex: 2.5 para 2,5%)
 - Valores monetários sem centavos podem ser arredondados
-- Se a imagem não contiver dados de planejamento, retorne um erro explicativo
+- Se o conteúdo não contiver dados de planejamento, retorne um erro explicativo
 - Tente identificar sinônimos comuns: "tx conversão" = conv_rate, "CPA" pode indicar spend_media, "recompra" = retention_rate, etc.
-- Meses podem estar abreviados (Jan, Fev, etc.) ou como números (1, 2, 3...)`;
+- Meses podem estar abreviados (Jan, Fev, etc.) ou como números (1, 2, 3...)
+- Para planilhas Excel, os dados virão como texto tabulado (TSV). Analise as linhas e colunas para identificar os meses e drivers.`;
+
+    // Build user content based on input type
+    const userContent: any[] = [];
+
+    if (spreadsheet_text) {
+      userContent.push({
+        type: "text",
+        text: `Analise o conteúdo desta planilha de planejamento e extraia os dados mensais dos drivers.\n\nConteúdo da planilha:\n${spreadsheet_text}`,
+      });
+    } else {
+      userContent.push(
+        {
+          type: "text",
+          text: "Analise esta imagem de planejamento e extraia os dados mensais dos drivers.",
+        },
+        {
+          type: "image_url",
+          image_url: {
+            url: `data:${image_mime_type || "image/png"};base64,${image_base64}`,
+          },
+        }
+      );
+    }
 
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
@@ -58,28 +82,14 @@ REGRAS:
         model: "google/gemini-2.5-flash",
         messages: [
           { role: "system", content: systemPrompt },
-          {
-            role: "user",
-            content: [
-              {
-                type: "text",
-                text: "Analise esta imagem de planejamento e extraia os dados mensais dos drivers.",
-              },
-              {
-                type: "image_url",
-                image_url: {
-                  url: `data:${image_mime_type || "image/png"};base64,${image_base64}`,
-                },
-              },
-            ],
-          },
+          { role: "user", content: userContent },
         ],
         tools: [
           {
             type: "function",
             function: {
               name: "extract_planning_data",
-              description: "Retorna os dados de planejamento extraídos da imagem, organizados por mês.",
+              description: "Retorna os dados de planejamento extraídos, organizados por mês.",
               parameters: {
                 type: "object",
                 properties: {
