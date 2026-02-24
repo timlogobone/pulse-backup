@@ -56,17 +56,17 @@ export function CreativeMediaContent({
   );
   const isDirectVideo = isVideo && hasVideoSource && !isFacebookEmbed;
 
-  // 1a) Facebook embed player — modal (fillContainer)
+  // 1a) Facebook embed player — modal (height-based, no cropping)
   if (isFacebookEmbed && !videoError && fillContainer) {
     return (
-      <div className="w-full h-full bg-black flex items-center justify-center">
+      <div className="w-full h-full bg-black flex items-center justify-center overflow-hidden">
         <iframe
           src={resolvedVideoUrl!}
-          className="w-full h-full border-0"
+          className="h-full border-0"
+          style={{ aspectRatio: "9/16" }}
           allow="autoplay; fullscreen"
           allowFullScreen
           scrolling="no"
-          style={{ overflow: "hidden" }}
           title={creative.ad_name}
           onError={() => setVideoError(true)}
         />
