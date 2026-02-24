@@ -179,7 +179,7 @@ export function useOrders(filters: OrdersFilters) {
         const rawData = o.raw_data as Record<string, any> | null;
         return rawData?.cupom?.cupom;
       }).length;
-      const revenueCaptured = allOrders.reduce((sum: number, o: any) => sum + (o.subtotal || 0), 0);
+      const revenueCaptured = allOrders.reduce((sum: number, o: any) => sum + (o.total || 0), 0);
       const totalDiscount = allOrders.reduce((sum: number, o: any) => sum + (o.discount || 0), 0);
       const discountPct = revenueCaptured > 0 ? (totalDiscount / revenueCaptured) * 100 : 0;
 
