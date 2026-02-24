@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   Dialog,
   DialogContent,
@@ -24,7 +24,7 @@ import { useApp } from "@/contexts/AppContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { SyncPeriodSelector } from "./SyncPeriodSelector";
-import { Loader2, CheckCircle2, XCircle, Instagram, X, Plus } from "lucide-react";
+import { Loader2, CheckCircle2, XCircle, Instagram, X, Plus, RefreshCw, Search } from "lucide-react";
 
 interface InstagramTestResult {
   success: boolean;
@@ -50,11 +50,9 @@ interface MetaAdsConfigDialogProps {
 // Helper to get active ad accounts from settings (with backward compat)
 function getActiveAdAccounts(settings?: Record<string, any>): MetaAdAccountActive[] {
   if (!settings) return [];
-  // New format
   if (settings.ad_accounts && Array.isArray(settings.ad_accounts)) {
     return settings.ad_accounts;
   }
-  // Legacy: single ad_account_id
   if (settings.ad_account_id) {
     return [{ id: settings.ad_account_id, name: settings.ad_account_name || settings.ad_account_id, is_active: true }];
   }
@@ -69,7 +67,11 @@ export function MetaAdsConfigDialog({
   const { upsertIntegration } = useIntegrations();
   const { currentAccount } = useApp();
   
-  const availableAccounts: MetaAdAccount[] = integration?.settings?.available_accounts || [];
+  const [availableAccounts, setAvailableAccounts] = useState<MetaAdAccount[]>(
+    integration?.settings?.available_accounts || []
+  );
+  const [accountSearch, setAccountSearch] = useState("");
+  const [isRefreshing, setIsRefreshing] = useState(false);
   
   const [adAccounts, setAdAccounts] = useState<MetaAdAccountActive[]>([]);
   const [manualAccountId, setManualAccountId] = useState("");
@@ -87,7 +89,6 @@ export function MetaAdsConfigDialog({
     integration?.auto_sync_frequency ?? 120
   );
   
-  // Instagram test connection state
   const [instagramTestResult, setInstagramTestResult] = useState<InstagramTestResult | null>(null);
   const [isTestingInstagram, setIsTestingInstagram] = useState(false);
 
@@ -95,6 +96,7 @@ export function MetaAdsConfigDialog({
   useEffect(() => {
     if (integration) {
       setAdAccounts(getActiveAdAccounts(integration.settings));
+      setAvailableAccounts(integration.settings?.available_accounts || []);
       if (integration.settings?.instagram_business_id) {
         setInstagramBusinessId(integration.settings.instagram_business_id);
       }
@@ -110,12 +112,39 @@ export function MetaAdsConfigDialog({
     }
   }, [integration]);
 
-  // Clear test result when ID changes
   useEffect(() => {
     setInstagramTestResult(null);
   }, [instagramBusinessId]);
 
-  // Toggle an available account
+  // Filter available accounts by search
+  const filteredAccounts = useMemo(() => {
+    if (!accountSearch.trim()) return availableAccounts;
+    const q = accountSearch.toLowerCase();
+    return availableAccounts.filter(a => 
+      a.name.toLowerCase().includes(q) || a.id.toLowerCase().includes(q)
+    );
+  }, [availableAccounts, accountSearch]);
+
+  // Refresh ad accounts from Meta API
+  const handleRefreshAccounts = async () => {
+    if (!currentAccount?.id) return;
+    setIsRefreshing(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("refresh-meta-ad-accounts", {
+        body: { accountId: currentAccount.id },
+      });
+      if (error) throw error;
+      if (data?.accounts) {
+        setAvailableAccounts(data.accounts);
+        toast.success(`${data.count} contas encontradas`);
+      }
+    } catch (err: any) {
+      toast.error("Erro ao atualizar contas: " + (err?.message || "Erro desconhecido"));
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
   const toggleAvailableAccount = (account: MetaAdAccount) => {
     setAdAccounts(prev => {
       const exists = prev.find(a => a.id === account.id);
@@ -126,7 +155,6 @@ export function MetaAdsConfigDialog({
     });
   };
 
-  // Add manual account
   const handleAddManualAccount = () => {
     const id = manualAccountId.trim().replace(/^act_/, "");
     if (!id) return;
@@ -139,38 +167,28 @@ export function MetaAdsConfigDialog({
     setManualAccountName("");
   };
 
-  // Remove account
   const removeAccount = (id: string) => {
     setAdAccounts(prev => prev.filter(a => a.id !== id));
   };
 
-  // Test Instagram connection
   const handleTestInstagramConnection = async () => {
     if (!instagramBusinessId || !currentAccount?.id) {
       toast.error("Insira um Instagram Business ID");
       return;
     }
-
     setIsTestingInstagram(true);
     setInstagramTestResult(null);
-
     try {
       const { data, error } = await supabase.functions.invoke("test-instagram-connection", {
-        body: {
-          accountId: currentAccount.id,
-          instagramBusinessId: instagramBusinessId,
-        },
+        body: { accountId: currentAccount.id, instagramBusinessId },
       });
-
       if (error) {
         setInstagramTestResult({ success: false, error: "Erro ao testar conexão", details: error.message });
       } else {
         setInstagramTestResult(data as InstagramTestResult);
-        if (data.success) {
-          toast.success(`Instagram conectado: @${data.profile?.username}`);
-        }
+        if (data.success) toast.success(`Instagram conectado: @${data.profile?.username}`);
       }
-    } catch (err) {
+    } catch {
       setInstagramTestResult({ success: false, error: "Erro de conexão", details: "Não foi possível conectar ao servidor" });
     } finally {
       setIsTestingInstagram(false);
@@ -182,22 +200,18 @@ export function MetaAdsConfigDialog({
       toast.error("Selecione ou adicione ao menos uma conta de anúncios");
       return;
     }
-
     try {
       const isNewConnection = !integration?.settings?.ad_account_id && !integration?.settings?.ad_accounts;
-      
       const instagramUsername = instagramTestResult?.success 
         ? instagramTestResult.profile?.username 
         : integration?.settings?.instagram_username;
-      
-      // Keep backward compat: ad_account_id = first active account
       const firstAccount = adAccounts[0];
 
       await upsertIntegration.mutateAsync({
         provider: "meta_ads",
         settings: {
           ad_accounts: adAccounts,
-          ad_account_id: firstAccount.id, // backward compat
+          ad_account_id: firstAccount.id,
           ad_account_name: firstAccount.name,
           available_accounts: availableAccounts,
           instagram_business_id: instagramBusinessId || undefined,
@@ -214,7 +228,7 @@ export function MetaAdsConfigDialog({
         toast.success("Configurações salvas");
       }
       onOpenChange(false);
-    } catch (error) {
+    } catch {
       // Error handled by mutation
     }
   };
@@ -257,9 +271,32 @@ export function MetaAdsConfigDialog({
           {/* Available Accounts from OAuth */}
           {availableAccounts.length > 0 && (
             <div className="space-y-2">
-              <Label>Contas Disponíveis</Label>
+              <div className="flex items-center justify-between">
+                <Label>Contas Disponíveis</Label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleRefreshAccounts}
+                  disabled={isRefreshing}
+                  className="h-7 text-xs gap-1"
+                >
+                  <RefreshCw className={`h-3 w-3 ${isRefreshing ? "animate-spin" : ""}`} />
+                  Atualizar lista
+                </Button>
+              </div>
+              {/* Search filter */}
+              <div className="relative">
+                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  placeholder="Buscar conta por nome ou ID..."
+                  value={accountSearch}
+                  onChange={(e) => setAccountSearch(e.target.value)}
+                  className="pl-8 h-8 text-sm"
+                />
+              </div>
               <div className="border rounded-md divide-y max-h-48 overflow-y-auto">
-                {availableAccounts.map(account => {
+                {filteredAccounts.length > 0 ? filteredAccounts.map(account => {
                   const isSelected = adAccounts.some(a => a.id === account.id);
                   return (
                     <label
@@ -276,8 +313,30 @@ export function MetaAdsConfigDialog({
                       </div>
                     </label>
                   );
-                })}
+                }) : (
+                  <p className="text-sm text-muted-foreground px-3 py-2">
+                    Nenhuma conta encontrada para "{accountSearch}"
+                  </p>
+                )}
               </div>
+            </div>
+          )}
+
+          {/* Show refresh button even if no accounts yet */}
+          {availableAccounts.length === 0 && integration?.status === "connected" && (
+            <div className="space-y-2">
+              <Label>Contas Disponíveis</Label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleRefreshAccounts}
+                disabled={isRefreshing}
+                className="w-full gap-2"
+              >
+                <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+                {isRefreshing ? "Buscando contas..." : "Carregar contas do Facebook"}
+              </Button>
             </div>
           )}
 
@@ -312,7 +371,7 @@ export function MetaAdsConfigDialog({
             </p>
           </div>
 
-          {/* Instagram Business ID for Social Consulting */}
+          {/* Instagram Business ID */}
           <div className="space-y-2">
             <Label htmlFor="instagram-business-id">Instagram Business ID (opcional)</Label>
             <div className="flex gap-2">
@@ -340,7 +399,6 @@ export function MetaAdsConfigDialog({
               </Button>
             </div>
             
-            {/* Test Result Display */}
             {instagramTestResult && (
               <div className={`p-2 rounded-md text-xs ${
                 instagramTestResult.success 
