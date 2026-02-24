@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { Search } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -51,6 +52,7 @@ export function GA4ConfigDialog({
   const [autoSyncFrequency, setAutoSyncFrequency] = useState<number>(
     integration?.auto_sync_frequency ?? 120
   );
+  const [propertySearch, setPropertySearch] = useState("");
 
   // Extract available properties from OAuth response
   const availableProperties = useMemo((): GA4Property[] => {
@@ -71,6 +73,16 @@ export function GA4ConfigDialog({
     
     return properties;
   }, [integration?.settings]);
+
+  const filteredProperties = useMemo(() => {
+    if (!propertySearch.trim()) return availableProperties;
+    const q = propertySearch.toLowerCase();
+    return availableProperties.filter(p => 
+      p.displayName.toLowerCase().includes(q) || 
+      p.accountName.toLowerCase().includes(q) ||
+      p.propertyId.includes(q)
+    );
+  }, [availableProperties, propertySearch]);
 
   const handlePropertySelect = (selectedPropertyId: string) => {
     const selected = availableProperties.find(p => p.propertyId === selectedPropertyId);
@@ -123,21 +135,37 @@ export function GA4ConfigDialog({
           {hasAvailableProperties && (
             <div className="space-y-2">
               <Label>Selecionar Propriedade</Label>
-              <Select 
-                value={propertyId} 
-                onValueChange={handlePropertySelect}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione uma propriedade GA4..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {availableProperties.map((prop) => (
-                    <SelectItem key={prop.propertyId} value={prop.propertyId}>
-                      {prop.accountName} › {prop.displayName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {/* Search filter */}
+              <div className="relative">
+                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  placeholder="Buscar propriedade..."
+                  value={propertySearch}
+                  onChange={(e) => setPropertySearch(e.target.value)}
+                  className="pl-8 h-8 text-sm"
+                />
+              </div>
+              <div className="border rounded-md divide-y max-h-48 overflow-y-auto">
+                {filteredProperties.length > 0 ? filteredProperties.map((prop) => (
+                  <label
+                    key={prop.propertyId}
+                    className={`flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-muted/50 ${
+                      propertyId === prop.propertyId ? "bg-muted" : ""
+                    }`}
+                    onClick={() => handlePropertySelect(prop.propertyId)}
+                  >
+                    <div className="text-sm">
+                      <span className="font-medium">{prop.displayName}</span>
+                      <span className="text-muted-foreground ml-1">({prop.propertyId})</span>
+                      <span className="text-muted-foreground text-xs ml-1">• {prop.accountName}</span>
+                    </div>
+                  </label>
+                )) : (
+                  <p className="text-sm text-muted-foreground px-3 py-2">
+                    Nenhuma propriedade encontrada para "{propertySearch}"
+                  </p>
+                )}
+              </div>
               <p className="text-xs text-muted-foreground">
                 Propriedades disponíveis na sua conta Google conectada.
               </p>
