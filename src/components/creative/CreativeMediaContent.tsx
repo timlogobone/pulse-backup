@@ -56,24 +56,11 @@ export function CreativeMediaContent({
   );
   const isDirectVideo = isVideo && hasVideoSource && !isFacebookEmbed;
 
-  // 1a) Facebook embed player for videos without direct .mp4 source
-  if (isFacebookEmbed && !videoError) {
-    if (fillContainer) {
-      return (
-        <div className="w-full h-full bg-black">
-          <iframe
-            src={resolvedVideoUrl!}
-            className="w-full h-full border-0"
-            allow="autoplay; fullscreen"
-            allowFullScreen
-            scrolling="no"
-            style={{ overflow: 'hidden' }}
-            title={creative.ad_name}
-            onError={() => setVideoError(true)}
-          />
-        </div>
-      );
-    }
+  // 1a) Facebook embed player — only used in card view (non-modal)
+  // In the modal (fillContainer), we skip the iframe and fall through to the
+  // thumbnail display below, because Facebook's embed always adds its own
+  // chrome / padding that causes cropping and white-space issues.
+  if (isFacebookEmbed && !videoError && !fillContainer) {
     return (
       <div className="relative w-full" style={{ paddingBottom: "177.78%" }}>
         <iframe
