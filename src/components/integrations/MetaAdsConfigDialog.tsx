@@ -196,7 +196,17 @@ export function MetaAdsConfigDialog({
   };
 
   const handleSave = async () => {
-    if (adAccounts.length === 0) {
+    // Auto-add pending manual account before saving
+    let finalAccounts = [...adAccounts];
+    const pendingId = manualAccountId.trim().replace(/^act_/, "");
+    if (pendingId && !finalAccounts.find(a => a.id === pendingId)) {
+      finalAccounts.push({ id: pendingId, name: manualAccountName.trim() || pendingId, is_active: true });
+      setAdAccounts(finalAccounts);
+      setManualAccountId("");
+      setManualAccountName("");
+    }
+
+    if (finalAccounts.length === 0) {
       toast.error("Selecione ou adicione ao menos uma conta de anúncios");
       return;
     }
@@ -205,12 +215,12 @@ export function MetaAdsConfigDialog({
       const instagramUsername = instagramTestResult?.success 
         ? instagramTestResult.profile?.username 
         : integration?.settings?.instagram_username;
-      const firstAccount = adAccounts[0];
+      const firstAccount = finalAccounts[0];
 
       await upsertIntegration.mutateAsync({
         provider: "meta_ads",
         settings: {
-          ad_accounts: adAccounts,
+          ad_accounts: finalAccounts,
           ad_account_id: firstAccount.id,
           ad_account_name: firstAccount.name,
           available_accounts: availableAccounts,
