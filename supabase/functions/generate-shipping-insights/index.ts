@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { callGemini, GeminiError } from "../_shared/geminiClient.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -12,27 +13,20 @@ serve(async (req) => {
 
   try {
     const body = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      throw new Error("LOVABLE_API_KEY is not configured");
-    }
 
     const { context, metrics, byState, distribution, ticketRanges, simulation, opportunities } = body;
 
     const formatCurrency = (value: number) =>
       `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-    // Build state profitability summary (top 10)
     const topStates = (byState || []).slice(0, 10).map((s: any) =>
       `${s.state}: ${s.orders} pedidos, ticket ${formatCurrency(s.avgTicket)}, frete médio ${formatCurrency(s.avgShipping)}, ${s.freeShippingPct.toFixed(0)}% grátis, frete/receita ${s.shippingRevenueRatio.toFixed(1)}%, margem líquida ${s.profitMarginPct.toFixed(1)}%`
     ).join("\n");
 
-    // Ticket ranges summary
     const ticketSummary = (ticketRanges || []).map((t: any) =>
       `${t.label}: ${t.orders} pedidos, ${t.freeCount} grátis (${t.freePct.toFixed(0)}%), frete médio ${formatCurrency(t.avgShipping)}`
     ).join("\n");
 
-    // Best simulation
     const bestSim = (simulation || []).reduce((best: any, s: any) =>
       s.netImpact > (best?.netImpact ?? -Infinity) ? s : best
     , null);
@@ -41,7 +35,6 @@ serve(async (req) => {
       ? `Threshold ótimo: R$ ${bestSim.threshold} — absorve ${bestSim.newFreeOrders} pedidos (custo ${formatCurrency(bestSim.additionalFreeCost)}), upsell estimado ${formatCurrency(bestSim.potentialUpsell)}, impacto líquido ${formatCurrency(bestSim.netImpact)}`
       : "Sem dados para simulação";
 
-    // Opportunities summary
     const oppSummary = (opportunities || []).map((o: any) =>
       `[${o.impact.toUpperCase()}] ${o.title}: ${o.description} (${o.metric})`
     ).join("\n");
@@ -102,39 +95,16 @@ ${oppSummary || "Nenhuma"}
 **DISTRIBUIÇÃO DE VALORES DE FRETE:**
 ${(distribution || []).map((d: any) => `${d.range}: ${d.count} (${d.pct.toFixed(1)}%)`).join(", ")}`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        temperature: 0.4,
-      }),
+    const result = await callGemini({
+      model: "google/gemini-2.5-flash",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      temperature: 0.4,
     });
 
-    if (!response.ok) {
-      if (response.status === 429) {
-        return new Response(
-          JSON.stringify({ error: "Rate limit exceeded. Please try again later." }),
-          { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      const errorText = await response.text();
-      console.error("AI gateway error:", response.status, errorText);
-      return new Response(
-        JSON.stringify({ error: "AI gateway error" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    const result = await response.json();
-    const content = result.choices?.[0]?.message?.content;
+    const content = result.content;
 
     if (!content) {
       throw new Error("No content in AI response");
@@ -145,6 +115,12 @@ ${(distribution || []).map((d: any) => `${d.range}: ${d.count} (${d.pct.toFixed(
     });
   } catch (error) {
     console.error("generate-shipping-insights error:", error);
+    if (error instanceof GeminiError) {
+      return new Response(
+        JSON.stringify({ error: error.message }),
+        { status: error.status, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
     return new Response(
       JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }

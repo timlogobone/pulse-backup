@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { callGemini, GeminiError } from "../_shared/geminiClient.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -72,11 +73,8 @@ serve(async (req) => {
   try {
     const body = await req.json();
     
-    // Support both direct input and prompt-based input
     let inputData: FeesInsightRequest;
-    
     if (body.prompt) {
-      // Extract JSON from prompt if sent via legacy method
       const jsonMatch = body.prompt.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         inputData = JSON.parse(jsonMatch[0]);
@@ -87,18 +85,11 @@ serve(async (req) => {
       inputData = body;
     }
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      throw new Error("LOVABLE_API_KEY is not configured");
-    }
-
     const { context, totals_kpis, absorption_rules, by_payment_method, by_installments } = inputData;
 
-    // Format helper
     const formatCurrency = (value: number) => 
       `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-    // Build payment method summary
     const pixData = by_payment_method.filter(m => m.method === 'pix');
     const cardData = by_payment_method.filter(m => m.method === 'credit_card');
     
@@ -110,7 +101,6 @@ serve(async (req) => {
     const pixShare = totals_kpis.revenue_total > 0 ? (pixRevenue / totals_kpis.revenue_total) * 100 : 0;
     const cardShare = totals_kpis.revenue_total > 0 ? (cardRevenue / totals_kpis.revenue_total) * 100 : 0;
 
-    // Build installment summary with profit/loss
     const highCostInstallments = by_installments.filter(i => i.fees_pct > 8 && i.revenue > 0);
     const installmentsSummary = by_installments.map(i => {
       const profitLoss = i.profit_loss ?? 0;
@@ -121,7 +111,6 @@ serve(async (req) => {
       return `${i.installments}x (${absorptionLabel}): ${i.orders_count} pedidos, ${formatCurrency(i.revenue)}, ${i.fees_pct.toFixed(1)}% taxa${profitLossStr}`;
     }).join('\n');
 
-    // Build absorption rules summary
     let absorptionRulesSummary = "Não configuradas (assumindo lojista absorve todas as taxas)";
     if (absorption_rules && absorption_rules.length > 0) {
       absorptionRulesSummary = absorption_rules.map(r => {
@@ -135,7 +124,6 @@ serve(async (req) => {
       }).join('\n');
     }
 
-    // Installment profit/loss summary
     const installmentProfitLoss = totals_kpis.installment_profit_loss ?? 0;
     const profitLossSummary = installmentProfitLoss !== 0
       ? `\n- **Margem sobre Parcelamento**: ${installmentProfitLoss > 0 ? '+' : ''}${formatCurrency(installmentProfitLoss)} (${installmentProfitLoss > 0 ? 'LUCRO' : 'PREJUÍZO'} — diferença entre juros cobrados do cliente e taxa do gateway)`
@@ -182,53 +170,23 @@ ${highCostInstallments.length > 0
   : 'Nenhuma identificada'}
 
 Forneça uma análise detalhada em Markdown com:
-1. **Diagnóstico**: Status geral das taxas vs benchmark do mercado (3-4% é saudável). Considere quem está pagando as taxas conforme as regras de absorção. Se houver margem sobre parcelamento, destaque se é lucro ou prejuízo.
-2. **Oportunidades de Economia**: Ações concretas para reduzir taxas ou aumentar margem (ex: aumentar Pix share, limitar parcelas, ajustar % de juros cobrado)
-3. **Alertas**: Pontos críticos que precisam de atenção imediata
-4. **Recomendação Principal**: A ação de maior impacto que deve ser priorizada
+1. **Diagnóstico**: Status geral das taxas vs benchmark do mercado (3-4% é saudável).
+2. **Oportunidades de Economia**: Ações concretas para reduzir taxas ou aumentar margem.
+3. **Alertas**: Pontos críticos que precisam de atenção imediata.
+4. **Recomendação Principal**: A ação de maior impacto que deve ser priorizada.
 
 Seja conciso mas acionável. Máximo 500 palavras.`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        temperature: 0.4,
-      }),
+    const result = await callGemini({
+      model: "google/gemini-2.5-flash",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      temperature: 0.4,
     });
 
-    if (!response.ok) {
-      if (response.status === 429) {
-        return new Response(
-          JSON.stringify({ error: "Rate limit exceeded. Please try again later." }),
-          { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      if (response.status === 402) {
-        return new Response(
-          JSON.stringify({ error: "Payment required. Please add credits to your workspace." }),
-          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      const errorText = await response.text();
-      console.error("AI gateway error:", response.status, errorText);
-      return new Response(
-        JSON.stringify({ error: "AI gateway error" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    const result = await response.json();
-    const content = result.choices?.[0]?.message?.content;
-
+    const content = result.content;
     if (!content) {
       throw new Error("No content in AI response");
     }
@@ -238,6 +196,9 @@ Seja conciso mas acionável. Máximo 500 palavras.`;
     });
   } catch (error) {
     console.error("generate-fees-insights error:", error);
+    if (error instanceof GeminiError) {
+      return new Response(JSON.stringify({ error: error.message }), { status: error.status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     return new Response(
       JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
