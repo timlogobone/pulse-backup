@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { callGemini, GeminiError } from "../_shared/geminiClient.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -28,11 +29,6 @@ serve(async (req) => {
 
   try {
     const input: SimulationInput = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    
-    if (!LOVABLE_API_KEY) {
-      throw new Error("LOVABLE_API_KEY is not configured");
-    }
 
     const systemPrompt = `Você é um analista financeiro especializado em e-commerce e meios de pagamento, focado em otimização de parcelamento de cartão.
 
@@ -81,87 +77,55 @@ Analise e retorne EXATAMENTE neste formato JSON:
   "explanation": "<2-3 frases explicando a recomendação e trade-offs>"
 }`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt }
-        ],
-        temperature: 0.3,
-      }),
+    const result = await callGemini({
+      model: "google/gemini-2.5-flash",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt }
+      ],
+      temperature: 0.3,
     });
 
-    if (!response.ok) {
-      if (response.status === 429) {
-        return new Response(JSON.stringify({ error: "Rate limit exceeded. Please try again later." }), {
-          status: 429,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      if (response.status === 402) {
-        return new Response(JSON.stringify({ error: "Payment required. Please add credits to your workspace." }), {
-          status: 402,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      const errorText = await response.text();
-      console.error("AI gateway error:", response.status, errorText);
-      throw new Error(`AI gateway error: ${response.status}`);
-    }
+    let parsed;
 
-    const aiResponse = await response.json();
-    console.log("AI Response:", JSON.stringify(aiResponse, null, 2));
-    
-    const content = aiResponse.choices?.[0]?.message?.content;
-
-    if (!content) {
-      // Check if there's a tool call response instead
-      const toolCall = aiResponse.choices?.[0]?.message?.tool_calls?.[0];
-      if (toolCall?.function?.arguments) {
-        const result = JSON.parse(toolCall.function.arguments);
-        return new Response(JSON.stringify(result), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+    // Try tool call first
+    if (result.toolCall) {
+      parsed = JSON.parse(result.toolCall.arguments);
+    } else if (result.content) {
+      // Parse JSON from response (handle markdown code blocks)
+      let jsonStr = result.content;
+      if (jsonStr.includes("```json")) {
+        jsonStr = jsonStr.split("```json")[1].split("```")[0].trim();
+      } else if (jsonStr.includes("```")) {
+        jsonStr = jsonStr.split("```")[1].split("```")[0].trim();
       }
-      
-      console.error("No content in AI response. Full response:", JSON.stringify(aiResponse));
+
+      try {
+        parsed = JSON.parse(jsonStr);
+      } catch {
+        const jsonMatch = result.content.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          parsed = JSON.parse(jsonMatch[0]);
+        } else {
+          throw new Error("Failed to parse AI response as JSON");
+        }
+      }
+    } else {
       throw new Error("No content in AI response");
     }
 
-    // Parse JSON from response (handle markdown code blocks)
-    let jsonStr = content;
-    if (content.includes("```json")) {
-      jsonStr = content.split("```json")[1].split("```")[0].trim();
-    } else if (content.includes("```")) {
-      jsonStr = content.split("```")[1].split("```")[0].trim();
-    }
-
-    let result;
-    try {
-      result = JSON.parse(jsonStr);
-    } catch (parseErr) {
-      console.error("Failed to parse JSON:", jsonStr);
-      // Try to extract JSON from the content
-      const jsonMatch = content.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        result = JSON.parse(jsonMatch[0]);
-      } else {
-        throw new Error("Failed to parse AI response as JSON");
-      }
-    }
-
-    return new Response(JSON.stringify(result), {
+    return new Response(JSON.stringify(parsed), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
 
   } catch (e) {
     console.error("simulate-card-installments error:", e);
+    if (e instanceof GeminiError) {
+      return new Response(
+        JSON.stringify({ error: e.message }),
+        { status: e.status, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
     return new Response(
       JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }

@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { callGemini, GeminiError } from "../_shared/geminiClient.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -64,225 +65,141 @@ serve(async (req) => {
 
   try {
     const { context, kpis, creatives, benchmarks } = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 
-    if (!LOVABLE_API_KEY) {
-      return new Response(
-        JSON.stringify({ error: "LOVABLE_API_KEY is not configured" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    // Limit creatives to top 30 by spend to avoid AI response truncation
+    // Limit creatives to top 30 by spend
     const topCreatives = [...creatives]
       .sort((a: any, b: any) => (b.spend || 0) - (a.spend || 0))
       .slice(0, 30);
 
     const inputData = JSON.stringify({ context, kpis, creatives: topCreatives, benchmarks }, null, 2);
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          {
-            role: "user",
-            content: `Analise os dados de criativos a seguir e gere insights estruturados conforme as 7 seções operacionais:\n\n${inputData}`,
-          },
-        ],
-        tools: [
-          {
-            type: "function",
-            function: {
-              name: "generate_creative_insights",
-              description: "Generate structured insights for creative performance with 7 operational sections",
-              parameters: {
-                type: "object",
-                properties: {
-                  quick_read: {
+    const result = await callGemini({
+      model: "google/gemini-2.5-flash",
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        {
+          role: "user",
+          content: `Analise os dados de criativos a seguir e gere insights estruturados conforme as 7 seções operacionais:\n\n${inputData}`,
+        },
+      ],
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "generate_creative_insights",
+            description: "Generate structured insights for creative performance with 7 operational sections",
+            parameters: {
+              type: "object",
+              properties: {
+                quick_read: {
+                  type: "object",
+                  description: "Leitura rápida do painel - 3 bullets",
+                  properties: {
+                    going_well: { type: "string" },
+                    stuck: { type: "string" },
+                    hidden_risk: { type: "string" },
+                  },
+                  required: ["going_well", "stuck", "hidden_risk"],
+                },
+                creative_diagnosis: {
+                  type: "object",
+                  properties: {
+                    format_patterns: { type: "string" },
+                    template_patterns: { type: "string" },
+                    bottleneck: { type: "string", enum: ["Hook", "Clique", "Conversão"] },
+                  },
+                  required: ["format_patterns", "bottleneck"],
+                },
+                ranking: {
+                  type: "array",
+                  items: {
                     type: "object",
-                    description: "Leitura rápida do painel - 3 bullets",
                     properties: {
-                      going_well: { type: "string", description: "O que está indo bem" },
-                      stuck: { type: "string", description: "O que está travando" },
-                      hidden_risk: { type: "string", description: "O risco oculto" },
+                      creative_id: { type: "string" },
+                      creative_name: { type: "string" },
+                      category: { type: "string", enum: ["Campeão", "Promissor", "Bom de Hook", "Bom de Clique", "Fadiga", "Desperdício"] },
+                      action: { type: "string", enum: ["ESCALAR", "MANTER", "VARIAR", "REDIRECIONAR", "PAUSAR"] },
+                      reason: { type: "string" },
+                      rule: { type: "string" },
                     },
-                    required: ["going_well", "stuck", "hidden_risk"],
-                  },
-                  creative_diagnosis: {
-                    type: "object",
-                    description: "Diagnóstico do mix criativo",
-                    properties: {
-                      format_patterns: { type: "string", description: "Padrões por formato (vídeo vs imagem vs carrossel)" },
-                      template_patterns: { type: "string", description: "Padrões por template (UGC, produto hero, etc)" },
-                      bottleneck: { type: "string", enum: ["Hook", "Clique", "Conversão"], description: "Gargalo dominante" },
-                    },
-                    required: ["format_patterns", "bottleneck"],
-                  },
-                  ranking: {
-                    type: "array",
-                    description: "Ranking operacional - até 10 criativos com ações",
-                    items: {
-                      type: "object",
-                      properties: {
-                        creative_id: { type: "string" },
-                        creative_name: { type: "string" },
-                        category: {
-                          type: "string",
-                          enum: ["Campeão", "Promissor", "Bom de Hook", "Bom de Clique", "Fadiga", "Desperdício"],
-                        },
-                        action: {
-                          type: "string",
-                          enum: ["ESCALAR", "MANTER", "VARIAR", "REDIRECIONAR", "PAUSAR"],
-                        },
-                        reason: { type: "string" },
-                        rule: { type: "string", description: "Ex: Escalar +20% ao dia enquanto ROAS >= X" },
-                      },
-                      required: ["creative_id", "creative_name", "category", "action", "reason"],
-                    },
-                  },
-                  opportunities: {
-                    type: "array",
-                    description: "Oportunidades/alavancas - 3-5 itens",
-                    items: {
-                      type: "object",
-                      properties: {
-                        opportunity: { type: "string" },
-                        impact: { type: "string", enum: ["alto", "médio", "baixo"] },
-                        effort: { type: "string", enum: ["alto", "médio", "baixo"] },
-                      },
-                      required: ["opportunity", "impact", "effort"],
-                    },
-                  },
-                  test_plan: {
-                    type: "array",
-                    description: "Plano de testes criativos - 6-12 testes",
-                    items: {
-                      type: "object",
-                      properties: {
-                        hypothesis: { type: "string" },
-                        change: { type: "string", description: "O que mudar (hook, prova, oferta, CTA, edição, formato)" },
-                        lead_metric: { type: "string", description: "Métrica líder (TSR/CTR/ROAS)" },
-                        success_criteria: { type: "string" },
-                      },
-                      required: ["hypothesis", "change", "lead_metric", "success_criteria"],
-                    },
-                  },
-                  budget_rules: {
-                    type: "object",
-                    description: "Regras de orçamento e rotina (SOP)",
-                    properties: {
-                      scale_rules: { type: "array", items: { type: "string" }, description: "Regras de scale (horiz/vert)" },
-                      pause_rules: { type: "array", items: { type: "string" }, description: "Regras de pausa" },
-                      weekly_routine: { type: "string", description: "Rotina semanal" },
-                    },
-                    required: ["scale_rules", "pause_rules"],
-                  },
-                  missing_data: {
-                    type: "array",
-                    description: "Dados faltantes que melhorariam a análise",
-                    items: { type: "string" },
+                    required: ["creative_id", "creative_name", "category", "action", "reason"],
                   },
                 },
-                required: ["quick_read", "creative_diagnosis", "ranking", "opportunities", "budget_rules"],
+                opportunities: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      opportunity: { type: "string" },
+                      impact: { type: "string", enum: ["alto", "médio", "baixo"] },
+                      effort: { type: "string", enum: ["alto", "médio", "baixo"] },
+                    },
+                    required: ["opportunity", "impact", "effort"],
+                  },
+                },
+                test_plan: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      hypothesis: { type: "string" },
+                      change: { type: "string" },
+                      lead_metric: { type: "string" },
+                      success_criteria: { type: "string" },
+                    },
+                    required: ["hypothesis", "change", "lead_metric", "success_criteria"],
+                  },
+                },
+                budget_rules: {
+                  type: "object",
+                  properties: {
+                    scale_rules: { type: "array", items: { type: "string" } },
+                    pause_rules: { type: "array", items: { type: "string" } },
+                    weekly_routine: { type: "string" },
+                  },
+                  required: ["scale_rules", "pause_rules"],
+                },
+                missing_data: {
+                  type: "array",
+                  items: { type: "string" },
+                },
               },
+              required: ["quick_read", "creative_diagnosis", "ranking", "opportunities", "budget_rules"],
             },
           },
-        ],
-        tool_choice: { type: "function", function: { name: "generate_creative_insights" } },
-      }),
+        },
+      ],
+      tool_choice: { type: "function", function: { name: "generate_creative_insights" } },
     });
 
-    if (!response.ok) {
-      if (response.status === 429) {
-        return new Response(
-          JSON.stringify({ error: "Rate limits exceeded, please try again later." }),
-          { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      const errorText = await response.text();
-      console.error("AI gateway error:", response.status, errorText);
-      return new Response(
-        JSON.stringify({ error: "AI gateway error" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    const aiResponse = await response.json();
-    const toolCall = aiResponse.choices?.[0]?.message?.tool_calls?.[0];
-
-    if (!toolCall?.function?.arguments) {
-      // Fallback: try to parse from content
-      const content = aiResponse.choices?.[0]?.message?.content;
-      if (content) {
-        try {
-          const jsonMatch = content.match(/\{[\s\S]*\}/);
-          if (jsonMatch) {
-            const parsed = JSON.parse(jsonMatch[0]);
-            return new Response(JSON.stringify(parsed), {
-              headers: { ...corsHeaders, "Content-Type": "application/json" },
-            });
-          }
-        } catch {
-          // Continue to default response
-        }
-      }
-
-      return new Response(
-        JSON.stringify({
-          quick_read: {
-            going_well: "Análise em andamento",
-            stuck: "Não foi possível processar os dados",
-            hidden_risk: "Verifique se há dados suficientes",
-          },
-          creative_diagnosis: {
-            format_patterns: "Dados insuficientes",
-            bottleneck: "Hook",
-          },
-          ranking: [],
-          opportunities: [],
-          budget_rules: {
-            scale_rules: [],
-            pause_rules: [],
-          },
-          missing_data: ["Dados completos para análise"],
-        }),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
     let insights;
-    try {
-      insights = JSON.parse(toolCall.function.arguments);
-    } catch (parseError) {
-      console.error("Failed to parse AI response:", toolCall.function.arguments);
-      // Return fallback response
-      return new Response(
-        JSON.stringify({
-          quick_read: {
-            going_well: "Análise parcialmente concluída",
-            stuck: "Resposta da IA foi truncada",
-            hidden_risk: "Tente novamente ou reduza o período de análise",
-          },
-          creative_diagnosis: {
-            format_patterns: "Dados insuficientes para análise completa",
-            bottleneck: "Hook",
-          },
-          ranking: [],
-          opportunities: [],
-          budget_rules: {
-            scale_rules: [],
-            pause_rules: [],
-          },
-          missing_data: ["Resposta da IA foi truncada - tente novamente"],
-        }),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+
+    if (result.toolCall) {
+      try {
+        insights = JSON.parse(result.toolCall.arguments);
+      } catch {
+        console.error("Failed to parse tool call:", result.toolCall.arguments);
+      }
+    }
+
+    if (!insights && result.content) {
+      try {
+        const jsonMatch = result.content.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          insights = JSON.parse(jsonMatch[0]);
+        }
+      } catch { /* fallback */ }
+    }
+
+    if (!insights) {
+      insights = {
+        quick_read: { going_well: "Análise em andamento", stuck: "Não foi possível processar os dados", hidden_risk: "Verifique se há dados suficientes" },
+        creative_diagnosis: { format_patterns: "Dados insuficientes", bottleneck: "Hook" },
+        ranking: [],
+        opportunities: [],
+        budget_rules: { scale_rules: [], pause_rules: [] },
+        missing_data: ["Dados completos para análise"],
+      };
     }
 
     return new Response(JSON.stringify(insights), {
@@ -290,6 +207,9 @@ serve(async (req) => {
     });
   } catch (error) {
     console.error("Error generating creative insights:", error);
+    if (error instanceof GeminiError) {
+      return new Response(JSON.stringify({ error: error.message }), { status: error.status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     return new Response(
       JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }

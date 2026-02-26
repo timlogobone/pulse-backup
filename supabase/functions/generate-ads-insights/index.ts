@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { callGeminiWithRetry, GeminiError } from "../_shared/geminiClient.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -29,29 +30,6 @@ function truncatePayload(payload: Record<string, any>): Record<string, any> {
   return trimmed;
 }
 
-async function callAIWithRetry(body: any, apiKey: string, retries = 2): Promise<Response> {
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
-    if (response.ok || response.status === 429 || response.status === 402) {
-      return response;
-    }
-    console.error(`AI gateway attempt ${attempt + 1} failed: ${response.status}`);
-    if (attempt < retries) {
-      await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));
-    } else {
-      return response;
-    }
-  }
-  throw new Error("All retries exhausted");
-}
-
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -59,10 +37,6 @@ serve(async (req) => {
 
   try {
     const payload = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      throw new Error("LOVABLE_API_KEY is not configured");
-    }
 
     const trimmedPayload = truncatePayload(payload);
 
@@ -86,50 +60,35 @@ Linguagem direta, profissional, português brasileiro.`;
 DADOS:
 ${JSON.stringify(trimmedPayload)}`;
 
-    const response = await callAIWithRetry({
+    const result = await callGeminiWithRetry({
       model: "google/gemini-2.5-flash",
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ],
-    }, LOVABLE_API_KEY);
-
-    if (!response.ok) {
-      if (response.status === 429) {
-        return new Response(JSON.stringify({ error: "Rate limit exceeded. Tente novamente em alguns minutos." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-      }
-      if (response.status === 402) {
-        return new Response(JSON.stringify({ error: "Créditos insuficientes." }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-      }
-      const errorText = await response.text();
-      console.error("AI gateway final error:", response.status, errorText);
-      return new Response(JSON.stringify({ error: "Erro temporário no serviço de IA. Tente novamente em alguns segundos." }), { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    }
-
-    const result = await response.json();
-    const content = result.choices?.[0]?.message?.content || "";
+    });
 
     let insights;
-    try {
-      insights = JSON.parse(content);
-    } catch {
-      const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
-      if (jsonMatch) {
-        try { insights = JSON.parse(jsonMatch[1].trim()); } catch { /* fallback */ }
-      }
-      if (!insights) {
-        const objMatch = content.match(/\{[\s\S]*\}/);
-        if (objMatch) {
-          try { insights = JSON.parse(objMatch[0]); } catch { /* fallback */ }
-        }
-      }
+    const content = result.content || "";
+
+    if (result.toolCall) {
+      try { insights = JSON.parse(result.toolCall.arguments); } catch { /* fallback */ }
     }
 
-    // Also check tool_calls response
-    if (!insights) {
-      const toolCall = result.choices?.[0]?.message?.tool_calls?.[0];
-      if (toolCall?.function?.arguments) {
-        try { insights = JSON.parse(toolCall.function.arguments); } catch { /* fallback */ }
+    if (!insights && content) {
+      try {
+        insights = JSON.parse(content);
+      } catch {
+        const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+        if (jsonMatch) {
+          try { insights = JSON.parse(jsonMatch[1].trim()); } catch { /* fallback */ }
+        }
+        if (!insights) {
+          const objMatch = content.match(/\{[\s\S]*\}/);
+          if (objMatch) {
+            try { insights = JSON.parse(objMatch[0]); } catch { /* fallback */ }
+          }
+        }
       }
     }
 
@@ -146,6 +105,9 @@ ${JSON.stringify(trimmedPayload)}`;
     return new Response(JSON.stringify(insights), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (error) {
     console.error("generate-ads-insights error:", error);
+    if (error instanceof GeminiError) {
+      return new Response(JSON.stringify({ error: error.message }), { status: error.status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     return new Response(JSON.stringify({ error: error instanceof Error ? error.message : "Erro desconhecido" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 });

@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { callGemini, GeminiError } from "../_shared/geminiClient.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -12,11 +13,6 @@ serve(async (req) => {
 
   try {
     const payload = await req.json();
-
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      throw new Error("LOVABLE_API_KEY is not configured");
-    }
 
     const {
       context,
@@ -79,155 +75,111 @@ LEMBRE: NÃO repita números que já estão nos KPIs. Foque em INTERPRETAÇÃO e
 
 ${JSON.stringify(inputJson, null, 2)}`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        tools: [
-          {
-            type: "function",
-            function: {
-              name: "daily_insights_v2",
-              description: "Retorna análise COO estruturada com 6 seções",
-              parameters: {
-                type: "object",
-                properties: {
-                  diagnosis: {
-                    type: "object",
-                    description: "Interpretação do mês + dia: tendências, comparações semanais, anomalias. NÃO repita números brutos.",
-                    properties: {
-                      message: {
-                        type: "string",
-                        description: "Interpretação com bullets (\\n). Foque em tendências e causas, não em listar KPIs. Max 400 chars.",
-                      },
-                      severity: { type: "string", enum: ["low", "medium", "high"] },
-                    },
-                    required: ["message", "severity"],
+    const result = await callGemini({
+      model: "google/gemini-2.5-flash",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "daily_insights_v2",
+            description: "Retorna análise COO estruturada com 6 seções",
+            parameters: {
+              type: "object",
+              properties: {
+                diagnosis: {
+                  type: "object",
+                  description: "Interpretação do mês + dia: tendências, comparações semanais, anomalias. NÃO repita números brutos.",
+                  properties: {
+                    message: { type: "string", description: "Interpretação com bullets (\\n). Foque em tendências e causas, não em listar KPIs. Max 400 chars." },
+                    severity: { type: "string", enum: ["low", "medium", "high"] },
                   },
-                  risks: {
-                    type: "object",
-                    description: "3-5 riscos prescritivos com tendência e impacto projetado",
-                    properties: {
-                      message: {
-                        type: "string",
-                        description: "Riscos: [CRÍTICO/ALTO/MÉDIO] Risco — tendência — impacto projetado. Um por linha (\\n). Max 500 chars.",
-                      },
-                      severity: { type: "string", enum: ["low", "medium", "high"] },
-                    },
-                    required: ["message", "severity"],
-                  },
-                  actions: {
-                    type: "object",
-                    description: "Ações P0/P1/P2 específicas ao contexto, 1 linha cada",
-                    properties: {
-                      message: {
-                        type: "string",
-                        description: "P0/P1/P2: Ação — Canal/Área — Critério sucesso/corte. Max 500 chars.",
-                      },
-                      severity: { type: "string", enum: ["low", "medium", "high"] },
-                    },
-                    required: ["message", "severity"],
-                  },
-                  checklist: {
-                    type: "object",
-                    description: "6-10 itens específicos ao contexto (baseados nos dados reais), executáveis em 30-60 min",
-                    properties: {
-                      items: {
-                        type: "array",
-                        description: "Tarefas específicas e acionáveis baseadas nos dados reais fornecidos",
-                        items: { type: "string" },
-                      },
-                    },
-                    required: ["items"],
-                  },
-                  decision: {
-                    type: "object",
-                    description: "Uma decisão principal do dia com trade-off claro",
-                    properties: {
-                      title: { type: "string", description: "Decisão do dia em uma frase" },
-                      option_a: { type: "string", description: "Opção A: o que é, o que ganha, o que perde" },
-                      option_b: { type: "string", description: "Opção B: o que é, o que ganha, o que perde" },
-                      recommendation: { type: "string", description: "Qual escolher e por quê" },
-                      safety_rule: { type: "string", description: "Se X acontecer, reverter em Y" },
-                    },
-                    required: ["title", "option_a", "option_b", "recommendation"],
-                  },
-                  confidence: {
-                    type: "object",
-                    description: "Nível de confiança do diagnóstico",
-                    properties: {
-                      level: { type: "string", enum: ["alta", "media", "baixa"] },
-                      reason: { type: "string", description: "Motivo breve" },
-                    },
-                    required: ["level", "reason"],
-                  },
+                  required: ["message", "severity"],
                 },
-                required: ["diagnosis", "risks", "actions", "checklist", "decision", "confidence"],
+                risks: {
+                  type: "object",
+                  description: "3-5 riscos prescritivos com tendência e impacto projetado",
+                  properties: {
+                    message: { type: "string", description: "Riscos: [CRÍTICO/ALTO/MÉDIO] Risco — tendência — impacto projetado. Um por linha (\\n). Max 500 chars." },
+                    severity: { type: "string", enum: ["low", "medium", "high"] },
+                  },
+                  required: ["message", "severity"],
+                },
+                actions: {
+                  type: "object",
+                  description: "Ações P0/P1/P2 específicas ao contexto, 1 linha cada",
+                  properties: {
+                    message: { type: "string", description: "P0/P1/P2: Ação — Canal/Área — Critério sucesso/corte. Max 500 chars." },
+                    severity: { type: "string", enum: ["low", "medium", "high"] },
+                  },
+                  required: ["message", "severity"],
+                },
+                checklist: {
+                  type: "object",
+                  description: "6-10 itens específicos ao contexto (baseados nos dados reais), executáveis em 30-60 min",
+                  properties: {
+                    items: { type: "array", description: "Tarefas específicas e acionáveis baseadas nos dados reais fornecidos", items: { type: "string" } },
+                  },
+                  required: ["items"],
+                },
+                decision: {
+                  type: "object",
+                  description: "Uma decisão principal do dia com trade-off claro",
+                  properties: {
+                    title: { type: "string", description: "Decisão do dia em uma frase" },
+                    option_a: { type: "string", description: "Opção A: o que é, o que ganha, o que perde" },
+                    option_b: { type: "string", description: "Opção B: o que é, o que ganha, o que perde" },
+                    recommendation: { type: "string", description: "Qual escolher e por quê" },
+                    safety_rule: { type: "string", description: "Se X acontecer, reverter em Y" },
+                  },
+                  required: ["title", "option_a", "option_b", "recommendation"],
+                },
+                confidence: {
+                  type: "object",
+                  description: "Nível de confiança do diagnóstico",
+                  properties: {
+                    level: { type: "string", enum: ["alta", "media", "baixa"] },
+                    reason: { type: "string", description: "Motivo breve" },
+                  },
+                  required: ["level", "reason"],
+                },
               },
+              required: ["diagnosis", "risks", "actions", "checklist", "decision", "confidence"],
             },
           },
-        ],
-        tool_choice: { type: "function", function: { name: "daily_insights_v2" } },
-      }),
+        },
+      ],
+      tool_choice: { type: "function", function: { name: "daily_insights_v2" } },
     });
 
-    if (!response.ok) {
-      if (response.status === 429) {
-        return new Response(
-          JSON.stringify({ error: "Rate limit exceeded. Please try again later." }),
-          { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      if (response.status === 402) {
-        return new Response(
-          JSON.stringify({ error: "Payment required. Please add credits to your workspace." }),
-          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      const errorText = await response.text();
-      console.error("AI gateway error:", response.status, errorText);
-      return new Response(
-        JSON.stringify({ error: "AI gateway error" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    const result = await response.json();
-
     let insights;
-    const toolCall = result.choices?.[0]?.message?.tool_calls?.[0];
-    if (toolCall?.function?.arguments) {
+
+    // Try tool call first
+    if (result.toolCall) {
       try {
-        insights = JSON.parse(toolCall.function.arguments);
+        insights = JSON.parse(result.toolCall.arguments);
       } catch (parseError) {
         console.error("Failed to parse tool call arguments:", parseError);
       }
     }
 
-    if (!insights) {
-      const content = result.choices?.[0]?.message?.content;
-      if (content) {
-        try {
-          const jsonMatch = content.match(/\{[\s\S]*\}/);
-          if (jsonMatch) {
-            insights = JSON.parse(jsonMatch[0]);
-          }
-        } catch (parseError) {
-          console.error("Failed to parse content as JSON:", parseError);
+    // Fallback: try parsing from content
+    if (!insights && result.content) {
+      try {
+        const jsonMatch = result.content.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          insights = JSON.parse(jsonMatch[0]);
         }
+      } catch (parseError) {
+        console.error("Failed to parse content as JSON:", parseError);
       }
     }
 
     if (!insights || !insights.diagnosis) {
-      console.error("Invalid insights structure:", JSON.stringify(result, null, 2));
+      console.error("Invalid insights structure");
       insights = {
         diagnosis: { message: "Análise em processamento. Verifique os dados e tente novamente.", severity: "medium" },
         risks: { message: "Não foi possível calcular riscos.", severity: "low" },
@@ -258,6 +210,12 @@ ${JSON.stringify(inputJson, null, 2)}`;
     });
   } catch (error) {
     console.error("generate-daily-insights error:", error);
+    if (error instanceof GeminiError) {
+      return new Response(
+        JSON.stringify({ error: error.message }),
+        { status: error.status, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
     return new Response(
       JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
